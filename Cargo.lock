@@ -4855,6 +4855,7 @@ dependencies = [
  "serde_json",
  "tl-api",
  "tl-core",
+ "tl-keychain",
 ]
 
 [[package]]

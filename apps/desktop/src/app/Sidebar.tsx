@@ -200,7 +200,7 @@ export function Sidebar({ connection, waiting, needsYou, docChanges, rulesWaitin
           <Icon name="agents" />
           {t("agents")}
         </button>
-        <button {...navItem(view.name === "settings" || view.name === "bots")} onClick={() => go({ name: "settings" })}>
+        <button {...navItem(view.name === "settings" || view.name === "bots" || view.name === "agent-tools")} onClick={() => go({ name: "settings" })}>
           <Icon name="settings" />
           {t("settings")}
         </button>

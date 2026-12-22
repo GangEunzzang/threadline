@@ -287,6 +287,15 @@ pub const TOOLS: &[Tool] = &[
         run: list_rules,
     },
     Tool {
+        name: "list_agent_tools",
+        title: "List agents' MCP servers and skills",
+        description: "Every MCP server in the settings of the agents on this Mac (Claude Code, Codex, Cursor and others) with the agents that have each, plus the skills installed for Claude Code and Codex. Read-only; secret values are never included.",
+        schema: || schema(json!({ "kind": { "type": "string", "enum": ["all", "servers", "skills"], "description": "What to list (default all)." } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: list_agent_tools,
+    },
+    Tool {
         name: "tidy_suggestions",
         title: "Tidy suggestions",
         description: "Clean-ups of the feature map and docs index the agent proposed and nobody has decided yet: each with its id, group (map or docs), change, reason, and before → after. Whether a look is running.",
@@ -1498,6 +1507,17 @@ fn get_context(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     let v = s.call(Request::ContextGet { repo, query, budget })?;
     let brief: tl_core::context::Briefing = serde_json::from_value(v.clone()).map_err(|e| Fail::from(e.to_string()))?;
     Ok(Reply::new(tl_core::context::markdown(&brief), v))
+}
+
+fn list_agent_tools(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args).ok();
+    let v = s.call(Request::ToolsHubGet { repo })?;
+    let text = match args["kind"].as_str().unwrap_or("all") {
+        "servers" => crate::tools::servers_text(&v),
+        "skills" => crate::tools::skills_text(&v),
+        _ => format!("{}\n\n{}", crate::tools::servers_text(&v), crate::tools::skills_text(&v)),
+    };
+    Ok(Reply::new(text, v))
 }
 
 fn list_rules(s: &mut Session, args: &Value) -> Result<Reply, Fail> {

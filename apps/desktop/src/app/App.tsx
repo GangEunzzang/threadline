@@ -11,6 +11,7 @@ import { ResourcesScreen } from "../features/resources";
 import { AutomationsScreen } from "../features/automations";
 import { FeatureListScreen } from "../features/feature-list";
 import { BotsScreen } from "../features/bots";
+import { AgentToolsScreen } from "../features/agent-tools";
 import { DomainScreen, MapScreen } from "../features/feature-map";
 import { DocsScreen, RulesScreen } from "../features/docs";
 import { ReleasesScreen } from "../features/releases";
@@ -193,6 +194,7 @@ function RepoScreens({ repo, view }: { repo: RepoInfo; view: View }) {
       {view.name === "system-edit" && <EditorScreen repo={repo} />}
       {view.name === "settings" && <SettingsScreen repo={repo} />}
       {view.name === "bots" && <BotsScreen repo={repo} />}
+      {view.name === "agent-tools" && <AgentToolsScreen repo={repo} />}
       {view.name === "shortcuts" && <ShortcutsScreen />}
       {view.name === "agents" && <AgentsScreen repo={repo} />}
       {view.name === "resources" && <ResourcesScreen />}

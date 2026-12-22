@@ -12,6 +12,7 @@ mod place;
 mod reference;
 mod show;
 mod terminal;
+mod tools;
 
 use args::Args;
 use client::Client;
@@ -100,6 +101,9 @@ fn main() -> ExitCode {
     if raw.first().map(String::as_str) == Some("agent-hook") {
         hook::run(raw.get(1).map(String::as_str).unwrap_or("agent"));
         return ExitCode::SUCCESS;
+    }
+    if raw.first().map(String::as_str) == Some("mcp-env") {
+        return tools::launch(&raw[1..]);
     }
     if raw.first().map(String::as_str) == Some("context-hook") {
         context_hook::run();
@@ -333,6 +337,16 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             let v = ctx.call(Request::ContextGet { repo, query: query.join(" "), budget })?;
             let brief: tl_core::context::Briefing = parse(v.clone())?;
             Ok(Out::new(v, tl_core::context::markdown(&brief).trim_end().to_string()))
+        }
+        ["tools", which @ ..] if matches!(which, [] | ["servers"] | ["skills"]) => {
+            let repo = ctx.repo().ok();
+            let v = ctx.call(Request::ToolsHubGet { repo })?;
+            let text = match which {
+                ["servers"] => tools::servers_text(&v),
+                ["skills"] => tools::skills_text(&v),
+                _ => format!("{}\n\n{}", tools::servers_text(&v), tools::skills_text(&v)),
+            };
+            Ok(Out::new(v, text))
         }
         ["rules"] => {
             let repo = ctx.repo()?;

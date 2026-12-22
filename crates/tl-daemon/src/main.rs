@@ -26,6 +26,7 @@ mod monitor;
 mod repos;
 mod sample;
 mod server;
+mod tools_hub;
 
 use std::path::PathBuf;
 

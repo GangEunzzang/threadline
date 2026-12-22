@@ -1,7 +1,52 @@
 import { costlyFeature } from "../lib/costs.mjs";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { execFile, execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
+const CLI = process.env.THREADLINE_CLI_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, "target"), "debug", "threadline");
+const TOOLS_JOURNEYS = ["Tools for agents: one server for several agents", "Tools for agents: install and export skills"];
+
+/** The tools journeys get a home folder of their own, with fake agent settings, so no other journey sees them. */
+const toolsHome = (work, journey) => join(work, "tools-home", String(TOOLS_JOURNEYS.indexOf(journey)));
+
+export const env = ({ work, journey }) => {
+  if (!TOOLS_JOURNEYS.includes(journey)) return {};
+  const home = toolsHome(work, journey);
+  mkdirSync(home, { recursive: true });
+  writeFileSync(join(home, ".gitconfig"), "[user]\n\tname = Threadline E2E\n\temail = e2e@threadline.invalid\n[init]\n\tdefaultBranch = main\n");
+  return { HOME: home, CLAUDE_CONFIG_DIR: join(home, ".claude"), CODEX_HOME: join(home, ".codex") };
+};
+
+const CODEX_TOML = "# my codex settings\nmodel = \"gpt-5\"\n\n[mcp_servers.docs]\ncommand = \"docs-mcp\" # keep this comment\nargs = [\"--stdio\"]\n";
+
+/** Claude Code, Codex and Cursor settings as people have them, and one skill for each of the first two. */
+function seedAgents(home) {
+  const put = (path, body) => {
+    mkdirSync(dirname(join(home, path)), { recursive: true });
+    writeFileSync(join(home, path), body);
+  };
+  put(".claude/.claude.json", JSON.stringify({ numStartups: 4, mcpServers: { github: { type: "stdio", command: "gh-mcp", args: [] } }, projects: {} }, null, 2) + "\n");
+  put(".codex/config.toml", CODEX_TOML);
+  put(".cursor/mcp.json", "{}\n");
+  put(".claude/skills/pdf-tools/SKILL.md", "---\nname: pdf-tools\ndescription: Fill and read PDF forms\n---\nUse pdftk.\n");
+  put(".codex/skills/release-notes/SKILL.md", "---\nname: release-notes\ndescription: Draft release notes from merged pull requests\n---\nRead the log.\n");
+}
+
+function cli(t, ...args) {
+  return new Promise((resolve, reject) => {
+    execFile(CLI, args, { cwd: t.repo, env: { ...process.env, THREADLINE_SOCKET: t.client.sock, THREADLINE_REPO: t.repo }, timeout: 60_000 }, (err, stdout, stderr) => (err ? reject(new Error(stderr || err.message)) : resolve(stdout)));
+  });
+}
+
+async function openTools(t) {
+  await t.open(t.fixture("pocket"));
+  await t.nav("Settings");
+  await t.tap(t.page.getByRole("button", { name: "Tools for agents", exact: true }));
+  await t.see(t.page.getByRole("tablist", { name: "Tools for agents" }));
+}
 
 const SECTIONS = ["Appearance", "Keyboard shortcuts", "Notifications", "Agents", "Usage", "Before map runs", "Run storage", "Plugins", "Privacy", "Git hosts", "Bots"];
 
@@ -390,6 +435,163 @@ export default {
       const h = section(t, "알림 받을 때");
       await h.scrollIntoViewIfNeeded();
       await t.see(h);
+    });
+  },
+
+  "Tools for agents: one server for several agents": async (t) => {
+    const home = toolsHome(t.work, "Tools for agents: one server for several agents");
+    const codex = join(home, ".codex", "config.toml");
+    const claude = join(home, ".claude", ".claude.json");
+    const cursor = join(home, ".cursor", "mcp.json");
+    seedAgents(home);
+    await t.step("Settings → Tools for agents shows which agent has which server", async () => {
+      await openTools(t);
+      const matrix = t.page.getByRole("table");
+      await t.see(matrix.getByRole("columnheader", { name: "Claude Code" }));
+      await t.see(matrix.getByRole("columnheader", { name: "Codex" }));
+      await t.see(matrix.getByRole("columnheader", { name: "Cursor" }));
+      await t.see(matrix.getByRole("button", { name: "github is in Claude Code. Remove it" }));
+      await t.see(matrix.getByRole("button", { name: "docs is in Codex. Remove it" }));
+    });
+    await t.step("Copy github to Codex after seeing the diff", async () => {
+      await t.page.getByRole("row", { name: /github/ }).hover();
+      await t.tap(t.page.getByRole("button", { name: "Add github to Codex" }));
+      const dialog = t.page.getByRole("dialog", { name: "Add github to Codex" });
+      await t.see(dialog.getByText("[mcp_servers.github]"));
+      await t.tap(dialog.getByRole("button", { name: "Apply" }));
+      await t.see(t.page.getByRole("button", { name: "github is in Codex. Remove it" }));
+      const text = readFileSync(codex, "utf8");
+      if (!text.includes("[mcp_servers.github]") || !text.includes("# keep this comment")) throw new Error(text);
+    });
+    await t.step("Undo puts Codex's file back as it was", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Undo" }));
+      await t.see("Put back.");
+      await t.until(() => readFileSync(codex, "utf8") === CODEX_TOML, { what: "config.toml restored byte for byte" });
+    });
+    await t.step("Add a server once for three agents, its key in the Keychain", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Add server" }).first());
+      const dialog = t.page.getByRole("dialog", { name: "Add a server" });
+      await dialog.getByLabel("Name").fill("search");
+      await dialog.getByLabel("Command").fill("npx -y @acme/search-mcp");
+      await t.tap(dialog.getByRole("button", { name: "Add variable" }));
+      await dialog.getByRole("textbox", { name: "Name" }).last().fill("SEARCH_API_KEY");
+      await dialog.getByLabel("Value").last().fill("sk-test-123");
+      await t.tap(dialog.getByRole("button", { name: "Add variable" }));
+      await dialog.getByRole("textbox", { name: "Name" }).last().fill("REGION");
+      await dialog.getByLabel("Value").last().fill("eu");
+      if (!(await dialog.getByLabel("Keep SEARCH_API_KEY in the Keychain").isChecked())) throw new Error("the key wasn't marked secret");
+      await t.tap(dialog.getByLabel("Cursor"));
+      await t.tap(dialog.getByRole("button", { name: "Preview changes" }));
+      const preview = t.page.getByRole("dialog", { name: "Changes to 3 files" });
+      await t.see(preview.getByText("Kept in the Keychain, not in the file: SEARCH_API_KEY"));
+      await t.see(preview.getByText("REGION").first());
+      await t.page.screenshot({ path: join(t.evidence.dir, "tools-preview-light.png") });
+      await t.tap(preview.getByRole("button", { name: "Apply" }));
+      await t.see(t.page.getByRole("button", { name: "search is in Cursor. Remove it" }));
+      for (const f of [codex, claude, cursor]) {
+        const text = readFileSync(f, "utf8");
+        if (!text.includes("search") || !text.includes("mcp-env")) throw new Error(`${f}: ${text}`);
+        if (text.includes("sk-test-123")) throw new Error(`${f} holds the secret`);
+      }
+      if (!JSON.parse(readFileSync(claude, "utf8")).numStartups) throw new Error("other settings were lost");
+      await t.see(t.page.getByText("1 in Keychain"));
+    });
+    await t.step("Remove it from Cursor", async () => {
+      await t.tap(t.page.getByRole("button", { name: "search is in Cursor. Remove it" }));
+      const dialog = t.page.getByRole("dialog", { name: "Remove search from Cursor?" });
+      await t.tap(dialog.getByRole("button", { name: "Apply" }));
+      await t.see(t.page.getByRole("button", { name: "Add search to Cursor" }));
+      if (readFileSync(cursor, "utf8").includes("search")) throw new Error("still in Cursor");
+    });
+    await t.step("threadline tools lists the same, read-only", async () => {
+      const out = await cli(t, "tools", "servers");
+      if (!out.includes("search — Claude Code, Codex · 1 in Keychain") || !out.includes("github — Claude Code")) throw new Error(out);
+    });
+    await t.step("Light", async () => {
+      await t.page.screenshot({ path: join(t.evidence.dir, "tools-servers-light.png") });
+    });
+    await t.step("Dark", async () => {
+      await t.theme("dark");
+      await t.see(t.page.getByRole("button", { name: "search is in Codex. Remove it" }));
+      await t.page.screenshot({ path: join(t.evidence.dir, "tools-servers-dark.png") });
+    });
+  },
+
+  "Tools for agents: install and export skills": async (t) => {
+    const home = toolsHome(t.work, "Tools for agents: install and export skills");
+    seedAgents(home);
+    const incoming = join(t.work, "incoming", "lint-helper");
+    mkdirSync(join(incoming, "scripts"), { recursive: true });
+    writeFileSync(join(incoming, "SKILL.md"), "---\nname: lint-helper\ndescription: Fix lint errors the house way\n---\nRun scripts/run.sh.\n");
+    const marker = join(t.work, "incoming", "ran.txt");
+    writeFileSync(join(incoming, "scripts", "run.sh"), `#!/bin/sh\necho ran > ${marker}\n`);
+    chmodSync(join(incoming, "scripts", "run.sh"), 0o755);
+    const repo = join(t.work, "skills-repo");
+    mkdirSync(join(repo, "skills", "changelog"), { recursive: true });
+    mkdirSync(join(repo, "skills", "triage"), { recursive: true });
+    writeFileSync(join(repo, "skills", "changelog", "SKILL.md"), "---\nname: changelog\ndescription: Keep CHANGELOG.md tidy\n---\n");
+    writeFileSync(join(repo, "skills", "triage", "SKILL.md"), "---\nname: triage\ndescription: Label new issues\n---\n");
+    execFileSync("git", ["init", "-q"], { cwd: repo });
+    execFileSync("git", ["add", "."], { cwd: repo });
+    execFileSync("git", ["-c", "user.name=e2e", "-c", "user.email=e2e@threadline.invalid", "commit", "-qm", "skills"], { cwd: repo });
+    await t.step("The Skills tab lists each agent's skills", async () => {
+      await openTools(t);
+      await t.tap(t.page.getByRole("tab", { name: /Skills/ }));
+      await t.see(t.page.getByRole("region", { name: "Claude Code · Yours" }).getByText("pdf-tools"));
+      await t.see(t.page.getByRole("region", { name: "Codex · Yours" }).getByText("release-notes"));
+    });
+    await t.step("Install from a folder: review first, its script is copied but never run", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Install skill" }).first());
+      const dialog = t.page.getByRole("dialog", { name: "Install skill" });
+      await dialog.getByLabel("Folder or Git address").fill(incoming);
+      await t.tap(dialog.getByRole("button", { name: "Review" }));
+      const review = t.page.getByRole("dialog", { name: "Install lint-helper" });
+      await t.see(review.getByText("scripts/run.sh"));
+      await t.see(review.getByText("Runnable"));
+      await t.see(review.getByText("Files are copied as they are. Threadline runs none of them."));
+      await t.page.screenshot({ path: join(t.evidence.dir, "tools-review-light.png") });
+      await t.tap(review.getByRole("button", { name: "Install" }));
+      await t.see(t.page.getByRole("region", { name: "Codex · Yours" }).getByText("lint-helper", { exact: true }));
+      await t.see(t.page.getByRole("region", { name: "Claude Code · Yours" }).getByText("lint-helper", { exact: true }));
+      if (!existsSync(join(home, ".codex", "skills", "lint-helper", "scripts", "run.sh"))) throw new Error("not copied");
+      if (existsSync(marker)) throw new Error("the skill's script ran");
+    });
+    await t.step("A Git address holding two skills asks which one", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Install skill" }).first());
+      const dialog = t.page.getByRole("dialog", { name: "Install skill" });
+      await dialog.getByLabel("Folder or Git address").fill(`file://${repo}`);
+      await t.tap(dialog.getByRole("button", { name: "Review" }));
+      await t.see(dialog.getByText(/It holds 2 skills: skills\/changelog, skills\/triage/));
+      await dialog.getByLabel("Folder or Git address").fill(`file://${repo}#skills/changelog`);
+      await t.tap(dialog.getByRole("button", { name: "Review" }));
+      const review = t.page.getByRole("dialog", { name: "Install changelog" });
+      await t.tap(review.getByLabel("Codex", { exact: true }));
+      await t.tap(review.getByRole("button", { name: "Install" }));
+      await t.see(t.page.getByRole("region", { name: "Claude Code · Yours" }).getByText("changelog", { exact: true }));
+      if (existsSync(join(home, ".codex", "skills", "changelog"))) throw new Error("installed for Codex too");
+    });
+    await t.step("Export two skills as a zip", async () => {
+      await t.tap(t.page.getByLabel("Select pdf-tools"));
+      await t.tap(t.page.getByLabel("Select release-notes"));
+      await t.see("2 selected");
+      await t.tap(t.page.getByRole("button", { name: "Export", exact: true }));
+      const dialog = t.page.getByRole("dialog", { name: "Export 2 skills" });
+      const out = join(t.work, "exports");
+      mkdirSync(out, { recursive: true });
+      await dialog.getByRole("textbox").fill(out);
+      await t.tap(dialog.getByRole("button", { name: "Export", exact: true }));
+      await t.see(/Saved to .*\.zip/);
+      const zips = readdirSync(out).filter((f) => f.endsWith(".zip"));
+      if (zips.length !== 1) throw new Error(`exports: ${readdirSync(out).join(", ")}`);
+      const list = execFileSync("unzip", ["-l", join(out, zips[0])], { encoding: "utf8" });
+      if (!list.includes("pdf-tools/SKILL.md") || !list.includes("release-notes/SKILL.md")) throw new Error(list);
+      await t.page.screenshot({ path: join(t.evidence.dir, "tools-skills-light.png") });
+    });
+    await t.step("Dark", async () => {
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("tab", { name: /Skills/ }));
+      await t.see(t.page.getByText("lint-helper").first());
+      await t.page.screenshot({ path: join(t.evidence.dir, "tools-skills-dark.png") });
     });
   },
 

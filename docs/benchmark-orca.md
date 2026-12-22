@@ -38,6 +38,7 @@ Feature IDs point to [features.md](features.md).
 | GitHub: start a feature from an issue, link PRs and checks | INT-1 |
 | Run the same task on several agents or models in their own worktrees, compare them side by side and keep the best | BD-11 (covered) |
 | Hand a session to another agent (or a fresh one) in the same worktree with a written handoff note, also when an agent hits its limit | BD-12 (covered) |
+| One list of MCP servers for every agent, and skills installed and shared in one place | APP-33 (covered; writes each agent's own settings with a diff and undo, secrets in the Keychain) |
 
 ## Take for operations before the first public release
 
@@ -57,7 +58,6 @@ Feature IDs point to [features.md](features.md).
 
 - Linear and Jira issues (INT-2).
 - Multiple accounts per agent, with one-click switching.
-- One shared MCP server list for every agent.
 - Hibernating idle agents.
 - Agents keep running in a background process while the app is closed.
 - Design Mode in the preview (WK-4).
