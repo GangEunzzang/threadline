@@ -1,11 +1,9 @@
 import { call, type LinearIssue } from "@threadline/api-client";
-import { Suspense, useEffect, useState, type ComponentType } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useT } from "../../shared/i18n";
 import styles from "./Issues.module.css";
+import { useParts } from "./parts";
 import { text } from "./text";
-
-/** The editor the app hands in: the docs block editor over a piece of Markdown. */
-export type EditorProps = { repo: string; source: string; label: string; onChange: (markdown: string) => void; onEscape?: () => void };
 
 type Status = { state: "idle" | "saved" | "unsaved" | "saving" } | { state: "failed"; message: string };
 
@@ -63,8 +61,9 @@ function saver(id: string, saved: string, first: string, tell: (s: Status) => vo
 }
 
 /** An issue's description, edited in place like a Linear document and written to Linear as you type. */
-export function IssueDescription({ repo, issue, source, Editor, onSaved }: { repo: string; issue: LinearIssue; source: string; Editor: ComponentType<EditorProps>; onSaved: (text: string) => void }) {
+export function IssueDescription({ repo, issue, source, onSaved }: { repo: string; issue: LinearIssue; source: string; onSaved: (text: string) => void }) {
   const t = useT(text);
+  const { Editor } = useParts();
   const [first] = useState(() => localStorage.getItem(draftKey(issue.id)) ?? source);
   const [status, setStatus] = useState<Status>({ state: first !== source ? "unsaved" : "idle" });
   const [file] = useState(() => saver(issue.id, source, first, setStatus, onSaved));

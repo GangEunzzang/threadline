@@ -1,4 +1,7 @@
 import type { LinearField, LinearIssue, LinearPatch, LinearState, LinearStateKind, LinearTeam, LinearView } from "@threadline/api-client";
+import { stateOf } from "../../entities/linear";
+
+export { stateOf };
 
 export type Tab = "mine" | "cycle" | "backlog" | "all" | "project";
 export type Layout = "list" | "board";
@@ -38,10 +41,6 @@ export function overlay(view: LinearView, pending: Pending): LinearView {
 }
 
 export const picked = (view: LinearView): LinearTeam[] => view.teams.filter((t) => view.picked.includes(t.id));
-
-export function stateOf(view: LinearView, issue: LinearIssue): LinearState | undefined {
-  return view.teams.find((t) => t.id === issue.team)?.states.find((s) => s.id === issue.state);
-}
 
 /** One status across teams: two teams' "In Progress" are one group and one board column. */
 export type Column = { key: string; name: string; kind: LinearStateKind; color: string; position: number };
@@ -119,11 +118,6 @@ export const flat = (groups: Group[]): LinearIssue[] => groups.flatMap((g) => g.
 
 export const PRIORITIES = [0, 1, 2, 3, 4] as const;
 
-export function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "")).toUpperCase() || "?";
-}
-
 /** Labels an issue of this team can carry: the workspace's and the team's own. */
 export function labelsFor(view: LinearView, team: string) {
   return [...view.labels, ...(view.teams.find((t) => t.id === team)?.labels ?? [])];
@@ -132,5 +126,3 @@ export function labelsFor(view: LinearView, team: string) {
 export function labelOf(view: LinearView, id: string) {
   return view.labels.find((l) => l.id === id) ?? view.teams.flatMap((t) => t.labels).find((l) => l.id === id);
 }
-
-export const safeColor = (c: string | undefined): string | null => (c && /^#[0-9a-f]{3,8}$/i.test(c) ? c : null);

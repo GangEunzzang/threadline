@@ -1,7 +1,7 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { call, type LinearIssue, type LinearView, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon, StateCard } from "@threadline/ui";
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../../shared/i18n";
 import { useKeymap } from "../../shared/keymap";
 import { Notice } from "../../shared/Notice";
@@ -13,12 +13,12 @@ import { useIssueEdit, useLinear } from "./api";
 import { ConnectCard, TeamsCard } from "./ConnectCard";
 import { CreateIssue, type Start } from "./CreateIssue";
 import { EditFailure } from "./EditFailure";
-import type { EditorProps } from "./IssueDescription";
 import { IssuePage } from "./IssuePage";
 import { IssuePicker, type PickKind } from "./IssuePicker";
 import styles from "./Issues.module.css";
-import { Avatar, Dot, LabelChip, PriorityIcon, progressOf, StateIcon } from "./marks";
+import { Avatar, Dot, LabelChip, PriorityIcon, progressOf, StateIcon } from "../../entities/linear";
 import { filterCount, flat, grouped, labelOf, NO_FILTERS, NOBODY, picked, PRIORITIES, stateFor, stateOf, type Filters, type Group, type Layout, type Tab } from "./model";
+import { PartsContext, type Parts } from "./parts";
 import { Picker, type Option } from "./Picker";
 import { text } from "./text";
 
@@ -258,7 +258,7 @@ function Skeleton({ line }: { line?: string }) {
 
 type FilterKind = "assignee" | "label" | "priority";
 
-export function IssuesScreen({ repo, id, Editor }: { repo: RepoInfo; id?: string; Editor: ComponentType<EditorProps> }) {
+export function IssuesScreen({ repo, id, parts }: { repo: RepoInfo; id?: string; parts: Parts }) {
   const t = useT(text);
   const go = useRoute((s) => s.go);
   const { view, loading, sync, set } = useLinear(repo.path);
@@ -409,7 +409,12 @@ export function IssuesScreen({ repo, id, Editor }: { repo: RepoInfo; id?: string
       </>
     );
   }
-  if (id) return <IssuePage key={id} repo={repo} view={view} id={id} Editor={Editor} />;
+  if (id)
+    return (
+      <PartsContext.Provider value={parts}>
+        <IssuePage key={id} repo={repo} view={view} id={id} />
+      </PartsContext.Provider>
+    );
 
   const teams = picked(view);
   const project = view.projects.find((p) => p.id === prefs.project);

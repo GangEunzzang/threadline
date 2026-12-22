@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureId, type FeatureView, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
+import { IssueBadge } from "../entities/linear";
 import { GateCard, isDesignDraft, needOf, useInbox, usePins } from "../entities/feature";
 import { BehindBar, ChangesPanel, ChatColumn, HandoffButton, HandoffDialog, SessionSide, useFeature, useSessionPanel, useSessionSide } from "../features/session";
 import { DocMarkdown } from "../features/docs";
@@ -475,9 +476,15 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
         right={
           <span className={styles.tools}>
             {f.issue && (
-              <Button kind="ghost" title={f.issue.title} onClick={() => void openUrl(f.issue!.url)}>
-                {f.issue.key}
-              </Button>
+              <IssueBadge
+                repo={repo.path}
+                issueKey={f.issue.key}
+                fallback={
+                  <Button kind="ghost" title={f.issue.title} onClick={() => void openUrl(f.issue!.url)}>
+                    {f.issue.key}
+                  </Button>
+                }
+              />
             )}
             <LinksMenu repo={repo.path} feature={f} />
             {!f.parent && (

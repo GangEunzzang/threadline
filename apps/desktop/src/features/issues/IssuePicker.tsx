@@ -1,6 +1,6 @@
 import type { LinearIssue, LinearPatch, LinearView } from "@threadline/api-client";
 import { useT } from "../../shared/i18n";
-import { Avatar, Dot, PriorityIcon, progressOf, StateIcon } from "./marks";
+import { Avatar, Dot, PriorityIcon, progressOf, StateIcon } from "../../entities/linear";
 import { labelsFor, PRIORITIES } from "./model";
 import { Picker, type Option } from "./Picker";
 import { text, type Key } from "./text";

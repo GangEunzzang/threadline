@@ -2,21 +2,23 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import type { LinearIssue, LinearView, RepoInfo } from "@threadline/api-client";
 import { Button, Icon, StateCard } from "@threadline/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useT } from "../../shared/i18n";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { ago } from "../../shared/time";
 import { useIssueEdit, useIssuePage } from "./api";
-import { IssueDescription, type EditorProps } from "./IssueDescription";
+import { IssueDescription } from "./IssueDescription";
 import { IssueLinks } from "./IssueLinks";
 import { IssuePicker, type PickKind } from "./IssuePicker";
+import { IssueWork, PostUpdate, StartWork, useIssueWork } from "./IssueWork";
 import { IssueThread } from "./IssueThread";
 import styles from "./Issues.module.css";
 import { EditFailure } from "./EditFailure";
-import { Avatar, Dot, LabelChip, PriorityIcon, progressOf, StateIcon } from "./marks";
+import { Avatar, Dot, LabelChip, PriorityIcon, progressOf, StateIcon } from "../../entities/linear";
 import { labelOf, stateOf } from "./model";
+import { hasWork } from "./work";
 import { text } from "./text";
 
 function Prop({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
@@ -125,7 +127,7 @@ function Title({ issue, onSave }: { issue: LinearIssue; onSave: (title: string) 
   );
 }
 
-export function IssuePage({ repo, view, id, Editor }: { repo: RepoInfo; view: LinearView; id: string; Editor: ComponentType<EditorProps> }) {
+export function IssuePage({ repo, view, id }: { repo: RepoInfo; view: LinearView; id: string }) {
   const t = useT(text);
   const go = useRoute((s) => s.go);
   const client = useQueryClient();
@@ -134,6 +136,8 @@ export function IssuePage({ repo, view, id, Editor }: { repo: RepoInfo; view: Li
   const edit = useIssueEdit(repo.path);
   const [picker, setPicker] = useState<{ kind: PickKind; issue: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [sheet, setSheet] = useState<"start" | "post" | null>(null);
+  const { work, details, links } = useIssueWork(repo.path, issue);
   const refetch = page.refetch;
   const changed = issue?.updated_ms;
   useEffect(() => {
@@ -155,6 +159,7 @@ export function IssuePage({ repo, view, id, Editor }: { repo: RepoInfo; view: Li
     );
   }
   const parent = view.issues.find((i) => i.id === issue.parent);
+  const feature = work?.features[0];
   const picking = picker ? view.issues.find((i) => i.id === picker.issue) : undefined;
   return (
     <>
@@ -182,6 +187,22 @@ export function IssuePage({ repo, view, id, Editor }: { repo: RepoInfo; view: Li
               <Icon name="popOut" size={14} />
               {t("openInLinear")}
             </Button>
+            {work && hasWork(work) && (
+              <Button kind="ghost" onClick={() => setSheet("post")}>
+                <Icon name="comment" size={14} />
+                {t("postUpdate")}
+              </Button>
+            )}
+            {feature ? (
+              <Button kind="primary" onClick={() => go({ name: "feature", id: feature.id })}>
+                {t("openFeature")}
+              </Button>
+            ) : (
+              <Button kind="primary" disabled={!page.data} onClick={() => setSheet("start")}>
+                <Icon name="play" size={14} />
+                {t("startWork")}
+              </Button>
+            )}
           </>
         }
       />
@@ -199,9 +220,10 @@ export function IssuePage({ repo, view, id, Editor }: { repo: RepoInfo; view: Li
           <Title issue={issue} onSave={(title) => void edit(issue, { title })} />
           {page.data ? (
             <>
-              <IssueDescription key={issue.id} repo={repo.path} issue={issue} source={page.data.description} Editor={Editor} onSaved={(description) => client.setQueryData<typeof page.data>(keys.linearIssue(issue.id), (p) => (p ? { ...p, description } : p))} />
+              <IssueDescription key={issue.id} repo={repo.path} issue={issue} source={page.data.description} onSaved={(description) => client.setQueryData<typeof page.data>(keys.linearIssue(issue.id), (p) => (p ? { ...p, description } : p))} />
+              {work && <IssueWork repo={repo.path} work={work} details={details} links={links} />}
               <IssueLinks repo={repo.path} view={view} issue={issue} page={page.data} onPick={(kind, target) => setPicker({ kind, issue: target.id })} />
-              <IssueThread view={view} issue={issue} page={page.data} />
+              <IssueThread repo={repo.path} view={view} issue={issue} page={page.data} />
             </>
           ) : page.error ? (
             <StateCard size="inline" icon="alert" tone="bad" title={page.error.message} actions={<Button onClick={() => void page.refetch()}>{t("retry")}</Button>} />
@@ -216,6 +238,8 @@ export function IssuePage({ repo, view, id, Editor }: { repo: RepoInfo; view: Li
         <Properties view={view} issue={issue} onPick={(kind) => setPicker({ kind, issue: issue.id })} />
       </div>
       {picker && picking && <IssuePicker view={view} issue={picking} kind={picker.kind} onEdit={(patch) => void edit(picking, patch)} onClose={() => setPicker(null)} />}
+      {sheet === "start" && page.data && <StartWork repo={repo.path} view={view} issue={issue} description={page.data.description} onClose={() => setSheet(null)} />}
+      {sheet === "post" && work && <PostUpdate repo={repo.path} issue={issue} work={work} details={details} links={links} onClose={() => setSheet(null)} />}
       <EditFailure />
     </>
   );

@@ -4,14 +4,14 @@ import { Button } from "@threadline/ui";
 import { useState } from "react";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { useT, type T as Translate } from "../../shared/i18n";
-import { Markdown } from "../../shared/Markdown";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { ago } from "../../shared/time";
 import { useDraft } from "../../shared/useDraft";
 import styles from "./Issues.module.css";
-import { Avatar } from "./marks";
+import { Avatar } from "../../entities/linear";
 import { labelOf } from "./model";
+import { useParts } from "./parts";
 import { text, type Key } from "./text";
 
 type T = Translate<Key>;
@@ -91,8 +91,9 @@ function Composer({ value, onChange, onSend, placeholder, action, busy, onCancel
 }
 
 /** What happened to the issue and what people said, oldest first, with a box to answer. */
-export function IssueThread({ view, issue, page }: { view: LinearView; issue: LinearIssue; page: LinearIssuePage }) {
+export function IssueThread({ repo, view, issue, page }: { repo: string; view: LinearView; issue: LinearIssue; page: LinearIssuePage }) {
   const t = useT(text);
+  const { Rendered } = useParts();
   const client = useQueryClient();
   const me = view.workspace?.me ?? null;
   const [draft, setDraft, clearDraft] = useDraft(`linear.comment.${issue.id}`);
@@ -190,7 +191,7 @@ export function IssueThread({ view, issue, page }: { view: LinearView; issue: Li
           <Composer value={editing.body} onChange={(body) => setEditing({ id: c.id, body })} onSend={saveEdit} placeholder={t("comment")} action={t("save")} onCancel={() => setEditing(null)} autoFocus />
         ) : (
           <div className={styles.commentBody}>
-            <Markdown text={c.body} />
+            <Rendered repo={repo} source={c.body} />
           </div>
         )}
       </div>

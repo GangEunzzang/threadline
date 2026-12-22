@@ -8,7 +8,7 @@ import { Notice } from "../../shared/Notice";
 import { useIssueCreate } from "./api";
 import { IssuePicker, type PickKind } from "./IssuePicker";
 import styles from "./Issues.module.css";
-import { Avatar, LabelChip, PriorityIcon, progressOf, StateIcon } from "./marks";
+import { Avatar, LabelChip, PriorityIcon, progressOf, StateIcon } from "../../entities/linear";
 import { applyPatch, labelOf, picked } from "./model";
 import { Picker } from "./Picker";
 import { text } from "./text";
@@ -119,7 +119,7 @@ export function CreateIssue({ repo, view, start, onClose, onCreated }: { repo: s
           {assignee?.name ?? t("assignee")}
         </button>
         <button type="button" className={styles.chip} onClick={() => setPicker("labels")}>
-          {draft.labels.length ? draft.labels.map((l) => labelOf(view, l)).map((l) => l && <LabelChip key={l.id} label={l} />) : t("labels")}
+          {draft.labels.length ? draft.labels.map((l) => labelOf(view, l)).map((l) => l && <LabelChip key={l.id} label={l} bare />) : t("labels")}
         </button>
         {view.projects.length > 0 && (
           <button type="button" className={styles.chip} onClick={() => setPicker("project")}>
