@@ -11,7 +11,7 @@ import { ResourcesScreen } from "../features/resources";
 import { AutomationsScreen } from "../features/automations";
 import { FeatureListScreen } from "../features/feature-list";
 import { BotsScreen } from "../features/bots";
-import { MapScreen } from "../features/feature-map";
+import { DomainScreen, MapScreen } from "../features/feature-map";
 import { DocsScreen, RulesScreen } from "../features/docs";
 import { ReleasesScreen } from "../features/releases";
 import { PluginPanelScreen } from "../features/plugins";
@@ -41,6 +41,7 @@ import { Sidebar } from "./Sidebar";
 import { reread } from "./sync";
 import { useConnection } from "./useConnection";
 import { useLinks } from "./links";
+import { useTray } from "./useTray";
 import { useRestoreRepo } from "./useRestoreRepo";
 import { useShortcuts } from "./useShortcuts";
 import { keepCompanionInSync } from "../shared/companionSync";
@@ -88,6 +89,7 @@ function Screens() {
   }, [lang, connected, queries]);
   useEffect(() => (connected ? keepCompanionInSync() : undefined), [connected]);
   useLinks(connected);
+  useTray(connected);
   const features = useQuery({
     queryKey: keys.features(repo?.path ?? ""),
     queryFn: () => call("features.list", { repo: repo?.path ?? "" }),
@@ -195,6 +197,7 @@ function RepoScreens({ repo, view }: { repo: RepoInfo; view: View }) {
       {view.name === "agents" && <AgentsScreen repo={repo} />}
       {view.name === "resources" && <ResourcesScreen />}
       {view.name === "map" && <MapScreen repo={repo} />}
+      {view.name === "domain" && <DomainScreen key={`${view.domain} ${view.method ?? ""} ${view.path ?? ""}`} repo={repo} id={view.domain} method={view.method} path={view.path} />}
       {view.name === "docs" && <DocsScreen repo={repo} path={view.path} anchor={view.anchor} view={view.view} />}
       {view.name === "rules" && <RulesScreen repo={repo} file={view.file} />}
       {view.name === "releases" && <ReleasesScreen repo={repo} />}

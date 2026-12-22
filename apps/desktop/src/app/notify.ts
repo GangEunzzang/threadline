@@ -3,7 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { call, type AutomationNotice, type CiNotice, type Event, type FeatureView, type PingKind, type PingPrefs, type PingView, type TermAgentStatus } from "@threadline/api-client";
 import { agentName } from "../shared/agentName";
 import { outcomeText } from "../features/automations";
-import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
+import { muteKey, pausedNow, useNotifyPrefs } from "../shared/notifyPrefs";
 import { tr, type Dict } from "../shared/i18n";
 import { keys } from "../shared/queryKeys";
 
@@ -137,7 +137,7 @@ export function quietNow(p: Pick<PingPrefs, "quiet">, now = new Date()): boolean
   return p.quiet.from < p.quiet.to ? m >= p.quiet.from && m < p.quiet.to : m >= p.quiet.from || m < p.quiet.to;
 }
 
-/** The kinds and quiet hours from the background service, fetched once and kept fresh by Settings. */
+/** The kinds, quiet hours and pause from the background service, fetched once and kept fresh by Settings. */
 function held(client: QueryClient, event: Event | null): boolean {
   return heldKind(client, event ? pingKindOf(event) : null);
 }
@@ -148,7 +148,7 @@ function heldKind(client: QueryClient, kind: PingKind | null): boolean {
     void client.prefetchQuery({ queryKey: keys.pings, queryFn: () => call("pings.get") });
     return false;
   }
-  return quietNow(view.prefs) || (kind !== null && view.prefs.off.includes(kind));
+  return quietNow(view.prefs) || pausedNow(view.prefs) || (kind !== null && view.prefs.off.includes(kind));
 }
 
 /** An automation run's own notice says how it ended, so these steps of its feature stay quiet. */

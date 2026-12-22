@@ -315,6 +315,43 @@ pub const TOOLS: &[Tool] = &[
         run: tidy,
     },
     Tool {
+        name: "list_domains",
+        title: "Backend domains",
+        description: "A backend repository's domain map, read from its code without running it: areas of domains, each with its folders and how many endpoints, tables, jobs, docs and recent commits it has. Pass `find` to search instead: domains by name, endpoints by path (`GET /orders/{id}` narrows to a method) and tables by name. Empty for a repository with no endpoints or tables.",
+        schema: || schema(json!({ "find": { "type": "string", "description": "A domain name, a path or part of one, or a table name." } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: list_domains,
+    },
+    Tool {
+        name: "get_domain",
+        title: "One backend domain",
+        description: "One domain from list_domains by id: its endpoints (method, full path, handler file and line, guards, request and response models; 100 a page), tables with relations, jobs, outside calls, docs, recent commits and tests. Narrow endpoints with `find` and `method`, page with `offset`.",
+        schema: || {
+            schema(
+                json!({
+                    "domain": { "type": "string", "description": "The domain's id from list_domains." },
+                    "find": { "type": "string", "description": "Only endpoints whose path, handler or file has this text." },
+                    "method": { "type": "string", "description": "Only this HTTP method." },
+                    "offset": { "type": "integer", "minimum": 0 }
+                }),
+                &["domain"],
+            )
+        },
+        read_only: true,
+        destructive: false,
+        run: get_domain,
+    },
+    Tool {
+        name: "find_endpoint",
+        title: "Find an endpoint by path",
+        description: "The endpoint that answers a path: its domain, handler file and line, guards, request and response models with where they are defined, and docs that mention it. Path parameters match whatever they are called. When several endpoints fit, lists them.",
+        schema: || schema(json!({ "path": { "type": "string", "description": "A full path like /orders/{id}, or part of one." }, "method": { "type": "string", "description": "GET, POST, … when several methods share the path." } }), &["path"]),
+        read_only: true,
+        destructive: false,
+        run: find_endpoint,
+    },
+    Tool {
         name: "work_threads",
         title: "Work collected outside Threadline",
         description: "Threads of work done outside Threadline (Claude Code and Codex sessions in other terminals, commits, pull requests), grouped by issue key, else branch, else pull request. Pass `find` (an issue key like ENG-482, a pull request number like #32 or its address, or text) to narrow it. Each thread has id, title, issue_key, state (waiting, working, in_review, local, merged, quiet), its sessions, pull requests, commit count and the folders it changed. Empty until collecting is turned on for the repository in Settings.",
@@ -696,6 +733,125 @@ pub const TOOLS: &[Tool] = &[
         read_only: false,
         destructive: true,
         run: super::terminal::close,
+    },
+    Tool {
+        name: "device_list",
+        title: "List devices",
+        description: "The iOS simulators, Android emulators and Android devices this Mac sees, with which are booted and which one the feature is attached to. Agents can't boot a device: when none is running, ask the person to boot one in the feature's Device pane.",
+        schema: || with_id(json!({}), &[]),
+        read_only: true,
+        destructive: false,
+        run: |s, a| super::device::run(s, a, "list"),
+    },
+    Tool {
+        name: "device_attach",
+        title: "Attach a device",
+        description: "Attaches the feature to a booted device by id or name (the only booted one when left out). The person watches it live in the feature's Device pane and can take over. Then call device_snapshot.",
+        schema: || with_id(json!({ "device": { "type": "string", "description": "A device id or name from device_list." } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::device::run(s, a, "attach"),
+    },
+    Tool {
+        name: "device_snapshot",
+        title: "Snapshot the screen",
+        description: "The device's screen as an accessibility tree, one line per element: role, label, value and a ref like [ref=e3]. Act on elements by ref with device_tap, so you don't need to see the picture. Refs change when the screen does; take a snapshot again after acting. `interactive` keeps only controls.",
+        schema: || with_id(json!({ "interactive": { "type": "boolean" } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: |s, a| super::device::run(s, a, "snapshot"),
+    },
+    Tool {
+        name: "device_tap",
+        title: "Tap",
+        description: "Taps an element by `target` (a ref from device_snapshot like e3, or its exact label) or a position: `x` and `y` from 0 to 1, measured from the top left of the screen as it is turned now. `hold_ms` makes it a long press.",
+        schema: || with_id(json!({ "target": { "type": "string" }, "x": { "type": "number", "minimum": 0, "maximum": 1 }, "y": { "type": "number", "minimum": 0, "maximum": 1 }, "hold_ms": { "type": "integer", "minimum": 300, "maximum": 10000 } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::device::run(s, a, "tap"),
+    },
+    Tool {
+        name: "device_type",
+        title: "Type",
+        description: "Types text at the focused field; tap the field first. Press enter with device_button.",
+        schema: || with_id(json!({ "text": { "type": "string" } }), &["text"]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::device::run(s, a, "type"),
+    },
+    Tool {
+        name: "device_gesture",
+        title: "Gesture",
+        description: "A swipe from (x1, y1) to (x2, y2) in 0..1 positions (kind swipe, `duration_ms` for a slow drag), or a long press at x, y (kind long_press). kind pinch answers that idb and adb can't send two fingers.",
+        schema: || {
+            with_id(
+                json!({
+                    "kind": { "type": "string", "enum": ["swipe", "long_press", "pinch"] },
+                    "x1": { "type": "number" }, "y1": { "type": "number" }, "x2": { "type": "number" }, "y2": { "type": "number" },
+                    "x": { "type": "number" }, "y": { "type": "number" },
+                    "duration_ms": { "type": "integer", "minimum": 50, "maximum": 5000 },
+                    "scale": { "type": "number" }
+                }),
+                &[],
+            )
+        },
+        read_only: false,
+        destructive: false,
+        run: super::device::gesture,
+    },
+    Tool {
+        name: "device_button",
+        title: "Press a button",
+        description: "Presses a hardware button: home, lock, enter and backspace on both; back, recents, volume_up, volume_down and menu on Android; side and siri on a simulator.",
+        schema: || with_id(json!({ "name": { "type": "string" } }), &["name"]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::device::run(s, a, "button"),
+    },
+    Tool {
+        name: "device_rotate",
+        title: "Rotate",
+        description: "Turns the device to portrait or landscape (the other one when `to` is left out). Android only: simctl and idb can't turn a simulator.",
+        schema: || with_id(json!({ "to": { "type": "string", "enum": ["portrait", "landscape"] } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::device::run(s, a, "rotate"),
+    },
+    Tool {
+        name: "device_open_url",
+        title: "Open a URL",
+        description: "Opens a web address or an app deep link (myapp://path) on the device.",
+        schema: || with_id(json!({ "url": { "type": "string" } }), &["url"]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::device::run(s, a, "open_url"),
+    },
+    Tool {
+        name: "device_install",
+        title: "Install a build",
+        description: "Installs a built .app (simulator) or .apk from the feature folder and starts it when its bundle id can be read. Start an installed app with `app` instead of `path`.",
+        schema: || with_id(json!({ "path": { "type": "string", "description": "The build, relative to the feature folder or absolute." }, "app": { "type": "string", "description": "A bundle id or package name to start, like com.acme.shop." } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| if a.get("path").is_some() { super::device::run(s, a, "install") } else { super::device::run(s, a, "launch") },
+    },
+    Tool {
+        name: "device_screenshot",
+        title: "Screenshot the device",
+        description: "Saves a picture of the device's screen and answers with its path (`path` to choose where; `inline: true` also returns the image).",
+        schema: || with_id(json!({ "path": { "type": "string" }, "inline": { "type": "boolean" } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: super::device::screenshot,
+    },
+    Tool {
+        name: "device_wait",
+        title: "Wait for the screen",
+        description: "Waits until `text` shows on the device's screen, or until `gone` is no longer there (default 10 seconds, at most 60).",
+        schema: || with_id(json!({ "text": { "type": "string" }, "gone": { "type": "string" }, "timeout_seconds": { "type": "number", "minimum": 0.2, "maximum": 60 } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: |s, a| super::device::run(s, a, "wait"),
     },
     Tool {
         name: "guide",
@@ -1289,6 +1445,50 @@ fn tidy_lines(v: &Value) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+fn list_domains(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    match args["find"].as_str().map(str::trim).filter(|q| !q.is_empty()) {
+        Some(query) => {
+            let v = s.call(Request::DomainsSearch { repo, query: query.to_string(), limit: Some(30) })?;
+            Ok(Reply::new(show::domain_hits(&v, "Nothing on the domain map matches."), v))
+        }
+        None => {
+            let v = s.call(Request::DomainsGet { repo })?;
+            Ok(Reply::new(show::domains(&v), v))
+        }
+    }
+}
+
+fn get_domain(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let text = |key: &str| args[key].as_str().map(str::trim).filter(|v| !v.is_empty()).map(String::from);
+    let v = s.call(Request::DomainsDomain { repo, id: text("domain").unwrap_or_default(), query: text("find"), method: text("method"), offset: args["offset"].as_u64().map(|o| o as u32) })?;
+    Ok(Reply::new(show::domain(&v), v))
+}
+
+fn find_endpoint(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let path = args["path"].as_str().unwrap_or_default().trim().to_string();
+    let method = args["method"].as_str().map(|m| m.trim().to_uppercase()).filter(|m| !m.is_empty());
+    let query = match &method {
+        Some(m) => format!("{m} {path}"),
+        None => path.clone(),
+    };
+    let hits = s.call(Request::DomainsSearch { repo: repo.clone(), query, limit: Some(30) })?;
+    let endpoints: Vec<&Value> = hits.as_array().into_iter().flatten().filter(|h| h["kind"] == "endpoint").collect();
+    let exact: Vec<&Value> = endpoints.iter().copied().filter(|h| h["path"].as_str().is_some_and(|p| p.trim_end_matches('/').eq_ignore_ascii_case(path.trim_end_matches('/')))).collect();
+    match (exact.as_slice(), endpoints.as_slice()) {
+        ([one], _) | ([], [one]) => {
+            let v = s.call(Request::DomainsEndpoint { repo, method: one["method"].as_str().unwrap_or_default().to_string(), path: one["path"].as_str().unwrap_or_default().to_string() })?;
+            Ok(Reply::new(show::endpoint(&v), v))
+        }
+        _ => {
+            let list = json!(endpoints);
+            Ok(Reply::new(show::domain_hits(&list, "No endpoint has that path."), list))
+        }
+    }
 }
 
 fn get_context(s: &mut Session, args: &Value) -> Result<Reply, Fail> {

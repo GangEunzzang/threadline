@@ -3,6 +3,7 @@ mod attempts;
 mod browser;
 mod client;
 mod context_hook;
+mod device;
 mod fail;
 mod hook;
 mod live;
@@ -185,6 +186,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["wait", ..] => &["any", "checks"],
         ["map", ..] => &["wait", "all", "failing", "out-of-date"],
         ["browser", rest @ ..] => browser::flags(rest.first().copied()),
+        ["device", rest @ ..] => device::flags(rest.first().copied()),
         ["tidy", ..] => &["wait", "all"],
         ["attempts", ..] => &["wait"],
         ["handoff", ..] => &["draft", "keep-running"],
@@ -243,6 +245,43 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             };
             let v = ctx.call(Request::ThreadsGet { repo, id })?;
             Ok(Out::new(v.clone(), show::thread(&v)))
+        }
+        ["domains"] | ["domains", "list"] => {
+            let repo = ctx.repo()?;
+            let v = ctx.call(Request::DomainsGet { repo })?;
+            Ok(Out::new(v.clone(), show::domains(&v)))
+        }
+        ["domains", "show", id] => {
+            let repo = ctx.repo()?;
+            let offset = ctx.args.value("offset").and_then(|o| o.parse().ok());
+            let v = ctx.call(Request::DomainsDomain { repo, id: id.to_string(), query: ctx.args.value("find").map(String::from), method: ctx.args.value("method").map(String::from), offset })?;
+            Ok(Out::new(v.clone(), show::domain(&v)))
+        }
+        ["domains", "find", query @ ..] if !query.is_empty() => {
+            let repo = ctx.repo()?;
+            let v = ctx.call(Request::DomainsSearch { repo, query: query.join(" "), limit: Some(30) })?;
+            Ok(Out::new(v.clone(), show::domain_hits(&v, "Nothing on the domain map matches.")))
+        }
+        ["endpoint", path] | ["endpoint", _, path] => {
+            let repo = ctx.repo()?;
+            let method = match ctx.args.words.as_slice() {
+                [_, m, _] => Some(m.to_uppercase()),
+                _ => ctx.args.value("method").map(|m| m.to_uppercase()),
+            };
+            let query = match &method {
+                Some(m) => format!("{m} {path}"),
+                None => path.to_string(),
+            };
+            let hits = ctx.call(Request::DomainsSearch { repo: repo.clone(), query, limit: Some(30) })?;
+            let endpoints: Vec<&Value> = hits.as_array().into_iter().flatten().filter(|h| h["kind"] == "endpoint").collect();
+            let exact: Vec<&Value> = endpoints.iter().copied().filter(|h| h["path"].as_str().is_some_and(|p| p.trim_end_matches('/').eq_ignore_ascii_case(path.trim_end_matches('/')))).collect();
+            match (exact.as_slice(), endpoints.as_slice()) {
+                ([one], _) | ([], [one]) => {
+                    let v = ctx.call(Request::DomainsEndpoint { repo, method: one["method"].as_str().unwrap_or_default().to_string(), path: one["path"].as_str().unwrap_or_default().to_string() })?;
+                    Ok(Out::new(v.clone(), show::endpoint(&v)))
+                }
+                _ => Ok(Out::new(hits.clone(), show::domain_hits(&json!(endpoints), "No endpoint has that path."))),
+            }
         }
         ["ci"] => {
             let repo = ctx.repo()?;
@@ -309,6 +348,13 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             let id = place::feature(ctx.args.value("feature")).map_err(no_feature)?;
             let repo = ctx.repo()?;
             let reply: tl_core::agent_browser::BrowserReply = parse(ctx.call(Request::AgentBrowserRun { repo, id, cmd, you: None })?)?;
+            Ok(Out::new(json!({ "text": reply.text, "data": reply.data }), reply.text))
+        }
+        ["device", rest @ ..] => {
+            let cmd = device::parse(rest, &ctx.args)?;
+            let id = place::feature(ctx.args.value("feature")).map_err(no_feature)?;
+            let repo = ctx.repo()?;
+            let reply: tl_core::device::DeviceReply = parse(ctx.call(Request::DeviceRun { repo, id, cmd, you: None })?)?;
             Ok(Out::new(json!({ "text": reply.text, "data": reply.data }), reply.text))
         }
         ["workers", ..] => workers(ctx),

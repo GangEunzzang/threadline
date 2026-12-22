@@ -73,6 +73,9 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `get_ready_status` | What map runs wait for on this Mac | — |
 | `work_threads` | Work collected outside Threadline (agent sessions in other terminals, commits, pull requests), grouped by issue key, branch or pull request; `find` narrows it to an issue key, a pull request number or address, or text | `threadline threads` / `threads find <key>` |
 | `work_thread` | One collected thread: what was asked in each session, its commits, pull requests, changed folders and timeline | `threadline threads show <key>` |
+| `list_domains` | A backend's domain map read from its code: areas of domains with their folders and endpoint, table, doc and recent-commit counts; `find` searches domains by name, endpoints by path and tables by name | `threadline domains`, `threadline domains find <text>` |
+| `get_domain` | One domain: endpoints (method, full path, handler file and line, guards, models; 100 a page, narrowed by `find` and `method`), tables with relations, jobs, docs, recent commits and tests | `threadline domains show <id>` |
+| `find_endpoint` | The endpoint that answers a path, whatever its parameters are called: its domain, handler, guards, models with where they are defined, and docs that mention it | `threadline endpoint [METHOD] <path>` |
 | `work_report` | A report of what was done, what is in progress and what is next for a period (`this_week`, `last_week`, `since_last`, or `from` and `to` days), for one repository or `all`, as Markdown: Threadline's features and collected work together, each with a sentence, its pull requests and state | `threadline report last-week` |
 | `pr_checks` | Remote CI of a pull request: its checks and, when one failed, the failing step, the failed tests and the end of the job's log; without `pr`, your open pull requests with their state | `threadline ci <pr>` |
 | `tidy_suggestions` | Clean-ups of the map and docs index waiting for review | `threadline tidy` |
@@ -95,6 +98,13 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `browser_tabs` | List, open, switch and close tabs | `threadline browser tabs` / `tab new` / `tab switch 2` |
 | `browser_eval` | Run JavaScript on the app under development (localhost or the preview only) | `threadline browser eval "document.title"` |
 | `browser_close` | Close the feature's browser | `threadline browser close` |
+| `device_list` / `device_attach` | Simulators, emulators and devices on this Mac; attach a booted one | `threadline device list` / `device attach [name]` |
+| `device_snapshot` | The screen as an accessibility tree with refs (`e3`) to tap | `threadline device snapshot [--interactive]` |
+| `device_tap` / `device_gesture` | Tap a ref, a label or a 0..1 position; swipe or long-press | `threadline device tap e3` / `swipe 0.5 0.8 0.5 0.2` |
+| `device_type` / `device_button` | Type at the focused field; press home, lock, back, recents, volume, enter | `threadline device type "12.50"` / `button home` |
+| `device_rotate` / `device_open_url` | Turn an Android device; open an address or an app link | `threadline device rotate landscape` / `open myapp://x` |
+| `device_install` | Install a build from the feature folder and start it, or start an app by id | `threadline device install <path>` / `launch <app id>` |
+| `device_screenshot` / `device_wait` | Save a picture (`inline: true` returns it); wait for text to show or go | `threadline device screenshot /tmp/a.png` / `wait --text "Saved"` |
 | `terminal_list` | The feature's terminal panes: id, tab, kind, title, state, focus | `threadline terminal list FEAT-3` |
 | `terminal_create` / `terminal_split` | A new shell (or agent) tab; split a pane right or down | `threadline terminal create FEAT-3` / `terminal split [pane] down` |
 | `terminal_send` | Type text and Enter into a pane; answers with `end` | `threadline terminal send <pane> "npm test"` |
@@ -150,6 +160,30 @@ and reading still works. Ask them, or wait, then carry on.
 Take a snapshot before acting and again after the page changes; refs stay the same while an element is on the page.
 A ref or a CSS selector works wherever an element is asked for. `eval` runs only on localhost or the preview's
 address. Over MCP the same commands are the `browser_*` tools with `id` for the feature.
+
+## Test the app on a simulator or emulator
+
+Each feature can attach one booted iOS simulator, Android emulator or Android device. The person sees it live in the
+feature's **Device** pane with a log of what you did, and can take over; while they drive, actions answer `rejected`
+and looking still works. You can't boot a device: when none is running, ask the person to boot one in the pane.
+
+    threadline device list                        # what is there, and which are booted
+    threadline device attach                      # the only booted one, or: attach "iPhone 17 Pro"
+    threadline device snapshot --interactive      # - TextField "Amount" [ref=e3]  - Button "Add expense" [ref=e4]
+    threadline device tap e3                      # or an exact label: tap "Add expense"; or a position: tap 0.5 0.73
+    threadline device type "12.50"
+    threadline device button enter                # home, lock, enter, backspace; Android also back, recents, volume_up
+    threadline device wait --text "Saved 12.50"
+    threadline device screenshot /tmp/budget.png  # and: record /tmp/flow.mp4 --seconds 8
+
+- Take a snapshot before acting and again after the screen changes: refs point into the last snapshot. Positions are
+  0..1 from the top left of the screen as it is turned now, so the same numbers work on every device size.
+- `swipe x1 y1 x2 y2 [--duration ms]` scrolls and drags; `press` (or `tap --hold ms`) is a long press.
+- `open <url>` opens a web address or an app link; `install <path>` puts a built `.app` or `.apk` from the feature
+  folder on the device and starts it when its id can be read; `launch <app id>` starts an installed app.
+- `rotate` works on Android only, and nothing can pinch: `simctl`, `idb` and `adb` send one finger at a time. The
+  answer says so; use the app's own controls or ask the person.
+- Over MCP the same commands are the `device_*` tools with `id` for the feature.
 
 ## Run commands in the feature's terminals
 
@@ -295,6 +329,8 @@ arrives as your next message. When you are done, end with a short summary of wha
     threadline map run --all --wait    run every screen, one after another (--failing, --out-of-date)
     threadline threads find ENG-12     work collected outside Threadline for an issue key, #pr, a pull request address or text (threadline threads lists all)
     threadline threads show ENG-12     one collected thread: sessions with what was asked, commits, pull requests, changed folders
+    threadline domains                 a backend's domains with endpoint, table and doc counts (domains show <id>, domains find <text>)
+    threadline endpoint POST /orders   the endpoint behind a path: handler file and line, guards, models
     threadline report last-week        done, in progress and next from features and collected work, as Markdown (--plain, --all, --from 2026-03-02 --to 2026-03-08; --mark remembers where it ended for since-last)
     threadline ci 214                  remote CI of a pull request: what failed, the failing step and the end of its log (exit 1 when it failed; without a number: the pull request of the branch you are on)
     threadline tidy run --wait         ask the agent for clean-ups of the map and docs index, then list them (threadline tidy)
@@ -304,6 +340,8 @@ arrives as your next message. When you are done, end with a short summary of wha
     threadline handoff FEAT-4 --to codex  hand off with a written note (--draft prints it, --note-file sends yours)
     threadline browser open [url]      the feature's headless browser: open, goto, back, reload, snapshot, click, fill,
                                        type, select, press, scroll, screenshot, console, network, wait, tabs, tab, eval, close
+    threadline device attach [name]    the feature's simulator, emulator or device: list, attach, detach, snapshot, tap, press,
+                                       swipe, type, button, rotate, open, install, launch, screenshot, record, wait
     threadline terminal create FEAT-4  a new shell in the feature's folder (--agent claude|codex, --title); prints its pane
     threadline terminal list FEAT-4    terminals open in the feature's folder
     threadline terminal split [pane] [right|down]   split a pane (the focused one by default)

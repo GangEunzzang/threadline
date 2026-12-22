@@ -65,7 +65,7 @@ export default {
       await t.page.locator("body").click({ position: { x: 700, y: 10 } });
       await t.page.keyboard.press("ControlOrMeta+k");
       await t.see(palette(t, "명령 팔레트"));
-      await t.see(t.page.getByPlaceholder("기능, 화면, 문서, 페이지, 동작 검색…"));
+      await t.see(t.page.getByPlaceholder("기능, 화면, API, 문서, 페이지, 동작 검색…"));
       const text = await palette(t, "명령 팔레트").innerText();
       const english = ["Go to", "Actions", "Settings", "New feature"].filter((w) => text.includes(w));
       if (english.length) throw new Error(`English in the Korean palette: ${english.join(", ")}`);
@@ -111,6 +111,32 @@ export default {
       await search(t).fill("deploy");
       await t.tap(palette(t).getByRole("option", { name: /^Deploy\s*Doc/ }).first());
       await t.see(t.page.getByRole("heading", { name: "Deploy" }));
+    });
+  },
+
+  "Find a domain then an endpoint then a table from ⌘K": async (t) => {
+    await t.open(t.fixture("ledger"), { name: "map" });
+    await t.see(t.page.getByRole("heading", { name: "8 domains" }), 30_000);
+    await t.step("An endpoint by its path opens in its domain", async () => {
+      await openPalette(t);
+      await search(t).fill("/staff/payments");
+      const hit = palette(t).getByRole("option", { name: /POST \/api\/v1\/staff\/payments\/\{payment_id\}\/refund/ });
+      await t.see(hit);
+      await t.tap(hit);
+      await t.see(t.page.getByRole("heading", { name: "Payments", exact: true }));
+      await t.see(t.page.getByRole("complementary", { name: "POST /api/v1/staff/payments/{payment_id}/refund" }).getByText("refund_payment").first());
+    });
+    await t.step("A domain by name", async () => {
+      await openPalette(t);
+      await search(t).fill("invoic");
+      await t.tap(palette(t).getByRole("option", { name: /^Invoices/ }).first());
+      await t.see(t.page.getByRole("heading", { name: "Invoices", exact: true }));
+    });
+    await t.step("A table by name", async () => {
+      await openPalette(t);
+      await search(t).fill("payment_methods");
+      await t.tap(palette(t).getByRole("option", { name: /payment_methods/ }).first());
+      await t.see(t.page.getByRole("heading", { name: "Payment methods", exact: true }));
     });
   },
 };

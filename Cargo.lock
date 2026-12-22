@@ -4721,6 +4721,7 @@ name = "threadline-desktop"
 version = "0.1.0"
 dependencies = [
  "dirs",
+ "png",
  "serde",
  "serde_json",
  "tauri",
@@ -4909,6 +4910,7 @@ dependencies = [
  "tl-computer",
  "tl-core",
  "tl-deploy",
+ "tl-device",
  "tl-git",
  "tl-integrations",
  "tl-keychain",
@@ -4923,6 +4925,15 @@ dependencies = [
 name = "tl-deploy"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
+ "tl-core",
+]
+
+[[package]]
+name = "tl-device"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
  "serde_json",
  "tl-core",
 ]

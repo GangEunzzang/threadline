@@ -305,7 +305,11 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         ),
         Request::MapPrototype { repo } => json(repos.get(&repo)?.prototype().map_err(e)?),
         Request::MapPrototypeExport { repo, path } => json(repos.get(&repo)?.export_prototype(&path).map_err(e)?),
-        Request::MapFollow { repo } => json(repos.get(&repo)?.follow_code().map_err(e)?),
+        Request::MapFollow { repo } => {
+            let app = repos.get(&repo)?;
+            app.follow_domains();
+            json(app.follow_code().map_err(e)?)
+        }
         Request::MapUndoUpdate { repo, id } => json(repos.get(&repo)?.undo_map_update(id).map_err(e)?),
         Request::MapSeenUpdate { repo, id } => json(repos.get(&repo)?.seen_map_update(id).map_err(e)?),
         Request::MapResolveRemoved { repo, screen, remove } => json(repos.get(&repo)?.resolve_removed(&screen, remove).map_err(e)?),
@@ -407,6 +411,14 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DocsReviewed { repo, path } => json(repos.get(&repo)?.mark_doc_reviewed(&path).map_err(e)?),
         Request::DocsUpdate { repo, path } => json(repos.get(&repo)?.update_doc(&path).map_err(e)?),
         Request::DocsSort { repo } => json(repos.get(&repo)?.sort_docs().map_err(e)?),
+        Request::DomainsGet { repo } => json(repos.get(&repo)?.domains_view().map_err(e)?),
+        Request::DomainsDomain { repo, id, query, method, offset } => json(repos.get(&repo)?.domain_page(&id, query.as_deref().unwrap_or_default(), method.as_deref(), offset.unwrap_or(0)).map_err(e)?),
+        Request::DomainsEndpoint { repo, method, path } => json(repos.get(&repo)?.endpoint_detail(&method, &path).map_err(e)?),
+        Request::DomainsSource { repo, path, line } => json(repos.get(&repo)?.domain_source(&path, line).map_err(e)?),
+        Request::DomainsSearch { repo, query, limit } => json(repos.get(&repo)?.search_domains(&query, limit.unwrap_or(20))),
+        Request::DomainsEdit { repo, edit } => json(repos.get(&repo)?.edit_domains(&edit).map_err(e)?),
+        Request::DomainsRescan { repo } => json(repos.get(&repo)?.rescan_domains().map_err(e)?),
+        Request::DomainsSeen { repo, id } => json(repos.get(&repo)?.seen_domain_update(id).map_err(e)?),
         Request::RulesGet { repo } => json(repos.get(&repo)?.rules_view().map_err(e)?),
         Request::RulesRead { repo, path } => json(repos.get(&repo)?.rules_read(&path).map_err(e)?),
         Request::RulesConsent { repo, folder, allow } => json(repos.get(&repo)?.rules_consent(&folder, allow).map_err(e)?),
@@ -639,6 +651,25 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             json(())
         }
         Request::AgentBrowserFrame { repo, id, after } => json(repos.browsers.frame(&repo, id.as_str(), after)),
+        Request::DeviceGet { repo, id, look } => {
+            let dir = repos.get(&repo)?.files_dir(&id).map_err(e)?;
+            let mut state = repos.devices.state(&repo, id.as_str(), &dir, look.unwrap_or(false));
+            if let Some(d) = state.attached.as_ref().filter(|d| look.unwrap_or(false) && (d.platform == tl_core::device::DevicePlatform::Android || state.can.input)) {
+                state.stream = tl_project::device_video_stream(&d.id);
+            }
+            json(state)
+        }
+        Request::DeviceRun { repo, id, cmd, you } => {
+            let dir = repos.get(&repo)?.files_dir(&id).map_err(e)?;
+            let by = if you.unwrap_or(false) { tl_core::agent_browser::BrowserActor::You } else { tl_core::agent_browser::BrowserActor::Agent };
+            json(repos.devices.run(&repo, id.as_str(), &cmd, by, &dir)?)
+        }
+        Request::DeviceInput { repo, id, input } => json(repos.devices.input(&repo, id.as_str(), &input)?),
+        Request::DeviceControl { repo, id, you } => {
+            repos.devices.control(&repo, id.as_str(), you);
+            json(())
+        }
+        Request::DeviceFrame { repo, id, after } => json(repos.devices.frame(&repo, id.as_str(), after)),
         Request::CaptureGet { repo } => json(repos.capture_view(&repo)?),
         Request::CaptureSet { repo, settings } => json(repos.capture_set(&repo, settings)?),
         Request::CaptureCollect { repo } => {

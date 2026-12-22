@@ -356,10 +356,13 @@ mod tests {
 }
 mod issues;
 pub use issues::Trackers;
+pub mod domains;
 mod map;
+
 pub use map::LocalMaps;
 mod pixels;
 mod device_video;
+pub use device_video::stream as device_video_stream;
 mod runs;
 pub use runs::LocalRuns;
 

@@ -19,4 +19,8 @@ debounce_secs: number,
 /**
  * A daily brief at this many minutes after local midnight, to the same places.
  */
-brief_at: number | null, };
+brief_at: number | null, 
+/**
+ * Nothing is sent until this time, like quiet hours you start by hand.
+ */
+paused_until_ms: number | null, };

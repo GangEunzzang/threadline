@@ -551,6 +551,48 @@ pub enum Request {
     /// Turns these proposals down for good.
     #[serde(rename = "tidy.reject")]
     TidyReject { repo: String, ids: Vec<String> },
+    /// A backend's domain map: areas of domains with their endpoint, table, doc and recent-work counts.
+    #[serde(rename = "domains.get")]
+    DomainsGet { repo: String },
+    /// One domain with a page of 100 endpoints from `offset`, filtered by text and HTTP method.
+    #[serde(rename = "domains.domain")]
+    DomainsDomain {
+        repo: String,
+        id: String,
+        #[serde(default)]
+        #[ts(optional)]
+        query: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        method: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        offset: Option<u32>,
+    },
+    /// One endpoint by method and full path.
+    #[serde(rename = "domains.endpoint")]
+    DomainsEndpoint { repo: String, method: String, path: String },
+    /// The lines of a repository file around a line: a handler, an entity or a task.
+    #[serde(rename = "domains.source")]
+    DomainsSource { repo: String, path: String, line: u32 },
+    /// Domains by name, endpoints by path and tables by name.
+    #[serde(rename = "domains.search")]
+    DomainsSearch {
+        repo: String,
+        query: String,
+        #[serde(default)]
+        #[ts(optional)]
+        limit: Option<u32>,
+    },
+    /// Renames, moves, merges or splits a domain by hand.
+    #[serde(rename = "domains.edit")]
+    DomainsEdit { repo: String, edit: tl_core::domains::DomainEdit },
+    /// Reads the code again now.
+    #[serde(rename = "domains.rescan")]
+    DomainsRescan { repo: String },
+    /// Closes an update's note; 0 closes all of them.
+    #[serde(rename = "domains.seen")]
+    DomainsSeen { repo: String, id: u32 },
     /// Drafts starter docs for a repository with none.
     #[serde(rename = "docs.start")]
     DocsStart { repo: String },
@@ -1063,6 +1105,21 @@ pub enum Request {
     /// The newest picture of the active tab after `after`, or null when there's none newer.
     #[serde(rename = "agent_browser.frame")]
     AgentBrowserFrame { repo: String, id: FeatureId, #[ts(type = "number")] after: u64 },
+    /// The feature's device (simulator, emulator or Android device) as its pane shows it. Only with `look` are the Mac's tools asked which devices there are.
+    #[serde(rename = "device.get")]
+    DeviceGet { repo: String, id: FeatureId, #[serde(default)] #[ts(optional)] look: Option<bool> },
+    /// Runs one device command; `you` when the person did it from the pane.
+    #[serde(rename = "device.run")]
+    DeviceRun { repo: String, id: FeatureId, cmd: tl_core::device::DeviceCmd, #[serde(default)] #[ts(optional)] you: Option<bool> },
+    /// A tap, a swipe or typing from the person on the live picture.
+    #[serde(rename = "device.input")]
+    DeviceInput { repo: String, id: FeatureId, input: tl_core::device::DeviceInput },
+    /// `you: true` takes over from agents, `false` hands the device back.
+    #[serde(rename = "device.control")]
+    DeviceControl { repo: String, id: FeatureId, you: bool },
+    /// The newest picture of the device's screen after `after`, or none when nothing changed.
+    #[serde(rename = "device.frame")]
+    DeviceFrame { repo: String, id: FeatureId, #[ts(type = "number")] after: u64 },
     /// Every agent CLI: the native drivers, the presets and the person's own, with where each was found.
     #[serde(rename = "agents.clis")]
     AgentsClis,
@@ -1340,6 +1397,8 @@ pub enum DaemonEvent {
     TermAgent { pane: String, status: Option<tl_core::term_agent::TermAgentStatus> },
     /// A feature's agent browser changed: a page, a tab, its log or who's in control.
     AgentBrowser { repo: String, id: String },
+    /// A feature's device changed: attached, its log or who's in control.
+    Device { repo: String, id: String },
     /// A feature's terminal panes changed outside the window: an agent or the command line opened, split, named or closed one.
     TermLayout { repo: String, id: String },
     /// What is collected for a repository from outside Threadline changed: a session, its state, or the threads.
@@ -1392,7 +1451,7 @@ impl Request {
 
     /// Typing and resizing must reach a terminal in the order they were sent.
     pub fn ordered(&self) -> bool {
-        matches!(self, Request::TermWrite { .. } | Request::TermResize { .. } | Request::AccountsPaneWrite { .. } | Request::AccountsPaneResize { .. } | Request::AgentBrowserInput { .. })
+        matches!(self, Request::TermWrite { .. } | Request::TermResize { .. } | Request::AccountsPaneWrite { .. } | Request::AccountsPaneResize { .. } | Request::AgentBrowserInput { .. } | Request::DeviceInput { .. })
     }
 }
 

@@ -11,7 +11,7 @@ import { grouped, reviewState, type TidyOp } from "./model";
 import styles from "./Tidy.module.css";
 
 type Key =
-  | "tidy" | "tidying" | "one" | "many" | "title" | "help" | "map" | "docs" | "accept" | "reject" | "acceptAll" | "close" | "again" | "looking" | "lookingLong"
+  | "tidy" | "tidying" | "one" | "many" | "title" | "help" | "map" | "domains" | "docs" | "accept" | "reject" | "acceptAll" | "close" | "again" | "looking" | "lookingLong"
   | "emptyTitle" | "emptyBody" | "neverTitle" | "neverBody" | "start" | "failedTitle" | "retry" | "noAgentTitle" | "noAgentBody" | "openAgents" | "noMapTitle" | "noMapBody" | "openMap"
   | "applied" | "appliedSkipped" | "ran" | "moving" | TidyOp;
 
@@ -60,6 +60,11 @@ const text: Dict<Key> = {
     move_doc: "Move to area",
     obsolete_doc: "Mark obsolete",
     repurpose_doc: "Change purpose",
+    domains: "Domains",
+    rename_domain: "Rename domain",
+    move_domain: "Move to area",
+    merge_domains: "Merge domains",
+    split_domain: "Split domain",
   },
   ko: {
     tidy: "정리",
@@ -105,6 +110,11 @@ const text: Dict<Key> = {
     move_doc: "영역으로 이동",
     obsolete_doc: "더 이상 맞지 않음 표시",
     repurpose_doc: "목적 변경",
+    domains: "도메인",
+    rename_domain: "도메인 이름 변경",
+    move_domain: "영역으로 이동",
+    merge_domains: "도메인 합치기",
+    split_domain: "도메인 나누기",
   },
 };
 
@@ -120,6 +130,10 @@ const opIcon: Record<TidyOp, IconName> = {
   move_doc: "folder",
   obsolete_doc: "clock",
   repurpose_doc: "bookmark",
+  rename_domain: "edit",
+  move_domain: "folder",
+  merge_domains: "stack",
+  split_domain: "splitRight",
 };
 
 export function useTidy(repo: string) {
@@ -200,7 +214,7 @@ function Row({ p, busy, onAccept, onReject }: { p: TidyProposal; busy: boolean; 
             {p.after}
           </span>
         </div>
-        {p.also.length > 0 && op === "split_area" && <div className={styles.reason}>{t("moving", { names: p.also.join(", ") })}</div>}
+        {p.also.length > 0 && (op === "split_area" || op === "split_domain" || op === "merge_domains") && <div className={styles.reason}>{t("moving", { names: p.also.join(", ") })}</div>}
         {p.reason && <div className={styles.reason}>{p.reason}</div>}
       </div>
       <span className={styles.rowActions}>
