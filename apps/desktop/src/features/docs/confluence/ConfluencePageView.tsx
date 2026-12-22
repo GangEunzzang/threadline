@@ -86,5 +86,5 @@ export function ConfluenceTree({ view, selected, onOpen }: { view: ConfluenceVie
   const t = useT(text);
   const tree = useMemo(() => confluenceTree(view), [view]);
   const site = view.connection.site?.replace(/^https?:\/\//, "").replace(/\.atlassian\.net$/, "");
-  return <PageTree label={t("confluence")} name={site ? `${t("confluence")} · ${site}` : t("confluence")} tree={tree} count={view.docs.length} store="threadline.docs.confluence.open" selected={selected} database={null} onOpen={onOpen} onDatabase={() => undefined} />;
+  return <PageTree label={t("confluence")} name={site ? `${t("confluence")} · ${site}` : t("confluence")} mark={<span className={styles.treeMark} aria-hidden>C</span>} tree={tree} count={view.docs.length} store="threadline.docs.confluence.open" selected={selected} database={null} onOpen={onOpen} onDatabase={() => undefined} />;
 }

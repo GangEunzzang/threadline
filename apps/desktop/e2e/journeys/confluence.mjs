@@ -34,10 +34,12 @@ const synced = (t, before) => t.until(async () => {
   return !v.syncing && v.synced_ms && v.synced_ms !== before && v;
 }, { what: "the sync to end" });
 
+const pane = (t) => t.page.locator("#settings-confluence");
+
 async function openPane(t) {
-  await t.nav("Docs");
-  await t.tap(t.page.getByRole("button", { name: "Confluence", exact: true }));
-  await t.see(t.page.getByRole("heading", { name: "Confluence", exact: true }));
+  await t.nav("Settings");
+  await pane(t).scrollIntoViewIfNeeded();
+  await t.see(pane(t).getByRole("heading", { name: "Confluence", exact: true }));
 }
 
 async function connect(t) {
@@ -47,7 +49,7 @@ async function connect(t) {
 
 async function pick(t, titles) {
   const before = (await view(t)).synced_ms;
-  await t.tap(t.page.getByRole("button", { name: "Add spaces or pages" }));
+  await t.tap(pane(t).getByRole("button", { name: "Add spaces or pages" }));
   for (const title of titles) await t.tap(t.page.getByRole("checkbox", { name: new RegExp(`^${title} (Space|Page)`) }));
   await t.tap(t.page.getByRole("button", { name: titles.length === 1 ? "Add 1" : `Add ${titles.length}` }));
   return synced(t, before);
@@ -137,7 +139,7 @@ export default {
   "Read a Confluence space as its page tree": async (t) => {
     const site = await serverFor(t.name);
     const ids = seed(site);
-    await t.step("Docs → Confluence: pick the Engineering space", async () => {
+    await t.step("Settings → Confluence: pick the Engineering space", async () => {
       await t.open(t.fixture());
       await connect(t);
       await openPane(t);
@@ -145,9 +147,12 @@ export default {
       const v = await pick(t, ["Engineering"]);
       if (v.docs.length !== 5) throw new Error(`read ${v.docs.length} pages, not 5`);
       await t.see("Space, every page · 5 pages read");
+      await pane(t).scrollIntoViewIfNeeded();
       await shots(t, "pane-space");
     });
-    await t.step("The left nav has the space as Confluence nests it", async () => {
+    await t.step("Docs has the space in the left nav as Confluence nests it, and one line about it", async () => {
+      await t.nav("Docs");
+      await t.see(t.page.getByRole("button", { name: /^Confluence · 5 pages · Synced/ }));
       await t.see(leaf(t, "Engineering home"));
       await t.tap(tree(t).getByRole("button", { name: "Expand Engineering home" }));
       await t.see(leaf(t, "Release plan"));
@@ -184,10 +189,9 @@ export default {
     });
     await t.step("A teammate saves a page again: Sync now brings version 2 and its editor", async () => {
       site.edit(ids.rollback, a.doc(a.panel("warning", [a.p("Roll back first, then page the on-call.")])));
-      await t.tap(t.page.getByRole("button", { name: "Confluence", exact: true }));
       const before = (await view(t)).synced_ms;
       const reads = site.seen.length;
-      await t.tap(t.page.getByRole("button", { name: "Sync now" }));
+      await t.tap(t.page.getByRole("button", { name: "Sync Confluence" }));
       await synced(t, before);
       const bodies = site.seen.slice(reads).filter((r) => /\/api\/v2\/pages\/\d+$/.test(r.path));
       if (bodies.length !== 1) throw new Error(`${bodies.length} pages were read again, not just the one that changed`);
@@ -214,6 +218,7 @@ export default {
       await connect(t);
       await openPane(t);
       await pick(t, ["Engineering"]);
+      await t.nav("Docs");
       await t.tap(tree(t).getByRole("button", { name: "Expand Engineering home" }));
       await t.tap(leaf(t, "Release plan"));
       await t.see(article(t).getByRole("heading", { name: "Release plan", level: 1 }));
@@ -293,9 +298,11 @@ export default {
   "Confluence on a repository with few docs": async (t) => {
     const site = await serverFor(t.name);
     const ids = seed(site);
-    await t.step("A sparse repository: connect from Docs → Confluence", async () => {
+    await t.step("A sparse repository: connect from the Docs strip’s Connect Confluence line", async () => {
       await t.open(t.fixture("pocket"));
-      await openPane(t);
+      await t.nav("Docs");
+      await t.tap(t.page.getByRole("button", { name: "Connect Confluence" }));
+      await t.see(pane(t).getByRole("heading", { name: "Confluence", exact: true }));
       await t.see(row(t).getByText("Not connected"));
       await shots(t, "pocket-pane-off");
       await t.tap(row(t).getByRole("button", { name: "Connect", exact: true }));
@@ -306,7 +313,7 @@ export default {
       await t.see("acme.atlassian.net · Dana Kim · 2 spaces · API token");
     });
     await t.step("Find one page by a word and read it with the pages below it", async () => {
-      await t.tap(t.page.getByRole("button", { name: "Add spaces or pages" }));
+      await t.tap(pane(t).getByRole("button", { name: "Add spaces or pages" }));
       await t.page.getByRole("searchbox", { name: "Search spaces and pages" }).fill("Runbooks");
       await t.tap(t.page.getByRole("checkbox", { name: /^Runbooks Page/ }));
       await t.tap(t.page.getByRole("button", { name: "Add 1" }));
@@ -315,6 +322,7 @@ export default {
       await t.see("Page and the pages below it · 2 pages read");
     });
     await t.step("The tree and the page show beside the repository’s one doc", async () => {
+      await t.nav("Docs");
       await t.tap(leaf(t, "Rollback"));
       await t.see(article(t).getByRole("heading", { name: "Rollback", level: 1 }));
       await t.see(article(t).getByText("make rollback VERSION=previous"));
@@ -336,7 +344,7 @@ export default {
       site.state.limit = 1;
       site.state.retryAfter = 60;
       const before = (await view(t)).synced_ms;
-      await t.tap(t.page.getByRole("button", { name: "Sync now" }));
+      await t.tap(pane(t).getByRole("button", { name: "Sync now" }));
       await t.see("Confluence asked to slow down");
       await t.see("Try again in 60 seconds. What was read so far is kept.");
       await shots(t, "slow-down");
@@ -344,7 +352,7 @@ export default {
       void before;
     });
     await t.step("Try again reads on", async () => {
-      await t.tap(t.page.getByRole("button", { name: "Try again" }));
+      await t.tap(pane(t).getByRole("button", { name: "Try again" }));
       await t.until(async () => !(await view(t)).issue, { what: "the issue to clear" });
     });
     await t.step("A short limit is waited out without a word", async () => {
@@ -357,12 +365,12 @@ export default {
     });
     await t.step("A revoked token: one card, Reconnect opens the form, pages stay", async () => {
       site.state.revoked = true;
-      await t.tap(t.page.getByRole("button", { name: "Sync now" }));
+      await t.tap(pane(t).getByRole("button", { name: "Sync now" }));
       await t.see("Confluence turned the saved token down");
       await shots(t, "revoked");
       if ((await view(t)).docs.length !== 5) throw new Error("pages were dropped by a revoked token");
       site.state.revoked = false;
-      await t.tap(t.page.getByRole("alert").getByRole("button", { name: "Reconnect" }));
+      await t.tap(pane(t).getByRole("alert").getByRole("button", { name: "Reconnect" }));
       await t.page.getByLabel("API token").fill(TOKEN);
       await t.tap(row(t).getByRole("button", { name: "Connect", exact: true }));
       await t.see("acme.atlassian.net · Dana Kim · 2 spaces · API token");
@@ -372,7 +380,7 @@ export default {
       if (v.docs.length !== 6) throw new Error(`${v.docs.length} pages after adding one`);
       site.remove([...site.pages.values()].find((p) => p.title === "On-call").id);
       const before = v.synced_ms;
-      await t.tap(t.page.getByRole("button", { name: "Sync now" }));
+      await t.tap(pane(t).getByRole("button", { name: "Sync now" }));
       await synced(t, before);
       await t.see("A space or page can’t be read");
       await t.see(/“On-call” is gone from Confluence/);

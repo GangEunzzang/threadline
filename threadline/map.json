@@ -2867,6 +2867,8 @@
           "name": "Notion",
           "route": "docs",
           "files": [
+            "apps/desktop/src/features/docs/NewPage.tsx",
+            "apps/desktop/src/features/docs/editor",
             "apps/desktop/src/features/docs/page",
             "apps/desktop/src/shared/notion",
             "crates/tl-app/src/notion.rs",
@@ -2878,7 +2880,7 @@
             {
               "name": "Connect Notion with a token",
               "steps": [
-                "Sidebar → Settings → Docs → Notion",
+                "Sidebar → Settings → Notion",
                 "Connect opens the guided card; Open Notion goes to the integrations page",
                 "Paste a wrong token, then the right one",
                 "Show what the integration can see; share one more page and Check again",
@@ -2892,7 +2894,7 @@
             {
               "name": "Read Notion pages as docs",
               "steps": [
-                "Docs → Notion → Add pages",
+                "Settings → Notion → Add pages",
                 "Search the picker, pick Team handbook and Runbooks",
                 "Open Team handbook in the docs list; Open in Notion",
                 "Search the docs for a word from the page",
@@ -2906,7 +2908,7 @@
             {
               "name": "Notion on a repository with few docs",
               "steps": [
-                "Open the pocket fixture → Docs → Notion",
+                "Open the pocket fixture → Settings → Notion",
                 "Connect with a token in the pane",
                 "Add pages → Runbooks",
                 "Open Restart the worker"
@@ -2932,7 +2934,7 @@
             {
               "name": "Sign in to Notion with a public integration",
               "steps": [
-                "Settings → Docs → Notion → Connect → Sign in with a public integration instead",
+                "Settings → Notion → Connect → Sign in with a public integration instead",
                 "Copy the redirect URL; enter the client ID and secret",
                 "Save and sign in opens Notion's sign-in",
                 "Approve on the stand-in page",
@@ -2945,7 +2947,7 @@
             {
               "name": "Publish docs to Notion with a preview",
               "steps": [
-                "Docs → Notion → Publish to Notion",
+                "Settings → Notion → Publish to Notion",
                 "Switch Docs and Generated reference on and choose Engineering docs",
                 "Review and publish; Cancel; then publish",
                 "Change docs/checkout.md; Publish update from Needs a look",
@@ -2974,7 +2976,7 @@
             {
               "name": "Publish from a repository with few docs",
               "steps": [
-                "Open the pocket fixture → Docs → Notion",
+                "Open the pocket fixture → Settings → Notion",
                 "Switch Docs on and choose the Decision log database",
                 "Review and publish; publish",
                 "Change the README; threadline notion publish README.md --confirm; then the MCP tool with confirm: true"
@@ -3006,6 +3008,55 @@
               "pass_when": "The database is a top-level entry of the Notion tree and opens as a table with its rows; a row opens as a page with its properties; nothing is written into the repository",
               "watch_out": "A database picked on its own has no page above it, so its breadcrumb is just the workspace.",
               "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "Edit a Notion page in place",
+              "steps": [
+                "Open Launch guide and tick a to-do while reading",
+                "Click into the text and type",
+                "Enter, type a new block, then type in it again",
+                "Notion rate-limits, then is unreachable: type, wait, Try again",
+                "The integration is read-only: type, fix, Try again",
+                "A teammate rewrites the page; type; See the difference; Keep mine"
+              ],
+              "pass_when": "A tick while reading and typing in one paragraph each send exactly one update of that block to Notion and nothing else; a new block is appended after its neighbour once, and typing in it again updates that same block; an edit made while Notion rate-limits gets through, and one made while Notion is unreachable waits with Waiting to sync to Notion and goes with Try again; with a read-only integration a card says which capabilities to tick and the edit goes once they are; when a teammate edited the page meanwhile nothing is overwritten, Changed in Notion shows both versions, and Keep mine sends mine while the sub-page stays",
+              "watch_out": "Notion can't move a block or add one before the first, so those are written again with what follows. Sub-pages and databases are never removed with the text around them.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "Edit a Notion row on a repository with few docs",
+              "steps": [
+                "Open the pocket fixture, pick the Release tasks database, open a row",
+                "Click into its text and type"
+              ],
+              "pass_when": "The row's page opens in the editor at the click, the edit reaches Notion as an update of that one block, the status says Synced to Notion · just now, and nothing is written into the repository",
+              "watch_out": "A row's properties are shown above the text and are not edited here.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "Docs and Notion in one place",
+              "steps": [
+                "Docs → Connect Notion in the strip → Settings → Notion",
+                "Connect; Add pages → Launch guide",
+                "Docs: the Notion line and Sync now",
+                "New page → Notion → under Launch guide → Create; type",
+                "New page → Repository → Create",
+                "Checkout → Move to Notion",
+                "Rollback plan → Copy into repo"
+              ],
+              "pass_when": "The Notion form (workspace, pages read, publishing) is in Settings → Notion and no longer fills Docs; Docs keeps one line, Notion · N pages · Synced, with Sync now; the workspace avatar is Notion's N before connecting and the workspace's first letter or icon after, never No; New page makes a Notion page under the chosen parent or a Markdown file at the chosen path and opens it in the editor; Move to Notion makes the page and removes the file from the working tree; Copy into repo writes the page's text as Markdown without touching Notion",
+              "watch_out": "Older links to Docs → Notion land in Settings → Notion. Moving a doc removes the file but never commits.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "New page on a repository with few docs",
+              "steps": [
+                "Open the pocket fixture → Docs → New page",
+                "Notion without a connection; then Repository → Create"
+              ],
+              "pass_when": "Without Notion connected the dialog says what to do first and Create stays off; a repository page is created at the offered path and opens in the editor",
+              "watch_out": "The offered folder is docs/ only when the repository already keeps docs there.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
             }
           ]
         },
@@ -3025,7 +3076,7 @@
             {
               "name": "Connect Confluence with an API token",
               "steps": [
-                "Sidebar → Settings → Docs → Confluence",
+                "Sidebar → Settings → Confluence",
                 "Connect opens the guided card; Open Atlassian goes to the API tokens page",
                 "Enter the site, the email and a wrong token, then the right one",
                 "Look again in Korean and dark",
@@ -3038,10 +3089,10 @@
             {
               "name": "Read a Confluence space as its page tree",
               "steps": [
-                "Docs → Confluence → Add spaces or pages → Engineering",
+                "Settings → Confluence → Add spaces or pages → Engineering",
                 "Open the tree in the left nav down to Rollback",
                 "Open the page; use the breadcrumb and the children list",
-                "A teammate saves the page again → Sync now",
+                "A teammate saves the page again → Sync Confluence in Docs",
                 "The page is deleted in Confluence → sync"
               ],
               "pass_when": "Five pages are read and nested as in Confluence; the page shows its space, the pages above it, last editor, version and labels; the pages are in the docs index and search and not in the repository; after a teammate's save only that page is read again and shows version 2 by Lee Park; a deleted page leaves; nothing was written to Confluence.",
@@ -3063,7 +3114,7 @@
             {
               "name": "Confluence on a repository with few docs",
               "steps": [
-                "Open the sparse pocket repository → Docs → Confluence",
+                "Open the sparse pocket repository → Docs → Connect Confluence",
                 "Connect with a link to the site, an email and a token",
                 "Add spaces or pages → search Runbooks → add",
                 "Open Rollback from the tree"
@@ -3075,7 +3126,7 @@
             {
               "name": "Fix what stops Confluence",
               "steps": [
-                "Read a space, then Confluence answers 429 with a minute to wait → Sync now",
+                "Read a space, then Confluence answers 429 with a minute to wait → Sync Confluence in Docs",
                 "Try again",
                 "A short limit",
                 "Confluence turns the token down → Reconnect",
@@ -3088,7 +3139,7 @@
             {
               "name": "Sign in to Confluence with your own OAuth app",
               "steps": [
-                "Settings → Docs → Confluence → Connect → Sign in with an OAuth app instead",
+                "Settings → Confluence → Connect → Sign in with an OAuth app instead",
                 "Enter the client ID and secret → Save and sign in",
                 "Approve in the browser",
                 "Disconnect"

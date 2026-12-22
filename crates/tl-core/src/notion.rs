@@ -36,6 +36,8 @@ pub enum NotionProblem {
     /// The page or database isn't shared with the integration.
     NotShared,
     RateLimited,
+    /// The integration reads but may not change content.
+    ReadOnly,
     Other,
 }
 
@@ -95,6 +97,9 @@ pub struct NotionConnection {
     pub state: NotionLink,
     pub via: Option<NotionVia>,
     pub workspace: Option<String>,
+    /// The workspace's emoji or the address of its picture, when Notion gave one.
+    #[serde(default)]
+    pub icon: Option<String>,
     /// The integration's own name in Notion.
     pub integration: Option<String>,
     /// Pages and databases shared with the integration, as last counted.
@@ -203,6 +208,40 @@ pub struct NotionDoc {
     /// What it sits under in Notion: a page id, or `db:` and a data source id.
     #[serde(default)]
     pub parent: Option<String>,
+    /// When edits made here started waiting to reach Notion; none once they are there.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub pending_ms: Option<i64>,
+    /// When an edit made here last reached Notion.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub pushed_ms: Option<i64>,
+    /// Why the edits are still waiting, when Notion couldn't be reached or asked to slow down.
+    #[serde(default)]
+    pub push_note: Option<String>,
+    /// The person chose their own version over Notion's, so the next send goes ahead.
+    #[serde(default)]
+    pub force: bool,
+}
+
+/// Where a page's edits made here wait until Notion has them.
+pub fn mine_path(path: &str) -> String {
+    blocks_path(&format!("{path}.mine"))
+}
+
+/// Where the ids Notion gave to blocks made here are remembered.
+pub fn names_path(path: &str) -> String {
+    blocks_path(&format!("{path}.ids"))
+}
+
+/// A page made in Notion from here.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionCreated {
+    /// The doc it is kept as here.
+    pub path: String,
+    pub url: String,
+    pub view: NotionView,
 }
 
 /// Where a page's block tree is cached, beside its Markdown.
@@ -498,6 +537,8 @@ pub struct NotionView {
     pub publishing: bool,
     pub last_publish: Option<PublishResult>,
     pub databases: Vec<NotionDbRef>,
+    /// Edits made here are being sent to Notion right now.
+    pub pushing: bool,
 }
 
 /// What a repository remembers about Notion on this Mac.

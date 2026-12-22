@@ -4,19 +4,21 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use tl_app::App;
 use tl_core::notion::{
-    blocks_path, database_path, is_notion_path, text_hash, NotionCrumb, NotionDatabase, NotionDiff, NotionFound, NotionIssue, NotionKindView, NotionPage, NotionPlace, NotionRead, NotionResolve, NotionState, NotionSync, NotionView, PlanAction, PublishKind,
-    PublishPlan,
+    blocks_path, database_path, file_name, is_notion_path, mine_path, names_path, text_hash, NotionCreated, NotionCrumb, NotionDatabase, NotionDiff, NotionDoc, NotionFound, NotionIssue, NotionKind, NotionKindView, NotionPage, NotionPlace, NotionRead,
+    NotionResolve, NotionState, NotionSync, NotionView, PlanAction, PublishKind, PublishPlan, DIR,
 };
 use tl_core::ports::Clock;
 use tl_core::t;
 use tl_integrations::notion::auth::Notion;
 use tl_integrations::notion::publish::{self, LocalDoc};
 use tl_integrations::notion::sync::{self, theirs_path, Shelf};
-use tl_integrations::notion::{md, page_title, view, Fail};
+use tl_integrations::notion::{md, page_title, view, write, Fail};
 
 pub struct NotionDesk {
     pub link: Notion,
     busy: Mutex<HashSet<String>>,
+    /// Held while what a repository remembers about Notion is read, changed and written back by an edit or a send.
+    writing: Mutex<()>,
 }
 
 struct RepoShelf<'a> {
@@ -53,7 +55,7 @@ fn page_id(target: &str) -> Option<String> {
 
 impl NotionDesk {
     pub fn system() -> Self {
-        Self { link: Notion::system(), busy: Mutex::default() }
+        Self { link: Notion::system(), busy: Mutex::default(), writing: Mutex::default() }
     }
 
     fn key(app: &App, what: &str) -> String {
@@ -81,7 +83,7 @@ impl NotionDesk {
 
     pub fn view(&self, app: &App) -> NotionView {
         // Asked before the state is read: a run that ends in between then shows as still running, and the next look has what it wrote.
-        let (syncing, publishing) = (self.is_busy(app, "sync"), self.is_busy(app, "publish"));
+        let (syncing, publishing, pushing) = (self.is_busy(app, "sync"), self.is_busy(app, "publish"), self.is_busy(app, "push"));
         let mut state = app.notion_state();
         let in_repo = state.in_repo;
         publish::settle(&mut state, &|p| app.notion_read(p, in_repo));
@@ -121,6 +123,7 @@ impl NotionDesk {
             publishing,
             last_publish: state.last_publish,
             databases: state.databases.into_values().collect(),
+            pushing,
         }
     }
 
@@ -148,6 +151,7 @@ impl NotionDesk {
         let state = app.notion_state();
         let doc = state.docs.values().find(|d| d.path == path).ok_or_else(|| t!("{path} wasn't read from Notion.", "{path}는 Notion에서 가져온 문서가 아니에요."))?;
         let file = blocks_path(&doc.path);
+        let mine: Option<serde_json::Value> = app.notion_read(&mine_path(&doc.path), false).and_then(|t| serde_json::from_str(&t).ok());
         let mut kept: serde_json::Value = app.notion_read(&file, false).and_then(|t| serde_json::from_str(&t).ok()).ok_or_else(|| t!("{} hasn't been read with its blocks yet. Sync again.", "{} 문서의 블록을 아직 읽지 않았어요. 다시 동기화해 주세요.", doc.title))?;
         if view::expired(&kept["blocks"], now())
             && let Ok(blocks) = self.link.with(|client| client.tree(&doc.page))
@@ -165,7 +169,7 @@ impl NotionDesk {
             cover: view::cover_of(&kept["page"]),
             url: doc.url.clone(),
             edited: doc.edited.clone(),
-            blocks: kept["blocks"].take(),
+            blocks: mine.map(|mut m| m["blocks"].take()).unwrap_or_else(|| kept["blocks"].take()),
             crumbs: Self::crumbs(&state, doc.parent.as_deref()),
             props: view::props(&kept["page"]),
             pages,
@@ -206,7 +210,7 @@ impl NotionDesk {
 
     /// Reads the picked sources again in the background; the view says when it is done.
     pub fn sync(self: &Arc<Self>, app: &App) -> Result<NotionView, String> {
-        if self.is_busy(app, "publish") || !self.begin(app, "sync") {
+        if self.is_busy(app, "publish") || self.is_busy(app, "push") || !self.begin(app, "sync") {
             return Ok(self.view(app));
         }
         let (me, app2) = (self.clone(), app.clone());
@@ -368,11 +372,28 @@ impl NotionDesk {
         sync::diff(&state, &RepoShelf { app, in_repo: state.in_repo }, path).ok_or_else(|| t!("{path} has no version from Notion waiting.", "{path}에는 기다리는 Notion 버전이 없어요."))
     }
 
-    pub fn resolve(&self, app: &App, path: &str, how: NotionResolve) -> Result<NotionView, String> {
+    pub fn resolve(self: &Arc<Self>, app: &App, path: &str, how: NotionResolve) -> Result<NotionView, String> {
         let mut state = app.notion_state();
         let shelf = RepoShelf { app, in_repo: state.in_repo };
         sync::resolve(&mut state, &shelf, path, how, &app.notion_head())?;
+        let waiting = app.notion_read(&mine_path(path), false).is_some();
+        if let Some(d) = state.docs.values_mut().find(|d| d.path == path) {
+            match how {
+                // Their version replaces what was typed here, so nothing is left to send.
+                NotionResolve::Theirs => {
+                    app.notion_remove(&mine_path(path));
+                    app.notion_remove(&names_path(path));
+                    d.pending_ms = None;
+                    d.push_note = None;
+                    d.force = false;
+                }
+                NotionResolve::Mine => d.force = waiting,
+            }
+        }
         app.set_notion_state(&state).map_err(|e| e.to_string())?;
+        if how == NotionResolve::Mine && waiting {
+            self.push(app);
+        }
         Ok(self.view(app))
     }
 
@@ -392,6 +413,219 @@ impl NotionDesk {
         app.notion_remove(&theirs_path(path));
         app.set_notion_state(&state).map_err(|e| e.to_string())?;
         Ok(self.view(app))
+    }
+
+    /// Keeps a page as it was just edited here and sends the difference to Notion in the background.
+    /// The copy here changes at once, so nothing typed is lost while Notion can't be reached.
+    pub fn save_page(self: &Arc<Self>, app: &App, path: &str, blocks: serde_json::Value) -> Result<NotionView, String> {
+        if !blocks.is_array() {
+            return Err(t!("A page's blocks must be a list.", "문서의 블록은 목록이어야 해요."));
+        }
+        {
+            let _held = self.writing.lock().map_err(|e| e.to_string())?;
+            let mut state = app.notion_state();
+            let doc = state.docs.values_mut().find(|d| d.path == path).ok_or_else(|| t!("{path} wasn't read from Notion.", "{path}는 Notion에서 가져온 문서가 아니에요."))?;
+            let kept: serde_json::Value = app.notion_read(&blocks_path(path), false).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+            app.notion_write(&mine_path(path), &serde_json::json!({ "blocks": blocks }).to_string(), false)?;
+            app.notion_write(path, &md::page_markdown(&kept["page"], blocks.as_array().map(Vec::as_slice).unwrap_or(&[])), state.in_repo)?;
+            doc.pending_ms.get_or_insert(now());
+            doc.push_note = None;
+            app.set_notion_state(&state).map_err(|e| e.to_string())?;
+        }
+        self.push(app);
+        Ok(self.view(app))
+    }
+
+    /// Sends what waits to Notion now, in the background; a run already going picks up what was added.
+    pub fn push(self: &Arc<Self>, app: &App) {
+        if !self.begin(app, "push") {
+            return;
+        }
+        let (me, app2) = (self.clone(), app.clone());
+        std::thread::spawn(move || {
+            me.after_sync(&app2);
+            me.push_all(&app2);
+            me.end(&app2, "push");
+            app2.notion_changed();
+        });
+    }
+
+    /// Tries every waiting page, then again after a pause while Notion can't be reached or asks to slow down.
+    fn push_all(&self, app: &App) {
+        const WAITS: [u64; 7] = [1, 2, 5, 15, 30, 60, 120];
+        for (attempt, wait) in WAITS.iter().enumerate() {
+            let paths: Vec<String> = app.notion_state().docs.values().filter(|d| d.pending_ms.is_some() && d.state != NotionSync::ChangedInNotion).map(|d| d.path.clone()).filter(|p| app.notion_read(&mine_path(p), false).is_some()).collect();
+            let mut later = None;
+            for path in paths {
+                match self.push_page(app, &path) {
+                    Ok(()) => {}
+                    Err(Fail::RateLimited(s)) => later = Some(u64::from(s).min(120)),
+                    Err(Fail::Other(_)) => later = later.or(Some(*wait)),
+                    // A person has to fix these; the page keeps waiting with the card that says how.
+                    Err(_) => {}
+                }
+            }
+            match later {
+                Some(secs) if attempt + 1 < WAITS.len() => std::thread::sleep(std::time::Duration::from_secs(if tl_integrations::notion::base() == tl_integrations::notion::API { secs } else { 1 })),
+                _ => return,
+            }
+        }
+    }
+
+    fn note_push(&self, app: &App, path: &str, fail: &Fail) {
+        let Ok(_held) = self.writing.lock() else { return };
+        let mut state = app.notion_state();
+        if let Some(d) = state.docs.values_mut().find(|d| d.path == path) {
+            d.push_note = Some(fail.text());
+        }
+        state.issue = matches!(fail, Fail::ReadOnly | Fail::Unauthorized | Fail::NotConnected).then(|| self.issue_of(fail));
+        let _ = app.set_notion_state(&state);
+    }
+
+    /// One page: checks nobody edited it in Notion meanwhile, then updates, adds and removes only the blocks that differ.
+    fn push_page(&self, app: &App, path: &str) -> Result<(), Fail> {
+        let state = app.notion_state();
+        let Some(doc) = state.docs.values().find(|d| d.path == path).cloned() else { return Ok(()) };
+        let read = |file: &str| -> Option<serde_json::Value> { app.notion_read(file, false).and_then(|t| serde_json::from_str(&t).ok()) };
+        let Some(sent_text) = app.notion_read(&mine_path(path), false) else { return Ok(()) };
+        let mine: serde_json::Value = serde_json::from_str(&sent_text).unwrap_or_default();
+        let kept = read(&blocks_path(path)).unwrap_or_default();
+        let mut names: std::collections::BTreeMap<String, String> = read(&names_path(path)).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+        let base: Vec<serde_json::Value> = kept["blocks"].as_array().cloned().unwrap_or_default();
+        let run = self.link.with(|client| {
+            let page = client.page(&doc.page)?;
+            let mut base = base.clone();
+            if page["last_edited_time"].as_str() != Some(doc.edited.as_str()) || !sync::settled(&doc.edited, doc.synced_ms) {
+                let remote = client.tree(&doc.page)?;
+                if write::tree_sig(&remote) != write::tree_sig(&base) && !doc.force {
+                    return Ok(Err((page, remote)));
+                }
+                base = remote;
+            }
+            let wanted = write::renamed(mine["blocks"].as_array().map(Vec::as_slice).unwrap_or(&[]), &names);
+            let (_, made) = write::apply(client, &write::plan(&doc.page, &base, &wanted))?;
+            Ok(Ok((made, wanted, client.tree(&doc.page)?, client.page(&doc.page)?)))
+        });
+        let done = match run {
+            Ok(d) => d,
+            Err(f) => {
+                self.note_push(app, path, &f);
+                return Err(f);
+            }
+        };
+        let _held = self.writing.lock().map_err(|e| Fail::Other(e.to_string()))?;
+        let mut state = app.notion_state();
+        let in_repo = state.in_repo;
+        let Some(d) = state.docs.values_mut().find(|d| d.path == path) else { return Ok(()) };
+        match done {
+            // Someone edited the page in Notion: their version waits beside what was typed here until one is picked.
+            Err((page, remote)) => {
+                app.notion_write(&sync::theirs_path(path), &md::page_markdown(&page, &remote), false).map_err(Fail::Other)?;
+                app.notion_write(&blocks_path(path), &serde_json::json!({ "page": page, "blocks": remote }).to_string(), false).map_err(Fail::Other)?;
+                d.edited = page["last_edited_time"].as_str().unwrap_or_default().to_string();
+                d.synced_ms = now();
+                d.state = NotionSync::ChangedInNotion;
+            }
+            Ok((made, wanted, fresh, page)) => {
+                names.extend(made);
+                write::learn(&wanted, &fresh, &mut names);
+                write::prune(&mut names, &fresh);
+                app.notion_write(&names_path(path), &serde_json::json!(names).to_string(), false).map_err(Fail::Other)?;
+                app.notion_write(&blocks_path(path), &serde_json::json!({ "page": page, "blocks": fresh }).to_string(), false).map_err(Fail::Other)?;
+                d.edited = page["last_edited_time"].as_str().unwrap_or_default().to_string();
+                d.synced_ms = now();
+                d.pushed_ms = Some(now());
+                d.push_note = None;
+                d.force = false;
+                d.children = fresh.iter().filter_map(|b| match b["type"].as_str() {
+                    Some("child_page") => b["id"].as_str().map(String::from),
+                    Some("child_database") => b["id"].as_str().map(|i| format!("db:{i}")),
+                    _ => None,
+                }).collect();
+                // Typed again while this was on its way: that newer text stays waiting and goes next.
+                if app.notion_read(&mine_path(path), false).as_deref() == Some(sent_text.as_str()) {
+                    let text = md::page_markdown(&page, &fresh);
+                    app.notion_write(path, &text, in_repo).map_err(Fail::Other)?;
+                    app.notion_remove(&mine_path(path));
+                    app.notion_remove(&sync::theirs_path(path));
+                    d.hash = text_hash(&text);
+                    d.state = NotionSync::Current;
+                    d.pending_ms = None;
+                } else {
+                    d.pending_ms = Some(now());
+                }
+            }
+        }
+        let again = d.pending_ms.is_some() && d.state != NotionSync::ChangedInNotion;
+        state.issue = None;
+        app.set_notion_state(&state).map_err(|e| Fail::Other(e.to_string()))?;
+        drop(_held);
+        if again { self.push_page(app, path) } else { Ok(()) }
+    }
+
+    /// A new page in Notion under `parent`, with `markdown` as its content, read in as a doc here right away.
+    pub fn create_page(&self, app: &App, parent: &NotionPlace, title: &str, markdown: &str) -> Result<NotionCreated, String> {
+        let title = if title.trim().is_empty() { t!("Untitled", "제목 없음") } else { title.trim().to_string() };
+        let (_, blocks) = md::titled("page.md", &format!("# {title}\n\n{}", tl_core::docs::frontmatter(markdown).1));
+        let (page, tree) = self
+            .link
+            .with(|client| {
+                let made = publish::create(client, parent, &title)?;
+                let id = made["id"].as_str().unwrap_or_default().to_string();
+                publish::append_tree(client, &id, &blocks, None)?;
+                Ok((client.page(&id)?, client.tree(&id)?))
+            })
+            .map_err(|f| {
+                self.link.note(&f);
+                f.text()
+            })?;
+        let _held = self.writing.lock().map_err(|e| e.to_string())?;
+        let mut state = app.notion_state();
+        let id = page["id"].as_str().unwrap_or_default().to_string();
+        let url = page["url"].as_str().unwrap_or_default().to_string();
+        let path = format!("{DIR}/{}", file_name(&title, &id));
+        let text = md::page_markdown(&page, &tree);
+        app.notion_write(&path, &text, state.in_repo)?;
+        app.notion_write(&blocks_path(&path), &serde_json::json!({ "page": page, "blocks": tree }).to_string(), false)?;
+        // Under a page or database already read, it joins that tree; anywhere else it becomes a source of its own, so later syncs keep it.
+        let above = match parent.kind {
+            NotionKind::Page => state.docs.get(&parent.id).map(|d| (d.source.clone(), parent.id.clone())),
+            NotionKind::Database => state.databases.get(&parent.id).map(|db| (db.source.clone(), format!("db:{}", db.id))),
+        };
+        let (source, parent_ref) = match above {
+            Some((source, r)) => (source, Some(r)),
+            None => {
+                state.sources.push(NotionPlace { id: id.clone(), kind: NotionKind::Page, title: title.clone(), url: url.clone() });
+                (id.clone(), None)
+            }
+        };
+        if let Some(up) = state.docs.get_mut(&parent.id).filter(|_| parent.kind == NotionKind::Page) {
+            up.children.push(id.clone());
+        }
+        if let Some(db) = state.databases.get_mut(&parent.id).filter(|_| parent.kind == NotionKind::Database) {
+            db.rows += 1;
+        }
+        let doc = NotionDoc {
+            path: path.clone(),
+            page: id.clone(),
+            title,
+            url: url.clone(),
+            source,
+            edited: page["last_edited_time"].as_str().unwrap_or_default().to_string(),
+            synced_ms: now(),
+            hash: text_hash(&text),
+            state: NotionSync::Current,
+            head: app.notion_head(),
+            icon: view::icon_of(&page),
+            parent: parent_ref,
+            pushed_ms: Some(now()),
+            ..NotionDoc::default()
+        };
+        state.docs.insert(id, doc);
+        app.set_notion_state(&state).map_err(|e| e.to_string())?;
+        drop(_held);
+        app.notion_changed();
+        Ok(NotionCreated { path, url, view: self.view(app) })
     }
 
     /// A page as Markdown: the copy kept here when it was read in, else straight from Notion.

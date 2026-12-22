@@ -190,7 +190,7 @@ pub fn update_in_place(client: &Client, page: &str, blocks: &[Value]) -> Res<Edi
     Ok(Edit { kept: (head + tail) as u32, removed: (old.len() - head - tail) as u32, added: fresh.len() as u32 })
 }
 
-fn create(client: &Client, place: &NotionPlace, title: &str) -> Res<Value> {
+pub fn create(client: &Client, place: &NotionPlace, title: &str) -> Res<Value> {
     match place.kind {
         NotionKind::Page => client.create_page(json!({ "type": "page_id", "page_id": place.id }), json!({ "title": { "title": title_rich(title) } })),
         NotionKind::Database => {

@@ -20,8 +20,8 @@ export function useNotionConnection() {
 /** The repository's Notion state; asked again every second while a sync or publish runs, and the docs list follows when one ends. */
 export function useNotion(repo: string, enabled = true) {
   const client = useQueryClient();
-  const q = useQuery({ queryKey: notionKeys.view(repo), queryFn: () => call("notion.get", { repo }), enabled, refetchOnMount: "always", refetchInterval: (s) => (s.state.data?.syncing || s.state.data?.publishing ? 1_000 : false) });
-  const busy = !!(q.data?.syncing || q.data?.publishing);
+  const q = useQuery({ queryKey: notionKeys.view(repo), queryFn: () => call("notion.get", { repo }), enabled, refetchOnMount: "always", refetchInterval: (s) => (s.state.data?.syncing || s.state.data?.publishing || s.state.data?.pushing || s.state.data?.docs.some((d) => d.pending_ms != null && d.state !== "changed_in_notion") ? 1_000 : false) });
+  const busy = !!(q.data?.syncing || q.data?.publishing || q.data?.pushing);
   const was = useRef(false);
   useEffect(() => {
     if (was.current && !busy) {
@@ -53,9 +53,10 @@ export function useNotionAutoSync(repo: string, view: NotionView | undefined) {
   }, [repo, view, client]);
 }
 
-/** A doc read from Notion as its blocks; `version` (when it was last read) asks again after a sync brought a newer one. */
+/** A doc read from Notion as its blocks; `version` (when it was last read) asks again after a sync brought a newer one. The page stays on screen while its newer version is fetched. */
 export function useNotionPage(repo: string, path: string | null, version?: string | number | null) {
-  return useQuery({ queryKey: [...notionKeys.page(repo, path ?? ""), version ?? null], queryFn: () => call("notion.page", { repo, path: path ?? "" }), enabled: !!path, retry: false, staleTime: 60_000 });
+  const q = useQuery({ queryKey: [...notionKeys.page(repo, path ?? ""), version ?? null], queryFn: () => call("notion.page", { repo, path: path ?? "" }), enabled: !!path, retry: false, staleTime: 60_000, placeholderData: (prev) => prev });
+  return { ...q, data: q.data && q.data.path === path ? q.data : undefined };
 }
 
 export function useNotionDatabase(repo: string, id: string | null, version?: number | null) {
@@ -95,6 +96,7 @@ export function useNotionActions(repo: string) {
   return {
     sources: useMutation({ mutationFn: (sources: NotionPlace[]) => call("notion.sources", { repo, sources }), onSuccess: put }),
     sync: useMutation({ mutationFn: () => call("notion.sync", { repo }), onSuccess: put }),
+    push: useMutation({ mutationFn: () => call("notion.push", { repo }), onSuccess: put }),
     settings: useMutation({ mutationFn: (v: { in_repo?: boolean; keep_in_sync?: boolean }) => call("notion.settings", { repo, ...v }), onSuccess: docsToo }),
     kind: useMutation({ mutationFn: (v: { kind: PublishKind; on: boolean; place?: NotionPlace }) => call("notion.kind", { repo, ...v }), onSuccess: put }),
     publish: useMutation({ mutationFn: (paths: string[]) => call("notion.publish", { repo, paths, confirm: true }), onSuccess: put }),

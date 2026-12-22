@@ -1,7 +1,8 @@
 import type { NotionView } from "@threadline/api-client";
 import { Icon } from "@threadline/ui";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useT, type Dict } from "../../../shared/i18n";
+import { WorkspaceMark } from "../../../shared/notion";
 import { isImageIcon, notionTree, pathTo, type TreeNode } from "./notion";
 import styles from "./Tree.module.css";
 
@@ -78,7 +79,7 @@ function Nodes({ nodes, depth, selected, database, onOpen, onDatabase, isOpen, t
 }
 
 /** Pages read from another tool as that tool nests them, under the name of the place they come from, beside the repository's own docs. */
-export function PageTree({ label, name, tree, count, store, selected, database, onOpen, onDatabase }: { label: string; name: string; tree: TreeNode[]; count: number; store: string; selected: string | null; database: string | null; onOpen: (path: string) => void; onDatabase: (id: string) => void }) {
+export function PageTree({ label, name, mark, tree, count, store, selected, database, onOpen, onDatabase }: { label: string; name: string; mark: ReactNode; tree: TreeNode[]; count: number; store: string; selected: string | null; database: string | null; onOpen: (path: string) => void; onDatabase: (id: string) => void }) {
   const t = useT(text);
   const { open, toggle } = useOpen(store);
   // The way down to the open page is always open; anything else opens and closes by hand, top level open to start with.
@@ -89,9 +90,7 @@ export function PageTree({ label, name, tree, count, store, selected, database, 
   return (
     <section className={styles.section} aria-label={label}>
       <h2 className={styles.head}>
-        <span className={styles.avatar} aria-hidden>
-          {[...name.trim()][0]?.toUpperCase() ?? "?"}
-        </span>
+        {mark}
         <span className={styles.workspace}>{name}</span>
         <span className={styles.count}>{t.plural(count, "pagesOne", "pages")}</span>
       </h2>
@@ -106,5 +105,5 @@ export function PageTree({ label, name, tree, count, store, selected, database, 
 export function NotionTree({ view, selected, database, onOpen, onDatabase }: { view: NotionView; selected: string | null; database: string | null; onOpen: (path: string) => void; onDatabase: (id: string) => void }) {
   const t = useT(text);
   const tree = useMemo(() => notionTree(view), [view]);
-  return <PageTree label={t("notion")} name={view.connection.workspace || t("notion")} tree={tree} count={view.docs.length} store={OPEN} selected={selected} database={database} onOpen={onOpen} onDatabase={onDatabase} />;
+  return <PageTree label={t("notion")} name={view.connection.workspace || t("notion")} mark={<WorkspaceMark name={view.connection.workspace} icon={view.connection.icon} small />} tree={tree} count={view.docs.length} store={OPEN} selected={selected} database={database} onOpen={onOpen} onDatabase={onDatabase} />;
 }
