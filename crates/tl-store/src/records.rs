@@ -17,15 +17,9 @@ fn err(e: impl std::fmt::Display) -> PortError {
     PortError::new(format!("record: {e}"))
 }
 
-fn fnv(text: &str) -> u64 {
-    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3))
-}
-
 /// A folder name for a repository's data on this Mac: its name, then a stable hash of its path.
 pub(crate) fn repo_folder(repo: &Path) -> String {
-    let name: String = repo.file_name().map(|n| n.to_string_lossy().chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')).collect()).unwrap_or_default();
-    let name = if name.is_empty() { "repo".to_string() } else { name };
-    format!("{name}-{:016x}", fnv(&repo.to_string_lossy()))
+    tl_core::record::repo_folder(repo)
 }
 
 fn lexical(path: &Path) -> PathBuf {
@@ -121,6 +115,18 @@ impl Records for LocalRecords {
 
     fn private_root(&self, repo: &Path) -> PathBuf {
         self.dir.join(repo_folder(repo))
+    }
+
+    fn read_text(&self, checkout: &Path, rel: &str) -> Option<String> {
+        fs::read_to_string(self.path(checkout, rel)).ok()
+    }
+
+    fn write_text(&self, checkout: &Path, rel: &str, text: &str) -> PortResult<()> {
+        let path = self.path(checkout, rel);
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir).map_err(err)?;
+        }
+        fs::write(&path, text).map_err(err)
     }
 
     fn set_mode(&self, repo: &Path, mode: RecordMode) -> PortResult<()> {

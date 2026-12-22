@@ -2038,7 +2038,7 @@ fn ship(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     if let Some(why) = blocked {
         return Err(Fail::new("blocked", why));
     }
-    let f: FeatureView = parse(s.call(Request::ShipRun { repo, id: id.clone(), method, text: None, draft: Some(flag(args, "draft")) })?)?;
+    let f: FeatureView = parse(s.call(Request::ShipRun { repo, id: id.clone(), method, text: None, draft: Some(flag(args, "draft")), allow_rules: None })?)?;
     let text = match f.shipped.as_ref() {
         Some(x) => format!("{id} shipped to {}{}", x.target, x.url.as_deref().map(|u| format!(" · {u}")).unwrap_or_default()),
         None => format!("{id} shipped."),
