@@ -3,6 +3,7 @@ import { useT, type Dict } from "../i18n";
 import { useNotion, useNotionActions } from "./api";
 import { NotionConnect } from "./NotionConnect";
 import { NotionIssueCard } from "./NotionIssueCard";
+import { NotionPublish } from "./NotionPublish";
 import { NotionSources } from "./NotionSources";
 import styles from "./Notion.module.css";
 
@@ -34,6 +35,7 @@ export function NotionPane({ repo }: { repo: string }) {
         </div>
       </section>
       {view && (c?.state !== "off" || view.sources.length > 0) && <NotionSources repo={repo} view={view} />}
+      {view && (c?.state !== "off" || view.published.length > 0) && <NotionPublish repo={repo} view={view} />}
     </div>
   );
 }

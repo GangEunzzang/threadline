@@ -94,6 +94,20 @@ export function savedSession(t, cwd, { id = "0f0f0f0f-aaaa-4bbb-8ccc-12121212121
   return id;
 }
 
+/** The dialog every hook install goes through: what would be written into the agent's settings, and nothing written until agreed. */
+export const hooksDialog = (t) => t.page.getByRole("dialog", { name: "Add Threadline’s hooks to your agent settings?" });
+
+export async function agreeToHooks(t) {
+  await t.see(hooksDialog(t));
+  await t.tap(hooksDialog(t).getByRole("button", { name: "Add hooks" }));
+}
+
+/** Turns collecting on the way the switch does once the person agreed to the hooks it showed. */
+export async function collectWithHooks(t, settings) {
+  const plan = await t.rpc("agent_hooks.plan", {}).catch(() => null);
+  return t.rpc("capture.set", { repo: t.repo, settings, ...(plan?.needs_consent ? { consent: plan.token } : {}) });
+}
+
 /** So the agents count as installed on this Mac and get their hooks when collecting is turned on. */
 export function agentHomes(t) {
   mkdirSync(join(t.home, ".claude"), { recursive: true });

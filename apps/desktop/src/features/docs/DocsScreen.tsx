@@ -21,8 +21,8 @@ import { DocMarkdown, type DocContext } from "./DocMarkdown";
 import { DocsHealth } from "./DocsHealth";
 import { DocsNav, type NavMode } from "./DocsNav";
 import { useKindLabel } from "./kinds";
-import { isNotionDoc, NotionDocCard, NotionPane, useNotion } from "../../shared/notion";
-import { band, byKind, byPurpose, changeKey, docBody, filterDocs, isWikiPath, openChanges, withTitle, type DocFilter } from "./model";
+import { isNotionDoc, NotionDocCard, NotionPane, useNotion, useNotionAutoSync } from "../../shared/notion";
+import { band, byKind, byPurpose, changeKey, docBody, filterDocs, findHeading, isWikiPath, openChanges, withTitle, type DocFilter } from "./model";
 import { usePurposeLabel } from "./purposes";
 import styles from "./Docs.module.css";
 
@@ -328,7 +328,8 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   const score = docs.data?.score ?? null;
   const showHealth = view === "health" && !!score;
   const showNotion = view === "notion";
-  const notion = useNotion(repo.path, showNotion || all.some((d) => isNotionDoc(d.path)));
+  const notion = useNotion(repo.path);
+  useNotionAutoSync(repo.path, notion.data);
   const navMode: NavMode = (mode === "site" && !site) || (mode === "wiki" && wiki.length === 0) ? "type" : mode;
   const setMode = (m: NavMode) => {
     localStorage.setItem(MODE, m);
@@ -371,8 +372,9 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
 
   const scrollTo = useCallback((id: string) => {
     const root = articleRef.current;
-    const el = root?.querySelector(`[id="${CSS.escape(id)}"]`) ?? root?.querySelector(`[id="${CSS.escape(id.toLowerCase())}"]`);
-    reveal(paneRef.current, el);
+    const ids = Array.from(root?.querySelectorAll("[id]") ?? [], (e) => e.id);
+    const found = findHeading(ids, id);
+    reveal(paneRef.current, found ? root?.querySelector(`[id="${CSS.escape(found)}"]`) : null);
   }, []);
 
   const ctx: DocContext = useMemo(
@@ -750,7 +752,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                     )}
                   </div>
                 )}
-                {path && !change && <NotionDocCard view={notion.data} path={path} />}
+                {path && !change && <NotionDocCard repo={repo.path} view={notion.data} path={path} />}
                 {entry && !change && <StaleCard doc={entry} drafting={updating} busy={actions.update.isPending || actions.reviewed.isPending} onUpdate={() => actions.update.mutate(entry.path)} onReviewed={() => actions.reviewed.mutate(entry.path)} onStop={() => updating && stop.mutate(updating.feature)} />}
                 {wikiPage && !wikiPage.by_hand && !change && (!wikiPage.has_prose || wikiPage.drafting) && (
                   <section className={styles.callout} aria-label={t("wikiTitle")}>

@@ -2,7 +2,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { call, type CaptureSettings, type RepoInfo } from "@threadline/api-client";
 import { keys } from "../../shared/queryKeys";
 
-export { collected, isSettled, liveOf, outsideRollUp, threadCounts, threadHas, threadMatches, threadTag, type OutsideRollUp, type ThreadCounts, type ThreadFilter } from "./model";
+export { collected, isSettled, storedParts, liveOf, outsideRollUp, threadCounts, threadHas, threadMatches, threadTag, type OutsideRollUp, type ThreadCounts, type ThreadFilter } from "./model";
 export { ThreadMark, threadStateText, useThreadStateText } from "./ThreadMark";
 
 /** Agent sessions outside Threadline that are working or waiting right now, in every collected repository. */
@@ -33,7 +33,7 @@ export function useCapture(repo: string, enabled = true) {
 export function useSetCapture(repo: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (settings: CaptureSettings) => call("capture.set", { repo, settings }),
+    mutationFn: ({ consent, ...settings }: CaptureSettings & { consent?: string }) => call("capture.set", { repo, settings, ...(consent ? { consent } : {}) }),
     onSuccess: (view) => {
       client.setQueryData(keys.collecting(repo), view);
       void client.invalidateQueries({ queryKey: keys.threads(repo) });

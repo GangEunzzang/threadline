@@ -484,6 +484,34 @@
               "command": "node apps/desktop/e2e/run.mjs threads"
             },
             {
+              "name": "Hooks go into the agent's settings only after you agree",
+              "steps": [
+                "A sparse app, and Claude Code settings that already hold a hook of your own",
+                "Settings → Work outside Threadline → the switch",
+                "Cancel",
+                "The switch again → Collect without hooks",
+                "Turn on next to Claude Code → Add hooks",
+                "Off and on again",
+                "Turn on next to Codex, in dark; then Korean"
+              ],
+              "pass_when": "The dialog names the settings file and the hooks and shows the lines it would add; cancelling leaves the switch off and the file byte for byte the same, and the background service refuses to install without the token of what was shown; agreeing adds Threadline's hooks next to yours; the same hooks aren't asked about twice, and a different file is",
+              "watch_out": "Every place that installs hooks (this switch, Settings → Agent hooks, the Terminal offer, Rules → context on start) goes through the same dialog and the same gate in the background service",
+              "command": "node apps/desktop/e2e/run.mjs threads"
+            },
+            {
+              "name": "A product name with a dash is not an issue key",
+              "steps": [
+                "A sparse app whose commit titles read ABC-5G … (XYZ-123), twelve days old",
+                "All work",
+                "Settings → Work outside Threadline",
+                "Project prefixes: ops, then xyz, ops",
+                "Dark"
+              ],
+              "pass_when": "Threads are XYZ-123 and XYZ-140 with the product name whole in the title, never ABC-5, UTF-8 or SHA-256; All is at least Done and equals `threadline threads`; What is stored lists the commits and pull requests that were collected; naming prefixes limits keys to them",
+              "watch_out": "All used to leave out work that landed more than a week ago, so it could be smaller than Done",
+              "command": "node apps/desktop/e2e/run.mjs threads"
+            },
+            {
               "name": "Collected work on a repository with only commits",
               "steps": [
                 "A sparse app with two commits, no remote and no agent sessions",
@@ -2885,6 +2913,47 @@
               "pass_when": "The card explains that no secret ships, the browser opens /v1/oauth/authorize with the client ID and owner=user and no secret, the code is exchanged with HTTP Basic, the row shows Browser sign-in, the secret is nowhere on disk outside the secret store, and Disconnect removes it",
               "watch_out": "Notion's token endpoint needs the client secret; there is no PKCE, so one-click sign-in can't ship without a server.",
               "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "Publish docs to Notion with a preview",
+              "steps": [
+                "Docs → Notion → Publish to Notion",
+                "Switch Docs and Generated reference on and choose Engineering docs",
+                "Review and publish; Cancel; then publish",
+                "Change docs/checkout.md; Publish update from Needs a look",
+            "Docs reads Notion again by itself after the reload",
+                "Switch on Keep published pages in sync and change the doc again; Review updates",
+                "Unlink, then Use an existing page in the plan",
+                "Open Checkout in the docs list"
+              ],
+              "pass_when": "Every kind starts off; the plan lists each doc with Create, its block count and destination and writes nothing; publish needs confirm over the API; pages appear under the destination with the doc's content; teammates' pages are untouched; a changed doc updates the same page with the blocks before the change kept and no deletes; the next change queues for one click; an existing page is only used when linked by hand; the doc shows In Notion",
+              "watch_out": "Publishing runs in the background and the view is asked again every second; nothing is written from the preview.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "A page changed in Notion",
+              "steps": [
+                "Read Team handbook in, change the sub-page's copy here, a teammate edits it in Notion, Sync now",
+                "See the difference; Open in Notion; Take their version",
+                "Publish Checkout; a teammate rewrites the page; Sync now",
+                "Open Checkout: See the difference; Keep mine; Publish update",
+                "Commit a big change to src/cart.js and open Team handbook"
+              ],
+              "pass_when": "The copy here is never replaced silently; the dialog shows both sides with the differing lines marked; Take their version writes Notion's text here; a published page edited by a teammate shows Changed in Notion, Keep mine writes nothing until Publish update brings the page back to the doc; the handbook is flagged out of date with Draft update",
+              "watch_out": "Our own publish is not a teammate's edit: the page is read back after publishing and that is what later checks compare against.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "Publish from a repository with few docs",
+              "steps": [
+                "Open the pocket fixture → Docs → Notion",
+                "Switch Docs on and choose the Decision log database",
+                "Review and publish; publish",
+            "Change the README; threadline notion publish README.md --confirm; then the MCP tool with confirm: true"
+              ],
+              "pass_when": "The plan lists the README and publishing adds it as a row of the database with nothing failed; the command line and the MCP tool update that page in place only when confirmed",
+              "watch_out": "A database destination needs its title property's name, read from the data source.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
             }
           ]
         },
@@ -3317,6 +3386,18 @@
               ],
               "pass_when": "The transcript reads back and a feature is made from it",
               "watch_out": "Sessions are read from CLAUDE_CONFIG_DIR / CODEX_HOME; the harness points both at its own home",
+              "command": "node apps/desktop/e2e/run.mjs sessions"
+            },
+            {
+              "name": "A feature's chat is one search result",
+              "steps": [
+                "A feature whose chat ran a spec draft and three builds, each leaving its own session file",
+                "Sessions → search cart badge",
+                "Open what was asked in the third run",
+                "Dark"
+              ],
+              "pass_when": "One result, named for the feature and not for the prompt Threadline sent; it is the newest run's session, with every matching message",
+              "watch_out": "Each run forks the chat into a new session file that repeats everything before it",
               "command": "node apps/desktop/e2e/run.mjs sessions"
             },
             {

@@ -1,11 +1,11 @@
 import type { AgentHook } from "@threadline/api-client";
 import { Badge, Button } from "@threadline/ui";
-import { useAgentHooks, useSetAgentHooks } from "../../entities/term-agent";
+import { planAgentHooks, useAgentHooks, useHookConsent, useSetAgentHooks } from "../../entities/term-agent";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import styles from "./Settings.module.css";
 
-const text: Dict<"title" | "help" | "on" | "turnOn" | "remove" | "notFound" | "at" | "missing" | "loadFailed" | "retry" | "codexTrust"> = {
+const text: Dict<"title" | "help" | "on" | "turnOn" | "remove" | "notFound" | "at" | "missing" | "loadFailed" | "retry" | "codexTrust" | "why"> = {
   en: {
     title: "Agent hooks",
     help: "When you run Claude Code or Codex yourself in one of Threadline’s terminals, a small hook tells Threadline whether it’s working, waiting for you or done, so the tab, All work and notifications show it. Outside Threadline’s terminals it only reports for repositories where collecting work done outside Threadline is on (below), and other tools’ hooks stay as they are.",
@@ -18,6 +18,7 @@ const text: Dict<"title" | "help" | "on" | "turnOn" | "remove" | "notFound" | "a
     loadFailed: "Couldn’t check the agents’ hooks.",
     retry: "Try again",
     codexTrust: "Codex asks once to trust new hooks; say yes there.",
+    why: "The hooks tell Threadline whether the agent is working, waiting for you or done. This is what goes into its settings:",
   },
   ko: {
     title: "에이전트 훅",
@@ -31,6 +32,7 @@ const text: Dict<"title" | "help" | "on" | "turnOn" | "remove" | "notFound" | "a
     loadFailed: "에이전트 훅을 확인하지 못했어요.",
     retry: "다시 시도",
     codexTrust: "Codex는 새 훅을 믿을지 한 번 물어요. 거기서 허용해 주세요.",
+    why: "훅은 에이전트가 작업 중인지, 나를 기다리는지, 끝났는지 Threadline에 알려 줘요. 설정에 들어가는 내용은 이래요.",
   },
 };
 
@@ -38,14 +40,18 @@ export function AgentHooksSection() {
   const t = useT(text);
   const hooks = useAgentHooks();
   const set = useSetAgentHooks();
+  const consent = useHookConsent();
   const v = hooks.data;
+  const change = (agent: string, on: boolean) =>
+    on ? void consent.ask({ plan: () => planAgentHooks([agent]), why: t("why"), run: (given) => set.mutateAsync({ on: true, agents: [agent], consent: given }) }) : set.mutate({ on: false, agents: [agent] });
+  const error = set.error ?? consent.error;
   return (
     <section className={styles.section} aria-labelledby="agent-hooks-title">
       <h2 id="agent-hooks-title" className={styles.sectionTitle}>
         {t("title")}
       </h2>
       <p className={styles.help}>{t("help")}</p>
-      {set.error && <Notice onDismiss={() => set.reset()}>{set.error.message}</Notice>}
+      {error && <Notice onDismiss={() => (set.reset(), consent.reset())}>{error.message}</Notice>}
       {v && !v.ready && <Notice>{t("missing")}</Notice>}
       <div className={styles.card}>
         {hooks.isPending && (
@@ -61,9 +67,10 @@ export function AgentHooksSection() {
           </div>
         )}
         {v?.agents.map((a) => (
-          <Row key={a.agent} hook={a} ready={v.ready} busy={set.isPending && set.variables?.agents?.[0] === a.agent} onChange={(on) => set.mutate({ on, agents: [a.agent] })} />
+          <Row key={a.agent} hook={a} ready={v.ready} busy={consent.busy || (set.isPending && set.variables?.agents?.[0] === a.agent)} onChange={(on) => change(a.agent, on)} />
         ))}
       </div>
+      {consent.dialog}
     </section>
   );
 }

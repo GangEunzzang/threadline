@@ -574,10 +574,35 @@ Your team's Notion pages can be docs here, next to the repository's own.
 - **Add pages** lists what the integration can see, with search. Pick pages (their sub-pages come along, three levels down) and databases (each row becomes a doc, with its properties as front matter).
 - Pages become Markdown: headings, nested lists, to-dos, code, tables, callouts (a quote that starts with the icon), toggles, images as links. They are kept on this Mac only. Switch on **Keep these pages in the repository** to write them to `threadline/notion/` so they can be committed.
 - They are docs like any other, marked **N** in the list: sorted by type and purpose, linked to areas through the code they name in backticks, counted in the health score, found by search and ⌘K, part of `threadline context`, and marked **May be out of date** when the code they point at changed after they were read. **Open in Notion** is on the doc.
-- **Sync now** reads again only the pages whose edit time in Notion moved. Notion cuts edit times to the minute, so a page read within two minutes of an edit is read once more next time. A copy you changed here is never replaced by a sync.
+- **Sync now** reads again only the pages whose edit time in Notion moved. Opening Docs does the same by itself when the last read is more than 30 minutes old. Notion cuts edit times to the minute, so a page read within two minutes of an edit is read once more next time. A copy you changed here is never replaced by a sync.
 - When something stops it, one card says what to do: **Connect Notion first**, a page that **isn't shared with the integration** (add it under Connections, then **Try again**), **Notion asked to slow down** (short waits are sat out; a longer one shows the seconds), or **Notion turned the saved token down** (**Reconnect** and paste a new one). Pages already read stay.
 
-From a terminal or another agent: `threadline notion status`, `threadline notion search <words>` and `threadline notion read <doc path | page id | link>` read; nothing they do writes to Notion.
+**Publish docs to the team**, per repository, under **Publish to Notion** on the same page:
+
+- Each kind has its own switch and destination: **Docs**, **Generated reference**, **Decisions**, **Reports** (this week's report) and **Wiki**. Everything is off until you switch it on; switching on asks for a page (docs become its sub-pages) or a database (docs become its rows).
+- **Review and publish** shows the plan and writes nothing: each doc with **Create**, **Update**, **Unchanged** or **Skip**, how many blocks it is, where it goes and about how many requests it takes. **Publish n pages** is the only thing that writes.
+- Markdown becomes Notion blocks: headings, lists, to-dos, code (Mermaid stays a code block, which Notion draws), tables, quotes, callouts, toggles (`<details>`), images that are on the web. Links to files in the repository and images that aren't on the web become plain text. Long docs are sent in several requests within Notion's limits.
+- A page Threadline created is **edited in place**: its link and its place in Notion stay, and only the blocks that differ are replaced, so comments on the blocks around a change stay. Comments on a block that is rewritten go with it, as they would in Notion.
+- Threadline never writes to a page it did not create. To put a doc into a page that already exists, press **Use an existing page** on that doc in the plan and pick it; its content becomes the doc's.
+- **Keep published pages in sync** doesn't write by itself: when a published doc changes, **n updates are waiting** shows with **Review updates**.
+- What goes where, and each page's content hash, is kept on this Mac. Nothing about Notion is written into the repository.
+
+**When either side changes**, the doc and **Needs a look** on Docs → Notion say so:
+
+- **Changed in Notion**: a teammate edited a page after you published it, or edited a page you read in while your copy here differs. **See the difference** shows both versions side by side. **Take their version** makes the copy here match Notion; **Keep mine** leaves Notion alone until you **Publish update**; **Open in Notion** goes to the page. A sync never overwrites your copy to decide this for you.
+- **Changed here**: the doc changed since it was published or read. **Publish update** opens the plan for that one doc.
+- **May be out of date**: the code a page points at changed after it was read, as for any doc. **Draft update** drafts the new text; once you accept it, **Publish update** sends it.
+- **The page is gone**: it was deleted in Notion or is no longer shared. Publishing creates it again; **Forget the page** drops the link.
+
+From a terminal or another agent:
+
+    threadline notion status                    # the workspace, what is read, what is published, what needs you
+    threadline notion search runbook            # pages and databases shared with the integration
+    threadline notion read <doc path | page id | link>
+    threadline notion publish --dry-run         # the plan, nothing written
+    threadline notion publish docs/guide.md --confirm
+
+`search` and `read` never write. `publish` writes only with `--confirm` (the MCP tool `notion_publish` only with `confirm: true`), only for kinds you switched on, and only to pages Threadline created or you linked.
 
 ## Command line and workers
 

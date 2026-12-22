@@ -72,7 +72,7 @@ export function NotionPicker({ title, multiple, taken = [], onPick, onClose }: {
     setPicked(picked.some((p) => p.id === i.id) ? picked.filter((p) => p.id !== i.id) : [...picked, place(i)]);
   };
   return (
-    <dialog ref={ref} className={styles.dialog} onClose={onClose} aria-labelledby={id}>
+    <dialog ref={ref} className={styles.dialog} onClose={(e) => e.target === e.currentTarget && onClose()} aria-labelledby={id}>
       <div className={styles.dialogHead}>
         <h2 id={id} className={styles.dialogTitle}>
           {title}

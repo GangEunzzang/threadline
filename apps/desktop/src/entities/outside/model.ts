@@ -1,20 +1,17 @@
-import type { LiveSession, WorkThread } from "@threadline/api-client";
+import type { CaptureView, LiveSession, WorkThread } from "@threadline/api-client";
 
 export type ThreadFilter = "all" | "needs" | "running" | "review" | "done";
-
-const DAY = 86_400_000;
-/** Work that landed stays with work in progress this long, so the last week reads as one list. */
-const RECENT_MS = 7 * DAY;
 
 /** Landed, or sessions alone with nothing left to do. */
 export function isSettled(t: WorkThread): boolean {
   return t.state === "merged" || t.state === "quiet";
 }
 
-export function threadMatches(t: WorkThread, filter: ThreadFilter, now = Date.now()): boolean {
+/** `all` is every thread, so no other filter can ever hold more than it does. */
+export function threadMatches(t: WorkThread, filter: ThreadFilter): boolean {
   switch (filter) {
     case "all":
-      return !isSettled(t) || now - t.updated_ms <= RECENT_MS;
+      return true;
     case "needs":
       return t.state === "waiting";
     case "running":
@@ -49,6 +46,13 @@ export function threadTag(t: WorkThread): string {
   if (t.issue_key) return t.issue_key;
   const pr = t.prs[t.prs.length - 1];
   return t.kind === "pull_request" && pr ? `#${pr.number}` : "";
+}
+
+/** What the app data holds for a repository: the history that was read and the sessions that reported. Null when it holds nothing. */
+export function storedParts(v: Pick<CaptureView, "stored" | "commits" | "prs" | "collected_ms">): { commits: number; prs: number; sessions: number; prompts: number } | null {
+  const read = v.collected_ms != null;
+  const parts = { commits: read ? v.commits : 0, prs: read ? v.prs : 0, sessions: v.stored.sessions, prompts: v.stored.prompts };
+  return parts.commits + parts.prs + parts.sessions + parts.prompts > 0 || v.stored.bytes > 0 ? parts : null;
 }
 
 export type ThreadCounts = { sessions: number; commits: number; prs: number; merged: number; open: number };

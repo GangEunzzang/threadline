@@ -29,11 +29,15 @@ pub struct CaptureSettings {
     #[serde(default)]
     #[cfg_attr(feature = "ts", ts(optional, type = "number"))]
     pub since_ms: i64,
+    /// Project prefixes that count as issue keys (`ENG`, `PAY`). Empty means any prefix the pattern finds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, type = "Array<string>"))]
+    pub issue_prefixes: Vec<String>,
 }
 
 impl Default for CaptureSettings {
     fn default() -> Self {
-        Self { on: false, issue_pattern: DEFAULT_PATTERN.into(), backfill_days: DEFAULT_DAYS, since_ms: 0 }
+        Self { on: false, issue_pattern: DEFAULT_PATTERN.into(), backfill_days: DEFAULT_DAYS, since_ms: 0, issue_prefixes: Vec::new() }
     }
 }
 
@@ -46,12 +50,25 @@ impl CaptureSettings {
         }
         Regex::new(&self.issue_pattern).map_err(|e| e.to_string().lines().last().unwrap_or("not a pattern").trim().to_string())?;
         self.backfill_days = self.backfill_days.clamp(1, MAX_DAYS);
+        let mut prefixes: Vec<String> = Vec::new();
+        for p in self.issue_prefixes.iter().flat_map(|p| p.split([',', ' '])) {
+            let p = p.trim().trim_end_matches('-').to_uppercase();
+            if !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric()) && !prefixes.contains(&p) {
+                prefixes.push(p);
+            }
+        }
+        self.issue_prefixes = prefixes;
         Ok(self)
     }
 
     pub fn keys(&self) -> IssueKeys {
         let pattern = if Regex::new(&self.issue_pattern).is_ok() { self.issue_pattern.as_str() } else { DEFAULT_PATTERN };
-        IssueKeys { exact: Regex::new(pattern).ok(), loose: regex::RegexBuilder::new(pattern).case_insensitive(true).build().ok() }
+        IssueKeys {
+            exact: Regex::new(pattern).ok(),
+            loose: regex::RegexBuilder::new(pattern).case_insensitive(true).build().ok(),
+            only: self.issue_prefixes.iter().map(|p| p.to_uppercase()).collect(),
+            common: HashMap::new(),
+        }
     }
 }
 
@@ -59,6 +76,21 @@ impl CaptureSettings {
 pub struct IssueKeys {
     exact: Option<Regex>,
     loose: Option<Regex>,
+    /// The prefixes the person named; when there are any, nothing else is a key.
+    only: Vec<String>,
+    /// How often each prefix shows in the titles of this repository.
+    common: HashMap<String, usize>,
+}
+
+/// A key is a word of its own: `ABC-5G` is a name with a dash in it, not issue `ABC-5`.
+fn stands_alone(text: &str, start: usize, end: usize) -> bool {
+    let word = |c: char| c.is_alphanumeric();
+    let (head, tail) = (text[start..end].chars().next().is_some_and(word), text[start..end].chars().next_back().is_some_and(word));
+    !(head && text[..start].chars().next_back().is_some_and(word)) && !(tail && text[end..].chars().next().is_some_and(word))
+}
+
+fn bracketed(text: &str, start: usize, end: usize) -> bool {
+    matches!((text[..start].chars().next_back(), text[end..].chars().next()), (Some('('), Some(')')) | (Some('['), Some(']')))
 }
 
 /// Words that look like a project prefix in a lower-case branch name but aren't one.
@@ -71,8 +103,47 @@ fn prefix_of(key: &str) -> &str {
 }
 
 impl IssueKeys {
+    fn allows(&self, key: &str) -> bool {
+        let prefix = prefix_of(key);
+        if FeatureId::parse(key).is_some() {
+            return false;
+        }
+        if prefix == key {
+            return true;
+        }
+        if self.only.is_empty() { !NOT_PROJECTS.contains(&prefix) } else { self.only.iter().any(|p| p == prefix) }
+    }
+
+    /// Every key in the text, with whether it sits alone in brackets, as `(ENG-12)` does at the end of a title.
+    fn candidates<'t>(&self, text: &'t str) -> Vec<(&'t str, bool)> {
+        let Some(exact) = self.exact.as_ref() else { return Vec::new() };
+        exact.find_iter(text).filter(|m| stands_alone(text, m.start(), m.end()) && self.allows(m.as_str())).map(|m| (m.as_str(), bracketed(text, m.start(), m.end()))).collect()
+    }
+
+    /// Counts the prefixes these titles use, so a title with two candidates goes to the project the repository works in.
+    pub fn learn<'t>(&mut self, texts: impl Iterator<Item = &'t str>) {
+        for text in texts {
+            for (key, _) in self.candidates(text) {
+                *self.common.entry(prefix_of(key).to_string()).or_default() += 1;
+            }
+        }
+    }
+
+    pub fn prefixes(&self) -> HashSet<String> {
+        self.common.keys().cloned().chain(self.only.iter().cloned()).collect()
+    }
+
+    /// The key of a title: the one in brackets, else the one whose prefix the repository uses most, else the first.
     pub fn first(&self, text: &str) -> Option<String> {
-        self.exact.as_ref()?.find_iter(text).map(|m| m.as_str().to_string()).find(|k| FeatureId::parse(k).is_none())
+        let all = self.candidates(text);
+        let mut best: Option<(&str, (bool, usize))> = None;
+        for (key, bracketed) in all {
+            let rank = (bracketed, self.common.get(prefix_of(key)).copied().unwrap_or(0));
+            if best.is_none_or(|(_, r)| rank > r) {
+                best = Some((key, rank));
+            }
+        }
+        best.map(|(key, _)| key.to_string())
     }
 
     /// Branch names often carry the key in lower case (`mina/eng-12-export`). It counts when titles use the same prefix,
@@ -82,11 +153,11 @@ impl IssueKeys {
             return Some(key);
         }
         let exact = self.exact.as_ref()?;
-        self.loose.as_ref()?.find_iter(branch).find_map(|m| {
+        self.loose.as_ref()?.find_iter(branch).filter(|m| stands_alone(branch, m.start(), m.end())).find_map(|m| {
             let key = m.as_str().to_uppercase();
             let starts_part = m.start() == 0 || branch.as_bytes().get(m.start() - 1) == Some(&b'/');
             let known = if prefixes.is_empty() { starts_part && !NOT_PROJECTS.contains(&prefix_of(&key)) } else { prefixes.contains(prefix_of(&key)) };
-            (known && FeatureId::parse(&key).is_none() && exact.find(&key).is_some_and(|x| x.as_str() == key)).then_some(key)
+            (known && (self.only.is_empty() || self.allows(&key)) && FeatureId::parse(&key).is_none() && exact.find(&key).is_some_and(|x| x.as_str() == key)).then_some(key)
         })
     }
 }
@@ -672,7 +743,7 @@ fn strip_key(title: &str, key: Option<&str>) -> String {
 }
 
 fn groups<'a>(input: &'a Inputs<'a>) -> (BTreeMap<String, Group<'a>>, HashMap<String, Place>) {
-    let keys = input.settings.keys();
+    let mut keys = input.settings.keys();
     let (places, synthesised) = place(input.history);
     let mut prs: Vec<PrInfo> = input.prs.to_vec();
     for mut p in synthesised {
@@ -691,7 +762,8 @@ fn groups<'a>(input: &'a Inputs<'a>) -> (BTreeMap<String, Group<'a>>, HashMap<St
         }
     }
     prs.retain(|p| !input.native.prs.contains(&p.number) && !is_native_branch(&p.branch, input.native));
-    let prefixes: HashSet<String> = input.history.commits.iter().map(|c| c.subject.as_str()).chain(prs.iter().map(|p| p.title.as_str())).filter_map(|text| keys.first(text)).map(|k| prefix_of(&k).to_string()).collect();
+    keys.learn(input.history.commits.iter().map(|c| c.subject.as_str()).chain(prs.iter().map(|p| p.title.as_str())));
+    let prefixes = keys.prefixes();
     let mut out: BTreeMap<String, Group<'a>> = BTreeMap::new();
     let mut pr_thread: HashMap<u64, String> = HashMap::new();
     let default = input.history.default_branch.as_str();
@@ -1139,7 +1211,9 @@ mod tests {
         assert_eq!(all[0].issue_key.as_deref(), Some("#88"));
         assert_eq!(all[0].adopted, Some(FeatureId::from_number(4)));
         assert!(CaptureSettings { issue_pattern: "([A-Z".into(), ..Default::default() }.cleaned().is_err());
-        assert_eq!(CaptureSettings { issue_pattern: "  ".into(), backfill_days: 9_999, on: true, since_ms: 7 }.cleaned().expect("defaults"), CaptureSettings { on: true, issue_pattern: DEFAULT_PATTERN.into(), backfill_days: 365, since_ms: 7 });
+        assert_eq!(CaptureSettings { issue_pattern: "  ".into(), backfill_days: 9_999, on: true, since_ms: 7, issue_prefixes: vec![" eng, pay-".into(), "ENG".into(), "no good".into()] }.cleaned().expect("defaults"),
+            CaptureSettings { on: true, issue_pattern: DEFAULT_PATTERN.into(), backfill_days: 365, since_ms: 7, issue_prefixes: vec!["ENG".into(), "PAY".into(), "NO".into(), "GOOD".into()] }
+        );
     }
 
     #[test]
@@ -1173,6 +1247,46 @@ mod tests {
         let all = threads(&input);
         let issue = all.iter().find(|t| t.id == "issue:ENG-12").expect("one thread for the issue");
         assert_eq!((issue.prs.len(), issue.commits, issue.sessions.len(), issue.title.as_str()), (2, 2, 1, "Export rows"));
+    }
+
+    #[test]
+    fn a_name_with_a_dash_is_not_an_issue_key() {
+        let mut keys = CaptureSettings::default().keys();
+        assert_eq!(keys.first("feat: ABC-5G results lookup"), None, "letters after the number");
+        assert_eq!(keys.first("feat: xABC-5 results"), None, "letters before the prefix");
+        assert_eq!(keys.first("feat: ABC-5G results lookup (XYZ-123)").as_deref(), Some("XYZ-123"));
+        assert_eq!(keys.first("ABC-5: fix. Also ABC-5, ABC-5-hotfix and ABC-5_x").as_deref(), Some("ABC-5"));
+        assert_eq!(keys.first("fix: UTF-8 names in SHA-256 sums"), None, "words that only look like a project");
+        assert_eq!(keys.first("OPS-7 follow-up [XYZ-9]").as_deref(), Some("XYZ-9"), "the bracketed key wins");
+        assert_eq!(keys.first("OPS-7 and XYZ-9").as_deref(), Some("OPS-7"), "else the first");
+        keys.learn(["fix: a (XYZ-1)", "fix: b (XYZ-2)", "chore: OPS-3"].into_iter());
+        assert_eq!(keys.first("OPS-7 and XYZ-9").as_deref(), Some("XYZ-9"), "the prefix the repository uses most");
+        assert_eq!(keys.in_branch("mina/abc-5g-results", &keys.prefixes()), None);
+        assert_eq!(keys.in_branch("mina/xyz-5-results", &keys.prefixes()).as_deref(), Some("XYZ-5"));
+
+        let only = CaptureSettings { issue_prefixes: vec!["XYZ".into(), "SHA".into()], ..Default::default() }.keys();
+        assert_eq!(only.first("OPS-7 then XYZ-9").as_deref(), Some("XYZ-9"), "only the prefixes that were named");
+        assert_eq!(only.first("OPS-7 alone"), None);
+        assert_eq!(only.first("SHA-256").as_deref(), Some("SHA-256"), "a named prefix counts whatever it looks like");
+        assert_eq!(only.in_branch("mina/ops-7-x", &only.prefixes()), None);
+
+        let numbers = CaptureSettings { issue_pattern: r"#\d+".into(), ..Default::default() }.keys();
+        assert_eq!(numbers.first("Fix PR#88 again").as_deref(), Some("#88"));
+    }
+
+    #[test]
+    fn a_product_name_in_a_title_does_not_split_the_thread() {
+        let settings = CaptureSettings::default();
+        let history = History {
+            commits: vec![commit("b", &["a"], "feat: ABC-5G results lookup (XYZ-123) (#4)", 20, &["app/results.py"]), commit("a", &[], "feat: ABC-5G export (XYZ-123) (#3)", 10, &["app/export.py"])],
+            default_branch: "main".into(),
+            default_tips: vec!["b".into()],
+            branches: Vec::new(),
+        };
+        let (native, adopted) = (Native::default(), BTreeMap::new());
+        let all = threads(&inputs(&settings, &history, &[], &[], &native, &adopted));
+        assert_eq!(all.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["issue:XYZ-123"]);
+        assert_eq!(all[0].title, "feat: ABC-5G export", "the name stays whole in the title");
     }
 
     #[test]

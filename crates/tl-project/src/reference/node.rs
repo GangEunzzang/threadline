@@ -1,133 +1,20 @@
-//! JavaScript and TypeScript: Express-style routers and where they are mounted, Prisma models, environment reads,
+//! JavaScript and TypeScript: Prisma models, environment reads,
 //! zod env schemas and commander commands.
 
 use super::text::*;
 use super::Found;
 use std::collections::HashMap;
-use tl_core::reference::{ApiOp, CliCommand, Column, DbTable, EnvVar, Field};
+use tl_core::reference::{CliCommand, Column, DbTable, EnvVar, Field};
 
-const METHODS: &[&str] = &["get", "post", "put", "patch", "delete", "head", "options", "all"];
 const JS: &[&str] = &[".ts", ".tsx", ".js", ".mjs", ".cjs"];
 
 fn is_js(p: &str) -> bool {
     JS.iter().any(|e| p.ends_with(e)) && !p.ends_with(".d.ts")
 }
 
-/// `name -> file` for default and named imports and requires of relative modules.
-fn imports(path: &str, text: &str, files: &[&str]) -> HashMap<String, String> {
-    let dir = path.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
-    let resolve = |spec: &str| -> Option<String> {
-        if !spec.starts_with('.') {
-            return None;
-        }
-        let mut parts: Vec<&str> = if dir.is_empty() { Vec::new() } else { dir.split('/').collect() };
-        for seg in spec.split('/') {
-            match seg {
-                "." | "" => {}
-                ".." => {
-                    parts.pop();
-                }
-                s => parts.push(s),
-            }
-        }
-        let base = parts.join("/");
-        let base = base.trim_end_matches(".js").to_string();
-        JS.iter().map(|e| format!("{base}{e}")).chain(JS.iter().map(|e| format!("{base}/index{e}"))).find(|cand| files.contains(&cand.as_str()))
-    };
-    let mut out = HashMap::new();
-    for l in text.lines() {
-        let t = l.trim();
-        if let Some(rest) = t.strip_prefix("import ") {
-            let Some((names, from)) = rest.split_once(" from ") else { continue };
-            let Some(file) = strings(from).first().and_then(|s| resolve(s)) else { continue };
-            let names = names.trim();
-            let default = names.split([',', '{']).next().unwrap_or("").trim();
-            if !default.is_empty() && default != "*" && !default.starts_with('{') {
-                out.insert(default.to_string(), file.clone());
-            }
-            if let Some(o) = names.find('{') {
-                for n in balanced(names, o).split(',') {
-                    let alias = n.split(" as ").last().unwrap_or(n).trim();
-                    if !alias.is_empty() {
-                        out.insert(alias.to_string(), file.clone());
-                    }
-                }
-            }
-        } else if let Some(at) = t.find("require(") {
-            let var = t.trim_start_matches("const ").trim_start_matches("let ").trim_start_matches("var ");
-            let name = ident(var);
-            if let Some(file) = strings(&t[at..]).first().and_then(|s| resolve(s)).filter(|_| !name.is_empty()) {
-                out.insert(name.to_string(), file);
-            }
-        }
-    }
-    out
-}
-
 pub fn scan(files: &[(String, String)], found: &mut Found) {
     let js: Vec<(&str, &str)> = files.iter().filter(|(p, _)| is_js(p)).map(|(p, t)| (p.as_str(), t.as_str())).collect();
-    let names: Vec<&str> = js.iter().map(|(p, _)| *p).collect();
-    let mut mounts: HashMap<String, (String, String)> = HashMap::new();
-    let mut routers: Vec<(String, String)> = Vec::new();
     for (path, text) in &js {
-        let imp = imports(path, text, &names);
-        for l in text.lines() {
-            let t = l.trim().trim_start_matches("export ").trim_start_matches("const ").trim_start_matches("let ");
-            let var = ident(t);
-            let rhs = t[var.len()..].trim_start().strip_prefix('=').map(str::trim_start).unwrap_or("");
-            if !var.is_empty() && (rhs.starts_with("express.Router(") || rhs.starts_with("Router(") || rhs.starts_with("express()") || rhs.starts_with("new Hono(") || rhs.starts_with("new Router(")) {
-                routers.push((path.to_string(), var.to_string()));
-            }
-        }
-        for at in find_all(text, ".use(") {
-            let parts = args(balanced(text, at + 4));
-            let (Some(prefix), Some(target)) = (parts.first().filter(|p| p.starts_with(['"', '\'', '`'])).map(|p| unquote(p)), parts.get(1)) else { continue };
-            let target = ident(target.trim());
-            if let Some(file) = imp.get(target) {
-                mounts.entry(file.clone()).or_insert((prefix, path.to_string()));
-            }
-        }
-    }
-    let prefix_of = |file: &str| -> String {
-        let mut out = String::new();
-        let mut at = file.to_string();
-        for _ in 0..6 {
-            let Some((p, parent)) = mounts.get(&at) else { break };
-            out = format!("{}{out}", p.trim_end_matches('/'));
-            at = parent.clone();
-        }
-        out
-    };
-    for (path, text) in &js {
-        let vars: Vec<&str> = routers.iter().filter(|(p, _)| p == path).map(|(_, v)| v.as_str()).collect();
-        if vars.is_empty() {
-            env_reads(path, text, found);
-            continue;
-        }
-        let prefix = prefix_of(path);
-        for var in &vars {
-            for m in METHODS {
-                for at in find_all(text, &format!("{var}.{m}(")) {
-                    if text[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '.') {
-                        continue;
-                    }
-                    let open = at + var.len() + 1 + m.len();
-                    let parts = args(balanced(text, open));
-                    let Some(route) = parts.first().filter(|p| p.starts_with(['"', '\'', '`'])).map(|p| unquote(p)) else { continue };
-                    let full = format!("{prefix}{}", if route == "/" && !prefix.is_empty() { "" } else { &route });
-                    let params = full.split('/').filter_map(|s| s.strip_prefix(':')).map(|p| Field { name: p.trim_end_matches('?').to_string(), kind: "string".into(), required: !p.ends_with('?'), place: Some("path".into()), ..Field::default() }).collect();
-                    let line = line_of(text, at);
-                    let above = text.lines().nth(line.saturating_sub(2) as usize).map(str::trim).unwrap_or("");
-                    let summary = above.strip_prefix("//").or_else(|| above.strip_prefix("*").filter(|s| !s.starts_with('/'))).map(|s| s.trim().to_string()).filter(|s| !s.is_empty() && !s.starts_with('@'));
-                    let auth: Vec<String> = parts[1..parts.len().saturating_sub(1)].iter().map(|p| ident(p.trim()).to_string()).filter(|p| {
-                        let l = p.to_ascii_lowercase();
-                        ["auth", "login", "session", "token", "guard", "admin", "require"].iter().any(|w| l.contains(w))
-                    }).collect();
-                    found.api.push(ApiOp { method: if *m == "all" { "ANY".into() } else { m.to_ascii_uppercase() }, path: if full.is_empty() { "/".into() } else { full }, summary, params, auth, file: path.to_string(), line, ..ApiOp::default() });
-                    found.api_from.insert("Express routers".into());
-                }
-            }
-        }
         env_reads(path, text, found);
     }
     for (path, text) in files.iter().filter(|(p, _)| p.ends_with(".prisma")) {
@@ -290,12 +177,6 @@ mod tests {
         ]);
         let mut found = Found::default();
         scan(&f, &mut found);
-        let mut ops: Vec<(String, String)> = found.api.iter().map(|o| (o.method.clone(), o.path.clone())).collect();
-        ops.sort();
-        assert_eq!(ops, vec![("GET".into(), "/api/orders".into()), ("GET".into(), "/api/orders/:id".into()), ("GET".into(), "/health".into()), ("POST".into(), "/api/orders".into())]);
-        let read = found.api.iter().find(|o| o.path == "/api/orders/:id").expect("read");
-        assert_eq!((read.params[0].name.as_str(), read.auth.clone()), ("id", vec!["requireAuth".to_string()]));
-        assert_eq!(found.api.iter().find(|o| o.path == "/api/orders" && o.method == "GET").and_then(|o| o.summary.clone()).as_deref(), Some("List the orders"));
         let orders = found.tables.iter().find(|t| t.name == "Order").expect("orders");
         assert_eq!(orders.columns.iter().map(|c| (c.name.as_str(), c.nullable, c.references.as_deref())).collect::<Vec<_>>(), vec![("id", false, None), ("total", false, None), ("note", true, None), ("customer_id", false, Some("customers.id"))]);
         let customers = found.tables.iter().find(|t| t.name == "customers").expect("mapped name");

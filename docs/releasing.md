@@ -4,12 +4,13 @@ How a version of Threadline gets from `main` to people's Macs.
 
 ## 1. Cut a release
 
-1. Move the **Unreleased** section of `CHANGELOG.md` under the new version and merge that.
-2. Run **Actions → Release → Run workflow** with the version (for example `0.1.0`).
-3. The workflow builds the app for Apple silicon and Intel, runs the **release gate** on the built bundles (below), and only when both pass drafts a GitHub release with both DMGs. Check the draft, then publish it.
+1. Run the real-use harness with the real agent on a copy of a repository you know well, and read its findings ([Testing](testing.md)): `node apps/desktop/e2e/realuse/realuse.mjs --repo <path> --agent claude`. CI runs it only with the stand-in agent on a fixture.
+2. Move the **Unreleased** section of `CHANGELOG.md` under the new version and merge that.
+3. Run **Actions → Release → Run workflow** with the version (for example `0.1.0`).
+4. The workflow builds the app for Apple silicon and Intel, runs the **release gate** on the built bundles (below), and only when both pass drafts a GitHub release with both DMGs. Check the draft, then publish it.
    - Each app also carries the background service and the `threadline` command built for Linux (`threadline-daemon-linux-x86_64`, `threadline-linux-x86_64` and their `aarch64` twins, static musl builds made with `cargo zigbuild`), next to its own in `Contents/MacOS`. It installs them on Linux SSH hosts. CI builds both so they keep compiling.
    - The version you type becomes the app's version and the one the background service and the command report (`THREADLINE_VERSION` at build time, read as `tl_core::VERSION`).
-4. Publishing runs **Release smoke** (below) and **Update manifests**.
+5. Publishing runs **Release smoke** (below) and **Update manifests**.
 
 ### Release gate
 

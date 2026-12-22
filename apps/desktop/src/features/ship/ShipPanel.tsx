@@ -265,6 +265,7 @@ function NoOrigin({ repo, target }: { repo: string; target: string }) {
   const client = useQueryClient();
   const [url, setUrl] = useState("");
   const [asking, setAsking] = useState(false);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
   const add = useMutation({
     mutationFn: (address?: string) => call("repo.add_origin", { repo, url: address }),
     onSettled: () => {
@@ -274,7 +275,7 @@ function NoOrigin({ repo, target }: { repo: string; target: string }) {
   });
   const connections = useConnections();
   const github = connections.data?.find((c) => c.service === "github");
-  const signedOut = github?.state !== "connected";
+  const signedOut = !!github && github.state !== "connected";
   const recordHere = useRecordOnMac(repo);
   const { reset } = add;
   useEffect(() => {
@@ -286,7 +287,7 @@ function NoOrigin({ repo, target }: { repo: string; target: string }) {
   const ways = (
     <>
       <div className={styles.originRow}>
-        <Button icon={<Icon name="release" size={13} />} disabled={busy} onClick={() => (signedOut ? add.mutate(undefined) : setAsking(true))}>
+        <Button icon={<Icon name="release" size={13} />} disabled={busy || !github} onClick={() => (signedOut ? setNeedsSignIn(true) : setAsking(true))}>
           {busy && add.variables === undefined ? t("publishing") : t("publish")}
         </Button>
         <span className={styles.help}>{t("publishHelp", { name, target })}</span>
@@ -304,14 +305,14 @@ function NoOrigin({ repo, target }: { repo: string; target: string }) {
           {busy && add.variables !== undefined ? t("adding") : t("addRemote")}
         </Button>
       </form>
-      {add.error && (signedOut && add.variables === undefined ? (
+      {signedOut && (needsSignIn || (add.error && add.variables === undefined)) ? (
         <div className={styles.signIn}>
           <span className={styles.help}>{t("signInFirst")}</span>
           <ServiceConnect service="github" />
         </div>
       ) : (
-        <Notice onDismiss={() => add.reset()}>{add.error.message}</Notice>
-      ))}
+        add.error && <Notice onDismiss={() => add.reset()}>{add.error.message}</Notice>
+      )}
     </>
   );
   return (

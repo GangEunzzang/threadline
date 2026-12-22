@@ -174,7 +174,7 @@ impl App {
             text.push_str("\n\n(Answer in Korean unless the question is in another language.)");
         }
         let request = RunRequest { env: self.repo_agent_env(&cwd).unwrap_or_default(), cwd, prompt: text, resume_session: None, allow_commands: false, read_only: true, extra_dirs: Vec::new(), allowed_tools: Vec::new(), model, resume_at: None, fork_session: false, home, remote: None };
-        match driver.start(request, sink) {
+        match self.start_side(tl_core::housekeeping::SideKind::DocsAnswer, false, None, &driver, request, sink) {
             Ok(handle) => {
                 let _ = self.ask_book(|b| {
                     if b.asks.iter().any(|a| a.id == id && a.state == AskState::Answering) {

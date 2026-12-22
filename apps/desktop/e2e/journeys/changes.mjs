@@ -367,7 +367,7 @@ export default {
       await t.tap(t.page.getByRole("button", { name: "Mark as verified" }));
       await t.tap(t.page.getByRole("tab", { name: /Ship/ }));
       await shot(t, "ship-light");
-      const gate = t.page.getByRole("region", { name: "Ready to merge" }).getByRole("listitem").filter({ hasText: "Every done-when item met" });
+      const gate = t.page.getByRole("region", { name: "Before you merge" }).getByRole("listitem").filter({ hasText: "Every done-when item met" });
       await t.see(gate.getByText("3 of 3"));
       await t.see(gate.getByLabel("Done", { exact: true }));
       await t.see(t.page.getByRole("tab", { name: /Ship/ }).getByText("Ready to ship"));
@@ -400,7 +400,7 @@ export default {
     await t.step("Ship names what is left instead of Ready to ship", async () => {
       await t.tap(t.page.getByRole("tab", { name: /Ship/ }));
       await shot(t, "ship-unmet-light");
-      const gate = t.page.getByRole("region", { name: "Ready to merge" }).getByRole("listitem").filter({ hasText: "Every done-when item met" });
+      const gate = t.page.getByRole("region", { name: "Before you merge" }).getByRole("listitem").filter({ hasText: "Every done-when item met" });
       await t.see(gate.getByText("2 of 3"));
       await t.see(gate.getByLabel("Not done", { exact: true }));
       await t.see(t.page.getByRole("tab", { name: /Ship/ }).getByText("2 of 3 done-when items met"));
@@ -410,7 +410,7 @@ export default {
     await t.step("Dark mode", async () => {
       await t.theme("dark");
       await t.tap(t.page.getByRole("tab", { name: /Ship/ }));
-      await t.see(t.page.getByRole("region", { name: "Ready to merge" }));
+      await t.see(t.page.getByRole("region", { name: "Before you merge" }));
       await shot(t, "ship-unmet-dark");
     });
   },

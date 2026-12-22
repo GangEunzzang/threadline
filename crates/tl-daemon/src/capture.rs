@@ -72,14 +72,16 @@ impl Repos {
         Ok(self.get(repo)?.capture_view(agents))
     }
 
-    /// Turning collecting on also puts the agents' hooks in, in the form that reports from outside Threadline's terminals.
-    pub fn capture_set(&self, repo: &str, settings: CaptureSettings) -> Result<CaptureView, String> {
+    /// Turning collecting on puts the agents' hooks in, in the form that reports from outside Threadline's terminals, when the person
+    /// agreed to them: now (`consent`) or before. Without that it collects commits, pull requests and saved sessions only.
+    pub fn capture_set(&self, repo: &str, settings: CaptureSettings, consent: Option<&str>) -> Result<CaptureView, String> {
         let app = self.get(repo)?;
         let turning_on = settings.on && !app.capture_settings().on;
-        app.set_capture(settings).map_err(|e| e.to_string())?;
-        if turning_on && crate::cli::bundled().is_some() {
-            crate::agent_hooks::install(None)?;
+        let hooks = turning_on && crate::cli::bundled().is_some() && (consent.is_some() || !crate::agent_hooks::asks(&self.data_dir, None)?);
+        if hooks && settings.clone().cleaned().is_ok() {
+            crate::agent_hooks::install(&self.data_dir, None, consent)?;
         }
+        app.set_capture(settings).map_err(|e| e.to_string())?;
         self.capture_view(repo)
     }
 }

@@ -56,7 +56,7 @@ export function Agents({ repo }: { repo: RepoInfo }) {
     onSuccess: () => void client.invalidateQueries({ queryKey: ["features", repo.path] }),
   });
   const running = (features.data ?? []).filter((f) => f.last_run?.running);
-  const recent = (runs.data ?? []).filter((r) => r.duration_ms !== null).slice(0, 30);
+  const recent = (runs.data ?? []).flatMap((r) => (r.duration_ms !== null && r.feature ? [{ ...r, feature: r.feature }] : [])).slice(0, 30);
 
   return (
     <>
