@@ -575,7 +575,8 @@ impl Vcs for GitCli {
     }
 
     fn merge_in(&self, dir: &Path, git_ref: &str, message: &str) -> PortResult<tl_core::MergeIn> {
-        if git(dir, &["merge", "--no-ff", "--no-edit", "--quiet", "-m", message, git_ref]).is_ok() {
+        let merge: Vec<&str> = signature(dir).iter().copied().chain(["merge", "--no-ff", "--no-edit", "--quiet", "-m", message, git_ref]).collect();
+        if git(dir, &merge).is_ok() {
             return Ok(tl_core::MergeIn::Merged);
         }
         let conflicts: Vec<String> = git(dir, &["diff", "--name-only", "--diff-filter=U"]).unwrap_or_default().lines().map(str::to_string).collect();
@@ -588,7 +589,8 @@ impl Vcs for GitCli {
     }
 
     fn rebase_onto(&self, dir: &Path, onto: &str, old_base: &str) -> PortResult<tl_core::MergeIn> {
-        if git(dir, &["-c", "core.editor=true", "rebase", "--quiet", "--onto", onto, old_base]).is_ok() {
+        let rebase: Vec<&str> = signature(dir).iter().copied().chain(["-c", "core.editor=true", "rebase", "--quiet", "--onto", onto, old_base]).collect();
+        if git(dir, &rebase).is_ok() {
             return Ok(tl_core::MergeIn::Merged);
         }
         let conflicts: Vec<String> = git(dir, &["diff", "--name-only", "--diff-filter=U"]).unwrap_or_default().lines().map(str::to_string).collect();
@@ -693,6 +695,11 @@ impl Vcs for GitCli {
         let commit: Vec<&str> = who.iter().copied().chain(["commit", "--quiet", "--only", "-m", message, "--"]).chain(paths.iter().map(String::as_str)).collect();
         git(repo, &commit).map(|_| true)
     }
+}
+
+/// Who a commit Threadline makes is by when git has no name for the user: without one git refuses to write a merge or a rebased commit.
+fn signature(dir: &Path) -> &'static [&'static str] {
+    if git(dir, &["config", "user.email"]).is_ok_and(|e| !e.is_empty()) { &[] } else { &["-c", "user.name=Threadline", "-c", "user.email=threadline@localhost"] }
 }
 
 /// `log` is `git log --name-only` with `%x1e%H%x1f%P%x1f%an%x1f%ct%x1f%s%x1f%b%x1d`; `refs` is `for-each-ref` with name and tip.

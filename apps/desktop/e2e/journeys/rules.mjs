@@ -145,7 +145,7 @@ export default {
     });
     await t.step("From a rule's page, the one it applies to opens", async () => {
       await t.tap(row(t, "Skills", "send-message"));
-      await t.see(t.page.getByRole("complementary", { name: "About this rule" }).getByText("app/notification/outbox.py", { exact: true }));
+      await t.see(t.page.getByRole("complementary", { name: "About this rule" }).getByText("Notification", { exact: true }));
     });
   },
 

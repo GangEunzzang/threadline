@@ -130,10 +130,13 @@ fn plain_text_agents_reply_by_paragraph() {
 }
 
 fn script(dir: &Path, name: &str, body: &str) -> String {
-    use std::os::unix::fs::PermissionsExt;
+    use std::io::Write;
     let path = dir.join(name);
-    std::fs::write(&path, format!("#!/bin/sh\n{body}")).expect("script");
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    // Written by a child, never by this process: a test on another thread that forks while this one holds the file open for
+    // writing would carry that handle until it execs, and Linux refuses to run a file someone has open for writing (ETXTBSY).
+    let mut writer = std::process::Command::new("sh").args(["-c", "cat > \"$0\" && chmod 755 \"$0\""]).arg(&path).stdin(std::process::Stdio::piped()).spawn().expect("writer");
+    writer.stdin.take().expect("stdin").write_all(format!("#!/bin/sh\n{body}").as_bytes()).expect("script");
+    assert!(writer.wait().expect("writer ends").success());
     path.to_string_lossy().into_owned()
 }
 

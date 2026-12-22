@@ -10,7 +10,7 @@
 // and the UI journeys drive this checkout's UI in headless Chromium against the bundle's service.
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, readFileSync, rmSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { args, assert, Checks, E2E, idle, logTrouble, ROOT, sandbox, until } from "./release/lib.mjs";
@@ -42,9 +42,9 @@ if (opt.check) {
   process.exit(problems.length ? 1 : 0);
 }
 
-const app = opt.app;
-const daemonBin = app ? join(app, "Contents", "MacOS", "threadline-daemon") : opt.daemon;
-const cliBin = app ? join(app, "Contents", "MacOS", "threadline") : opt.cli;
+const app = opt.app && resolve(opt.app);
+const daemonBin = app ? join(app, "Contents", "MacOS", "threadline-daemon") : opt.daemon && resolve(opt.daemon);
+const cliBin = app ? join(app, "Contents", "MacOS", "threadline") : opt.cli && resolve(opt.cli);
 assert(daemonBin && cliBin, "name the app with --app, or a pair with --daemon and --cli");
 const hostArch = process.arch === "arm64" ? "aarch64" : "x86_64";
 const arch = opt.arch ?? hostArch;

@@ -120,7 +120,7 @@ export default {
     await t.step("An endpoint by its path opens in its domain", async () => {
       await openPalette(t);
       await search(t).fill("/staff/payments");
-      const hit = palette(t).getByRole("option", { name: /POST \/api\/v1\/staff\/payments\/\{payment_id\}\/refund/ });
+      const hit = palette(t).getByRole("option", { name: /POST \/api\/v1\/staff\/payments\/\{payment_id\}\/refund.*Endpoint/ });
       await t.see(hit);
       await t.tap(hit);
       await t.see(t.page.getByRole("heading", { name: "Payments", exact: true }));

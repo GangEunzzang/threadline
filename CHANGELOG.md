@@ -185,6 +185,10 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- **Updating from main and moving a stacked branch work without a git name.** On a machine where git has no `user.email`, the merge or rebase Threadline runs failed and was reported as "Couldn't merge". They are now made as Threadline, like its other commits.
+- **The Browser pane gets its first picture.** When the first still was refused while the page was loading and the page then never repainted, the pane stayed on "Waiting for the first picture…". It now asks again until there is one.
+- **A stopped leftover is seen as stopped on Linux.** A process that had exited but not been reaped still counted as running, so stopping what the last service left waited two seconds and sent a second signal for nothing.
+- **The phone has words for "n of m done-when items met".**
 - **A Notion browser sign-in that ran out renews itself** (DC-19): when Notion turns down the access token of a browser sign-in, Threadline trades the saved refresh token for a new one once and carries on; the **Reconnect** card shows only when that fails too. A pasted integration token has nothing to renew and goes straight to the card.
 - **Looking for clean-ups no longer starts by itself.** Opening a repository used to start a read-only agent run that looked for map and docs clean-ups, on your plan and without asking. It is now off unless **Repository setup → Clean-ups** turns it on (`tidy_auto` in `threadline/config.json`); **Tidy** on the Map and in Docs still looks when you ask.
 - **Threadline's own map commits are not collected work.** A commit that touches only `threadline/` (the map, its changelog, the docs index) no longer counts as a commit made outside Threadline or shows up in a thread.

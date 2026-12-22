@@ -284,7 +284,7 @@ mod tests {
     }
 
     fn group_alive(pgid: u32) -> bool {
-        Command::new("pgrep").args(["-g", &pgid.to_string()]).output().is_ok_and(|o| !o.stdout.is_empty())
+        !crate::orphans::members(pgid).is_empty()
     }
 
     /// A journey command that leaves a helper behind (idb_companion, say) and ends: shutting the service down must not take the helper with it.
