@@ -17,7 +17,8 @@ on:
 concurrency:
   # A newer push to a pull request replaces the run before it. On main one run goes at a time and only the newest push waits;
   # the pushes in between are not lost, because each run on main checks everything that changed since main was last green.
-  group: ci-${{ github.event_name == 'schedule' && github.run_id || github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  # Pull requests are grouped by number, not by ref: the `closed` event of a merged pull request carries the base branch as its ref and would cancel main.
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
