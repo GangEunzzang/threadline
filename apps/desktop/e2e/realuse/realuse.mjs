@@ -320,8 +320,8 @@ try {
         const row = page.getByText("Collect work done outside Threadline").first();
         await row.scrollIntoViewIfNeeded({ timeout: 8000 });
         await row.locator("xpath=ancestor::section[1]").getByRole("switch").first().click();
-        const agree = page.getByRole("button", { name: /^(Add hooks?|Turn on|Confirm|Allow|Continue)/ }).first();
-        state.asked_before_hooks = await visible(agree, 3000);
+        const agree = page.getByRole("button", { name: /^Add hooks?$/ }).first();
+        state.asked_before_hooks = await visible(agree, 4000);
         if (state.asked_before_hooks) {
           await page.screenshot({ path: join(shots, "04a-hooks-consent.png"), animations: "disabled" }).catch(() => undefined);
           await agree.click();
