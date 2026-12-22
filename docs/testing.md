@@ -79,11 +79,13 @@ Never commit anything from a run on a private repository: not the result, not th
 |---|---|
 | Docs only (`docs/`, top-level `*.md`, issue and PR templates) | `guards`, `docs` |
 | Rust (`crates/`, `Cargo.*`) | `rust` on Linux, every journey, real use, release checks |
-| The Mac shell, `Cargo.lock`, `tl-keychain`, or a Rust file with `target_os` | the above and `rust-macos` |
+| The Mac shell, `Cargo.lock`, `tl-keychain`, or a Rust file with `target_os` | the above, and `rust-macos` in the **macOS** workflow |
 | One folder under `apps/desktop/src/features/` or `entities/`, or one journey file | `web`, that screen's journeys plus first-run, workspace and the crawler, the crawler in WebKit |
 | Shared UI code, the shell, the harness, `threadline/map.json`, a workflow, anything unplaced | everything |
 
-main runs one run at a time over everything that changed since it was last green, and adds the static Linux builds when Rust changed and the WebKit journeys when the UI did. Every night (and from **Run workflow**) everything runs, including the journeys that need a Mac.
+main runs one run at a time over everything that changed since it was last green, and adds the static Linux builds when Rust changed and the WebKit journeys when the UI did. Every night (and from **Run workflow**) everything runs.
+
+What needs a Mac is its own workflow, **macOS** (`macos.yml`): the Mac shell's build and the Rust tests on macOS for the changes in the table, and every night those plus the journeys marked `macOnly`. It is apart because macOS runners are scarce: a job can wait fifteen minutes and be cancelled for want of one, and that should neither hold up nor fail **CI**. Cancelled macOS jobs on main are run again up to three times.
 
 **PR checks passed** is the one check to require. It fails when any job that ran failed or was cancelled.
 
