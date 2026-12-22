@@ -35,7 +35,7 @@ export function usePasteImage(on: boolean, take: (file: File | null, fallback: s
     if (!on) return;
     const paste = (e: ClipboardEvent) => {
       const data = e.clipboardData;
-      if (!data || data.getData("text/plain")) return;
+      if (e.defaultPrevented || !data || data.getData("text/plain")) return;
       const image = firstImage(Array.from(data.files));
       if (!image) return;
       e.preventDefault();

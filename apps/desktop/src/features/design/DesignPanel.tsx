@@ -161,6 +161,7 @@ function Start({ repo, feature }: { repo: string; feature: FeatureView }) {
   const skip = useSkipDesign(repo, feature.id);
   const importDesign = useImportDesign(repo, feature.id);
   const openImage = useImageDesign((s) => s.open);
+  const dialogOpen = useImageDesign((s) => s.request !== null);
   const setup = useQuery({ queryKey: keys.setup(repo), queryFn: () => call("repo.setup", { repo }), staleTime: 60_000 });
   const tokens = setup.data?.design.tokens ?? [];
   return (
@@ -210,7 +211,7 @@ function Start({ repo, feature }: { repo: string; feature: FeatureView }) {
       />
       <References repo={repo} feature={feature} value={references} onChange={setReferences} />
       <WaitingImage repo={repo} feature={feature} ready />
-      <ImageDropRow paste onImage={(image) => openImage({ image, feature: feature.id })} />
+      <ImageDropRow paste={!dialogOpen} onImage={(image) => openImage({ image, feature: feature.id })} />
       <div className={styles.startActions}>
         <Button kind="primary" icon={<Icon name="agents" size={14} />} disabled={start.isPending} onClick={() => start.mutate({ brief, references })}>
           {t("draft3")}

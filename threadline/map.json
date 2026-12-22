@@ -1000,6 +1000,7 @@
               "name": "Paste an image for another round",
               "steps": [
                 "Open a feature that already has a design round",
+                "Paste an image into the chat: it attaches there",
                 "Paste an image (⌘V) on the Design step",
                 "Choose a text file instead",
                 "Rebuild as a design"

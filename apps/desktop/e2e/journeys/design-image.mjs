@@ -155,6 +155,17 @@ export default {
       await t.goFeature(f.id);
       await t.see(compare(t), 15_000);
     });
+    await t.step("An image pasted into the chat stays in the chat", async () => {
+      await t.composer().focus();
+      const bytes = [...checkoutSketch()];
+      await t.page.evaluate((data) => {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([new Uint8Array(data)], "image.png", { type: "image/png" }));
+        document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
+      }, bytes);
+      await t.see(t.page.getByRole("list", { name: "Attached files" }).getByText("Pasted image"));
+      if (await dialog(t).isVisible()) throw new Error("the chat's paste also started a design");
+    });
     await t.step("Paste an image on the Design step", async () => {
       await paste(t, sketchFile(t, "second.png"));
       await t.see(dialog(t));
