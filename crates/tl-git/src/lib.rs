@@ -46,7 +46,7 @@ fn worktree_tree(worktree: &Path) -> PortResult<String> {
     let seq = NEXT_SNAPSHOT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let scratch = path(&format!("threadline-snapshot-{}-{seq}.index", std::process::id()))?;
     if index.exists() {
-        std::fs::copy(&index, &scratch).map_err(|e| PortError::new(e.to_string()))?;
+        work::copy_index(&index, &scratch).map_err(|e| PortError::new(e.to_string()))?;
     }
     let file = scratch.to_string_lossy().into_owned();
     let env = [("GIT_INDEX_FILE", file.as_str())];
@@ -964,7 +964,8 @@ mod tests {
         write("a.txt", "two\n");
         write("draft.txt", "untracked but saved\n");
         let snap = GitCli.snapshot(&dir).expect("snapshot");
-        assert!(GitCli.snapshot_changes(&dir, &snap).expect("changes").is_empty());
+        let at_once: Vec<(String, SnapshotChangeKind)> = GitCli.snapshot_changes(&dir, &snap).expect("changes").into_iter().map(|c| (c.path, c.kind)).collect();
+        assert_eq!(at_once, [], "nothing changed since the snapshot was taken");
 
         write("a.txt", "three\n");
         write("new.txt", "made later\n");
