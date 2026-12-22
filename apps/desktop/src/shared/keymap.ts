@@ -2,7 +2,7 @@ import { call } from "@threadline/api-client";
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
 
-export type Scope = "global" | "feature" | "review" | "composer" | "commit" | "terminal" | "files" | "map" | "packs" | "design" | "replay";
+export type Scope = "global" | "feature" | "review" | "composer" | "commit" | "terminal" | "files" | "map" | "packs" | "design" | "replay" | "gate";
 
 export type CommandId =
   | "palette" | "shortcuts" | "jumpFeature" | "newFeature" | "allWork" | "allFeatures" | "back" | "settings" | "nextNeedsYou"
@@ -15,7 +15,8 @@ export type CommandId =
   | "designUndo" | "designRedo" | "designParent" | "designChild" | "designNext" | "designPrev" | "designSelectAll" | "designNudge" | "designNudgeFar"
   | "designDuplicate" | "designDelete" | "designCopy" | "designCut" | "designPaste" | "designGroup" | "designUngroup" | "designHide" | "designLock"
   | "designZoomIn" | "designZoomOut" | "designFit" | "designActual" | "designPan" | "designReplay"
-  | "replayToggle" | "replayNext" | "replayPrev" | "replayExit";
+  | "replayToggle" | "replayNext" | "replayPrev" | "replayExit"
+  | "gatePick" | "gateNote";
 
 export type CommandDef = { id: CommandId; scope: Scope; keys: string | null; fixed?: boolean };
 
@@ -96,6 +97,8 @@ export const COMMANDS: CommandDef[] = [
   { id: "replayNext", scope: "replay", keys: "ArrowRight", fixed: true },
   { id: "replayPrev", scope: "replay", keys: "ArrowLeft", fixed: true },
   { id: "replayExit", scope: "replay", keys: "Escape", fixed: true },
+  { id: "gatePick", scope: "gate", keys: "1", fixed: true },
+  { id: "gateNote", scope: "gate", keys: "N", fixed: true },
 ];
 
 const BY_ID = new Map(COMMANDS.map((c) => [c.id, c]));
@@ -145,7 +148,7 @@ const commandKey = (chord: string) => /(^|\+)(Mod|Ctrl)\+/.test(chord);
 
 const RESERVED = new Set(["Mod+Q", "Mod+W", "Mod+C", "Mod+V", "Mod+X", "Mod+A", "Mod+Z", "Mod+Shift+Z", "Mod+H", "Mod+M", "Mod+R", "Mod+F", "Mod+O", "Mod+S", "Mod+Enter", "Enter", "Shift+Enter", "Escape", "Tab", "Shift+Tab"]);
 
-const OWN_KEYS: Scope[] = ["terminal", "files", "design", "replay"];
+const OWN_KEYS: Scope[] = ["terminal", "files", "design", "replay", "gate"];
 
 /** The terminal, the file editor and the design canvas keep their own keys while they have focus, so only their own shortcuts clash with them. */
 function overlaps(a: Scope, b: Scope): boolean {

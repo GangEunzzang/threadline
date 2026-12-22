@@ -3,6 +3,7 @@ export { StageBar } from "./StageBar";
 export { isThin, needOf, type Need, type NeedTab } from "./needs";
 export { isUnread, useInbox } from "./inbox";
 export { CriteriaList } from "./CriteriaList";
+export { GateCard } from "./GateCard";
 export { movePin, togglePin, usePins } from "./pins";
 
 /** Design options the agent drew (threadline/designs/…): committed with the feature, not counted as built changes. */

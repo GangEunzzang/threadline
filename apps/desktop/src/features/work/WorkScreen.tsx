@@ -2,7 +2,7 @@ import { useEffect, useState, type KeyboardEvent } from "react";
 import type { CiView, RepoInfo, RunRecord } from "@threadline/api-client";
 import { Button, Icon, StatusIcon } from "@threadline/ui";
 import { asksAutoMerge, AutoMergeAsk, CiMark, CiProblemCard, useCiOf, watchedFor } from "../../entities/ci";
-import { headline, statusOf } from "../../entities/feature";
+import { GateCard, headline, statusOf } from "../../entities/feature";
 import { collected, isSettled, threadHas, threadMatches, useThreadsOf } from "../../entities/outside";
 import { useTermAgents } from "../../entities/term-agent";
 import { agentName } from "../../shared/agentName";
@@ -451,9 +451,13 @@ export function WorkScreen() {
                       <>
                         {list.length > 0 && (
                           <div className={styles.card}>
-                            {list.map((r) => (
-                              <Row key={r.f.id} row={r} runs={runs} ci={ciOf(l.repo.path)} />
-                            ))}
+                            {list.map((r) =>
+                              r.f.gate ? (
+                                <GateCard key={r.f.id} repo={l.repo.path} id={r.f.id} title={r.f.title} gate={r.f.gate} flat compact />
+                              ) : (
+                                <Row key={r.f.id} row={r} runs={runs} ci={ciOf(l.repo.path)} />
+                              ),
+                            )}
                           </div>
                         )}
                         <CollectedCard repo={l.repo} threads={threads} ci={ciOf(l.repo.path)} />

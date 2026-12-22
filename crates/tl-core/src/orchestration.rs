@@ -105,7 +105,7 @@ pub enum WorkState {
 
 impl WorkState {
     pub fn of(f: &FeatureView) -> Self {
-        if f.asked.is_some() {
+        if f.asked.is_some() || f.gate.is_some() {
             return Self::NeedsYou;
         }
         if f.paused.is_some() {
@@ -153,6 +153,9 @@ pub struct WorkerView {
     /// The last thing its agent said, shortened.
     pub said: Option<String>,
     pub question: Option<String>,
+    /// A decision it waits on from the person.
+    #[serde(default)]
+    pub gate: Option<crate::mailbox::GateView>,
     pub files: u32,
     pub added: u32,
     pub removed: u32,
@@ -211,6 +214,10 @@ pub enum LogKind {
     Note,
     /// A waiting worker gave up waiting, and why.
     Dropped,
+    /// It stopped for a decision only the person can make.
+    Gate,
+    /// The person made it.
+    Decided,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -234,6 +241,9 @@ pub struct WorkersView {
     pub workers: Vec<WorkerView>,
     /// Newest last.
     pub log: Vec<LogLine>,
+    /// Messages between the lead, its workers and the person, oldest first.
+    #[serde(default)]
+    pub mail: Vec<crate::mailbox::Mail>,
 }
 
 const SAID_CHARS: usize = 280;
@@ -305,6 +315,7 @@ pub fn worker_view(f: &FeatureView, events: &[Event]) -> WorkerView {
         task,
         said: Some(clip(said.trim(), SAID_CHARS)).filter(|s| !s.is_empty()),
         question: f.asked.as_ref().map(|a| a.text.clone()),
+        gate: f.gate.clone(),
         files: f.files.len() as u32,
         added: f.files.iter().map(|c| c.added).sum(),
         removed: f.files.iter().map(|c| c.removed).sum(),
@@ -346,6 +357,8 @@ pub fn log(lead: &[Event], workers: &[(FeatureId, Vec<Event>)]) -> Vec<LogLine> 
             match &e.kind {
                 EventKind::WorkerStarted { worker, task, .. } => out.push(line(LogKind::Started, Some(worker), &first_line(task))),
                 EventKind::LeadNote { text } => out.push(line(LogKind::Note, who, text)),
+                EventKind::GateOpened { question, .. } => out.push(line(LogKind::Gate, who, question)),
+                EventKind::GateResolved { choice, .. } => out.push(line(LogKind::Decided, who, choice)),
                 _ if who.is_none() => {}
                 EventKind::AgentAsked { question, .. } => {
                     asking = true;

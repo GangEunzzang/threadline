@@ -38,6 +38,7 @@ Feature IDs point to [features.md](features.md).
 | GitHub: start a feature from an issue, link PRs and checks | INT-1 |
 | Run the same task on several agents or models in their own worktrees, compare them side by side and keep the best | BD-11 (covered) |
 | Hand a session to another agent (or a fresh one) in the same worktree with a written handoff note, also when an agent hits its limit | BD-12 (covered) |
+| Orchestration messages between agents (ask, report, reply, send, inbox), waking the recipient, and decision gates that hold a task until the person picks | BD-13, BD-14 (covered; one mailbox per lead feature, shown in the Workers view, with gate cards in Workers, All work and the Brief) |
 
 ## Take for operations before the first public release
 

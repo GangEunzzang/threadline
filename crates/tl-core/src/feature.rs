@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default)]
 pub struct ThreadFacts {
+    /// A decision only the person can make is open.
+    pub gate: bool,
     pub spec_approved: bool,
     pub run_running: bool,
     pub run_purpose: RunPurpose,
@@ -361,6 +363,9 @@ pub struct FeatureView {
     /// The latest reply an agent drafted for each review thread.
     pub reply_drafts: Vec<ReplyDraftView>,
     pub asked: Option<AgentAsk>,
+    /// A decision the agent left to the person; its task waits until it's made.
+    #[serde(default)]
+    pub gate: Option<crate::mailbox::GateView>,
     /// The automation this feature is a run of, by name.
     pub automation: Option<String>,
     /// The feature this one works for, when it was started as a worker.
@@ -912,7 +917,11 @@ impl FeatureView {
                 | EventKind::CloudStopped { .. }
                 | EventKind::CloudFailed { .. }
                 | EventKind::CloudRemoved { .. }
-                | EventKind::ComputerUsed { .. } => {}
+                | EventKind::ComputerUsed { .. }
+                | EventKind::MailPosted { .. }
+                | EventKind::MailRead { .. }
+                | EventKind::GateOpened { .. }
+                | EventKind::GateResolved { .. } => {}
                 | EventKind::RepoLinked { .. }
                 | EventKind::RepoUnlinked { .. }
                 | EventKind::LinkedChecksFinished { .. }
@@ -923,6 +932,8 @@ impl FeatureView {
 
         facts.limit_paused = paused.as_ref().map(|p| p.resumes);
         facts.asked = asked.as_ref().map(|a| a.kind);
+        let gate = crate::mailbox::open_gate(events);
+        facts.gate = gate.is_some();
         facts.open_questions = questions.iter().filter(|q| q.answer.is_none()).count();
         let criteria = crate::spec::criteria(&spec);
         let stages: Vec<StageView> = registry().iter().map(|s| s.view(&facts)).collect();
@@ -971,6 +982,7 @@ impl FeatureView {
             stacked_on,
             reply_drafts,
             asked,
+            gate,
             automation,
             parent,
             worker_read_only,

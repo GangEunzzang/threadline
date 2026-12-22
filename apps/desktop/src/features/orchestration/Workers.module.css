@@ -136,3 +136,17 @@
 .embedded { padding: var(--tl-space-6); }
 .actions { display: flex; gap: var(--tl-space-4); flex-wrap: wrap; }
 .patch { max-height: 300px; overflow: auto; padding: var(--tl-space-4); border-radius: var(--tl-radius-control); background: var(--tl-sunken); font-family: var(--tl-mono); font-size: var(--tl-size-meta); }
+
+.gate { padding: 0 var(--tl-space-6) var(--tl-space-5); }
+.mailRow { display: flex; align-items: flex-start; gap: 16px; padding: var(--tl-space-4) 0; border-top: 1px solid var(--tl-line); font-size: var(--tl-size-body); }
+.mailRow .logTime { padding-top: 3px; }
+.mailBody { flex: 1; display: flex; flex-direction: column; gap: var(--tl-space-2); min-width: 0; }
+.mailHead { display: flex; align-items: center; gap: var(--tl-space-3); min-width: 0; }
+.mailKind { flex: none; color: var(--tl-sub); }
+.mailTo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tl-muted); }
+.mailDelivery { flex: none; display: inline-flex; align-items: center; gap: var(--tl-space-3); max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tl-muted); font-size: var(--tl-size-meta); }
+.mailText { color: var(--tl-ink); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mailCompose { display: flex; align-items: flex-start; gap: var(--tl-space-3); padding-top: var(--tl-space-4); border-top: 1px solid var(--tl-line); }
+.mailTarget { flex: none; max-width: 200px; height: var(--tl-control); padding: 0 var(--tl-space-4); border-radius: var(--tl-radius-control); border: 1px solid var(--tl-line); background: var(--tl-raised); color: var(--tl-ink); font: inherit; font-size: var(--tl-size-body); }
+.mailInput { flex: 1; min-width: 0; box-sizing: border-box; min-height: var(--tl-control); resize: none; padding: var(--tl-space-3) var(--tl-space-4); border-radius: var(--tl-radius-control); border: 1px solid var(--tl-line); background: var(--tl-raised); color: var(--tl-ink); font: inherit; font-size: var(--tl-size-body); line-height: 1.4; }
+.mailTarget:focus-visible, .mailInput:focus { outline: 2px solid var(--tl-focus); outline-offset: -1px; }

@@ -343,6 +343,25 @@ pub enum EventKind {
     WorkerWaiting { after: Vec<FeatureId>, agent: String },
     /// The worker stopped waiting without starting.
     WorkerWaitEnded { reason: crate::orchestration::DropReason },
+    /// A message in this lead's mailbox, between it and its workers or from the person.
+    MailPosted {
+        from: Option<FeatureId>,
+        to: FeatureId,
+        kind: crate::mailbox::MailKind,
+        text: String,
+        #[serde(default)]
+        reply_to: Option<i64>,
+        delivery: crate::mailbox::Delivery,
+    },
+    /// `reader` listed its inbox; everything to it up to `upto` is read.
+    MailRead { reader: FeatureId, upto: i64 },
+    /// The agent needs the person to decide; its task waits for the answer.
+    GateOpened { question: String, options: Vec<String> },
+    GateResolved {
+        choice: String,
+        #[serde(default)]
+        note: Option<String>,
+    },
     /// The feature builds on `parent`'s branch: it starts there, keeps up with it and opens its pull request into it.
     StackedOn { parent: FeatureId, branch: String },
     /// The feature it built on landed; it follows the default branch `onto` now, and its pull request was moved there.

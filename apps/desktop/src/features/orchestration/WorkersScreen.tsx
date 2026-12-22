@@ -1,4 +1,4 @@
-import type { DropReason, FeatureId, LogLine, RepoInfo, WorkerView, WorkersView, WorkState } from "@threadline/api-client";
+import type { Delivery, DropReason, FeatureId, LogLine, Mail, RepoInfo, WorkerView, WorkersView, WorkState } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
@@ -6,8 +6,9 @@ import { isSendKey } from "../../shared/isSendKey";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
-import { useReply, useStopAll, useWorkers } from "./api";
-import { activityOf, agentName, anyRunning, counts, firstAsking, firstFailedCheck, shownState, taskBody, toneOf, workerElapsed, workerLine, type Activity } from "./model";
+import { GateCard } from "../../entities/feature";
+import { useReply, useSendMail, useStopAll, useWorkers } from "./api";
+import { activityOf, agentName, anyRunning, counts, firstAsking, firstFailedCheck, firstGate, shownState, taskBody, toneOf, workerElapsed, workerLine, type Activity } from "./model";
 import { ApplyWorker } from "./ApplyWorker";
 import { StartWorker, StopWorker } from "./StartWorker";
 import { AttemptsPanel } from "./AttemptsPanel";
@@ -19,6 +20,8 @@ type Key =
   | "addWorker" | "tryMany" | "features" | "workers" | "stopAll" | "summaryOne" | "summaryMany" | "working" | "asking" | "lead" | "answer" | "answerTo" | "placeholder"
   | "send" | "filesOne" | "filesMany" | "log" | "logEmpty" | "emptyTitle" | "emptyBody" | "loading" | "open" | "copy" | "copied" | "after" | "slot" | "whyFailed" | "whyGone" | "whyStopped" | "whyStart"
   | "details" | "from" | "checking" | "checkFailed" | "screenPassed" | "viewFailure" | "failure" | "earlier" | "live"
+  | "decide" | "deciding" | "messages" | "messagesEmpty" | "you" | "to" | "message" | "messageTo" | "messagePlaceholder" | "sendHint"
+  | "kind_ask" | "kind_report" | "kind_reply" | "kind_send" | "d_live" | "d_queued" | "d_started" | "d_answered" | "d_held"
   | `log_${LogLine["kind"]}`;
 
 const text: Dict<Key> = {
@@ -69,6 +72,27 @@ const text: Dict<Key> = {
     failure: "{name} failed on {worker}",
     earlier: "Earlier activity · {n}",
     live: "Live",
+    log_gate: "{who} waits on your decision: {text}",
+    log_decided: "You decided for {who}: {text}",
+    decide: "Decide for {name}",
+    deciding: "{n} waiting on your decision",
+    messages: "Messages",
+    messagesEmpty: "Nothing yet. Questions, progress and replies between the lead and its workers show up here; agents use threadline orchestration ask, report and send.",
+    you: "You",
+    to: "to {name}",
+    message: "Message",
+    messageTo: "Send to",
+    messagePlaceholder: "Message the agent",
+    sendHint: "Reaches its session now, or on its next turn",
+    kind_ask: "asked",
+    kind_report: "reported",
+    kind_reply: "replied",
+    kind_send: "wrote",
+    d_live: "Delivered",
+    d_queued: "Next turn",
+    d_started: "Woke it",
+    d_answered: "Answered",
+    d_held: "Not delivered: {why}",
   },
   ko: {
     features: "기능",
@@ -117,6 +141,27 @@ const text: Dict<Key> = {
     failure: "{worker}에서 {name} 실패",
     earlier: "이전 활동 · {n}",
     live: "실시간",
+    log_gate: "{who} 결정 대기: {text}",
+    log_decided: "{who} 결정: {text}",
+    decide: "{name} 결정하기",
+    deciding: "결정 대기 {n}",
+    messages: "메시지",
+    messagesEmpty: "아직 없음. 리드와 워커가 주고받는 질문·진행·답이 여기 남아요. 에이전트는 threadline orchestration ask, report, send를 써요.",
+    you: "나",
+    to: "→ {name}",
+    message: "메시지",
+    messageTo: "받는 에이전트",
+    messagePlaceholder: "에이전트에게 메시지",
+    sendHint: "지금 세션으로, 아니면 다음 차례에 전달",
+    kind_ask: "질문",
+    kind_report: "진행 보고",
+    kind_reply: "답",
+    kind_send: "메시지",
+    d_live: "전달됨",
+    d_queued: "다음 차례",
+    d_started: "깨움",
+    d_answered: "답 전달",
+    d_held: "전달 안 됨: {why}",
   },
 };
 
@@ -275,6 +320,7 @@ function WorkerRow({ repo, lead, w, source, now, selected, focus, onSelect, onRe
         )}
       </div>
       {w.state === "needs_you" && w.question && <AnswerBox repo={repo} lead={lead} w={w} inputRef={answerRef} />}
+      {w.gate && <div className={styles.gate}><GateCard repo={repo} id={w.id} gate={w.gate} compact /></div>}
       {selected && <WorkerDetails repo={repo} lead={lead} worker={w} source={source} focus={focus} onClose={() => onSelect(false)} onRetest={onRetest} />}
     </li>
   );
@@ -318,8 +364,8 @@ function Log({ view }: { view: WorkersView }) {
         </span>
       ) : (
         <span className={styles.logText}>
-          {a.line && (a.line.kind === "asked" || a.line.kind === "failed" || a.line.kind === "done") && (
-            <span className={`${styles.dot} ${styles[`dot_${a.line.kind === "asked" ? "you" : a.line.kind === "failed" ? "bad" : "ok"}`]}`} aria-hidden />
+          {a.line && (a.line.kind === "asked" || a.line.kind === "gate" || a.line.kind === "failed" || a.line.kind === "done") && (
+            <span className={`${styles.dot} ${styles[`dot_${a.line.kind === "asked" || a.line.kind === "gate" ? "you" : a.line.kind === "failed" ? "bad" : "ok"}`]}`} aria-hidden />
           )}
           {a.line && logText(t, a.line, names)}
         </span>
@@ -340,6 +386,75 @@ function Log({ view }: { view: WorkersView }) {
           <ol className={styles.logList}>{items.slice(SHOWN).map(row)}</ol>
         </details>
       )}
+    </section>
+  );
+}
+
+function deliveryText(t: ReturnType<typeof useT<Key>>, d: Delivery): string {
+  return d.kind === "held" ? t("d_held", { why: d.why }) : t(`d_${d.kind}`);
+}
+
+function Messages({ repo, view }: { repo: string; view: WorkersView }) {
+  const t = useT(text);
+  const team = [view.lead, ...view.workers];
+  const name = (id: FeatureId | null) => (id === null ? t("you") : id === view.lead.id ? t("lead") : (team.find((w) => w.id === id)?.title ?? id));
+  const [to, setTo] = useState<FeatureId>(view.workers.find((w) => w.state === "working")?.id ?? view.lead.id);
+  const [draft, setDraft] = useState("");
+  const send = useSendMail(repo, view.lead.id);
+  const go = () => {
+    const body = draft.trim();
+    if (!body || send.isPending) return;
+    send.mutate({ to, text: body }, { onSuccess: () => setDraft("") });
+  };
+  const row = (m: Mail) => (
+    <li key={m.seq} className={styles.mailRow}>
+      <time className={styles.logTime}>{clock(m.at_ms)}</time>
+      <span className={styles.mailBody}>
+        <span className={styles.mailHead}>
+          <span className={styles.logWho}>{name(m.from)}</span>
+          <span className={styles.mailKind}>{t(`kind_${m.kind}`)}</span>
+          <span className={styles.mailTo}>{t("to", { name: name(m.to) })}</span>
+          <span className={styles.grow} />
+          <span className={styles.mailDelivery} title={deliveryText(t, m.delivery)}>
+            {m.delivery.kind === "held" && <span className={`${styles.dot} ${styles.dot_bad}`} aria-hidden />}
+            {deliveryText(t, m.delivery)}
+          </span>
+        </span>
+        <span className={styles.mailText}>{m.text}</span>
+      </span>
+    </li>
+  );
+  return (
+    <section className={styles.logCard} aria-label={t("messages")}>
+      <h2 className={styles.logTitle}>{t("messages")}</h2>
+      {view.mail.length === 0 ? <p className={styles.logEmpty}>{t("messagesEmpty")}</p> : <ol className={styles.logList}>{view.mail.slice(-SHOWN * 2).map(row)}</ol>}
+      <div className={styles.mailCompose}>
+        <select className={styles.mailTarget} aria-label={t("messageTo")} value={to} onChange={(e) => setTo(e.target.value as FeatureId)}>
+          {team.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.id === view.lead.id ? t("lead") : w.title} · {agentName(w.agent)}
+            </option>
+          ))}
+        </select>
+        <textarea
+          className={styles.mailInput}
+          rows={1}
+          value={draft}
+          placeholder={t("messagePlaceholder")}
+          aria-label={t("message")}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (isSendKey(e)) {
+              e.preventDefault();
+              go();
+            }
+          }}
+        />
+        <Button icon={<Icon name="send" size={12} />} disabled={!draft.trim() || send.isPending} onClick={go} title={t("sendHint")}>
+          {t("send")}
+        </Button>
+      </div>
+      {send.error && <Notice onDismiss={() => send.reset()}>{send.error.message}</Notice>}
     </section>
   );
 }
@@ -378,6 +493,8 @@ export function WorkersScreen({ repo, id, embedded = false }: { repo: RepoInfo; 
   const answerRef = useRef<HTMLTextAreaElement>(null);
   const view = workers.data;
   const asking = view ? firstAsking(view) : null;
+  const gated = view ? firstGate(view) : null;
+  const gates = view ? [view.lead, ...view.workers].filter((w) => w.gate).length : 0;
   const failed = view && !asking ? firstFailedCheck(view) : null;
   const ticking = !!view && anyRunning(view);
   useEffect(() => {
@@ -430,9 +547,14 @@ export function WorkersScreen({ repo, id, embedded = false }: { repo: RepoInfo; 
                 {t.plural(view.workers.length, "summaryOne", "summaryMany", { n: view.workers.length })}
                 {n && n.working > 0 && ` · ${t("working", { n: n.working })}`}
                 {n && n.asking > 0 && ` · ${t("asking", { n: n.asking })}`}
+                {gates > 0 && ` · ${t("deciding", { n: gates })}`}
               </span>
               <span className={styles.grow} />
-              {asking && (
+              {gated ? (
+                <Button kind="primary" onClick={() => document.querySelector<HTMLElement>(`[data-gate="${gated.id}"] button, [data-gate="${gated.id}"] input`)?.focus()}>
+                  {t("decide", { name: gated.id === view.lead.id ? t("lead") : gated.title })}
+                </Button>
+              ) : asking && (
                 <Button kind="primary" onClick={() => answerRef.current?.focus()}>
                   {t("answer", { name: asking.title })}
                 </Button>
@@ -448,7 +570,7 @@ export function WorkersScreen({ repo, id, embedded = false }: { repo: RepoInfo; 
               </div>
             )}
             <AttemptsPanel repo={repo.path} lead={id} history />
-            {(view.lead.state === "working" || view.lead.state === "needs_you") && <LeadCard repo={repo.path} w={view.lead} now={now} />}
+            {(view.lead.state === "working" || view.lead.state === "needs_you" || view.lead.gate) && <LeadCard repo={repo.path} w={view.lead} now={now} />}
             {view.workers.length > 0 ? (
               <ol className={styles.list} aria-label={t("workers")}>
                 {view.workers.map((w) => (
@@ -470,6 +592,7 @@ export function WorkersScreen({ repo, id, embedded = false }: { repo: RepoInfo; 
             ) : (
               <Empty view={view} />
             )}
+            <Messages repo={repo.path} view={view} />
             <Log view={view} />
           </>
         )}
@@ -500,6 +623,7 @@ function LeadCard({ repo, w, now }: { repo: string; w: WorkerView; now: number }
         </span>
       </button>
       {w.state === "needs_you" && w.question && <AnswerBox repo={repo} lead={w.id} w={w} />}
+      {w.gate && <div className={styles.gate}><GateCard repo={repo} id={w.id} gate={w.gate} compact /></div>}
     </article>
   );
 }

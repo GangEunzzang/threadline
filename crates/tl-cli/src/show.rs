@@ -35,7 +35,7 @@ pub fn step(f: &FeatureView) -> &'static str {
     }
 }
 
-fn ago(ms: i64) -> String {
+pub(crate) fn ago(ms: i64) -> String {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(ms);
     let s = ((now - ms).max(0) / 1000) as u64;
     match s {
@@ -46,7 +46,7 @@ fn ago(ms: i64) -> String {
     }
 }
 
-fn clip(text: &str, max: usize) -> String {
+pub(crate) fn clip(text: &str, max: usize) -> String {
     let line = text.lines().next().unwrap_or_default();
     if line.chars().count() <= max && !text.contains('\n') {
         return line.to_string();
@@ -136,7 +136,7 @@ pub fn feature(f: &FeatureView, w: &WorkersView) -> String {
 fn worker_line(w: &WorkerView) -> String {
     let changes = if w.files > 0 { format!(" · {} files +{}", w.files, w.added) } else { String::new() };
     let after = (!w.after.is_empty()).then(|| format!("starts after {}", w.after.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(", ")));
-    let detail = w.question.as_deref().map(|q| format!("asked: {q}")).or(after).or_else(|| w.said.as_deref().map(|s| clip(s, 70))).unwrap_or_else(|| clip(&w.task, 70));
+    let detail = w.gate.as_ref().map(|g| format!("needs your decision: {}", g.question)).or_else(|| w.question.as_deref().map(|q| format!("asked: {q}"))).or(after).or_else(|| w.said.as_deref().map(|s| clip(s, 70))).unwrap_or_else(|| clip(&w.task, 70));
     let indent = "  ".repeat(w.depth.saturating_sub(1) as usize);
     format!("{indent}{:<9} {:<12} {:<10} {}{changes}\n{indent}          {}\n", w.id.to_string(), agent_label(w.agent.as_deref()), state_word(w.state), clip(&w.title, 40), detail)
 }
@@ -165,6 +165,8 @@ pub fn workers(w: &WorkersView) -> String {
                 LogKind::Failed => "failed: ",
                 LogKind::Note => "",
                 LogKind::Dropped => "won't start: ",
+                LogKind::Gate => "waits on your decision: ",
+                LogKind::Decided => "you decided: ",
             };
             let text = l.reason.as_ref().map(|r| r.english()).unwrap_or_else(|| l.text.clone());
             out.push_str(&format!("  {:>4} {who}{what}{}\n", ago(l.at_ms), clip(&text, 80)));

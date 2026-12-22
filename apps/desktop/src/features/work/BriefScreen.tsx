@@ -3,7 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { call, type Finished, type LiveSession, type PingView } from "@threadline/api-client";
 import { Button, Icon, StatusIcon } from "@threadline/ui";
 import { useState, type ReactNode } from "react";
-import { headline, statusOf, type NeedTab } from "../../entities/feature";
+import { GateCard, headline, statusOf, type NeedTab } from "../../entities/feature";
 import { mapKey } from "../../entities/ia/useIa";
 import { useLiveSessions } from "../../entities/outside";
 import { TermAgentDot } from "../../entities/term-agent";
@@ -442,7 +442,7 @@ export function BriefScreen() {
         ) : (
           <>
             <Group title={t("needs")} count={needs.length}>
-              {needs.length === 0 ? <p className={styles.none}>{t("noneNeeds")}</p> : needs.map((r) => <NeedRow key={`${r.repo.path}#${r.f.id}`} row={r} />)}
+              {needs.length === 0 ? <p className={styles.none}>{t("noneNeeds")}</p> : needs.map((r) => r.f.gate ? <GateCard key={`${r.repo.path}#${r.f.id}`} repo={r.repo.path} id={r.f.id} title={r.f.title} gate={r.f.gate} flat compact /> : <NeedRow key={`${r.repo.path}#${r.f.id}`} row={r} />)}
             </Group>
             {outside.length > 0 && (
               <Group title={t("outside")} count={outside.length}>
