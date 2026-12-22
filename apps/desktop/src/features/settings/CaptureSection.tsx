@@ -140,7 +140,7 @@ export function CaptureSection({ repo }: { repo: RepoInfo }) {
   const v = capture.data;
   const [draft, setDraft] = useState<string | null>(null);
   const pattern = draft ?? v?.settings.issue_pattern ?? "";
-  const set = (patch: Partial<CaptureSettings>) => v && save.mutate({ ...v.settings, ...patch }, { onSuccess: () => setDraft(null) });
+  const set = (patch: Partial<CaptureSettings>) => v && save.mutate({ ...v.settings, ...patch }, { onSuccess: () => setDraft((now) => (now === draft ? null : now)) });
   const turnOn = () =>
     v &&
     void consent.ask({
@@ -154,7 +154,7 @@ export function CaptureSection({ repo }: { repo: RepoInfo }) {
   const prefixes = prefixDraft ?? (v?.settings.issue_prefixes ?? []).join(", ");
   const commitPrefixes = () => {
     const next = (prefixDraft ?? "").split(/[\s,]+/).filter(Boolean);
-    if (v && prefixDraft !== null && next.join(",").toUpperCase() !== (v.settings.issue_prefixes ?? []).join(",")) save.mutate({ ...v.settings, issue_prefixes: next }, { onSuccess: () => setPrefixDraft(null) });
+    if (v && prefixDraft !== null && next.join(",").toUpperCase() !== (v.settings.issue_prefixes ?? []).join(",")) save.mutate({ ...v.settings, issue_prefixes: next }, { onSuccess: () => setPrefixDraft((now) => (now === prefixDraft ? null : now)) });
     else setPrefixDraft(null);
   };
   const stored = v ? storedParts(v) : null;
