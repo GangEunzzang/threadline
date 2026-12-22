@@ -36,7 +36,7 @@ const text: Dict<"title" | "help" | "mine" | "theirs" | "open" | "keep" | "take"
   },
 };
 
-function Side({ label, lines }: { label: string; lines: DiffLine[] }) {
+export function Side({ label, lines }: { label: string; lines: DiffLine[] }) {
   return (
     <div className={styles.diffSide}>
       <span className={styles.diffLabel}>{label}</span>

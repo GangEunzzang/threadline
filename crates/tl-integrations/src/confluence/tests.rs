@@ -183,3 +183,26 @@ fn writes_a_page_document_as_markdown() {
     assert_eq!(adf::day(0), "1970-01-01");
     assert_eq!(adf::day(1_709_164_800_000), "2024-02-29");
 }
+
+#[test]
+fn a_save_on_a_stale_version_is_turned_down_and_a_page_can_be_made() {
+    let (fake, link) = connected();
+    let (space, page) = {
+        let mut w = fake.0.lock().expect("world");
+        let space = w.add_space("ENG", "Engineering");
+        let page = w.add_page(&space, None, "Order flow", doc(json!([para("Paid, then shipped.")])));
+        (space, page)
+    };
+    link.connect_token("acme", EMAIL, TOKEN).expect("works");
+    let mine = doc(json!([para("Paid, packed, then shipped.")]));
+    fake.0.lock().expect("world").edit(&page, doc(json!([para("Paid, then delivered.")])));
+    let stale = link.with(|c| c.update_page(&page, "Order flow", &mine, 2, "")).expect_err("fails");
+    assert!(matches!(stale, Fail::Conflict(_)), "{stale:?}");
+    assert_eq!(stale.issue(None).kind, ConfluenceProblem::Conflict);
+    assert!(adf::to_markdown(&adf::of_page(&link.with(|c| c.page(&page)).expect("works"))).contains("delivered"));
+    let saved = link.with(|c| c.update_page(&page, "Order flow", &mine, 3, "")).expect("works");
+    assert_eq!(saved["version"]["number"], 3);
+    assert!(adf::to_markdown(&adf::of_page(&link.with(|c| c.page(&page)).expect("works"))).contains("packed"));
+    let made = link.with(|c| c.create_page(&space, Some(&page), "Refunds", &doc(json!([para("Within 14 days.")])))).expect("works");
+    assert_eq!((made["parentId"].as_str(), made["title"].as_str(), made["version"]["number"].as_u64()), (Some(page.as_str()), Some("Refunds"), Some(1)));
+}

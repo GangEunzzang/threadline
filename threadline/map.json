@@ -3253,6 +3253,43 @@
               "pass_when": "The card says why Threadline ships no secret and shows the callback URL; the sign-in address has the client ID, the scopes with offline_access and no secret; the code is exchanged with the app's own secret, the site is read through the access token, the secret is only in the secret store, and Disconnect removes it.",
               "watch_out": "Runs against fakes/confluence.mjs through THREADLINE_CONFLUENCE_BASE; never a real site.",
               "command": "node apps/desktop/e2e/run.mjs confluence"
+            },
+            {
+              "name": "Edit a Confluence page and save a new version",
+              "steps": [
+                "Docs → Confluence tree → Order flow → Edit",
+                "Type a sentence, tick a task, add a callout with /",
+                "Save to Confluence",
+                "Release plan → Edit → change a heading → Save to Confluence",
+                "Order flow → Edit → type → reload → Continue editing → Save to Confluence"
+              ],
+              "pass_when": "Nothing is sent while typing; Save writes one new version and shows Saved to Confluence · v2; the page in Confluence has the sentence, both tasks done with their ids kept, an info panel and the code mark; on a page full of macros only the edited heading differs and every macro, layout, table attribute and attachment goes back as it came; an edit that wasn't saved survives a reload and is offered again.",
+              "watch_out": "Runs against fakes/confluence.mjs through THREADLINE_CONFLUENCE_BASE; never a real site.",
+              "command": "node apps/desktop/e2e/run.mjs confluence"
+            },
+            {
+              "name": "Someone else saved the Confluence page first",
+              "steps": [
+                "Docs → Rollback → Edit → type",
+                "A teammate saves version 2 in Confluence",
+                "Save to Confluence → the conflict dialog",
+                "Save mine as v3",
+                "Edit again, the teammate saves again → Take their version"
+              ],
+              "pass_when": "Saving over a newer version writes nothing and shows both texts with who saved which version; Save mine writes version 3 with my text; Take their version drops my edit, shows theirs at version 4 and writes nothing.",
+              "watch_out": "Runs against fakes/confluence.mjs through THREADLINE_CONFLUENCE_BASE; never a real site.",
+              "command": "node apps/desktop/e2e/run.mjs confluence"
+            },
+            {
+              "name": "Create and copy Confluence pages",
+              "steps": [
+                "Open the sparse pocket repository → Docs → Runbooks → New page below → Postmortems → Create page",
+                "Order flow → Copy into the repo",
+                "On that repo doc → Copy to Confluence → Runbooks → Create page"
+              ],
+              "pass_when": "The new page exists in Confluence below Runbooks and opens here and in the tree; the copy in the repository is docs/order-flow.md with the page's Markdown and a note of where it came from; the copy to Confluence is a new page below Runbooks made of real headings, paragraphs and tasks; a page isn't created without a title.",
+              "watch_out": "Runs against fakes/confluence.mjs through THREADLINE_CONFLUENCE_BASE; never a real site.",
+              "command": "node apps/desktop/e2e/run.mjs confluence"
             }
           ]
         },

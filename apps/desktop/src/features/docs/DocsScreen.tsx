@@ -26,6 +26,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useQueryClient } from "@tanstack/react-query";
 import { isNotionDoc, NotionDocCard, NotionIssueCard, notionKeys, useNotion, useNotionActions, useNotionAutoSync, useNotionPage } from "../../shared/notion";
 import { useConfluence, useConfluenceActions, useConfluenceAutoSync } from "../../shared/confluence";
+import { CopyToConfluence } from "./confluence/ConfluenceDialogs";
 import { ConfluencePageView, ConfluenceTree } from "./confluence/ConfluencePageView";
 import { NewPage, type NewPageMode } from "./NewPage";
 import { isRecent, relativeTime } from "../../shared/time";
@@ -991,6 +992,9 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                         {t("inRules")}
                       </Button>
                     )}
+                    {editable && !isEditing && typeof shown === "string" && confluence.data?.connection.state === "connected" && (
+                      <CopyToConfluence repo={repo.path} docs={confluence.data.docs} title={title} markdown={docBody(shown)} onMade={(d) => void Promise.all([confluence.refetch(), docs.refetch()]).then(() => open(d.path))} />
+                    )}
                     {editable && !isEditing && (
                       <Button kind="ghost" icon={<Icon name="edit" size={14} />} onClick={() => path && setEditing({ path, at: null })}>
                         {t("edit")}
@@ -1090,7 +1094,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                     onDismissed={onDismissed}
                   />
                 ) : confluenceDoc ? (
-                  <ConfluencePageView repo={repo.path} doc={confluenceDoc} open={open} scrollTo={scrollTo} />
+                  <ConfluencePageView repo={repo.path} doc={confluenceDoc} docs={confluence.data?.docs ?? []} open={open} scrollTo={scrollTo} />
                 ) : asPage && notionPage ? (
                   <NotionPageView
                     repo={repo.path}

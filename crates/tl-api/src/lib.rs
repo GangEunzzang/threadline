@@ -611,6 +611,18 @@ pub enum Request {
     /// An attachment of a page as a `data:` address, by the id the page's document names it by.
     #[serde(rename = "confluence.file")]
     ConfluenceFile { repo: String, page: String, id: String },
+    /// Saves a page to Confluence as its next version. `base` is the version the edit started from; when Confluence has a newer one, nothing is written and the conflict comes back.
+    #[serde(rename = "confluence.save")]
+    ConfluenceSave { repo: String, path: String, #[ts(type = "unknown")] adf: serde_json::Value, base: u32, #[serde(default)] #[ts(optional)] title: Option<String> },
+    /// Reads one page again, taking Confluence's version.
+    #[serde(rename = "confluence.refresh")]
+    ConfluenceRefresh { repo: String, path: String },
+    /// Makes a page below a page read here (by page id or doc path). Nothing is made without `confirm`.
+    #[serde(rename = "confluence.create")]
+    ConfluenceCreate { repo: String, parent: String, title: String, #[ts(type = "unknown")] adf: serde_json::Value, confirm: bool },
+    /// Copies a page into the repository's `docs/` as Markdown and returns the new doc's path.
+    #[serde(rename = "confluence.copy_in")]
+    ConfluenceCopyIn { repo: String, path: String },
     /// A page as Markdown: a doc read from Confluence, a page id or a link.
     #[serde(rename = "confluence.read")]
     ConfluenceRead { #[serde(default)] #[ts(optional)] repo: Option<String>, target: String },

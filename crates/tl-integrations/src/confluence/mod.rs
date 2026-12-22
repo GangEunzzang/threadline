@@ -194,6 +194,21 @@ impl Client {
         self.call("GET", &format!("/api/v2/pages/{}?body-format=atlas_doc_format&include-labels=true", encode(id)), None)
     }
 
+    /// Saves a page as its next version. Confluence turns it down when `version` isn't one more than the version it has.
+    pub fn update_page(&self, id: &str, title: &str, adf: &Value, version: u32, message: &str) -> Res<Value> {
+        let body = json!({ "id": id, "status": "current", "title": title, "body": { "representation": "atlas_doc_format", "value": adf.to_string() }, "version": { "number": version, "message": message } });
+        self.call("PUT", &format!("/api/v2/pages/{}", encode(id)), Some(body))
+    }
+
+    /// Makes a page in a space, below `parent` when one is named.
+    pub fn create_page(&self, space: &str, parent: Option<&str>, title: &str, adf: &Value) -> Res<Value> {
+        let mut body = json!({ "spaceId": space, "status": "current", "title": title, "body": { "representation": "atlas_doc_format", "value": adf.to_string() } });
+        if let Some(p) = parent {
+            body["parentId"] = p.into();
+        }
+        self.call("POST", "/api/v2/pages", Some(body))
+    }
+
     /// Display names by account id.
     pub fn people(&self, ids: &[String]) -> Res<BTreeMap<String, String>> {
         let mut out = BTreeMap::new();

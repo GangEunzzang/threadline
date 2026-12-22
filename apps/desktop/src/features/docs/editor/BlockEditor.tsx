@@ -1,4 +1,5 @@
 import { NodeSelection, Selection, TextSelection } from "@tiptap/pm/state";
+import type { Extensions } from "@tiptap/core";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { Icon, type IconName } from "@threadline/ui";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -203,13 +204,15 @@ export type BlockEditorProps = {
   at?: { x: number; y: number } | null;
   /** The document is a Notion page: its blocks keep their Notion ids and what Notion alone can show. */
   notion?: boolean;
+  /** Nodes and attributes another kind of page needs, and what its kept blocks are called. */
+  more?: { extensions: Extensions; locked: string; kept: string };
   onReady: (doc: PMNode) => void;
   onChange: (doc: PMNode) => void;
   onEscape: () => void;
 };
 
 /** The block editor: type in place, `/` for blocks, Markdown shortcuts, a handle on every block, a toolbar on selected text. */
-export function BlockEditor({ doc, label, renderRaw, pages, linkTo, at, notion, onReady, onChange, onEscape }: BlockEditorProps) {
+export function BlockEditor({ doc, label, renderRaw, pages, linkTo, at, notion, more, onReady, onChange, onEscape }: BlockEditorProps) {
   const t = useT(text);
   const [, setTick] = useState(0);
   const [picked, setPicked] = useState(0);
@@ -220,7 +223,7 @@ export function BlockEditor({ doc, label, renderRaw, pages, linkTo, at, notion, 
   const keys = useRef<(e: KeyboardEvent) => boolean>(() => false);
   const [live] = useState(() => latest({ onChange, onReady, onEscape, renderRaw }));
   useEffect(() => live.set({ onChange, onReady, onEscape, renderRaw }));
-  const [extensions] = useState(() => editorExtensions({ placeholder: t("placeholder"), heading: t("heading"), summary: t("summary"), locked: t(notion ? "lockedNotion" : "locked"), kept: t(notion ? "keptNotion" : "kept") }, (raw) => live.get().renderRaw(raw), notion));
+  const [extensions] = useState(() => editorExtensions({ placeholder: t("placeholder"), heading: t("heading"), summary: t("summary"), locked: more?.locked ?? t(notion ? "lockedNotion" : "locked"), kept: more?.kept ?? t(notion ? "keptNotion" : "kept") }, (raw) => live.get().renderRaw(raw), notion, more?.extensions));
   const editor = useEditor({
     extensions,
     content: doc,
