@@ -1,0 +1,99 @@
+name: Release smoke
+
+# After a release is published (or by hand for a tag): download what people get and run the release gate on it,
+# then check the update manifests installed apps read point at it. See docs/releasing.md → Release gate.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to check, e.g. v0.1.1
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  published-app:
+    if: (github.event.release.tag_name || inputs.tag) != 'update-manifests'
+    runs-on: macos-latest
+    steps:
+      # The harness of the release itself, so the journeys match the app they drive.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - name: Use the default branch's harness when the tag is from before the gate
+        run: |
+          if [ ! -f scripts/release-gate.mjs ]; then
+            git fetch -q --depth 1 origin "${{ github.event.repository.default_branch }}"
+            git checkout -q FETCH_HEAD
+          fi
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @threadline/desktop exec playwright install --only-shell chromium
+      - name: Download the published files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/rel/arm" "$RUNNER_TEMP/rel/x64"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.dmg' --pattern '*_aarch64.app.tar.gz' --dir "$RUNNER_TEMP/rel"
+          tar -xzf "$RUNNER_TEMP"/rel/*_aarch64.app.tar.gz -C "$RUNNER_TEMP/rel/arm"
+          ls -l "$RUNNER_TEMP/rel"
+      # Unsigned releases are allowed only when the repository says so (Settings → Variables → RELEASE_UNSIGNED = true).
+      - name: Release gate on the update file apps download
+        env:
+          E2E_OUT: ${{ github.workspace }}/gate-out
+        run: |
+          flags=()
+          if [ "${{ vars.RELEASE_UNSIGNED }}" != "true" ]; then flags+=(--require-signed --require-notarized); fi
+          node scripts/release-gate.mjs --app "$RUNNER_TEMP/rel/arm/Threadline.app" --version "${TAG#v}" --arch aarch64 "${flags[@]}"
+      - name: Both disk images open and hold a whole app
+        run: |
+          flags=()
+          if [ "${{ vars.RELEASE_UNSIGNED }}" != "true" ]; then flags+=(--require-signed --require-notarized); fi
+          for arch in aarch64 x64; do
+            dmg=$(ls "$RUNNER_TEMP"/rel/*_"$arch".dmg)
+            at="$RUNNER_TEMP/mnt-$arch"
+            mkdir -p "$at"
+            hdiutil attach -nobrowse -readonly -mountpoint "$at" "$dmg" > /dev/null
+            gate_arch=$([ "$arch" = x64 ] && echo x86_64 || echo aarch64)
+            node scripts/release-gate.mjs --app "$at/Threadline.app" --version "${TAG#v}" --arch "$gate_arch" --layout-only "${flags[@]}" || failed=1
+            hdiutil detach "$at" > /dev/null
+          done
+          [ -z "${failed:-}" ]
+      - name: The data folder v0.1.1 wrote still opens
+        run: node scripts/upgrade-check.mjs --fixture --new "$RUNNER_TEMP/rel/arm/Threadline.app/Contents/MacOS/threadline-daemon"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-smoke-evidence
+          path: gate-out
+          retention-days: 14
+          if-no-files-found: ignore
+
+  manifests:
+    if: (github.event.release.tag_name || inputs.tag) != 'update-manifests'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: The update manifests point at this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)
+          flags=()
+          if [ "$prerelease" = "true" ]; then flags+=(--prerelease); fi
+          node scripts/release/manifest-check.mjs --tag "$TAG" --wait 900 "${flags[@]}"

@@ -1,0 +1,1174 @@
+{
+ "release": "v0.1.1",
+ "ids": {
+  "built": "FEAT-1",
+  "drafted": "FEAT-2",
+  "waiting": "FEAT-3",
+  "sparse": "FEAT-1"
+ },
+ "worktrees": {
+  "shop": [
+   {
+    "path": ".threadline/worktrees/FEAT-1",
+    "branch": "thread/feat-1-add-a-wishlist-button"
+   }
+  ],
+  "pocket": []
+ },
+ "snapshot": {
+  "recent": [
+   {
+    "branch": "main",
+    "name": "pocket",
+    "path": "{{ROOT}}/repos/pocket"
+   },
+   {
+    "branch": "main",
+    "name": "shop",
+    "path": "{{ROOT}}/repos/shop"
+   }
+  ],
+  "projects": [
+   {
+    "id": "storefront",
+    "name": "Storefront",
+    "repos": [
+     "{{ROOT}}/repos/shop",
+     "{{ROOT}}/repos/pocket"
+    ]
+   }
+  ],
+  "keys": {
+   "palette.open": "mod+shift+p"
+  },
+  "machine": {
+   "allow_user_mcp": false,
+   "keep_awake": "while_agents",
+   "parallel_agents": 2,
+   "sleep_after_min": 45,
+   "start_at_login": false,
+   "user_tools": "tools"
+  },
+  "repos": {
+   "shop": {
+    "features": [
+     {
+      "accounts": [],
+      "asked": null,
+      "automation": null,
+      "branch_from": null,
+      "build_started": false,
+      "checks": null,
+      "cloud": null,
+      "computer": {
+       "allowed": [],
+       "asking": null,
+       "denied": []
+      },
+      "context": null,
+      "created_ms": 1797939317290,
+      "criteria": [],
+      "design": null,
+      "design_to_build": false,
+      "files": [],
+      "group": "needs_you",
+      "id": "FEAT-3",
+      "issue": null,
+      "last_run": null,
+      "linked": [],
+      "parent": null,
+      "paused": null,
+      "progress": null,
+      "qa_verified": false,
+      "questions": [],
+      "queued": [],
+      "reply_drafts": [],
+      "reviewing": false,
+      "screen_checks": [],
+      "session": {
+       "forked_from": null,
+       "forks": [],
+       "next": null,
+       "turns": [],
+       "undo": null
+      },
+      "shipped": null,
+      "spec": "Export orders as CSV\n\n## Done when\n- \n\n## Out of scope\n- \n",
+      "spec_approved": false,
+      "stacked_on": null,
+      "stages": [
+       {
+        "id": "spec",
+        "note": "Draft · approve to build",
+        "say": {
+         "code": "spec_draft",
+         "vars": {}
+        },
+        "status": "needs_you"
+       },
+       {
+        "id": "design",
+        "note": "Waiting",
+        "say": {
+         "code": "waiting",
+         "vars": {}
+        },
+        "status": "waiting"
+       },
+       {
+        "id": "build",
+        "note": "Waiting",
+        "say": {
+         "code": "waiting",
+         "vars": {}
+        },
+        "status": "waiting"
+       },
+       {
+        "id": "qa",
+        "note": "Waiting",
+        "say": {
+         "code": "waiting",
+         "vars": {}
+        },
+        "status": "waiting"
+       },
+       {
+        "id": "ship",
+        "note": "Waiting",
+        "say": {
+         "code": "waiting",
+         "vars": {}
+        },
+        "status": "waiting"
+       }
+      ],
+      "status_line": "Draft · approve to build",
+      "title": "Export orders as CSV",
+      "updated_ms": 1797939317290,
+      "waiting_agent": null,
+      "waiting_for": null,
+      "worker_read_only": false,
+      "workers": [],
+      "worktree_kept": false
+     },
+     {
+      "accounts": [],
+      "asked": null,
+      "automation": null,
+      "branch_from": null,
+      "build_started": false,
+      "checks": null,
+      "cloud": null,
+      "computer": {
+       "allowed": [],
+       "asking": null,
+       "denied": []
+      },
+      "context": null,
+      "created_ms": 1797939317290,
+      "criteria": [
+       "The cart shows a delivery date per item"
+      ],
+      "design": null,
+      "design_to_build": false,
+      "files": [],
+      "group": "needs_you",
+      "id": "FEAT-2",
+      "issue": null,
+      "last_run": null,
+      "linked": [],
+      "parent": null,
+      "paused": null,
+      "progress": null,
+      "qa_verified": false,
+      "questions": [],
+      "queued": [],
+      "reply_drafts": [],
+      "reviewing": false,
+      "screen_checks": [],
+      "session": {
+       "forked_from": null,
+       "forks": [],
+       "next": null,
+       "turns": [],
+       "undo": null
+      },
+      "shipped": null,
+      "spec": "# Delivery estimates\n\n## Done when\n- The cart shows a delivery date per item\n",
+      "spec_approved": false,
+      "stacked_on": null,
+      "stages": [
+       {
+        "id": "spec",
+        "note": "Draft · approve to build",
+        "say": {
+         "code": "spec_draft",
+         "vars": {}
+        },
+        "status": "needs_you"
+       },
+       {
+        "id": "design",
+        "note": "Waiting",
+        "say": {
+         "code": "waiting",
+         "vars": {}
+        },
+        "status": "waiting"
+       },
+       {
+        "id": "build",
+        "note": "Waiting",
+        "say": {
+         "code": "waiting",
+         "vars": {}
+        },
+        "status": "waiting"
+       },
+       {
+        "id": "qa",
+        "note": "Waiting",
+        "say": {
+         "code": "waiting",
+         "vars": {}
+        },
+        "status": "waiting"
+       },
+       {
+        "id": "ship",
+        "note": "Waiting",
+        "say": {
+         "code": "waiting",
+         "vars": {}
+        },
+        "status": "waiting"
+       }
+      ],
+      "status_line": "Draft · approve to build",
+      "title": "Show delivery estimates in the cart",
+      "updated_ms": 1797939317290,
+      "waiting_agent": null,
+      "waiting_for": null,
+      "worker_read_only": false,
+      "workers": [],
+      "worktree_kept": false
+     },
+     {
+      "accounts": [],
+      "asked": null,
+      "automation": null,
+      "branch_from": null,
+      "build_started": true,
+      "checks": null,
+      "cloud": null,
+      "computer": {
+       "allowed": [],
+       "asking": null,
+       "denied": []
+      },
+      "context": {
+       "model": "claude-fake",
+       "used": 1500,
+       "window": null
+      },
+      "created_ms": 1797939316999,
+      "criteria": [
+       "A card shows Save for later",
+       "The saved count shows in the header"
+      ],
+      "design": null,
+      "design_to_build": false,
+      "files": [
+       {
+        "added": 2,
+        "path": "thread-feat-1-add-a-wishlist-button.txt",
+        "removed": 0
+       }
+      ],
+      "group": "needs_you",
+      "id": "FEAT-1",
+      "issue": null,
+      "last_run": {
+       "account": "system",
+       "agent": "claude_code",
+       "base": "c3c360504709cf05903f0ceb481ee2f36d4a0d69",
+       "branch": "thread/feat-1-add-a-wishlist-button",
+       "model": null,
+       "ok": true,
+       "purpose": "build",
+       "run_id": "FEAT-1-run-5",
+       "running": false,
+       "session_id": "fake-6964",
+       "worktree": "{{ROOT}}/repos/shop/.threadline/worktrees/FEAT-1"
+      },
+      "linked": [],
+      "parent": null,
+      "paused": null,
+      "progress": null,
+      "qa_verified": false,
+      "questions": [],
+      "queued": [],
+      "reply_drafts": [],
+      "reviewing": false,
+      "screen_checks": [],
+      "session": {
+       "forked_from": null,
+       "forks": [],
+       "next": {
+        "agent": "claude_code",
+        "at": null,
+        "fork": false,
+        "id": "fake-6964"
+       },
+       "turns": [
+        {
+         "files": true,
+         "seq": 5
+        }
+       ],
+       "undo": null
+      },
+      "shipped": null,
+      "spec": "# Wishlist button\n\nShoppers save a product for later from its card.\n\n## Done when\n- A card shows Save for later\n- The saved count shows in the header\n",
+      "spec_approved": true,
+      "stacked_on": null,
+      "stages": [
+       {
+        "id": "spec",
+        "note": "Approved",
+        "say": {
+         "code": "spec_approved",
+         "vars": {}
+        },
+        "status": "done"
+       },
+       {
+        "id": "design",
+        "note": "Skipped",
+        "say": {
+         "code": "design_skipped",
+         "vars": {}
+        },
+        "status": "skipped"
+       },
+       {
+        "id": "build",
+        "note": "1 file changed",
+        "say": {
+         "code": "files_changed",
+         "vars": {
+          "drafts": "0",
+          "n": "1"
+         }
+        },
+        "status": "done"
+       },
+       {
+        "id": "qa",
+        "note": "Run checks",
+        "say": {
+         "code": "qa_run_checks",
+         "vars": {}
+        },
+        "status": "needs_you"
+       },
+       {
+        "id": "ship",
+        "note": "Waiting",
+        "say": {
+         "code": "waiting",
+         "vars": {}
+        },
+        "status": "waiting"
+       }
+      ],
+      "status_line": "Run checks",
+      "title": "Add a wishlist button",
+      "updated_ms": 1797939317246,
+      "waiting_agent": null,
+      "waiting_for": null,
+      "worker_read_only": false,
+      "workers": [],
+      "worktree_kept": false
+     }
+    ],
+    "threads": {
+     "FEAT-3": [
+      {
+       "at_ms": 1797939317290,
+       "feature_id": "FEAT-3",
+       "kind": {
+        "description": "Export orders as CSV\n\n## Done when\n- \n\n## Out of scope\n- \n",
+        "title": "Export orders as CSV",
+        "type": "feature_created"
+       },
+       "seq": 18,
+       "v": 1
+      }
+     ],
+     "FEAT-2": [
+      {
+       "at_ms": 1797939317290,
+       "feature_id": "FEAT-2",
+       "kind": {
+        "description": "Show delivery estimates in the cart\n\n## Done when\n- \n\n## Out of scope\n- \n",
+        "title": "Show delivery estimates in the cart",
+        "type": "feature_created"
+       },
+       "seq": 16,
+       "v": 1
+      },
+      {
+       "at_ms": 1797939317290,
+       "feature_id": "FEAT-2",
+       "kind": {
+        "body": "# Delivery estimates\n\n## Done when\n- The cart shows a delivery date per item\n",
+        "type": "spec_edited"
+       },
+       "seq": 17,
+       "v": 1
+      }
+     ],
+     "FEAT-1": [
+      {
+       "at_ms": 1797939316999,
+       "feature_id": "FEAT-1",
+       "kind": {
+        "description": "Add a wishlist button\n\n## Done when\n- \n\n## Out of scope\n- \n",
+        "title": "Add a wishlist button",
+        "type": "feature_created"
+       },
+       "seq": 1,
+       "v": 1
+      },
+      {
+       "at_ms": 1797939317000,
+       "feature_id": "FEAT-1",
+       "kind": {
+        "body": "# Wishlist button\n\nShoppers save a product for later from its card.\n\n## Done when\n- A card shows Save for later\n- The saved count shows in the header\n",
+        "type": "spec_edited"
+       },
+       "seq": 2,
+       "v": 1
+      },
+      {
+       "at_ms": 1797939317000,
+       "feature_id": "FEAT-1",
+       "kind": {
+        "type": "spec_approved"
+       },
+       "seq": 3,
+       "v": 1
+      },
+      {
+       "at_ms": 1797939317000,
+       "feature_id": "FEAT-1",
+       "kind": {
+        "type": "design_skipped"
+       },
+       "seq": 4,
+       "v": 1
+      },
+      {
+       "at_ms": 1797939317001,
+       "feature_id": "FEAT-1",
+       "kind": {
+        "text": "Build it",
+        "type": "message_sent"
+       },
+       "seq": 5,
+       "v": 1
+      },
+      {
+       "at_ms": 1797939317058,
+       "feature_id": "FEAT-1",
+       "kind": {
+        "agent": "claude_code",
+        "base": "c3c360504709cf05903f0ceb481ee2f36d4a0d69",
+        "branch": "thread/feat-1-add-a-wishlist-button",
+        "purpose": "build",
+        "run_id": "FEAT-1-run-5",
+        "type": "run_started",
+        "worktree": "{{ROOT}}/repos/shop/.threadline/worktrees/FEAT-1"
+       },
+       "seq": 6,
+       "v": 1
+      },
+      {
+       "at_ms": 1797939317058,
+       "feature_id": "FEAT-1",
+       "kind": {
+        "account": "system",
+        "run_id": "FEAT-1-run-5",
+        "type": "run_account"
+       },
+       "seq": 7,
+       "v": 1
+      },
+      {
+       "at_ms": 1797939317134,
+       "feature_id": "FEAT-1",
+       "kind": {
+        "commit": "b32f7229df18c253b19f8401d8ee39bff09e1960",
+        "run_id": "FEAT-1-run-5",
+        "type": "files_snapshot"
+       },
+       "seq": 8,
+       "v": 1
+      },
+      {
+       "at_ms": 1797939317176,
+       "feature_id": "FEAT-1",
+       "kind": {
+        "run_id": "FEAT-1-run-5",
+        "session_id": "fake-6964",
+        "type": "agent_session"
+       },
+       "seq": 9,
+       "v": 1
+      },
+      {
+       "at_ms": 1797939317198,
+       "feature_id": "FEAT-1",
+       "kind": {
+        "model": "claude-fake",
+        "run_id": "FEAT-1-run-5",
+        "type": "agent_context",
+        "used": 1500,
+        "window": null
+       },
+       "seq": 10,
+       "v": 1
+      },
+      {
+       "at_ms": 1797939317198,
+       "feature_id": "FEAT-1",
+       "kind": {
+        "run_id": "FEAT-1-run-5",
+        "target": "thread-feat-1-add-a-wishlist-button.txt",
+        "tool": "Write",
+        "type": "agent_tool"
+       },
+       "seq": 11,
+       "v": 1
+      },
+      {
+       "at_ms": 1797939317199,
+       "feature_id": "FEAT-1",
+       "kind": {
+        "run_id": "FEAT-1-run-5",
+        "text": "Done.",
+        "type": "agent_text"
+       },
+       "seq": 12,
+       "v": 1
+      },
+      {
+       "at_ms": 1797939317199,
+       "feature_id": "FEAT-1",
+       "kind": {
+        "cached_input_tokens": 0,
+        "input_tokens": 1200,
+        "output_tokens": 300,
+        "run_id": "FEAT-1-run-5",
+        "type": "agent_usage"
+       },
+       "seq": 13,
+       "v": 1
+      },
+      {
+       "at_ms": 1797939317245,
+       "feature_id": "FEAT-1",
+       "kind": {
+        "files": [
+         {
+          "added": 2,
+          "path": "thread-feat-1-add-a-wishlist-button.txt",
+          "removed": 0
+         }
+        ],
+        "run_id": "FEAT-1-run-5",
+        "type": "files_changed"
+       },
+       "seq": 14,
+       "v": 1
+      },
+      {
+       "at_ms": 1797939317246,
+       "feature_id": "FEAT-1",
+       "kind": {
+        "cost_usd": 0.01,
+        "duration_ms": 64,
+        "ok": true,
+        "run_id": "FEAT-1-run-5",
+        "summary": "Changed thread-feat-1-add-a-wishlist-button.txt.",
+        "type": "run_finished"
+       },
+       "seq": 15,
+       "v": 1
+      }
+     ]
+    },
+    "pins": [
+     "FEAT-2",
+     "FEAT-1"
+    ],
+    "prompts": [
+     {
+      "id": "p1797939317291-0",
+      "name": "Fix checks",
+      "text": "Run the checks and fix what fails."
+     },
+     {
+      "id": "p1797939317292-1",
+      "name": "Summarize what changed for the changelog.",
+      "text": "Summarize what changed for the changelog."
+     }
+    ],
+    "env": [
+     {
+      "agents": true,
+      "file": null,
+      "missing": false,
+      "name": "SHOP_REGION",
+      "replaced": false,
+      "secret": false,
+      "shown": "eu-west",
+      "source": "plain"
+     }
+    ],
+    "automations": [
+     {
+      "automation": {
+       "checks": false,
+       "finish": "draft_pr",
+       "id": "nightly-tidy",
+       "missed": "run_once",
+       "name": "Nightly tidy",
+       "near_limit": "wait",
+       "prompt": "Tidy the cart code and keep the tests green",
+       "schedule": "0 3 * * *",
+       "when": "schedule"
+      },
+      "next_ms": 1797962400000,
+      "on": true,
+      "runs": []
+     }
+    ],
+    "map": {
+     "areas": [
+      {
+       "name": "Shop",
+       "screens": [
+        {
+         "files": [
+          "index.html",
+          "src/cart.js"
+         ],
+         "id": "home",
+         "journeys": [
+          {
+           "command": "node journeys/home.mjs",
+           "name": "Add to cart",
+           "pass_when": "The cart says 1 item",
+           "steps": [
+            "Open the page",
+            "Press Add to cart"
+           ],
+           "watch_out": ""
+          }
+         ],
+         "name": "Home",
+         "route": "/"
+        }
+       ]
+      }
+     ]
+    },
+    "docs": [
+     {
+      "path": "README.md",
+      "title": "Shop"
+     },
+     {
+      "path": "docs/checkout.md",
+      "title": "Checkout"
+     }
+    ]
+   },
+   "pocket": {
+    "features": [
+     {
+      "accounts": [],
+      "asked": null,
+      "automation": null,
+      "branch_from": null,
+      "build_started": false,
+      "checks": null,
+      "cloud": null,
+      "computer": {
+       "allowed": [],
+       "asking": null,
+       "denied": []
+      },
+      "context": null,
+      "created_ms": 1797939317291,
+      "criteria": [],
+      "design": null,
+      "design_to_build": false,
+      "files": [],
+      "group": "needs_you",
+      "id": "FEAT-1",
+      "issue": null,
+      "last_run": null,
+      "linked": [],
+      "parent": null,
+      "paused": null,
+      "progress": null,
+      "qa_verified": false,
+      "questions": [],
+      "queued": [],
+      "reply_drafts": [],
+      "reviewing": false,
+      "screen_checks": [],
+      "session": {
+       "forked_from": null,
+       "forks": [],
+       "next": null,
+       "turns": [],
+       "undo": null
+      },
+      "shipped": null,
+      "spec": "Savings goal on Home\n\n## Done when\n- \n\n## Out of scope\n- \n",
+      "spec_approved": false,
+      "stacked_on": null,
+      "stages": [
+       {
+        "id": "spec",
+        "note": "Draft · approve to build",
+        "say": {
+         "code": "spec_draft",
+         "vars": {}
+        },
+        "status": "needs_you"
+       },
+       {
+        "id": "design",
+        "note": "Waiting",
+        "say": {
+         "code": "waiting",
+         "vars": {}
+        },
+        "status": "waiting"
+       },
+       {
+        "id": "build",
+        "note": "Waiting",
+        "say": {
+         "code": "waiting",
+         "vars": {}
+        },
+        "status": "waiting"
+       },
+       {
+        "id": "qa",
+        "note": "Waiting",
+        "say": {
+         "code": "waiting",
+         "vars": {}
+        },
+        "status": "waiting"
+       },
+       {
+        "id": "ship",
+        "note": "Waiting",
+        "say": {
+         "code": "waiting",
+         "vars": {}
+        },
+        "status": "waiting"
+       }
+      ],
+      "status_line": "Draft · approve to build",
+      "title": "Savings goal on Home",
+      "updated_ms": 1797939317291,
+      "waiting_agent": null,
+      "waiting_for": null,
+      "worker_read_only": false,
+      "workers": [],
+      "worktree_kept": false
+     }
+    ],
+    "threads": {
+     "FEAT-1": [
+      {
+       "at_ms": 1797939317291,
+       "feature_id": "FEAT-1",
+       "kind": {
+        "description": "Savings goal on Home\n\n## Done when\n- \n\n## Out of scope\n- \n",
+        "title": "Savings goal on Home",
+        "type": "feature_created"
+       },
+       "seq": 1,
+       "v": 1
+      }
+     ]
+    },
+    "pins": [],
+    "prompts": [],
+    "env": [],
+    "automations": [],
+    "map": {
+     "areas": [
+      {
+       "name": "Start · account",
+       "screens": [
+        {
+         "files": [
+          "mobile/src/app/onboarding.tsx"
+         ],
+         "id": "onboarding",
+         "journeys": [
+          {
+           "command": "sh threadline/journeys/maestro.sh onboarding",
+           "name": "Whole flow",
+           "pass_when": "Every number on the screen matches the records",
+           "steps": [
+            "Open /onboarding",
+            "Check the totals"
+           ],
+           "watch_out": ""
+          }
+         ],
+         "name": "First run (intro · sign in · set a budget)",
+         "route": "/onboarding"
+        },
+        {
+         "files": [
+          "mobile/src/app/login.tsx",
+          "mobile/src/app/legal/terms.tsx"
+         ],
+         "id": "account",
+         "journeys": [
+          {
+           "command": "sh threadline/journeys/maestro.sh account",
+           "name": "Whole flow",
+           "pass_when": "Every number on the screen matches the records",
+           "steps": [
+            "Open /login",
+            "Check the totals"
+           ],
+           "watch_out": ""
+          }
+         ],
+         "name": "Account (guest · sign in · terms)",
+         "route": "/login"
+        },
+        {
+         "files": [
+          "mobile/src/app/(tabs)/settings.tsx",
+          "mobile/src/app/profile.tsx"
+         ],
+         "id": "settings",
+         "journeys": [
+          {
+           "command": "sh threadline/journeys/maestro.sh settings",
+           "name": "Whole flow",
+           "pass_when": "Every number on the screen matches the records",
+           "steps": [
+            "Open /settings",
+            "Check the totals"
+           ],
+           "watch_out": ""
+          }
+         ],
+         "name": "All tab · settings (profile · menu · notifications · data · delete account)",
+         "route": "/settings"
+        }
+       ]
+      },
+      {
+       "name": "Budget book",
+       "screens": [
+        {
+         "files": [
+          "mobile/src/app/(tabs)/index.tsx"
+         ],
+         "id": "home",
+         "journeys": [
+          {
+           "command": "sh threadline/journeys/maestro.sh home",
+           "name": "Whole flow",
+           "pass_when": "Every number on the screen matches the records",
+           "steps": [
+            "Open /",
+            "Check the totals"
+           ],
+           "watch_out": ""
+          }
+         ],
+         "name": "Home",
+         "route": "/"
+        },
+        {
+         "files": [
+          "mobile/src/app/add.tsx",
+          "mobile/src/app/transaction/[id].tsx"
+         ],
+         "id": "record",
+         "journeys": [
+          {
+           "command": "sh threadline/journeys/maestro.sh record",
+           "name": "Whole flow",
+           "pass_when": "Every number on the screen matches the records",
+           "steps": [
+            "Open /add",
+            "Check the totals"
+           ],
+           "watch_out": ""
+          }
+         ],
+         "name": "Add a record · transaction detail",
+         "route": "/add"
+        },
+        {
+         "files": [
+          "mobile/src/app/(tabs)/history.tsx"
+         ],
+         "id": "history",
+         "journeys": [
+          {
+           "command": "sh threadline/journeys/maestro.sh history",
+           "name": "Whole flow",
+           "pass_when": "Every number on the screen matches the records",
+           "steps": [
+            "Open /history",
+            "Check the totals"
+           ],
+           "watch_out": ""
+          }
+         ],
+         "name": "History (list · month picker · filters · search · calendar)",
+         "route": "/history"
+        },
+        {
+         "files": [
+          "mobile/src/app/budget.tsx",
+          "mobile/src/app/budget-setup.tsx"
+         ],
+         "id": "budget",
+         "journeys": [
+          {
+           "command": "sh threadline/journeys/maestro.sh budget",
+           "name": "Whole flow",
+           "pass_when": "Every number on the screen matches the records",
+           "steps": [
+            "Open /budget",
+            "Check the totals"
+           ],
+           "watch_out": ""
+          }
+         ],
+         "name": "Budget (money left · pace · category budgets)",
+         "route": "/budget"
+        },
+        {
+         "files": [
+          "mobile/src/app/categories/index.tsx"
+         ],
+         "id": "categories",
+         "journeys": [
+          {
+           "command": "sh threadline/journeys/maestro.sh categories",
+           "name": "Whole flow",
+           "pass_when": "Every number on the screen matches the records",
+           "steps": [
+            "Open /categories",
+            "Check the totals"
+           ],
+           "watch_out": ""
+          }
+         ],
+         "name": "Categories",
+         "route": "/categories"
+        },
+        {
+         "files": [
+          "mobile/src/app/payment-methods.tsx"
+         ],
+         "id": "payment-methods",
+         "journeys": [
+          {
+           "command": "sh threadline/journeys/maestro.sh payment-methods",
+           "name": "Whole flow",
+           "pass_when": "Every number on the screen matches the records",
+           "steps": [
+            "Open /payment-methods",
+            "Check the totals"
+           ],
+           "watch_out": ""
+          }
+         ],
+         "name": "Payment methods",
+         "route": "/payment-methods"
+        },
+        {
+         "files": [
+          "mobile/src/app/recurring/index.tsx"
+         ],
+         "id": "recurring",
+         "journeys": [
+          {
+           "command": "sh threadline/journeys/maestro.sh recurring",
+           "name": "Whole flow",
+           "pass_when": "Every number on the screen matches the records",
+           "steps": [
+            "Open /recurring",
+            "Check the totals"
+           ],
+           "watch_out": ""
+          }
+         ],
+         "name": "Recurring spending · auto records",
+         "route": "/recurring"
+        }
+       ]
+      },
+      {
+       "name": "Reports",
+       "screens": [
+        {
+         "files": [
+          "mobile/src/app/(tabs)/stats.tsx"
+         ],
+         "id": "report",
+         "journeys": [
+          {
+           "command": "sh threadline/journeys/maestro.sh report",
+           "name": "Whole flow",
+           "pass_when": "Every number on the screen matches the records",
+           "steps": [
+            "Open /stats",
+            "Check the totals"
+           ],
+           "watch_out": ""
+          }
+         ],
+         "name": "Report (month in a sentence · 6-month bars · categories / shops · share card)",
+         "route": "/stats"
+        }
+       ]
+      },
+      {
+       "name": "Missions",
+       "screens": [
+        {
+         "files": [
+          "mobile/src/app/missions/index.tsx"
+         ],
+         "id": "mission",
+         "journeys": [
+          {
+           "command": "sh threadline/journeys/maestro.sh mission",
+           "name": "Whole flow",
+           "pass_when": "Every number on the screen matches the records",
+           "steps": [
+            "Open /missions",
+            "Check the totals"
+           ],
+           "watch_out": ""
+          }
+         ],
+         "name": "Missions (no-spend streak · missions · piggy bank · badges)",
+         "route": "/missions"
+        }
+       ]
+      },
+      {
+       "name": "Invest",
+       "screens": [
+        {
+         "files": [
+          "mobile/src/app/invest/index.tsx"
+         ],
+         "id": "invest",
+         "journeys": [
+          {
+           "command": "sh threadline/journeys/maestro.sh invest",
+           "name": "Whole flow",
+           "pass_when": "Every number on the screen matches the records",
+           "steps": [
+            "Open /invest",
+            "Check the totals"
+           ],
+           "watch_out": ""
+          }
+         ],
+         "name": "Invest (money left over · my rules · emergency fund · split · calculator)",
+         "route": "/invest"
+        },
+        {
+         "files": [
+          "mobile/src/app/invest/allocation.tsx"
+         ],
+         "id": "invest-empty",
+         "journeys": [
+          {
+           "command": "sh threadline/journeys/maestro.sh invest-empty",
+           "name": "Whole flow",
+           "pass_when": "Every number on the screen matches the records",
+           "steps": [
+            "Open /invest/allocation",
+            "Check the totals"
+           ],
+           "watch_out": ""
+          }
+         ],
+         "name": "Invest — no records yet",
+         "route": "/invest/allocation"
+        }
+       ]
+      },
+      {
+       "name": "Other",
+       "screens": [
+        {
+         "files": [
+          "mobile/src/app/transaction/history.tsx"
+         ],
+         "id": "screens-extra",
+         "journeys": [],
+         "name": "Other screens (no journeys)",
+         "route": "/transaction/history"
+        }
+       ]
+      }
+     ]
+    },
+    "docs": [
+     {
+      "path": "README.md",
+      "title": "Pocket"
+     },
+     {
+      "path": "mobile/AGENTS.md",
+      "title": "Expo HAS CHANGED"
+     },
+     {
+      "path": "mobile/ARCHITECTURE.md",
+      "title": "Pocket Mobile — architecture"
+     },
+     {
+      "path": "mobile/CLAUDE.md",
+      "title": "CLAUDE"
+     },
+     {
+      "path": "mobile/README.md",
+      "title": "Welcome to your Expo app 👋"
+     }
+    ]
+   }
+  }
+ }
+}

@@ -21,7 +21,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
     let e = |err: tl_app::AppError| err.to_string();
     match req {
         Request::DaemonInfo => json(tl_api::DaemonInfo {
-            version: env!("CARGO_PKG_VERSION").into(),
+            version: tl_core::VERSION.into(),
             exe: std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
             started_ms: repos.started_ms,
             running: repos.running(),
