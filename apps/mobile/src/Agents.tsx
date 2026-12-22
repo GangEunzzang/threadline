@@ -96,19 +96,28 @@ export function Agents({ repo }: { repo: RepoInfo }) {
       <ul className={ui.list}>
         {recent.map((r) => {
           const tone = r.ok === null ? "idle" : r.ok ? "ok" : "bad";
+          const row = (
+            <>
+              <span className={`${ui.dot} ${ui[tone]}`} aria-hidden />
+              <span className={ui.rowText}>
+                <span className={ui.rowTitle}>{r.title}</span>
+                <span className={ui.rowMeta}>{t("since", { agent: agentLabel(r.agent), purpose: p(r.purpose), when: ago(r.started_ms) })}</span>
+              </span>
+              <span className={`${ui.state} ${ui[tone]}`}>
+                {r.ok === null ? t("stopped") : r.ok ? t("ok") : t("failed")}
+                {r.duration_ms !== null && ` · ${duration(r.duration_ms)}`}
+              </span>
+            </>
+          );
           return (
             <li key={`${r.feature}-${r.started_ms}`}>
-              <a className={ui.row} href={href({ name: "feature", repo: repo.path, id: r.feature, view: "chat" })}>
-                <span className={`${ui.dot} ${ui[tone]}`} aria-hidden />
-                <span className={ui.rowText}>
-                  <span className={ui.rowTitle}>{r.title}</span>
-                  <span className={ui.rowMeta}>{t("since", { agent: agentLabel(r.agent), purpose: p(r.purpose), when: ago(r.started_ms) })}</span>
-                </span>
-                <span className={`${ui.state} ${ui[tone]}`}>
-                  {r.ok === null ? t("stopped") : r.ok ? t("ok") : t("failed")}
-                  {r.duration_ms !== null && ` · ${duration(r.duration_ms)}`}
-                </span>
-              </a>
+              {r.feature ? (
+                <a className={ui.row} href={href({ name: "feature", repo: repo.path, id: r.feature, view: "chat" })}>
+                  {row}
+                </a>
+              ) : (
+                <div className={ui.row}>{row}</div>
+              )}
             </li>
           );
         })}

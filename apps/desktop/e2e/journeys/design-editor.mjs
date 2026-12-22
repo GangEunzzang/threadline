@@ -5,17 +5,28 @@ const canvas = (t) => t.page.getByRole("application", { name: "Design canvas" })
 const tab = (t, name) => editor(t).getByRole("tab", { name });
 const layers = (t) => t.page.getByRole("tree", { name: "Layers" });
 
-/** Where a point of an element inside the design frame is on the page. `fx` and `fy` are fractions of its box. */
+/** Where a point of an element inside the design frame is on the page, once the stage has stopped moving (it fits and zooms after it opens). `fx` and `fy` are fractions of its box. */
 async function at(t, selector, fx = 0.5, fy = 0.5, nth = 0) {
   const p = await t.page.evaluate(
-    ([sel, fx, fy, nth]) => {
-      const frame = document.querySelector("[data-design-stage] iframe");
-      const node = frame?.contentDocument?.querySelectorAll(sel)[nth];
-      if (!frame || !node) return null;
-      const outer = frame.getBoundingClientRect();
-      const z = outer.width / frame.offsetWidth;
-      const r = node.getBoundingClientRect();
-      return { x: outer.left + (r.left + r.width * fx) * z, y: outer.top + (r.top + r.height * fy) * z, w: r.width, h: r.height, z };
+    async ([sel, fx, fy, nth]) => {
+      const read = () => {
+        const frame = document.querySelector("[data-design-stage] iframe");
+        const node = frame?.contentDocument?.querySelectorAll(sel)[nth];
+        if (!frame || !node) return null;
+        const outer = frame.getBoundingClientRect();
+        const z = outer.width / frame.offsetWidth;
+        const r = node.getBoundingClientRect();
+        return { x: outer.left + (r.left + r.width * fx) * z, y: outer.top + (r.top + r.height * fy) * z, w: r.width, h: r.height, z };
+      };
+      const frames = (n) => new Promise((done) => (function next(left) { left ? requestAnimationFrame(() => next(left - 1)) : done(); })(n));
+      let last = read();
+      for (let i = 0; i < 120; i++) {
+        await frames(3);
+        const now = read();
+        if (last && now && Math.abs(now.x - last.x) < 0.5 && Math.abs(now.y - last.y) < 0.5 && now.z === last.z) return now;
+        last = now;
+      }
+      return last;
     },
     [selector, fx, fy, nth],
   );
@@ -228,8 +239,7 @@ export default {
       t.scenario([{ mode: "edit", match: "Hand edits to design option A", sleep_ms: 300, edits: { [`${DIR}/A.r3.html`]: (await file(t, id, `${DIR}/A.r2.html`)).replace("<title>A · Day strip, prices on tiles</title>", "<title>A · Day strip, with your edits</title>") }, text: "Kept your four edits and carried the ink fill through." }]);
       await t.tap(editor(t).getByRole("button", { name: "Send 4 edits to the agent" }).first());
       await t.until(async () => (await feature(t, id)).design.edits.every((e) => e.sent), { what: "the edits to be marked sent" });
-      const prompt = t.calls().map((c) => c.prompt ?? "").find((p) => p.includes("Hand edits to design option A"));
-      if (!prompt) throw new Error("the agent got no hand-edits message");
+      const prompt = await t.until(() => t.calls().map((c) => c.prompt ?? "").find((p) => p.includes("Hand edits to design option A")), { what: "the agent to get the hand-edits message" });
       for (const want of ["Button text “Continue to payment” → “Pay now”", "- Element: `body > div.wrap > div.two > aside.card > a.btn`", "- After: `background-color: var(--ink, #1d1d1f)`", "- Token: `--ink`", "Keep exactly these 4 changes"]) {
         if (!prompt.includes(want)) throw new Error(`the message lacks: ${want}`);
       }
@@ -284,7 +294,7 @@ export default {
       await t.see(editor(t).getByText("1 edit not in code yet"));
       await t.tap(editor(t).getByRole("button", { name: "Send 1 edit to the agent" }).first());
       await t.until(async () => (await feature(t, id)).design.edits.every((e) => e.sent), { what: "the edit to be sent" });
-      const prompt = t.calls().map((c) => c.prompt ?? "").find((p) => p.includes("Hand edits to design option A"));
+      const prompt = await t.until(() => t.calls().map((c) => c.prompt ?? "").find((p) => p.includes("Hand edits to design option A")), { what: "the agent to get the hand-edits message" });
       if (!prompt?.includes("Apply exactly this change to the code") || !prompt.includes("- Before: `Applied`") || !prompt.includes("- After: `Remove code`")) throw new Error("the build message lacks the change");
       await t.idle(id);
       await t.tap(editor(t).getByRole("button", { name: "All options" }));

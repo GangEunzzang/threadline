@@ -75,7 +75,7 @@ impl App {
             agents,
             collecting: self.inner.collecting.load(Ordering::Relaxed),
             collected_ms: backfill.as_ref().map(|b| b.at_ms),
-            commits: backfill.as_ref().map_or(0, |b| b.history.commits.len() as u32),
+            commits: backfill.as_ref().map_or(0, |b| b.history.commits.iter().filter(|c| !c.is_own_record()).count() as u32),
             prs: backfill.as_ref().map_or(0, |b| capture::pull_requests(&b.history, &b.prs) as u32),
             pr_note: backfill.as_ref().and_then(|b| b.pr_note.clone()),
             transcripts: backfill.as_ref().map_or(0, |b| b.transcripts),

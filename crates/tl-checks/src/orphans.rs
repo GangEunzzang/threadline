@@ -84,6 +84,10 @@ pub fn still_running(pgid: u32, command: &str) -> bool {
 /// True when process `pid` runs the same program as this one.
 pub fn same_program(pid: u32) -> bool {
     let Some(name) = std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())) else { return false };
+    // Linux cuts `comm` to 15 characters, shorter than `threadline-daemon`; /proc has the whole path there.
+    if let Ok(exe) = std::fs::read_link(format!("/proc/{pid}/exe")) {
+        return exe.file_name().is_some_and(|n| n.to_string_lossy().trim_end_matches(" (deleted)") == name);
+    }
     let line = output("ps", &["-o", "comm=", "-p", &pid.to_string()]);
     std::path::Path::new(line.trim()).file_name().is_some_and(|n| n.to_string_lossy() == name)
 }
