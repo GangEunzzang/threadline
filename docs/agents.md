@@ -155,6 +155,15 @@ The answer is one briefing, in this order: **Rules** that apply, most specific f
 
 Folders outside the repository (a notes vault a global `CLAUDE.md` points to) are part of a briefing only after the person allowed them on the Rules screen. Anything that looks like secrets is never read.
 
+## Rule checks
+
+A repository can enforce some of its rules as checks (Rules → **Enforce**). They run in the git hooks (when the person installed them), in Threadline's ship, and in CI:
+
+    threadline check-rules --from origin/main   # the branch's commits and changes; exit 1 names each broken rule and its file
+    threadline check-rules --hook pre-commit    # what the hooks call
+
+A block looks like `Blocked by rule "Don't add comments" (AGENTS.md): 50% of 12 added lines are comments (at most 20%)`. Change what you are committing so it follows the rule; agents can't override a check (`THREADLINE_OVERRIDE` is ignored when an agent CLI's variables are set).
+
 ### The pointer at session start
 
 A person can turn on **Rules → Context for agents → Give agents this context when a session starts** for a repository. A Claude Code or Codex session started there then begins with three lines: how many rule files, docs and areas Threadline holds for the repository, and the two ways to ask (`threadline context …`, `get_context`). It is a pointer, never the rules themselves; call for the briefing when you know where you will work. It is off by default, the hook sits next to the person's other hooks, and turning it off removes only it.

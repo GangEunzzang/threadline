@@ -1,6 +1,8 @@
 mod args;
 mod attempts;
 mod browser;
+mod check_git;
+mod check_rules;
 mod client;
 mod context_hook;
 mod device;
@@ -340,6 +342,10 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             let brief: tl_core::context::Briefing = parse(v.clone())?;
             Ok(Out::new(v, tl_core::context::markdown(&brief).trim_end().to_string()))
         }
+        ["check-rules", ..] => {
+            let o = check_rules::run(&ctx.args)?;
+            Ok(Out { result: o.result, text: o.text, code: o.code })
+        }
         ["rules"] => {
             let repo = ctx.repo()?;
             let v = ctx.call(Request::RulesGet { repo })?;
@@ -534,7 +540,7 @@ fn ship(ctx: &mut Ctx) -> Result<Out, Fail> {
     if let Some(why) = blocked {
         return Err(Fail::new("blocked", why));
     }
-    let f: FeatureView = parse(ctx.call(Request::ShipRun { repo, id: id.clone(), method, text: None, draft: Some(ctx.args.flag("draft")) })?)?;
+    let f: FeatureView = parse(ctx.call(Request::ShipRun { repo, id: id.clone(), method, text: None, draft: Some(ctx.args.flag("draft")), allow_rules: None })?)?;
     let text = match f.shipped.as_ref() {
         Some(s) => format!("✓ {id} shipped to {}{}", s.target, s.url.as_deref().map(|u| format!(" · {u}")).unwrap_or_default()),
         None => format!("✓ {id} shipped."),

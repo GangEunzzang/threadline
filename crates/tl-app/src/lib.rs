@@ -120,6 +120,7 @@ struct Inner {
     tidying: Mutex<bool>,
     /// The rule files as last read, and the summaries being written.
     rules: Mutex<rules::RulesState>,
+    enforce: Mutex<rules::EnforceState>,
     /// Whether the repository's agent was found, by agent, and when that was checked.
     agent_found: Mutex<Option<(std::time::Instant, String, bool)>>,
     queue: Mutex<map::Queue>,
@@ -222,6 +223,7 @@ impl App {
                 domains: Mutex::new(Default::default()),
                 tidying: Mutex::new(false),
                 rules: Mutex::new(Default::default()),
+                enforce: Mutex::new(Default::default()),
                 agent_found: Mutex::new(None),
                 fetched: Mutex::new(HashMap::new()),
                 pr_polls: Mutex::new(HashMap::new()),
