@@ -255,6 +255,8 @@ pane rather than typing into one the person uses, and close it when you are done
     threadline terminal split <pane> down          # a second shell under it
     threadline terminal close <pane>
 
+- An agent terminal that Threadline put to sleep after sitting idle wakes for `send`: it starts again on its saved session
+  first, then gets the text, and `send` says **Woke the terminal and sent.** `read` and `wait` on a sleeping pane fail until then.
 - `wait` returns when the text shows (exit 0), the program ends (`--exit`), or nothing was printed for `--idle`
   seconds (2 by default when nothing else is asked). It exits 124 on a timeout and 1 when the program ended first.
   Always pass `--after` with the `end` that `send` printed, so output from before your command doesn't match.

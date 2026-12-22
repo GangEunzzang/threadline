@@ -209,7 +209,7 @@ pub fn can_ping(kind: &EventKind) -> bool {
 
 /// Events that may change whether a feature waits on you; the busy stream of agent text and tools doesn't.
 pub fn may_change(kind: &EventKind) -> bool {
-    !matches!(kind, EventKind::AgentText { .. } | EventKind::AgentTool { .. } | EventKind::AgentUsage { .. } | EventKind::AgentContext { .. } | EventKind::TaskStep { .. })
+    !matches!(kind, EventKind::AgentText { .. } | EventKind::AgentTool { .. } | EventKind::AgentUsage { .. } | EventKind::PromptCacheTtl { .. } | EventKind::AgentContext { .. } | EventKind::TaskStep { .. })
 }
 
 /// `threadline://open?repo=…&feature=FEAT-3`, which the app opens on that feature.

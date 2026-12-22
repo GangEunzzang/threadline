@@ -104,7 +104,7 @@ pub use setup::{DesignSources, Preview, RepoConfig, ScanScope, SetupReport};
 pub use issues::{Issue, IssueSource, TrackerStatus};
 pub use connect::{Connection, FoundLogin, LinkState, LinkVia, LinkedAccount, RegisterHelp, Service, SignInStarted, SignInStatus, SignInWay};
 pub use bot::{BotAccess, BotAction, BotActivity, BotButton, BotConfig, BotHealth, BotInbound, BotKind, BotLanguage, BotLink, BotMessage, BotOutcome, BotPending, BotPerson, BotPlace, BotSettings, BotTopic, BotsView};
-pub use resources::{FolderUsage, MachineStats, Pressure, ResourceItem, ResourceKind, ResourceState, ResourcesView};
+pub use resources::{FolderUsage, MachineStats, MemoryView, OwnProcess, OwnRole, Pressure, ResourceItem, ResourceKind, ResourceState, ResourcesView};
 pub use listening::{PortClaim, PortConflict, PortItem, PortParty, PortStarter, PortsView};
 pub use release::{DeployConfig, EnvKind, Environment, Release, ReleaseKind, ReleaseState, ReleaseStep, ReleasesView, StepKind, StepState};
 pub use notes::LineNote;

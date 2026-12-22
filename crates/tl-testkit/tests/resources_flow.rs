@@ -113,6 +113,22 @@ fn idle_previews_and_agent_terminals_sleep_and_wake_where_they_left_off() {
 }
 
 #[test]
+fn a_message_to_a_sleeping_agent_terminal_wakes_it_and_arrives() {
+    let p = parts();
+    let f = p.app.create_feature("Saved carts").expect("creates");
+    let claude = TermPane::new("p-claude", PaneKind::Agent { agent: "claude_code".into(), session: Some("77ab".into()), started: true });
+    p.app.save_term_layout(&f.id, layout(vec![claude])).expect("saves");
+    p.app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("opens");
+    *p.terminals.idle_ms.lock().expect("lock") = 2 * HOUR;
+    assert_eq!(p.app.sleep_idle(1), 1);
+
+    p.app.write_pane("p-claude", "Run the tests again\r").expect("the message wakes it");
+    assert!(p.app.asleep_parts().is_empty());
+    assert_eq!(p.terminals.opened.lock().expect("lock").last().and_then(|o| o.2.clone()).as_deref(), Some("claude --resume 77ab"));
+    assert_eq!(p.terminals.written.lock().expect("lock").last().map(|w| w.1.clone()), Some(b"Run the tests again\r".to_vec()));
+}
+
+#[test]
 fn nothing_sleeps_while_the_feature_agent_works() {
     let p = parts();
     let f = p.app.create_feature("Low-stock alerts").expect("creates");
