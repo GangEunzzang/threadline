@@ -136,6 +136,26 @@ fn console_text(params: &Value) -> String {
         .join(" ")
 }
 
+/// One rectangle of a PNG, given as fractions of its width and height.
+fn cut_png(bytes: &[u8], (left, top, width, height): (f64, f64, f64, f64)) -> Result<Vec<u8>, String> {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().map_err(|e| e.to_string())?;
+    let mut buf = vec![0; reader.output_buffer_size().ok_or("The picture is too large.")?];
+    let frame = reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
+    let (full_w, full_h) = (frame.width as usize, frame.height as usize);
+    let px = frame.line_size / full_w.max(1);
+    let x = ((left * full_w as f64).round() as usize).min(full_w.saturating_sub(1));
+    let y = ((top * full_h as f64).round() as usize).min(full_h.saturating_sub(1));
+    let w = ((width * full_w as f64).round() as usize).clamp(1, full_w - x);
+    let h = ((height * full_h as f64).round() as usize).clamp(1, full_h - y);
+    let rows: Vec<u8> = buf.chunks_exact(frame.line_size).skip(y).take(h).flat_map(|row| &row[x * px..(x + w) * px]).copied().collect();
+    let mut out = Vec::new();
+    let mut enc = png::Encoder::new(&mut out, w as u32, h as u32);
+    enc.set_color(frame.color_type);
+    enc.set_depth(frame.bit_depth);
+    enc.write_header().and_then(|mut wr| wr.write_image_data(&rows)).map_err(|e| e.to_string())?;
+    Ok(out)
+}
+
 fn handle_event(state: &Mutex<State>, on_change: &OnChange, poster: &Poster, session: Option<&str>, method: &str, p: &Value) {
     let mut changed = false;
     {
@@ -1110,7 +1130,6 @@ impl Browser {
     /// A PNG of one rectangle of the window, with a little room around it.
     pub fn crop(&self, rect: &NoteBox, window: (u32, u32)) -> Result<String, String> {
         const PAD: f64 = 12.0;
-        let scroll = self.eval("JSON.stringify([window.scrollX, window.scrollY])").ok().and_then(|v| v.as_str().and_then(|s| serde_json::from_str::<(f64, f64)>(s).ok())).unwrap_or((0.0, 0.0));
         let x = (f64::from(rect.x) - PAD).max(0.0);
         let y = (f64::from(rect.y) - PAD).max(0.0);
         let width = (f64::from(rect.x) + f64::from(rect.width) + PAD).min(f64::from(window.0)) - x;
@@ -1118,8 +1137,12 @@ impl Browser {
         if width < 1.0 || height < 1.0 {
             return Err("That element isn't in the window.".into());
         }
-        let shot = self.call("Page.captureScreenshot", json!({ "format": "png", "clip": { "x": x + scroll.0, "y": y + scroll.1, "width": width, "height": height, "scale": 1 } }))?;
-        shot["data"].as_str().map(str::to_string).ok_or_else(|| "The browser gave no picture.".into())
+        // No `clip`: Chrome resizes what it draws to take one, and the live picture then shows that piece instead of the window.
+        let shot = self.call("Page.captureScreenshot", json!({ "format": "png" }))?;
+        let png = shot["data"].as_str().and_then(|d| base64::engine::general_purpose::STANDARD.decode(d).ok()).ok_or("The browser gave no picture.")?;
+        let (w, h) = (f64::from(window.0), f64::from(window.1));
+        let piece = cut_png(&png, (x / w, y / h, width / w, height / h))?;
+        Ok(base64::engine::general_purpose::STANDARD.encode(piece))
     }
 
     pub fn input(&self, input: &BrowserInput) -> Result<String, String> {
@@ -1147,6 +1170,30 @@ impl Browser {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_piece_of_a_picture_is_cut_out_of_the_whole_one() {
+        let (w, h) = (8u32, 4u32);
+        let mut whole = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut whole, w, h);
+            enc.set_color(png::ColorType::Rgb);
+            enc.set_depth(png::BitDepth::Eight);
+            let pixels: Vec<u8> = (0..h).flat_map(|y| (0..w).flat_map(move |x| [x as u8, y as u8, 0])).collect();
+            enc.write_header().expect("header").write_image_data(&pixels).expect("data");
+        }
+        let piece = cut_png(&whole, (0.25, 0.5, 0.5, 0.5)).expect("cut");
+        let mut reader = png::Decoder::new(std::io::Cursor::new(&piece)).read_info().expect("png");
+        let mut buf = vec![0; reader.output_buffer_size().expect("size")];
+        let frame = reader.next_frame(&mut buf).expect("frame");
+        assert_eq!((frame.width, frame.height), (4, 2));
+        assert_eq!(&buf[..6], &[2, 2, 0, 3, 2, 0], "it starts at the rectangle's corner");
+        assert_eq!(&buf[frame.buffer_size() - 3..frame.buffer_size()], &[5, 3, 0]);
+        let edge = cut_png(&whole, (0.75, 0.75, 2.0, 2.0)).expect("cut");
+        let reader = png::Decoder::new(std::io::Cursor::new(&edge)).read_info().expect("png");
+        assert_eq!((reader.info().width, reader.info().height), (2, 1), "a rectangle past the edge stops at it");
+        assert!(cut_png(b"not a picture", (0.0, 0.0, 1.0, 1.0)).is_err());
+    }
 
     #[test]
     fn typed_addresses_get_a_scheme() {

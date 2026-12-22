@@ -320,12 +320,21 @@ try {
         const row = page.getByText("Collect work done outside Threadline").first();
         await row.scrollIntoViewIfNeeded({ timeout: 8000 });
         await row.locator("xpath=ancestor::section[1]").getByRole("switch").first().click();
-        const confirm = page.getByRole("button", { name: /^(Add the hooks|Turn on|Confirm|Allow|Continue)/ }).first();
-        if (await visible(confirm, 2000)) await confirm.click();
+        const agree = page.getByRole("button", { name: /^(Add hooks?|Turn on|Confirm|Allow|Continue)/ }).first();
+        state.asked_before_hooks = await visible(agree, 3000);
+        if (state.asked_before_hooks) {
+          await page.screenshot({ path: join(shots, "04a-hooks-consent.png"), animations: "disabled" }).catch(() => undefined);
+          await agree.click();
+        }
         await until(async () => (await rpc("capture.get", { repo: at() })).settings.on, { timeout: 10_000, what: "collecting to turn on" });
       },
-      () => rpc("capture.set", { repo: at(), settings: { ...before.settings, on: true } }),
+      async () => {
+        const plan = await rpc("agent_hooks.plan", {}).catch(() => null);
+        await rpc("capture.set", { repo: at(), settings: { ...before.settings, on: true }, consent: plan?.token });
+      },
     );
+    const hooks = join(home, ".claude", "settings.json");
+    if (existsSync(hooks) && /threadline/i.test(readFileSync(hooks, "utf8"))) check("hooks-asked-first", "painful", state.asked_before_hooks !== false, "Collecting wrote hooks into the agent's settings without asking first", {});
     const got = await until(async () => {
       const c = await rpc("capture.get", { repo: at() });
       return !c.collecting && c.collected_ms ? c : null;
@@ -588,8 +597,9 @@ try {
     );
     f = await feature();
     const items = truth.doneWhenItems(f.spec);
-    numbers.spec = { done_when_top_level: items.length, criteria: f.criteria.length, questions: f.questions.length };
-    check("done-when-items", "painful", f.criteria.length === items.length, "Threadline counts other done-when items than the spec's top-level bullets", { expected: items.length, actual: f.criteria.length });
+    const counted = f.done_when ? f.done_when.total : f.criteria.length;
+    numbers.spec = { done_when_top_level: items.length, counted, questions: f.questions.length };
+    check("done-when-items", "painful", counted === items.length, "Threadline counts other done-when items than the spec's top-level bullets", { expected: items.length, actual: counted });
   });
 
   await step("Build", async () => {
@@ -670,16 +680,17 @@ try {
     }
     const runs = await rpc("runs.list", { repo: at(), feature: state.feature });
     const total = money(runs.reduce((n, r) => n + (r.cost_usd ?? 0), 0));
-    numbers.feature = { runs: runs.length, cost_usd: total, done: f.progress ? f.progress.items.filter((i) => i.status === "done").length : null, of: f.criteria.length, evidence: f.progress?.items.length ?? null };
-    if (f.progress) {
-      check("done-when-evidence", "painful", f.progress.items.length === f.criteria.length, "The agent's done-when evidence and the spec's items don't line up", { expected: f.criteria.length, actual: f.progress.items.length });
-      const strayed = f.progress.items.filter((item, i) => item.criterion && f.criteria[i] && item.criterion.trim() !== f.criteria[i].trim());
-      check("done-when-evidence-rows", "painful", strayed.length === 0, "Done-when evidence is attached to another item than the one it was written for", { actual: strayed.slice(0, 3).map((s) => s.criterion) });
-    }
+    const wanted = truth.doneWhenItems(f.spec);
+    const rows = f.done_when ? f.done_when.items.map((r) => ({ text: r.text, status: r.status })) : (f.progress?.items ?? []).map((r, i) => ({ text: f.criteria[i] ?? "", said: r.criterion, status: r.status }));
+    numbers.feature = { runs: runs.length, cost_usd: total, done: rows.filter((r) => r.status === "done").length, of: f.done_when ? f.done_when.total : f.criteria.length, evidence: rows.filter((r) => r.status).length };
+    check("done-when-evidence", "painful", rows.length === wanted.length, "The done-when rows and the spec's items don't line up", { expected: wanted.length, actual: rows.length });
+    const strayed = rows.filter((r, i) => r.text.trim() !== (wanted[i] ?? "").trim() || (r.said && r.said.trim() !== r.text.trim()));
+    check("done-when-evidence-rows", "painful", strayed.length === 0, "Done-when evidence is attached to another item than the one it was written for", { actual: strayed.slice(0, 3).map((r) => r.said ?? r.text) });
+    if (f.done_when) seen.met.api = [`${f.done_when.met}/${f.done_when.total}`];
     const pairs = new Set(Object.values(seen.met).flat());
     numbers.feature.met_on_screens = seen.met;
     check("done-when-equal", "painful", pairs.size <= 1, "Done-when totals differ between screens", { values: seen.met });
-    for (const pair of pairs) check("done-when-total", "painful", Number(pair.split("/")[1]) === f.criteria.length, "A screen counts other done-when items than the spec has", { expected: f.criteria.length, actual: pair });
+    for (const pair of pairs) check("done-when-total", "painful", Number(pair.split("/")[1]) === wanted.length, "A screen counts other done-when items than the spec has", { expected: wanted.length, actual: pair });
     await nav("Agents");
     await sleep(1500);
     await read("agents");

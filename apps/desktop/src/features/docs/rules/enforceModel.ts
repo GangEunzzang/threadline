@@ -30,8 +30,17 @@ export function list(text: string): string[] {
     .filter(Boolean);
 }
 
-/** The short form of what a check looks for, for one line in a list. */
-export function detail(c: CheckKind): string {
+/** A typed id as it will be saved: lowercase words joined by hyphens. Korean and other scripts are spelled out by the service, so they pass through here. */
+export function idOf(typed: string): string {
+  return typed
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/** The short form of what a check looks for, for one line in a list. `smallest` says the fewest added lines a comment-share check measures. */
+export function detail(c: CheckKind, smallest?: string): string {
   switch (c.kind) {
     case "diff_pattern":
       return c.paths.length ? `${c.pattern} · ${c.paths.join(", ")}` : c.pattern;
@@ -42,7 +51,7 @@ export function detail(c: CheckKind): string {
     case "touch_together":
       return `${c.when.join(", ")} → ${c.require.join(", ")}`;
     case "comment_density":
-      return `≤ ${c.max_percent}%`;
+      return smallest ? `≤ ${c.max_percent}% · ${smallest}` : `≤ ${c.max_percent}%`;
     case "command":
       return c.run;
   }

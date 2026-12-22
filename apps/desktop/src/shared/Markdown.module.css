@@ -6,3 +6,11 @@
 .md code { font-family: var(--tl-mono); font-size: var(--tl-size-meta); background: var(--tl-soft); padding: 1px 4px; border-radius: var(--tl-radius-sm); }
 .md pre { margin: 0; padding: 10px 12px; border-radius: var(--tl-radius-control); background: var(--tl-raised); border: 1px solid var(--tl-line); overflow-x: auto; }
 .md pre code { background: none; padding: 0; }
+.md li[data-depth="1"] { margin-left: 18px; list-style-type: circle; }
+.md li[data-depth="2"] { margin-left: 36px; list-style-type: square; }
+.md li[data-depth="3"] { margin-left: 54px; list-style-type: square; }
+.tableWrap { overflow-x: auto; border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); }
+.md table { width: 100%; border-collapse: collapse; font-size: var(--tl-size-meta); line-height: 1.5; }
+.md th, .md td { padding: 6px 10px; text-align: left; vertical-align: top; }
+.md th { font-weight: var(--tl-weight-strong); color: var(--tl-sub); background: var(--tl-sunken); white-space: nowrap; }
+.md tr + tr td, .md tbody tr:first-child td { border-top: 1px solid var(--tl-line); }

@@ -3,7 +3,7 @@ import type { CiView, RepoInfo, RunRecord } from "@threadline/api-client";
 import { Button, Icon, StatusIcon } from "@threadline/ui";
 import { asksAutoMerge, AutoMergeAsk, CiMark, CiProblemCard, useCiOf, watchedFor } from "../../entities/ci";
 import { GateCard, headline, statusOf } from "../../entities/feature";
-import { collected, isSettled, threadHas, threadMatches, useThreadsOf } from "../../entities/outside";
+import { collected, threadHas, threadMatches, useThreadsOf } from "../../entities/outside";
 import { PortsLink } from "../../entities/ports";
 import { useTermAgents } from "../../entities/term-agent";
 import { agentName } from "../../shared/agentName";
@@ -17,7 +17,7 @@ import { gapSummary, money, spent, total } from "../../shared/runCost";
 import { relativeTime } from "../../shared/time";
 import { CollectedCard } from "./Collected";
 import { useAllFeatures, useRunsByFeature } from "./data";
-import { branchOf, matches, rowsOf, sortRows, type Filter, type WorkRow } from "./model";
+import { branchOf, filterCounts, FILTERS, inProgress, matches, rowsOf, sortRows, type Filter, type WorkRow } from "./model";
 import styles from "./Work.module.css";
 
 const text: Dict<
@@ -51,7 +51,7 @@ const text: Dict<
     newFeature: "New feature",
     reviewFinished: "Review finished",
     writeReport: "Write a report",
-    none_all: "Nothing in progress.",
+    none_all: "Nothing here yet.",
     none_needs: "Nothing needs you.",
     none_running: "No agent is running.",
     none_review: "No pull request is open.",
@@ -107,7 +107,7 @@ const text: Dict<
     newFeature: "새 기능",
     reviewFinished: "끝난 작업 검토",
     writeReport: "보고서 쓰기",
-    none_all: "진행 중인 작업 없음",
+    none_all: "아직 작업이 없어요",
     none_needs: "나를 기다리는 일 없음",
     none_running: "실행 중인 에이전트 없음",
     none_review: "열린 PR 없음",
@@ -140,7 +140,6 @@ const text: Dict<
   },
 };
 
-const FILTERS: Filter[] = ["all", "needs", "running", "review", "done"];
 type Source = "all" | "native" | "collected";
 const SOURCES: Source[] = ["all", "native", "collected"];
 const OFFER_KEY = "threadline.work.collect-offer";
@@ -308,15 +307,18 @@ export function WorkScreen() {
   const shown = anyCollected ? source : "all";
   const q = query.trim().toLowerCase();
   const featureHas = (r: WorkRow) => !q || r.f.title.toLowerCase().includes(q) || r.f.id.toLowerCase().includes(q) || (r.f.last_run?.branch ?? "").toLowerCase().includes(q) || (r.f.shipped?.url ?? "").toLowerCase().includes(q.replace("#", "/"));
-  const featuresOf = (l: (typeof loads)[number], f: Filter) => (shown === "collected" || !l.data ? [] : rowsOf(l.repo, l.data, terminals).filter((r) => matches(r, f) && featureHas(r)));
-  const collectedOf = (repo: string, f: Filter) => (shown === "native" ? [] : threadsOf(repo).filter((t) => threadMatches(t, f) && threadHas(t, query)));
+  const featureRows = (l: (typeof loads)[number]) => (shown === "collected" || !l.data ? [] : rowsOf(l.repo, l.data, terminals).filter(featureHas));
+  const threadRows = (repo: string) => (shown === "native" ? [] : threadsOf(repo).filter((t) => threadHas(t, query)));
+  const featuresOf = (l: (typeof loads)[number], f: Filter) => featureRows(l).filter((r) => matches(r, f));
+  const collectedOf = (repo: string, f: Filter) => threadRows(repo).filter((t) => threadMatches(t, f));
+  const listed = { rows: loads.flatMap(featureRows), threads: loads.flatMap((l) => threadRows(l.repo.path)) };
+  const counts = filterCounts(listed.rows, listed.threads);
   const rows = loads.flatMap((l) => (l.data ? rowsOf(l.repo, l.data, terminals) : []));
-  const count = (f: Filter) => loads.reduce((n, l) => n + featuresOf(l, f).length + collectedOf(l.repo.path, f).length, 0);
   const pending = loads.some((l) => l.pending && !l.error);
   const slow = useSlow(pending);
-  const active = loads.reduce((n, l) => n + featuresOf(l, "all").length + collectedOf(l.repo.path, "all").filter((t) => !isSettled(t)).length, 0);
-  const needs = count("needs");
-  const running = count("running");
+  const active = inProgress(listed.rows, listed.threads);
+  const needs = counts.needs;
+  const running = counts.running;
   const repos = loads.length;
   const anyLoaded = loads.some((l) => l.data);
   const empty = !selected && !pending && anyLoaded && rows.length === 0 && !anyCollected && !loads.some((l) => l.error || l.gone);
@@ -384,7 +386,7 @@ export function WorkScreen() {
               <h1 className={styles.heroTitle}>
                 {needs > 0 ? t.plural(needs, "needOne", "needMany") : running > 0 ? t("working", { n: running }) : t("nothing")}
               </h1>
-              <p className={styles.heroSub}>{t("summary", { active, running, review: count("review"), repos })}</p>
+              <p className={styles.heroSub}>{t("summary", { active, running, review: counts.review, repos })}</p>
             </section>
             <div className={styles.bar}>
               <div className={styles.left}>
@@ -392,7 +394,7 @@ export function WorkScreen() {
                   {FILTERS.map((id) => (
                     <button key={id} role="tab" aria-selected={filter === id} className={filter === id ? styles.pillOn : styles.pill} onClick={() => setFilter(id)}>
                       {t(id)}
-                      <span className={styles.pillCount}>{count(id)}</span>
+                      <span className={styles.pillCount}>{counts[id]}</span>
                     </button>
                   ))}
                 </div>
@@ -468,7 +470,7 @@ export function WorkScreen() {
                   </section>
                 );
               })}
-              {!pending && anyLoaded && count(filter) === 0 && (
+              {!pending && anyLoaded && counts[filter] === 0 && (
                 <div className={styles.card}>
                   <p className={styles.none}>
                     {q ? t("none_found", { query: query.trim() }) : t(`none_${filter}`)}

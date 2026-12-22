@@ -10,10 +10,11 @@ export const text: Dict<
   | "conflictTitle" | "conflictBody" | "differsTitle" | "differsBody" | "differsBodyOne" | "duplicateTitle" | "duplicateBody" | "duplicateBodyOne" | "settleHint" | "started" | "openFeature"
   | "emptyTitle" | "emptyHelp" | "starterTitle" | "starterHelp" | "draft" | "drafting" | "draftingHelp" | "draftReady" | "draftReadyHelp" | "reviewDraft"
   | "outside" | "outsideHelp" | "reading" | "stopReading" | "refused" | "askAgain" | "neverRead" | "neverReadHelp" | "namedIn" | "noOutside"
-  | "contextTitle" | "contextSwitch" | "contextHelp" | "contextHow" | "hookIn" | "hookMissing" | "hookAbsent" | "hookNoCli"
+  | "contextTitle" | "contextSwitch" | "contextHelp" | "contextWhy" | "contextHow" | "hookIn" | "hookMissing" | "hookAbsent" | "hookNoCli"
   | "about" | "layer" | "kind" | "readBy" | "applies" | "keyRules" | "pointsTo" | "pointedBy" | "changed" | "unknown" | "openInDocs" | "summarise" | "summarising" | "summary"
   | "kindInstructions" | "kindSkill" | "kindAgent" | "kindCommand" | "kindLinked" | "placeHome" | "placeOutside"
   | "stateMissing" | "stateAsk" | "stateRefused" | "stateSecret" | "folder" | "notRead" | "gone" | "back"
+  | "notInRuns" | "inRuns" | "notInRunsHelp" | "notInRunsTools" | "agentTools"
 > = {
   en: {
     rules: "Rules",
@@ -91,6 +92,7 @@ export const text: Dict<
     noOutside: "No rule file points outside the repository.",
     contextTitle: "Context for agents",
     contextSwitch: "Give agents this context when a session starts",
+    contextWhy: "A session-start hook hands the agent those three lines. This is what goes into its settings:",
     contextHelp: "A Claude Code or Codex session started in this repository gets three lines: what Threadline knows here and how to ask for more. Never the rules themselves.",
     contextHow: "Agents ask with {command} or the MCP tool {tool}.",
     hookIn: "{agent}: a session-start hook in {file}, next to the hooks already there",
@@ -118,6 +120,11 @@ export const text: Dict<
     kindLinked: "Linked document",
     placeHome: "On this Mac",
     placeOutside: "Outside the repository",
+    notInRuns: "Not in Threadline runs",
+    inRuns: "In Threadline runs",
+    notInRunsHelp: "Threadline starts agents without your user-level Claude Code settings, so your hooks, plugins and permission rules stay out of its runs. This file is one of them: it applies in your own terminal, not to agents started here.",
+    notInRunsTools: "Agent tools are off, so agents started here don’t load your own skills, subagents and commands.",
+    agentTools: "Change in Settings → Agent tools",
     stateMissing: "not found",
     stateAsk: "waiting for your answer",
     stateRefused: "you said no",
@@ -203,6 +210,7 @@ export const text: Dict<
     noOutside: "저장소 밖을 가리키는 규칙 파일 없음.",
     contextTitle: "에이전트에게 맥락 주기",
     contextSwitch: "세션 시작 때 에이전트에게 맥락 알려 주기",
+    contextWhy: "세션이 시작될 때 훅이 그 세 줄을 에이전트에 건네요. 설정에 들어가는 내용은 이래요.",
     contextHelp: "이 저장소에서 시작한 Claude Code·Codex 세션에 세 줄을 넣어요: Threadline이 아는 것과 더 묻는 방법. 규칙 본문은 넣지 않아요.",
     contextHow: "에이전트는 {command} 또는 MCP 도구 {tool}로 물어요.",
     hookIn: "{agent}: {file}의 세션 시작 훅 (기존 훅 옆에 추가)",
@@ -230,6 +238,11 @@ export const text: Dict<
     kindLinked: "연결된 문서",
     placeHome: "이 Mac",
     placeOutside: "저장소 밖",
+    notInRuns: "Threadline 실행에는 미적용",
+    inRuns: "Threadline 실행",
+    notInRunsHelp: "Threadline은 사용자 수준 Claude Code 설정 없이 에이전트를 시작해요. 내 훅, 플러그인, 권한 규칙이 실행에 섞이지 않게 하려는 거예요. 이 파일도 거기에 들어 있어서, 내 터미널에서는 적용되지만 여기서 시작한 에이전트에는 적용되지 않아요.",
+    notInRunsTools: "에이전트 도구가 꺼져 있어, 여기서 시작한 에이전트는 내 스킬, 서브에이전트, 명령을 불러오지 않아요.",
+    agentTools: "설정 → 에이전트 도구에서 변경",
     stateMissing: "없음",
     stateAsk: "답변 대기",
     stateRefused: "제외함",

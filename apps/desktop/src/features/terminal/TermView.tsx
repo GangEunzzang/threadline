@@ -8,6 +8,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import "./wide.css";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TermAgentDot } from "../../entities/term-agent";
 import { useT, type Dict } from "../../shared/i18n";
@@ -83,6 +84,18 @@ const text: Dict<
     wake: "깨우기",
   },
 };
+
+const WIDE_FACES = [
+  { family: "Threadline Term Hangul", sample: "한" },
+  { family: "Threadline Term CJK", sample: "中" },
+];
+let wideLoaded: Promise<unknown> | null = null;
+
+/** The faces of wide.css, loaded once. */
+function wideFaces(): Promise<unknown> {
+  wideLoaded ??= typeof document !== "undefined" && document.fonts ? Promise.all(WIDE_FACES.map((f) => document.fonts.load(`13px "${f.family}"`, f.sample).catch(() => undefined))) : Promise.resolve();
+  return wideLoaded;
+}
 
 function cssVar(name: string, fallback: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
@@ -167,7 +180,7 @@ export function TermView(props: Props) {
     const el = host.current;
     if (!el) return;
     const xterm = new Terminal({
-      fontFamily: `${cssVar("--tl-mono", "ui-monospace, Menlo, monospace")}, "Symbols Nerd Font Mono", "MesloLGS NF", "Apple SD Gothic Neo"`,
+      fontFamily: `${WIDE_FACES.map((f) => `"${f.family}"`).join(", ")}, ${cssVar("--tl-mono", "ui-monospace, Menlo, monospace")}, "Symbols Nerd Font Mono", "MesloLGS NF", "Apple SD Gothic Neo"`,
       fontSize: useTermFont.getState().size,
       lineHeight: 1.25,
       cursorBlink: false,
@@ -185,6 +198,10 @@ export function TermView(props: Props) {
     xterm.unicode.activeVersion = "11";
     xterm.loadAddon(new WebLinksAddon((_e, uri) => handlers.current.onOpenUrl(uri)));
     xterm.open(el);
+    // A canvas draws with a face only once it has loaded; the first wide letters would keep the old size in the glyph cache.
+    void wideFaces().then(() => {
+      if (term.current === xterm) xterm.clearTextureAtlas();
+    });
     el.dataset.renderer = "dom";
     if (useTermGpu.getState().gpu) {
       try {

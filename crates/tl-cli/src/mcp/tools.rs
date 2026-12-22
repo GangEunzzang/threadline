@@ -325,6 +325,42 @@ pub const TOOLS: &[Tool] = &[
         run: get_context,
     },
     Tool {
+        name: "notion_status",
+        title: "Notion status",
+        description: "Whether Notion is connected and to which workspace, the pages this repository reads as docs (with each copy's state: current, changed here, changed in Notion, gone), where each kind of doc is published and whether that kind is switched on, and anything that needs the person (a revoked token, a page that is no longer shared).",
+        schema: || schema(json!({}), &[]),
+        read_only: true,
+        destructive: false,
+        run: notion_status,
+    },
+    Tool {
+        name: "notion_search",
+        title: "Search Notion",
+        description: "Pages and databases shared with the Notion integration whose title matches `query` (empty lists the most recently edited). Returns id, kind, title and link. Only what the person shared with the integration is visible.",
+        schema: || schema(json!({ "query": { "type": "string" } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: notion_search,
+    },
+    Tool {
+        name: "notion_read",
+        title: "Read a Notion page",
+        description: "A Notion page as Markdown, with its title, link and properties as front matter. `target` is the path of a doc read from Notion (threadline/notion/…), a page id or a Notion link. A page already read as a doc is answered from the copy kept here.",
+        schema: || schema(json!({ "target": { "type": "string" } }), &["target"]),
+        read_only: true,
+        destructive: false,
+        run: notion_read,
+    },
+    Tool {
+        name: "notion_publish",
+        title: "Publish docs to Notion",
+        description: "Publishes docs to Notion. Without `confirm: true` it only returns the plan (a dry run): each doc with create, update, unchanged or skip, its block count and destination. With `confirm: true` it publishes that plan and waits. Only kinds the person switched on in Docs → Notion go out; pages Threadline created are edited in place and no other page is touched. `paths` limits it to those docs. Ask the person before confirming.",
+        schema: || schema(json!({ "paths": { "type": "array", "items": { "type": "string" } }, "confirm": { "type": "boolean", "description": "Must be true to write to Notion. Leave it out to see the plan." } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: notion_publish,
+    },
+    Tool {
         name: "ask_docs",
         title: "Ask the docs",
         description: "Answers a question about the repository from its docs, generated reference, wiki, rules, decisions and code. Passages are found by full-text search on this Mac; Threadline's agent answers from them only and cites each as [n] with file and line, or says it is not found rather than guessing. `passages_only` skips the agent and returns the ranked passages, which is faster when you can read them yourself.",
@@ -1445,6 +1481,7 @@ fn detail(f: &FeatureView, w: Option<&WorkersView>) -> Value {
         "spec_approved": f.spec_approved,
         "spec": f.spec,
         "criteria": f.criteria,
+        "done_when": f.done_when,
         "questions": f.questions.iter().map(|q| json!({ "id": q.id, "question": q.question, "options": q.options, "answer": q.answer })).collect::<Vec<_>>(),
         "design": design,
         "checks": f.checks.as_ref().map(|c| json!({ "command": c.command, "running": c.running, "ok": c.ok, "stale": c.stale, "output_tail": tail(&c.output, 20) })),
@@ -1898,6 +1935,49 @@ fn get_context(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     let v = s.call(Request::ContextGet { repo, query, budget })?;
     let brief: tl_core::context::Briefing = serde_json::from_value(v.clone()).map_err(|e| Fail::from(e.to_string()))?;
     Ok(Reply::new(tl_core::context::markdown(&brief), v))
+}
+
+fn notion_status(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let v = match s.repo(args) {
+        Ok(repo) => s.call(Request::NotionGet { repo })?,
+        Err(_) => json!({ "connection": s.call(Request::NotionConnection)? }),
+    };
+    Ok(Reply::new(show::notion_status(&v), v))
+}
+
+fn notion_search(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let v = s.call(Request::NotionSearch { query: args["query"].as_str().unwrap_or_default().to_string(), cursor: None })?;
+    let found: tl_core::notion::NotionFound = serde_json::from_value(v.clone()).map_err(|e| Fail::from(e.to_string()))?;
+    if let Some(issue) = found.issue {
+        return Err(Fail::from(issue.message));
+    }
+    Ok(Reply::new(show::notion_found(&found.items), v))
+}
+
+fn notion_read(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let target = args["target"].as_str().filter(|t| !t.trim().is_empty()).ok_or_else(|| Fail::usage("target is a doc path, a page id or a Notion link."))?.to_string();
+    let repo = s.repo(args).ok();
+    let v = s.call(Request::NotionRead { repo, target })?;
+    Ok(Reply::new(v["markdown"].as_str().unwrap_or_default().trim_end().to_string(), v))
+}
+
+fn notion_publish(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let only: Option<Vec<String>> = args["paths"].as_array().filter(|a| !a.is_empty()).map(|a| a.iter().filter_map(|p| p.as_str().map(String::from)).collect());
+    let v = s.call(Request::NotionPlan { repo: repo.clone(), paths: only })?;
+    let plan: tl_core::notion::PublishPlan = serde_json::from_value(v.clone()).map_err(|e| Fail::from(e.to_string()))?;
+    if args["confirm"] != true {
+        return Ok(Reply::new(format!("{}\n\nNothing was published. Call again with confirm: true to publish this plan.", show::notion_plan(&plan)), v));
+    }
+    if let Some(issue) = plan.issue {
+        return Err(Fail::from(issue.message));
+    }
+    let wanted: Vec<String> = plan.items.iter().filter(|i| matches!(i.action, tl_core::notion::PlanAction::Create | tl_core::notion::PlanAction::Update)).map(|i| i.path.clone()).collect();
+    if wanted.is_empty() {
+        return Ok(Reply::new("Nothing to publish: every doc is already in Notion as it is here.".to_string(), v));
+    }
+    let done = s.call(Request::NotionPublish { repo, paths: wanted, confirm: true, wait: Some(true) })?;
+    Ok(Reply::new(show::notion_published(&done), done))
 }
 
 fn release_notes(s: &mut Session, args: &Value) -> Result<Reply, Fail> {

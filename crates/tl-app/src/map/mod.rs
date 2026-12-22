@@ -367,6 +367,10 @@ impl App {
 
     fn enqueue_feature(&self, id: &FeatureId, auto: bool, screen: Option<&str>) -> AppResult<()> {
         let screens = self.feature_run_screens(id, screen)?;
+        // The check after a build waits for the Mac to get ready first; a feature that shipped meanwhile has nothing left to warn about.
+        if auto && self.load(id)?.shipped.is_some() {
+            return Ok(());
+        }
         self.enqueue(screens.into_iter().map(|s| tl_core::QueuedRun { feature: Some(id.clone()), screen: s.id, name: s.name, auto, batch: false }).collect());
         Ok(())
     }

@@ -484,6 +484,34 @@
               "command": "node apps/desktop/e2e/run.mjs threads"
             },
             {
+              "name": "Hooks go into the agent's settings only after you agree",
+              "steps": [
+                "A sparse app, and Claude Code settings that already hold a hook of your own",
+                "Settings → Work outside Threadline → the switch",
+                "Cancel",
+                "The switch again → Collect without hooks",
+                "Turn on next to Claude Code → Add hooks",
+                "Off and on again",
+                "Turn on next to Codex, in dark; then Korean"
+              ],
+              "pass_when": "The dialog names the settings file and the hooks and shows the lines it would add; cancelling leaves the switch off and the file byte for byte the same, and the background service refuses to install without the token of what was shown; agreeing adds Threadline's hooks next to yours; the same hooks aren't asked about twice, and a different file is",
+              "watch_out": "Every place that installs hooks (this switch, Settings → Agent hooks, the Terminal offer, Rules → context on start) goes through the same dialog and the same gate in the background service",
+              "command": "node apps/desktop/e2e/run.mjs threads"
+            },
+            {
+              "name": "A product name with a dash is not an issue key",
+              "steps": [
+                "A sparse app whose commit titles read ABC-5G … (XYZ-123), twelve days old",
+                "All work",
+                "Settings → Work outside Threadline",
+                "Project prefixes: ops, then xyz, ops",
+                "Dark"
+              ],
+              "pass_when": "Threads are XYZ-123 and XYZ-140 with the product name whole in the title, never ABC-5, UTF-8 or SHA-256; All is at least Done and equals `threadline threads`; What is stored lists the commits and pull requests that were collected; naming prefixes limits keys to them",
+              "watch_out": "All used to leave out work that landed more than a week ago, so it could be smaller than Done",
+              "command": "node apps/desktop/e2e/run.mjs threads"
+            },
+            {
               "name": "Collected work on a repository with only commits",
               "steps": [
                 "A sparse app with two commits, no remote and no agent sessions",
@@ -814,6 +842,28 @@
               "pass_when": "Every screenshot keeps the chat at 360px or more and the stage at 420px or more, and the balance looks right",
               "watch_out": "Look at the screenshots; the numbers alone don't say if the balance is right",
               "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
+              "name": "A reply reads cleanly in the chat",
+              "steps": [
+                "An agent replies with a table, line notes and a done-when report",
+                "Look at the reply",
+                "Dark mode"
+              ],
+              "pass_when": "The table has a header and rows, no JSON or fence shows, and the two router.py chips name their folders",
+              "watch_out": "Blocks the agent writes for Threadline (notes, criteria, spec, questions, suggestions, pins) are never shown",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
+              "name": "The composer fits a narrow chat",
+              "steps": [
+                "A Claude run with a weekly limit and an hour-long cache",
+                "Drag the chat to its narrowest at 1440 and 1180",
+                "Dark mode"
+              ],
+              "pass_when": "Send stays inside the composer and the model picker isn't cut",
+              "watch_out": "The meters drop their text before anything is clipped",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
             }
           ]
         }
@@ -910,6 +960,21 @@
               ],
               "pass_when": "The shortcut approves the spec even with the Next step card hidden; ⌘K lists Next step: Approve spec",
               "watch_out": "Typing in the spec editor is saved before it approves",
+              "command": "node apps/desktop/e2e/run.mjs spec"
+            },
+            {
+              "name": "A backend draft reads once and its questions stay put",
+              "steps": [
+                "Draft the spec for a backend feature",
+                "Read the chat",
+                "Read Screens",
+                "Pick an answer",
+                "Write your own answer",
+                "Open the spec from the chat",
+                "Dark mode"
+              ],
+              "pass_when": "The chat links to the spec, None isn't badged New, and the other questions don't move when one is answered",
+              "watch_out": "Answered questions fold to one line only the next time the panel opens",
               "command": "node apps/desktop/e2e/run.mjs spec"
             }
           ]
@@ -1449,6 +1514,32 @@
               ],
               "pass_when": "The subject is refactor: split the order helpers into modules, the body is the spec's problem and \"3 files changed (2 added, 1 modified) in app/orders\", and the report says what the build did with its three files; neither repeats the test table or \"no code was changed\"",
               "watch_out": "Only a run that changed the files speaks for the feature; a later run that changed nothing is ignored",
+              "command": "node apps/desktop/e2e/run.mjs changes"
+            },
+            {
+              "name": "Done when counts its top-level items everywhere",
+              "steps": [
+                "A spec with nested done-when bullets, built",
+                "Progress: three items with their sub-bullets and evidence",
+                "Chat says the same count",
+                "Changes: the list folds to one line",
+                "Checks → Mark as verified → Ship",
+                "Dark mode"
+              ],
+              "pass_when": "Progress, chat, the folded line and Ship's gate all say 3 of 3, each item shows its own evidence, and the diff has the height",
+              "watch_out": "Nested bullets are details of the item above them; they never get a checkbox of their own",
+              "command": "node apps/desktop/e2e/run.mjs changes"
+            },
+            {
+              "name": "An unmet done-when item keeps Ship from saying ready",
+              "steps": [
+                "Build reports 2 of 3 items met",
+                "Checks → Mark as verified",
+                "Ship",
+                "Dark mode"
+              ],
+              "pass_when": "The gate is red at 2 of 3, the Ship stage and next step say 2 of 3 done-when items met, and merging is still offered",
+              "watch_out": "The gate warns; it never blocks the merge",
               "command": "node apps/desktop/e2e/run.mjs changes"
             }
           ]
@@ -2745,6 +2836,87 @@
           ]
         },
         {
+          "id": "notion",
+          "name": "Notion",
+          "route": "docs",
+          "files": [
+            "apps/desktop/src/shared/notion",
+            "crates/tl-integrations/src/notion",
+            "crates/tl-daemon/src/notion.rs",
+            "crates/tl-app/src/notion.rs",
+            "crates/tl-core/src/notion.rs"
+          ],
+          "journeys": [
+            {
+              "name": "Connect Notion with a token",
+              "steps": [
+                "Sidebar → Settings → Docs → Notion",
+                "Connect opens the guided card; Open Notion goes to the integrations page",
+                "Paste a wrong token, then the right one",
+                "Show what the integration can see; share one more page and Check again",
+                "Look again in Korean and dark",
+                "Disconnect"
+              ],
+              "pass_when": "A wrong token is refused and not saved; the right one shows Acme · Threadline docs · Integration token with 5 pages and 2 databases, the token is in the secret store only (not the repository, app data or log), and after Disconnect nothing reaches Notion",
+              "watch_out": "Runs against fakes/notion.mjs through THREADLINE_NOTION_BASE; never a real workspace.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "Read Notion pages as docs",
+              "steps": [
+                "Docs → Notion → Add pages",
+                "Search the picker, pick Team handbook and Runbooks",
+                "Open Team handbook in the docs list; Open in Notion",
+                "Search the docs for a word from the page",
+                "A teammate edits the sub-page; Sync now",
+                "Keep these pages in the repository; stop reading Runbooks"
+              ],
+              "pass_when": "Four pages come in (the page, its sub-page, two database rows with properties as front matter) on this Mac only with the repository untouched; they render, are found by search, link to src/cart.js, count in docs health and the briefing; the edit arrives with Sync now; the switch moves them under threadline/notion; removing a source removes its pages",
+              "watch_out": "Notion cuts edit times to the minute, so a page read right after an edit is read once more on the next sync.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "Notion on a repository with few docs",
+              "steps": [
+                "Open the pocket fixture → Docs → Notion",
+                "Connect with a token in the pane",
+                "Add pages → Runbooks",
+                "Open Restart the worker"
+              ],
+              "pass_when": "The pane reads well with nothing connected, both database rows become docs, and git status stays clean",
+              "watch_out": "pocket has almost no docs of its own; the pane and the docs list must not look empty or broken.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "Fix what stops Notion",
+              "steps": [
+                "Pick pages, then disconnect: Connect Notion first",
+                "Unshare the database and sync: the card names it",
+                "Rate limit for 60 seconds and sync; then Try again",
+                "A two-request rate limit of one second",
+                "Revoke the token and sync; Reconnect with a token",
+                "Settings → Repository setup shows the Notion row"
+              ],
+              "pass_when": "Each problem shows one card with its fix (connect, share, wait, reconnect), pages already read are never dropped, a short rate limit is waited out without a card, and the setup row says Connected to Acme with 4 pages",
+              "watch_out": "A wait Notion asks for over five seconds goes back to the person instead of blocking the sync.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "Sign in to Notion with a public integration",
+              "steps": [
+                "Settings → Docs → Notion → Connect → Sign in with a public integration instead",
+                "Copy the redirect URL; enter the client ID and secret",
+                "Save and sign in opens Notion's sign-in",
+                "Approve on the stand-in page",
+                "Disconnect"
+              ],
+              "pass_when": "The card explains that no secret ships, the browser opens /v1/oauth/authorize with the client ID and owner=user and no secret, the code is exchanged with HTTP Basic, the row shows Browser sign-in, the secret is nowhere on disk outside the secret store, and Disconnect removes it",
+              "watch_out": "Notion's token endpoint needs the client secret; there is no PKCE, so one-click sign-in can't ship without a server.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
+            }
+          ]
+        },
+        {
           "id": "rules",
           "name": "Rules",
           "route": "rules",
@@ -2819,6 +2991,19 @@
               ],
               "pass_when": "The three corrections group into one card with a diff for AGENTS.md; accepting writes the line and the card turns into Enforce; the check lands in threadline/checks.json; the hook block runs before the existing pre-push lines; the blocked commit names the rule and AGENTS.md; removing the hooks leaves the person's own hook as it was",
               "watch_out": "Corrections are grouped by shared words without an agent; the agent only names a group when asked. Overrides are refused whenever an agent CLI's variables are in the environment.",
+              "command": "node apps/desktop/e2e/run.mjs rules"
+            },
+            {
+              "name": "A rule file shows what it declares",
+              "steps": [
+                "Rules on a repository whose team file names a folder in a sentence, nests two definitions under a rule and has a line that is only a link; whose personal file names a database host; with a user-level CLAUDE.md",
+                "Read the Team, Personal and Global rows",
+                "Open the team file and press Enforce on its Korean rule; change the id and save",
+                "Enforce the rule about an empty file and try the same id",
+                "Dark mode"
+              ],
+              "pass_when": "The team file applies Everywhere, its key rules keep __init__.py and the nested find_* and get_* lines and leave the link line out, the host in the personal file is masked, Changed follows the last commit, the user-level file is marked as not loaded in Threadline runs, the editor fills in a romanized id and says how small a change is skipped, and a taken id is refused",
+              "watch_out": "Applies to comes only from front matter paths or globs, or the folder a nested file sits in. What a file mentions places it near that code for Map and context, but is not shown as its scope.",
               "command": "node apps/desktop/e2e/run.mjs rules"
             },
             {
@@ -2990,6 +3175,18 @@
               "command": "node apps/desktop/e2e/run.mjs terminal"
             },
             {
+              "name": "Korean text fills its cells",
+              "steps": [
+                "Terminal on a feature, New terminal",
+                "echo a line of Korean, Chinese and Japanese letters",
+                "Measure the letters in the rows",
+                "Dark mode"
+              ],
+              "pass_when": "Every wide letter takes exactly two cells and at most 12% of them is empty; none is wider than its cells",
+              "watch_out": "A wide letter is two cells, 1.2em, wide. The system's Korean face is 0.865em, so it is drawn larger through an @font-face with size-adjust; a browser without size-adjust draws it at the old size.",
+              "command": "node apps/desktop/e2e/run.mjs terminal"
+            },
+            {
               "name": "See what an agent in the terminal is doing",
               "steps": [
                 "Open a feature's Terminal with ~/.claude present",
@@ -3148,6 +3345,18 @@
               ],
               "pass_when": "The transcript reads back and a feature is made from it",
               "watch_out": "Sessions are read from CLAUDE_CONFIG_DIR / CODEX_HOME; the harness points both at its own home",
+              "command": "node apps/desktop/e2e/run.mjs sessions"
+            },
+            {
+              "name": "A feature's chat is one search result",
+              "steps": [
+                "A feature whose chat ran a spec draft and three builds, each leaving its own session file",
+                "Sessions → search cart badge",
+                "Open what was asked in the third run",
+                "Dark"
+              ],
+              "pass_when": "One result, named for the feature and not for the prompt Threadline sent; it is the newest run's session, with every matching message",
+              "watch_out": "Each run forks the chat into a new session file that repeats everything before it",
               "command": "node apps/desktop/e2e/run.mjs sessions"
             },
             {
@@ -3641,12 +3850,13 @@
               "name": "Brief an agent from the command line",
               "steps": [
                 "threadline context notification",
+                "Read its Rules, Structure and Docs sections on a repository with a personal file that names a database host",
                 "threadline context PAR-12, app/orders, and --budget 220",
                 "Build a feature that changes the outbox and fail its checks",
                 "Turn on collecting work outside Threadline, then threadline context PAR-12",
                 "get_context over MCP"
               ],
-              "pass_when": "The briefing lists the area's skill before the general rules, the linked doc with its summary, the commit, the open feature and its failing check; the issue key finds its commit; the collected thread for the issue key is listed under Work threads; the budget is kept and the text is the same twice; MCP answers the same briefing",
+              "pass_when": "The briefing lists the area's skill before the general rules, the linked doc with its summary, the commit, the open feature and its failing check; the team's files come before the personal one and the host in it is left out; Structure lists the area's sub-folders, who imports it and where its tests are; a doc the team file points to is listed with who points; the issue key finds its commit; the collected thread for the issue key is listed under Work threads; the budget is kept and the text is the same twice; MCP answers the same briefing",
               "watch_out": "Folders outside the repository nobody allowed never reach a briefing.",
               "command": "node apps/desktop/e2e/run.mjs context"
             },
@@ -4349,10 +4559,11 @@
                 "Open the ledger FastAPI fixture",
                 "threadline domains",
                 "threadline domains show invoices --method post",
+                "threadline domains show payment_methods, then paymnt and methods",
                 "threadline endpoint POST <path>",
                 "MCP list_domains, get_domain, find_endpoint"
               ],
-              "pass_when": "The commands list 8 domains with 24 endpoints, page and filter one domain's endpoints with handler file and line, and find an endpoint by its path whatever its parameters are called; the MCP tools return the same.",
+              "pass_when": "The commands list 8 domains with 24 endpoints, page and filter one domain's endpoints with handler file and line, and find an endpoint by its path whatever its parameters are called; a domain is found by its folder name with underscores, and a name that matches none lists the close ids; the MCP tools return the same.",
               "watch_out": "Right after a repository is opened the code is still being read; the commands say so and work a moment later.",
               "command": "node apps/desktop/e2e/run.mjs cli"
             }

@@ -437,6 +437,43 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DsFix { repo } => json(repos.get(&repo)?.fix_off_system().map_err(e)?),
         Request::RunStop { repo, id } => json(repos.get(&repo)?.stop_run(&id).map_err(e)?),
         Request::RunCancelResume { repo, id } => json(repos.get(&repo)?.cancel_resume(&id).map_err(e)?),
+        Request::NotionConnection => json(repos.notion.link.connection()),
+        Request::NotionConnect { token } => json(repos.notion.link.connect_token(&token)?),
+        Request::NotionRegister { client_id, client_secret } => json(repos.notion.link.register(&client_id, &client_secret)?),
+        Request::NotionSignin => json(repos.notion.link.start()?),
+        Request::NotionSigninStatus { id } => json(repos.notion.link.status(&id)),
+        Request::NotionSigninCancel { id } => {
+            repos.notion.link.cancel(&id);
+            json(())
+        }
+        Request::NotionDisconnect => json(repos.notion.link.disconnect()?),
+        Request::NotionRecount => json(repos.notion.link.recount()?),
+        Request::NotionSearch { query, cursor } => json(repos.notion.search(&query, cursor.as_deref())),
+        Request::NotionGet { repo } => json(repos.notion.view(&repos.get(&repo)?)),
+        Request::NotionSources { repo, sources } => json(repos.notion.set_sources(&repos.get(&repo)?, sources)?),
+        Request::NotionSync { repo } => json(repos.notion.sync(&repos.get(&repo)?)?),
+        Request::NotionSettings { repo, in_repo, keep_in_sync } => json(repos.notion.settings(&repos.get(&repo)?, in_repo, keep_in_sync)?),
+        Request::NotionKind { repo, kind, on, place } => json(repos.notion.set_kind(&repos.get(&repo)?, kind, on, place)?),
+        Request::NotionPlan { repo, paths } => json(repos.notion.plan(&repos.get(&repo)?, paths.as_deref())?),
+        Request::NotionPublish { repo, paths, confirm, wait } => {
+            let app = repos.get(&repo)?;
+            if wait.unwrap_or(false) && confirm {
+                json(repos.notion.publish_wait(&app, &paths)?)
+            } else {
+                json(repos.notion.publish(&app, paths, confirm)?)
+            }
+        }
+        Request::NotionDiff { repo, path } => json(repos.notion.diff(&repos.get(&repo)?, &path)?),
+        Request::NotionResolve { repo, path, how } => json(repos.notion.resolve(&repos.get(&repo)?, &path, how)?),
+        Request::NotionLink { repo, path, page } => json(repos.notion.link_page(&repos.get(&repo)?, &path, &page)?),
+        Request::NotionUnlink { repo, path } => json(repos.notion.unlink(&repos.get(&repo)?, &path)?),
+        Request::NotionRead { repo, target } => {
+            let app = match repo {
+                Some(r) => Some(repos.get(&r)?),
+                None => None,
+            };
+            json(repos.notion.read(app.as_ref(), &target)?)
+        }
         Request::DocsGet { repo } => json(repos.get(&repo)?.docs_view().map_err(e)?),
         Request::DocsRead { repo, path } => json(repos.get(&repo)?.read_doc(&path).map_err(e)?),
         Request::DocsImage { repo, path } => json(repos.get(&repo)?.doc_image(&path).map_err(e)?),
@@ -498,6 +535,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::RulesEnforce { repo } => enforce(repos.get(&repo)?.enforce_view()),
         Request::RulesCheckSave { repo, check } => enforce(repos.get(&repo)?.save_check(check)),
         Request::RulesCheckRemove { repo, id } => enforce(repos.get(&repo)?.remove_check(&id)),
+        Request::RulesCheckId { repo, rule } => json(repos.get(&repo)?.check_id(&rule)),
         Request::RulesCheckSuggest { repo, rule } => {
             repos.get(&repo)?;
             json(tl_core::rule_checks::suggest(&rule))
@@ -524,9 +562,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             hook.on = app.rules_context_on_start();
             json(hook)
         }
-        Request::ContextOnStart { repo, on } => {
+        Request::ContextHookPlan { repo } => json(crate::context_hook::plan(&repos.data_dir, &repos.get(&repo)?.repo().to_string_lossy())?),
+        Request::ContextOnStart { repo, on, consent } => {
             let app = repos.get(&repo)?;
-            let hook = crate::context_hook::set(&repos.data_dir, &app.repo().to_string_lossy(), on)?;
+            let hook = crate::context_hook::set(&repos.data_dir, &app.repo().to_string_lossy(), on, consent.as_deref())?;
             app.set_rules_context_on_start(on).map_err(e)?;
             json(hook)
         }
@@ -814,7 +853,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         }
         Request::DeviceFrame { repo, id, after } => json(repos.devices.frame(&repo, id.as_str(), after)),
         Request::CaptureGet { repo } => json(repos.capture_view(&repo)?),
-        Request::CaptureSet { repo, settings } => json(repos.capture_set(&repo, settings)?),
+        Request::CaptureSet { repo, settings, consent } => json(repos.capture_set(&repo, settings, consent.as_deref())?),
         Request::CaptureCollect { repo } => {
             repos.get(&repo)?.collect(true);
             json(repos.capture_view(&repo)?)
@@ -848,7 +887,8 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ReportMark { repo, to_ms } => json(repos.get(&repo)?.mark_reported(to_ms).map_err(e)?),
         Request::ReportPolish { repo, markdown } => json(repos.get(&repo)?.polish_report(&markdown).map_err(e)?),
         Request::AgentHooksStatus => json(crate::agent_hooks::status()),
-        Request::AgentHooksInstall { agents } => json(crate::agent_hooks::install(agents.as_deref())?),
+        Request::AgentHooksPlan { agents } => json(crate::agent_hooks::plan(&repos.data_dir, agents.as_deref())?),
+        Request::AgentHooksInstall { agents, consent } => json(crate::agent_hooks::install(&repos.data_dir, agents.as_deref(), consent.as_deref())?),
         Request::AgentHooksUninstall { agents } => json(crate::agent_hooks::uninstall(agents.as_deref())?),
     }
 }

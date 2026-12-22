@@ -395,6 +395,8 @@ export default {
       await field.press("Enter");
       await t.see(notesList(t).getByText("Make this the primary button"));
       await t.see(t.page.getByRole("button", { name: "Note 1", exact: true }).first());
+      const shape = await picture(t).evaluate((img) => img.naturalWidth / img.naturalHeight);
+      if (Math.abs(shape - 1280 / 800) > 0.01) throw new Error(`the live picture shows a piece of the page, not the window (${shape})`);
     });
     await t.step("A second note finds its source file", async () => {
       await pinNote(t, f.id, "#cart", "#cart “Cart: 0 items”", "Show the count as a badge");

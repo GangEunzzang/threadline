@@ -525,3 +525,81 @@ pub fn ci(d: &tl_core::ci::CiDetail) -> String {
     }
     out.join("\n")
 }
+
+fn notion_kind(kind: tl_core::notion::NotionKind) -> &'static str {
+    match kind {
+        tl_core::notion::NotionKind::Page => "page",
+        tl_core::notion::NotionKind::Database => "database",
+    }
+}
+
+pub fn notion_status(v: &serde_json::Value) -> String {
+    let c = &v["connection"];
+    let mut out = Vec::new();
+    out.push(match c["state"].as_str() {
+        Some("connected") => format!(
+            "Notion: connected to {}{} · {} pages and {} databases shared",
+            c["workspace"].as_str().unwrap_or("a workspace"),
+            c["integration"].as_str().map(|i| format!(" as {i}")).unwrap_or_default(),
+            c["pages"].as_u64().unwrap_or(0),
+            c["databases"].as_u64().unwrap_or(0)
+        ),
+        Some("revoked") => "Notion: the saved token was turned down. Connect again in Settings → Docs → Notion.".to_string(),
+        _ => "Notion: not connected. Connect it in Settings → Docs → Notion.".to_string(),
+    });
+    if let Some(sources) = v["sources"].as_array() {
+        let names: Vec<String> = sources.iter().map(|s| format!("{} ({})", s["title"].as_str().unwrap_or_default(), s["kind"].as_str().unwrap_or_default())).collect();
+        out.push(if names.is_empty() { "Reads: nothing picked yet".to_string() } else { format!("Reads: {} · {} pages as docs", names.join(", "), v["docs"].as_array().map(Vec::len).unwrap_or(0)) });
+        for d in v["docs"].as_array().into_iter().flatten().filter(|d| d["state"] != "current") {
+            out.push(format!("  {} · {}", d["path"].as_str().unwrap_or_default(), d["state"].as_str().unwrap_or_default().replace('_', " ")));
+        }
+    }
+    for k in v["kinds"].as_array().into_iter().flatten() {
+        let place = k["place"]["title"].as_str().map(|t| format!(" → {t}")).unwrap_or_default();
+        out.push(format!("Publishes {}: {}{place} · {} of {} in Notion", k["kind"].as_str().unwrap_or_default(), if k["on"] == true { "on" } else { "off" }, k["published"].as_u64().unwrap_or(0), k["docs"].as_u64().unwrap_or(0)));
+    }
+    for p in v["published"].as_array().into_iter().flatten().filter(|p| p["state"] != "current") {
+        out.push(format!("  {} · {}", p["path"].as_str().unwrap_or_default(), p["state"].as_str().unwrap_or_default().replace('_', " ")));
+    }
+    if let Some(m) = v["issue"]["message"].as_str().or_else(|| c["issue"]["message"].as_str()) {
+        out.push(format!("Needs you: {m}"));
+    }
+    out.join("\n")
+}
+
+pub fn notion_found(items: &[tl_core::notion::NotionItem]) -> String {
+    if items.is_empty() {
+        return "Nothing shared with the integration matches.".to_string();
+    }
+    items.iter().map(|i| format!("{}  {}  {}  {}", notion_kind(i.kind), i.id, i.title, i.url)).collect::<Vec<_>>().join("\n")
+}
+
+pub fn notion_plan(plan: &tl_core::notion::PublishPlan) -> String {
+    use tl_core::notion::PlanAction;
+    let mut out = vec![format!("Plan: {} to create, {} to update, {} unchanged, {} skipped", plan.creates, plan.updates, plan.unchanged, plan.skipped)];
+    for i in &plan.items {
+        let action = match i.action {
+            PlanAction::Create => "create",
+            PlanAction::Update => "update",
+            PlanAction::Unchanged => "unchanged",
+            PlanAction::Skip => "skip",
+        };
+        out.push(format!("  {action:<9} {} · {} blocks → {}{}", i.path, i.blocks, if i.place.is_empty() { "no destination" } else { &i.place }, i.note.as_deref().map(|n| format!(" · {n}")).unwrap_or_default()));
+    }
+    if let Some(issue) = &plan.issue {
+        out.push(format!("Needs you: {}", issue.message));
+    }
+    out.join("\n")
+}
+
+pub fn notion_published(v: &serde_json::Value) -> String {
+    let r = &v["last_publish"];
+    let mut out = vec![format!("Published: {} created, {} updated", r["created"].as_u64().unwrap_or(0), r["updated"].as_u64().unwrap_or(0))];
+    for f in r["failed"].as_array().into_iter().flatten() {
+        out.push(format!("  failed: {}", f.as_str().unwrap_or_default()));
+    }
+    if let Some(m) = v["issue"]["message"].as_str() {
+        out.push(format!("Needs you: {m}"));
+    }
+    out.join("\n")
+}

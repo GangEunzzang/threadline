@@ -1,0 +1,14 @@
+/* A wide letter takes two cells: 1.2em in a mono font whose cells are 0.6em. The system's Korean face is 0.865em wide and its Chinese and Japanese faces 1em, so each is drawn larger to fill its cells. Chromium finds a local face only by its PostScript name. */
+@font-face {
+  font-family: "Threadline Term Hangul";
+  src: local("AppleSDGothicNeo-Regular"), local("Apple SD Gothic Neo"), local("Malgun Gothic"), local("Noto Sans CJK KR"), local("Noto Sans KR");
+  unicode-range: U+1100-11FF, U+3130-318F, U+A960-A97F, U+AC00-D7AF, U+D7B0-D7FF;
+  size-adjust: 128%;
+}
+
+@font-face {
+  font-family: "Threadline Term CJK";
+  src: local("PingFangSC-Regular"), local("PingFang SC"), local("HiraginoSans-W3"), local("Hiragino Sans"), local("Microsoft YaHei"), local("Noto Sans CJK SC"), local("Noto Sans SC");
+  unicode-range: U+2E80-303F, U+3040-30FF, U+31F0-31FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FF60, U+FFE0-FFE6;
+  size-adjust: 112%;
+}

@@ -2,9 +2,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { call, type CaptureSettings, type RepoInfo } from "@threadline/api-client";
 import { Badge, Button } from "@threadline/ui";
 import { useState } from "react";
-import { useCapture, useSetCapture } from "../../entities/outside";
+import { storedParts, useCapture, useSetCapture } from "../../entities/outside";
 import { size } from "../../entities/run/storage";
-import { useSetAgentHooks } from "../../entities/term-agent";
+import { planAgentHooks, useHookConsent, useSetAgentHooks } from "../../entities/term-agent";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
@@ -13,7 +13,7 @@ import { ago } from "../../shared/time";
 import styles from "./Settings.module.css";
 
 const text: Dict<
-  | "title" | "help" | "collect" | "collectOn" | "collectOff" | "pattern" | "patternMeta" | "patternLabel" | "window" | "windowMeta" | "days" | "hooks" | "hookOn" | "hookOff" | "hookMissing" | "turnOn"
+  | "title" | "help" | "collect" | "collectOn" | "collectOff" | "pattern" | "patternMeta" | "patternLabel" | "prefixes" | "prefixesMeta" | "prefixesAny" | "why" | "whyOne" | "without" | "window" | "windowMeta" | "days" | "hooks" | "hookOn" | "hookOff" | "hookMissing" | "turnOn"
   | "read" | "readMeta" | "commits" | "commitsOne" | "prs" | "prsOne" | "saved" | "savedOne" | "sessions" | "sessionsOne" | "prompts" | "promptsOne" | "reading" | "never" | "again" | "storedTitle" | "stored1" | "stored2" | "stored3" | "stored4" | "storedNow" | "storedNone" | "forget" | "forgetTitle" | "forgetBody" | "loadFailed" | "retry"
 > = {
   en: {
@@ -25,6 +25,12 @@ const text: Dict<
     pattern: "Issue key pattern",
     patternMeta: "A regular expression. A key such as ENG-482 in a branch, commit or pull request title puts them in one thread.",
     patternLabel: "Issue key pattern",
+    prefixes: "Project prefixes",
+    prefixesMeta: "Only keys that start with these count, such as ENG, PAY. Empty: any prefix, and a title with two keys goes to the one in brackets, else the prefix this repository uses most.",
+    prefixesAny: "Any",
+    why: "To collect Claude Code and Codex sessions from any terminal, a small hook in the agent’s own settings reports to Threadline. It only reports for repositories where collecting is on. This is what goes in:",
+    whyOne: "A small hook in the agent’s own settings reports its sessions to Threadline, only for repositories where collecting is on. This is what goes in:",
+    without: "Collect without hooks",
     window: "Read back",
     windowMeta: "How far back git history, pull requests and saved sessions are read.",
     days: "{n} days",
@@ -53,11 +59,11 @@ const text: Dict<
     stored2: "From git and the GitHub CLI: commits of the days above and pull requests with their state.",
     stored3: "Sessions Claude Code and Codex already saved for this folder are read, never changed.",
     stored4: "All of it stays on this Mac, in {dir}. Nothing is uploaded and nothing is written into the repository.",
-    storedNow: "{sessions} · {prompts} · {size}",
+    storedNow: "{parts} · {size}",
     storedNone: "Nothing stored yet.",
     forget: "Delete what was collected",
     forgetTitle: "Delete what was collected for {name}?",
-    forgetBody: "The sessions and prompts stored for this repository are deleted from this Mac, and sessions saved before now aren't read again. Commits, pull requests and the agents' own session files aren't touched.",
+    forgetBody: "The sessions, prompts and the copy of the history kept for this repository are deleted from this Mac, and sessions saved before now aren't read again. The repository's commits and pull requests and the agents' own session files aren't touched; while collecting is on, the history is read again.",
     loadFailed: "Couldn’t read what is collected for this repository.",
     retry: "Try again",
   },
@@ -70,6 +76,12 @@ const text: Dict<
     pattern: "이슈 키 패턴",
     patternMeta: "정규식이에요. 브랜치, 커밋, PR 제목에 ENG-482 같은 키가 있으면 한 스레드로 묶어요.",
     patternLabel: "이슈 키 패턴",
+    prefixes: "프로젝트 접두사",
+    prefixesMeta: "ENG, PAY처럼 이 접두사로 시작하는 키만 세요. 비워 두면 모든 접두사를 보고, 제목에 키가 둘이면 괄호 안의 키, 그다음 이 저장소에서 가장 많이 쓰는 접두사를 골라요.",
+    prefixesAny: "모두",
+    why: "어느 터미널에서든 Claude Code·Codex 세션을 모으려면 에이전트 설정의 작은 훅이 Threadline에 알려야 해요. 모으기를 켠 저장소에서만 보고해요. 들어가는 내용은 이래요.",
+    whyOne: "에이전트 설정의 작은 훅이 세션을 Threadline에 알려요. 모으기를 켠 저장소에서만 보고해요. 들어가는 내용은 이래요.",
+    without: "훅 없이 모으기",
     window: "읽어 올 기간",
     windowMeta: "git 기록, PR, 저장된 세션을 얼마나 과거까지 읽을지 정해요.",
     days: "{n}일",
@@ -98,11 +110,11 @@ const text: Dict<
     stored2: "git과 GitHub CLI에서: 위 기간의 커밋, PR과 그 상태",
     stored3: "Claude Code와 Codex가 이 폴더에 이미 저장한 세션은 읽기만 하고 바꾸지 않아요.",
     stored4: "모두 이 Mac의 {dir}에만 저장돼요. 어디에도 올리지 않고 저장소에도 쓰지 않아요.",
-    storedNow: "{sessions} · {prompts} · {size}",
+    storedNow: "{parts} · {size}",
     storedNone: "아직 저장한 것 없음",
     forget: "모은 내용 지우기",
     forgetTitle: "{name}에서 모은 내용을 지울까요?",
-    forgetBody: "이 저장소의 세션과 요청 기록을 이 Mac에서 지우고, 지금까지 저장된 세션은 다시 읽지 않아요. 커밋, PR, 에이전트의 세션 파일은 그대로예요.",
+    forgetBody: "이 저장소의 세션, 요청 기록, 읽어 둔 기록 사본을 이 Mac에서 지우고, 지금까지 저장된 세션은 다시 읽지 않아요. 저장소의 커밋과 PR, 에이전트의 세션 파일은 그대로이고, 모으기가 켜져 있으면 기록은 다시 읽어요.",
     loadFailed: "이 저장소에서 모은 내용을 읽지 못했어요.",
     retry: "다시 시도",
   },
@@ -117,6 +129,7 @@ export function CaptureSection({ repo }: { repo: RepoInfo }) {
   const capture = useCapture(repo.path);
   const save = useSetCapture(repo.path);
   const hooks = useSetAgentHooks();
+  const consent = useHookConsent();
   const put = (view: Awaited<ReturnType<typeof call<"capture.get">>>) => {
     client.setQueryData(keys.collecting(repo.path), view);
     void client.invalidateQueries({ queryKey: keys.threads(repo.path) });
@@ -128,12 +141,29 @@ export function CaptureSection({ repo }: { repo: RepoInfo }) {
   const [draft, setDraft] = useState<string | null>(null);
   const pattern = draft ?? v?.settings.issue_pattern ?? "";
   const set = (patch: Partial<CaptureSettings>) => v && save.mutate({ ...v.settings, ...patch }, { onSuccess: () => setDraft(null) });
+  const turnOn = () =>
+    v &&
+    void consent.ask({
+      plan: () => planAgentHooks().catch(() => null),
+      why: t("why"),
+      run: (given) => save.mutateAsync({ ...v.settings, on: true, consent: given }),
+      other: { label: t("without"), run: () => save.mutateAsync({ ...v.settings, on: true }) },
+    });
+  const hookOn = (agent: string) => void consent.ask({ plan: () => planAgentHooks([agent]), why: t("whyOne"), run: (given) => hooks.mutateAsync({ on: true, agents: [agent], consent: given }).then(() => capture.refetch()) });
+  const [prefixDraft, setPrefixDraft] = useState<string | null>(null);
+  const prefixes = prefixDraft ?? (v?.settings.issue_prefixes ?? []).join(", ");
+  const commitPrefixes = () => {
+    const next = (prefixDraft ?? "").split(/[\s,]+/).filter(Boolean);
+    if (v && prefixDraft !== null && next.join(",").toUpperCase() !== (v.settings.issue_prefixes ?? []).join(",")) save.mutate({ ...v.settings, issue_prefixes: next }, { onSuccess: () => setPrefixDraft(null) });
+    else setPrefixDraft(null);
+  };
+  const stored = v ? storedParts(v) : null;
   const commitPattern = () => {
     if (v && draft !== null && draft.trim() !== v.settings.issue_pattern) set({ issue_pattern: draft });
     else setDraft(null);
   };
   const on = v?.settings.on ?? false;
-  const error = save.error ?? again.error ?? forget.error ?? hooks.error;
+  const error = save.error ?? again.error ?? forget.error ?? hooks.error ?? consent.error;
   const windows = v && !WINDOWS.includes(v.settings.backfill_days) ? [...WINDOWS, v.settings.backfill_days].sort((a, b) => a - b) : WINDOWS;
 
   return (
@@ -142,7 +172,7 @@ export function CaptureSection({ repo }: { repo: RepoInfo }) {
         {t("title", { name: repo.name })}
       </h2>
       <p className={styles.help}>{t("help")}</p>
-      {error && <Notice onDismiss={() => (save.reset(), again.reset(), forget.reset(), hooks.reset())}>{error.message}</Notice>}
+      {error && <Notice onDismiss={() => (save.reset(), again.reset(), forget.reset(), hooks.reset(), consent.reset())}>{error.message}</Notice>}
       <div className={styles.card}>
         {capture.isPending && <div className={styles.skeleton} aria-hidden />}
         {capture.error && (
@@ -157,7 +187,7 @@ export function CaptureSection({ repo }: { repo: RepoInfo }) {
               <span className={styles.rowTitle}>{t("collect")}</span>
               <span className={styles.rowMetaWrap}>{t(on ? "collectOn" : "collectOff")}</span>
             </span>
-            <button role="switch" aria-checked={on} aria-label={t("collect")} disabled={save.isPending} className={on ? styles.switchOn : styles.switch} onClick={() => set({ on: !on })} />
+            <button role="switch" aria-checked={on} aria-label={t("collect")} disabled={save.isPending || consent.busy} className={on ? styles.switchOn : styles.switch} onClick={() => (on ? set({ on: false }) : turnOn())} />
           </div>
         )}
         {v && on && (
@@ -177,6 +207,24 @@ export function CaptureSection({ repo }: { repo: RepoInfo }) {
                 }}
                 spellCheck={false}
                 aria-label={t("patternLabel")}
+              />
+            </div>
+            <div className={styles.row}>
+              <span className={styles.rowText}>
+                <span className={styles.rowTitle}>{t("prefixes")}</span>
+                <span className={styles.rowMetaWrap}>{t("prefixesMeta")}</span>
+              </span>
+              <input
+                className={styles.code}
+                value={prefixes}
+                placeholder={t("prefixesAny")}
+                onChange={(e) => setPrefixDraft(e.target.value)}
+                onBlur={commitPrefixes}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
+                }}
+                spellCheck={false}
+                aria-label={t("prefixes")}
               />
             </div>
             <div className={styles.row}>
@@ -202,7 +250,7 @@ export function CaptureSection({ repo }: { repo: RepoInfo }) {
                   {!a.ready && <span className={styles.rowMetaWrap}>{t(a.found ? "hookOff" : "hookMissing")}</span>}
                 </span>
                 {!a.ready && a.found && (
-                  <Button disabled={hooks.isPending} onClick={() => hooks.mutate({ on: true, agents: [a.agent] }, { onSuccess: () => void capture.refetch() })}>
+                  <Button disabled={hooks.isPending || consent.busy} onClick={() => hookOn(a.agent)}>
                     {t("turnOn")}
                   </Button>
                 )}
@@ -228,10 +276,22 @@ export function CaptureSection({ repo }: { repo: RepoInfo }) {
               <span className={styles.rowText}>
                 <span className={styles.rowTitle}>{t("storedTitle")}</span>
                 <span className={styles.rowMetaWrap}>
-                  {v.stored.sessions > 0 ? t("storedNow", { sessions: t.plural(v.stored.sessions, "sessionsOne", "sessions"), prompts: t.plural(v.stored.prompts, "promptsOne", "prompts"), size: size(v.stored.bytes) }) : t("storedNone")}
+                  {stored
+                    ? t("storedNow", {
+                        parts: [
+                          stored.commits > 0 && t.plural(stored.commits, "commitsOne", "commits"),
+                          stored.prs > 0 && t.plural(stored.prs, "prsOne", "prs"),
+                          stored.sessions > 0 && t.plural(stored.sessions, "sessionsOne", "sessions"),
+                          stored.prompts > 0 && t.plural(stored.prompts, "promptsOne", "prompts"),
+                        ]
+                          .filter(Boolean)
+                          .join(" · "),
+                        size: size(v.stored.bytes),
+                      })
+                    : t("storedNone")}
                 </span>
               </span>
-              {v.stored.sessions > 0 && (
+              {stored && (
                 <Button onClick={() => setAsking(true)}>
                   {t("forget")}
                 </Button>
@@ -246,6 +306,7 @@ export function CaptureSection({ repo }: { repo: RepoInfo }) {
           </div>
         )}
       </div>
+      {consent.dialog}
       {asking && (
         <ConfirmDialog title={t("forgetTitle", { name: repo.name })} action={t("forget")} danger busy={forget.isPending} onConfirm={() => forget.mutate()} onClose={() => setAsking(false)}>
           {t("forgetBody")}

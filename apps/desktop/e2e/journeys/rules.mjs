@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { correctionSessions, fakeHome, homeOf, rulesRepo } from "../lib/rules.mjs";
+import { collectWithHooks } from "../lib/outside.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const CLI = process.env.THREADLINE_CLI_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, "target"), "debug", "threadline");
@@ -172,7 +173,7 @@ export default {
   "Corrections become an enforced rule": async (t) => {
     await t.open(rulesRepo(t), { name: "features" });
     correctionSessions(homeOf(t.work, t.name), t.repo);
-    await t.rpc("capture.set", { repo: t.repo, settings: { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 } });
+    await collectWithHooks(t, { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 });
     await t.rpc("capture.collect", { repo: t.repo });
     await t.until(async () => {
       const v = await t.rpc("capture.get", { repo: t.repo });
@@ -253,6 +254,92 @@ export default {
       await t.see(t.page.getByRole("region", { name: "Enforced rules" }).getByText("Git hooks are off"));
       if (existsSync(join(t.repo, ".git/hooks/pre-commit"))) throw new Error("the pre-commit hook Threadline made is still there");
       if (readFileSync(join(t.repo, ".git/hooks/pre-push"), "utf8") !== "#!/bin/sh\necho mine >/dev/null\n") throw new Error("the existing pre-push hook wasn't restored");
+    });
+  },
+
+  "A rule file shows what it declares": async (t) => {
+    fakeHome(homeOf(t.work, t.name));
+    const repo = rulesRepo(t, {
+      files: {
+        ".claude/CLAUDE.md":
+          "# Parcel API guide\n\n## Rules\n\n1. **`__init__.py` stays an empty file** - use explicit imports\n2. **Name lookups by what they return**\n   - `find_*`: an optional result (None for a missing row)\n   - `get_*`: the row itself (an error for a missing one)\n3. 주석은 한 줄만 단다\n\n## Details\n\n- **Warehouse sync**: [`docs/conventions.md`](../docs/conventions.md)\n- **Sending**: [`docs/notification/usage.md`](../docs/notification/usage.md) for anything under `app/notification/`\n",
+        ".claude/CLAUDE.local.md": "# My local setup\n\n- Always connect to the reports database at db.internal.example:3306 before running the slow tests.\n- Use port 8010 for the local server.\n",
+      },
+    });
+    utimesSync(join(repo, ".claude/commands/ship.md"), new Date("2001-01-01"), new Date("2001-01-01"));
+    await t.open(repo, { name: "rules" });
+    const file = async (path) => (await t.rpc("rules.get", { repo: t.repo })).files.find((f) => f.path === path);
+    await t.step("A file that only mentions a folder applies everywhere", async () => {
+      await t.see(row(t, "Team", "Parcel API guide").getByText("Everywhere"));
+      const guide = await file(".claude/CLAUDE.md");
+      if (guide.applies.length || guide.scoped || !guide.mentions.includes("app/notification/")) throw new Error(JSON.stringify({ applies: guide.applies, mentions: guide.mentions }));
+      await t.see(row(t, "Skills", "send-message").getByText("Notification", { exact: true }));
+    });
+    await t.step("Key rules keep code names and nested definitions and leave link lines out", async () => {
+      const guide = await file(".claude/CLAUDE.md");
+      for (const want of ["__init__.py stays an empty file", "find_*: an optional result", "get_*: the row itself"]) if (!guide.rules.includes(want)) throw new Error(`no "${want}" in ${JSON.stringify(guide.rules)}`);
+      if (guide.rules.some((r) => r.includes("Warehouse"))) throw new Error(`a link line is a key rule: ${JSON.stringify(guide.rules)}`);
+      if (!guide.summary.includes("__init__.py")) throw new Error(`summary: ${guide.summary}`);
+      await t.see(row(t, "Team", "Parcel API guide").getByText(/__init__\.py stays an empty file/));
+    });
+    await t.step("Connection details in a personal file are masked", async () => {
+      await t.see(row(t, "Personal", "My local setup").getByText(/reports database at •••/));
+      const local = await file(".claude/CLAUDE.local.md");
+      if (JSON.stringify([local.rules, local.summary]).includes("db.internal.example")) throw new Error(JSON.stringify(local.rules));
+    });
+    await t.step("Changed is when the file was last committed", async () => {
+      const ship = await file(".claude/commands/ship.md");
+      if (!ship.changed_ms || ship.changed_ms < Date.now() - 86_400_000) throw new Error(`changed ${new Date(ship.changed_ms ?? 0).toISOString()}, the file's own time, not its commit`);
+    });
+    await t.step("A user-level file says Threadline runs don't load it", async () => {
+      await t.see(row(t, "Global", "Global bootstrap").getByText("Not in Threadline runs"));
+      if (await row(t, "Team", "Parcel API guide").getByText("Not in Threadline runs").count()) throw new Error("a repository file is marked as not loaded");
+      await t.tap(row(t, "Global", "Global bootstrap"));
+      await t.see(t.page.getByRole("complementary", { name: "About this rule" }).getByText(/starts agents without your user-level Claude Code settings/));
+    });
+    const dialog = t.page.getByRole("dialog", { name: "Enforce a rule" });
+    await t.step("Enforce a Korean rule: a readable id and the smallest change measured", async () => {
+      await t.tap(t.page.getByRole("complementary", { name: "Main" }).getByRole("button", { name: /^Rules/ }));
+      await t.tap(row(t, "Team", "Parcel API guide"));
+      await t.tap(t.page.getByRole("button", { name: "Enforce: 주석은 한 줄만 단다" }));
+      await t.see(dialog.getByLabel("Check"));
+      if ((await dialog.getByLabel("Check").inputValue()) !== "comment_density") throw new Error("a rule about comments should suggest a comment-share check");
+      await t.until(async () => (await dialog.getByLabel("Id").inputValue()) === "juseokeun-han-julman-danda", { what: "the id made from the rule" });
+      await t.see(dialog.getByText("Changes that add fewer than 8 lines of code aren’t measured."));
+      await dialog.getByLabel("Id").fill("One line comments");
+      await t.tap(dialog.getByRole("button", { name: "Save check" }));
+      const panel = t.page.getByRole("region", { name: "Enforced rules" });
+      await t.tap(t.page.getByRole("complementary", { name: "Main" }).getByRole("button", { name: /^Rules/ }));
+      await t.see(panel.getByText("one-line-comments"));
+      await t.see(panel.getByText(/8\+ lines/));
+      const saved = JSON.parse(readFileSync(join(t.repo, "threadline/checks.json"), "utf8"));
+      if (saved.checks[0]?.id !== "one-line-comments") throw new Error(JSON.stringify(saved));
+    });
+    await t.step("A rule about an empty file suggests its check", async () => {
+      await t.tap(row(t, "Team", "Parcel API guide"));
+      await t.tap(t.page.getByRole("button", { name: /^Enforce: __init__\.py stays an empty file/ }));
+      await t.until(async () => (await dialog.getByLabel("Regular expression").inputValue()) === "\\S", { what: "the suggested pattern" });
+      if ((await dialog.getByLabel("Files").inputValue()) !== "**/__init__.py") throw new Error("the files weren't filled in");
+      await dialog.getByLabel("Id").fill("one-line-comments");
+      await t.see(dialog.getByText(/Another check already has the id one-line-comments/));
+      if (!(await dialog.getByRole("button", { name: "Save check" }).isDisabled())) throw new Error("a taken id can still be saved");
+      await dialog.getByLabel("Id").fill("empty-init");
+      await t.tap(dialog.getByRole("button", { name: "Save check" }));
+      await dialog.waitFor({ state: "detached" });
+      const ids = JSON.parse(readFileSync(join(t.repo, "threadline/checks.json"), "utf8")).checks.map((c) => c.id);
+      if (ids.join() !== "one-line-comments,empty-init") throw new Error(ids.join());
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("complementary", { name: "Main" }).getByRole("button", { name: /^Rules/ }));
+      await t.see(row(t, "Global", "Global bootstrap").getByText("Not in Threadline runs"));
+      await row(t, "Personal", "My local setup").scrollIntoViewIfNeeded();
+    });
+    await t.step("Dark mode: the editor", async () => {
+      await t.tap(row(t, "Team", "Parcel API guide"));
+      await t.see(t.page.getByRole("complementary", { name: "About this rule" }).getByText("Everywhere"));
+      await t.tap(t.page.getByRole("button", { name: /^Enforce: Name lookups/ }));
+      await t.see(dialog.getByLabel("Id"));
     });
   },
 

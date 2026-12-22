@@ -1,5 +1,5 @@
 .panel { padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: hidden; }
-.criteria { flex: none; max-height: 180px; overflow-y: auto; }
+.criteria { flex: none; }
 .viewRow { display: flex; align-items: center; justify-content: space-between; gap: var(--tl-space-4); flex: none; }
 .segment { display: inline-flex; align-self: flex-start; padding: 3px; gap: 2px; border-radius: var(--tl-radius-control); background: var(--tl-soft); flex: none; }
 .seg, .segOn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-sub); font-size: var(--tl-size-meta); font-weight: var(--tl-weight-medium); }

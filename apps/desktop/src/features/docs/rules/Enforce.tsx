@@ -6,9 +6,9 @@ import { useT } from "../../../shared/i18n";
 import { Notice } from "../../../shared/Notice";
 import { useRoute } from "../../../shared/route";
 import { ago } from "../../../shared/time";
-import { useEnforceActions } from "./api";
+import { useCheckId, useEnforceActions } from "./api";
 import styles from "./Enforce.module.css";
-import { blank, detail, KINDS, levels, linkOf, list, sum, type KindName } from "./enforceModel";
+import { blank, detail, idOf, KINDS, levels, linkOf, list, sum, type KindName } from "./enforceModel";
 import { enforceText } from "./enforceText";
 
 export type EnforceActions = ReturnType<typeof useEnforceActions>;
@@ -163,7 +163,7 @@ function Hooks({ view, actions }: { view: EnforceView; actions: EnforceActions }
   );
 }
 
-function CheckLine({ row, hooksOn, actions, onEdit }: { row: CheckRow; hooksOn: boolean; actions: EnforceActions; onEdit: OpenEditor }) {
+function CheckLine({ row, hooksOn, densityMin, actions, onEdit }: { row: CheckRow; hooksOn: boolean; densityMin: number; actions: EnforceActions; onEdit: OpenEditor }) {
   const t = useT(enforceText);
   const last = row.last.find((e) => !e.overridden) ?? row.last[0];
   return (
@@ -172,12 +172,14 @@ function CheckLine({ row, hooksOn, actions, onEdit }: { row: CheckRow; hooksOn: 
         <span className={styles.ruleText} title={row.check.rule}>
           {row.check.rule}
         </span>
-        <code className={styles.ruleFile}>{row.check.file}</code>
+        <code className={styles.ruleFile} title={`${row.check.file} · ${row.check.id}`}>
+          {row.check.file} · {row.check.id}
+        </code>
       </span>
       <span className={styles.cellCheck}>
         <span className={styles.kind}>{t(row.check.check.kind)}</span>
-        <code className={styles.kindDetail} title={detail(row.check.check)}>
-          {detail(row.check.check)}
+        <code className={styles.kindDetail} title={detail(row.check.check, densityMin > 1 ? t("densityShort", { n: densityMin }) : undefined)}>
+          {detail(row.check.check, densityMin > 1 ? t("densityShort", { n: densityMin }) : undefined)}
         </code>
       </span>
       <span className={styles.cellStatus}>
@@ -230,7 +232,7 @@ export function EnforcedPanel({ view, actions, onEdit }: { view: EnforceView; ac
           </div>
           <ul className={styles.checkRows}>
             {view.checks.map((r) => (
-              <CheckLine key={r.check.id} row={r} hooksOn={hooksOn} actions={actions} onEdit={onEdit} />
+              <CheckLine key={r.check.id} row={r} hooksOn={hooksOn} densityMin={view.density_min} actions={actions} onEdit={onEdit} />
             ))}
           </ul>
         </>
@@ -264,15 +266,21 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
-export function CheckEditor({ initial, actions, onClose }: { initial: RuleCheck; actions: EnforceActions; onClose: () => void }) {
+export function CheckEditor({ initial, repo, view, actions, onClose }: { initial: RuleCheck; repo: string; view?: EnforceView; actions: EnforceActions; onClose: () => void }) {
   const t = useT(enforceText);
+  const fresh = !initial.id;
   const [rule, setRule] = useState(initial.rule);
+  const [typed, setId] = useState<string | null>(null);
+  const suggested = useCheckId(repo, initial.rule, fresh);
+  const id = fresh ? (typed ?? suggested.data ?? "") : initial.id;
+  const wanted = idOf(id);
+  const taken = fresh && wanted !== "" && !!view?.checks.some((r) => r.check.id === wanted);
   const [check, setCheck] = useState<CheckKind>(initial.check);
   const [paths, setPaths] = useState(() => listOf(initial.check));
   const [other, setOther] = useState(() => otherOf(initial.check));
   const save = () => {
     const built = build(check, paths, other);
-    actions.save.mutate({ ...initial, rule, check: built }, { onSuccess: onClose });
+    actions.save.mutate({ ...initial, id: fresh ? wanted : initial.id, rule, check: built }, { onSuccess: onClose });
   };
   const set = (k: KindName) => {
     const c = blank(k);
@@ -281,9 +289,10 @@ export function CheckEditor({ initial, actions, onClose }: { initial: RuleCheck;
     setOther(otherOf(c));
   };
   return (
-    <ConfirmDialog title={initial.id ? t("editorEdit") : t("editorTitle")} action={t("save")} busy={actions.save.isPending} wide onConfirm={save} onClose={() => (actions.save.reset(), onClose())}>
+    <ConfirmDialog title={initial.id ? t("editorEdit") : t("editorTitle")} action={t("save")} busy={actions.save.isPending || taken} wide onConfirm={save} onClose={() => (actions.save.reset(), onClose())}>
       <div className={styles.form}>
         {actions.save.error && <Notice>{actions.save.error.message}</Notice>}
+        {taken && <Notice>{t("idTaken", { id: wanted })}</Notice>}
         <Field label={t("fieldRule")}>{(id) => <input id={id} className={styles.input} value={rule} onChange={(e) => setRule(e.target.value)} />}</Field>
         <Field label={t("fieldKind")}>
           {(id) => (
@@ -313,7 +322,9 @@ export function CheckEditor({ initial, actions, onClose }: { initial: RuleCheck;
           </>
         )}
         {check.kind === "comment_density" && (
-          <Field label={t("fieldMax")}>{(id) => <input id={id} type="number" min={1} max={100} className={styles.number} value={check.max_percent} onChange={(e) => setCheck({ ...check, max_percent: Number(e.target.value) })} />}</Field>
+          <Field label={t("fieldMax")} hint={view && view.density_min > 1 ? t("densityMin", { n: view.density_min }) : undefined}>
+            {(id) => <input id={id} type="number" min={1} max={100} className={styles.number} value={check.max_percent} onChange={(e) => setCheck({ ...check, max_percent: Number(e.target.value) })} />}
+          </Field>
         )}
         {(check.kind === "diff_pattern" || check.kind === "comment_density") && (
           <Field label={t("fieldPaths")} hint={t("fieldPathsHint")}>
@@ -321,6 +332,9 @@ export function CheckEditor({ initial, actions, onClose }: { initial: RuleCheck;
           </Field>
         )}
         {check.kind === "command" && <Field label={t("fieldRun")}>{(id) => <input id={id} className={styles.mono} value={check.run} spellCheck={false} onChange={(e) => setCheck({ ...check, run: e.target.value })} />}</Field>}
+        <Field label={t("fieldId")} hint={fresh ? t("fieldIdHint", { id: wanted || "…" }) : t("fieldIdEdit")}>
+          {(fieldId) => <input id={fieldId} className={styles.mono} value={id} readOnly={!fresh} spellCheck={false} onChange={(e) => setId(e.target.value)} />}
+        </Field>
         <p className={styles.formFoot}>{t("editorFoot", { file: initial.file })}</p>
       </div>
     </ConfirmDialog>

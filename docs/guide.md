@@ -556,6 +556,29 @@ Threadline runs your own build and deploy commands. It never hosts your app.
 
   Before every push, add it to `.git/hooks/pre-push` (`threadline docs check || exit 1`). In CI, run it on a machine with Threadline installed; the output is one line per finding (`path:line  level  rule  message`) and a count. The Ship step of a feature shows the same check for its change.
 
+### Notion
+
+Your team's Notion pages can be docs here, next to the repository's own.
+
+**Connect once** in **Settings → Docs → Notion** (the same row is on **Docs → Notion**, and **Repository setup** links to it):
+
+1. In Notion open [notion.so/profile/integrations](https://www.notion.so/profile/integrations) → **New integration** → type **Internal**, pick the workspace. You need to be a workspace owner.
+2. Under **Capabilities** tick **Read content**, **Update content** and **Insert content**. Read comments is optional.
+3. Copy the **Internal Integration Secret** (it starts with `ntn_`), press **Connect** in Threadline and paste it. Threadline checks it with Notion and keeps it in the macOS keychain. It is never written to the repository, the app data or a log.
+4. In Notion, on every page or database you want to use: **•••** → **Connections** → add the integration. Sub-pages come along. Then **Check again** in Threadline; the row says how many pages and databases it can see, and **Show** lists them.
+
+**Sign in with a public integration instead** is for teams that prefer the browser sign-in. Notion's sign-in has no PKCE and its token step needs the client secret, so Threadline can't ship a one-click sign-in without shipping a secret, and it ships none. Create a **Public** integration of your own, add the redirect URL the card shows (`http://localhost:53117/callback`), and paste its OAuth client ID and secret once; they go to the keychain. **Disconnect** removes the token and that secret.
+
+**Read pages as docs**, per repository, on **Docs → Notion**:
+
+- **Add pages** lists what the integration can see, with search. Pick pages (their sub-pages come along, three levels down) and databases (each row becomes a doc, with its properties as front matter).
+- Pages become Markdown: headings, nested lists, to-dos, code, tables, callouts (a quote that starts with the icon), toggles, images as links. They are kept on this Mac only. Switch on **Keep these pages in the repository** to write them to `threadline/notion/` so they can be committed.
+- They are docs like any other, marked **N** in the list: sorted by type and purpose, linked to areas through the code they name in backticks, counted in the health score, found by search and ⌘K, part of `threadline context`, and marked **May be out of date** when the code they point at changed after they were read. **Open in Notion** is on the doc.
+- **Sync now** reads again only the pages whose edit time in Notion moved. Notion cuts edit times to the minute, so a page read within two minutes of an edit is read once more next time. A copy you changed here is never replaced by a sync.
+- When something stops it, one card says what to do: **Connect Notion first**, a page that **isn't shared with the integration** (add it under Connections, then **Try again**), **Notion asked to slow down** (short waits are sat out; a longer one shows the seconds), or **Notion turned the saved token down** (**Reconnect** and paste a new one). Pages already read stay.
+
+From a terminal or another agent: `threadline notion status`, `threadline notion search <words>` and `threadline notion read <doc path | page id | link>` read; nothing they do writes to Notion.
+
 ## Command line and workers
 
 Threadline has a `threadline` command that talks to the same background service as the app. Install it from **Settings → Command line** (it links into `/usr/local/bin`, or `~/.local/bin` when that isn't writable), then run `threadline --help`.

@@ -1,3 +1,5 @@
+import { shot } from "../lib/doneWhen.mjs";
+
 const DRAFT = "Let customers remove an item\nA remove button on each cart line.";
 
 async function draft(t) {
@@ -34,6 +36,26 @@ Shoppers looking at items with fewer than 5 left.
 - Stock counts lag the warehouse
 `;
 const DRAFT_REPLY = `Drafted it.\n\`\`\`spec\n${DRAFTED}\`\`\`\n\`\`\`questions\n[{"id":"q1","question":"Count per size or in total?","options":["Per size","In total"]}]\n\`\`\``;
+
+const BACKEND = `Export orders as CSV
+
+## Problem
+Support asks for a spreadsheet of orders every week.
+
+## Done when
+- Orders export as CSV from the orders API
+  - One row per order
+
+## Out of scope
+- Excel files
+
+## Screens
+- None. This is a backend change.
+
+## Risks
+- Large exports time out
+`;
+const BACKEND_REPLY = `Drafted it from the orders router.\n\`\`\`spec\n${BACKEND}\`\`\`\n\`\`\`questions\n[{"id":"q1","question":"Which separator?","options":["Comma","Semicolon"]},{"id":"q2","question":"Which columns go in the file?","options":["Every column","Id and total"]},{"id":"q3","question":"Include refunded orders?","options":["Yes","No"]}]\n\`\`\``;
 
 const QUESTIONS = 'Two gaps.\n```questions\n[{"id": "q1", "question": "Ask before removing the last item?", "options": ["No, remove at once", "Yes, confirm"]}, {"id": "q2", "question": "Can a removed item be undone?", "options": ["Yes, for 5 seconds", "No"]}]\n```';
 const SUGGESTION = 'They count as items until removed.\n```suggestions\n[{"kind": "criterion", "text": "Removing an item updates the total at once"}]\n```';
@@ -143,6 +165,63 @@ export default {
     await t.step("Dark mode", async () => {
       await t.theme("dark");
       await t.see(t.page.getByRole("heading", { name: "Low-stock alerts on product pages" }));
+    });
+  },
+
+  "A backend draft reads once and its questions stay put": async (t) => {
+    await t.open(t.fixture("api"));
+    const chat = t.page.getByRole("region", { name: "Chat with the agent" });
+    const questions = t.page.getByRole("region", { name: "Questions from the agent" });
+    let f;
+    await t.step("The agent drafts a spec with no screens and three questions", async () => {
+      f = await t.rpc("feature.create", { repo: t.repo, description: "Export orders as CSV" });
+      await t.goFeature(f.id);
+      t.scenario([{ mode: "plan", match: "Draft the spec", text: BACKEND_REPLY, result: BACKEND_REPLY, sleep_ms: 300 }]);
+      await t.tap(t.page.getByRole("button", { name: "Draft the spec" }));
+      await t.see("3 questions from the agent", 20_000);
+    });
+    await t.step("The chat links to the spec instead of repeating it", async () => {
+      await shot(t, "spec-light");
+      await t.see(chat.getByText("Wrote the spec draft."));
+      const said = await chat.innerText();
+      if (said.includes("## Done when") || said.includes("Excel files")) throw new Error("the chat repeats the spec draft");
+    });
+    await t.step("“None” under Screens isn't a new screen", async () => {
+      await t.see(t.page.getByText("None. This is a backend change.").first());
+      await t.see(t.page.getByRole("complementary", { name: "About this spec" }).getByText("This feature changes no screens"));
+      if (await t.page.getByText("New", { exact: true }).count()) throw new Error("a New badge shows for a spec with no screens");
+    });
+    await t.step("Answering the first question leaves the others where they were", async () => {
+      const second = questions.getByText("Which columns go in the file?");
+      const before = await second.boundingBox();
+      await t.tap(questions.getByRole("button", { name: "Comma" }));
+      await t.see("2 questions from the agent");
+      await t.page.waitForTimeout(300);
+      const after = await second.boundingBox();
+      if (Math.abs(after.y - before.y) > 2) throw new Error(`the next question moved ${Math.round(after.y - before.y)}px`);
+      await t.see(questions.locator("[aria-current]").getByText("Comma"));
+      await shot(t, "spec-answered-light");
+    });
+    await t.step("An answer of your own stays in place too", async () => {
+      const third = questions.getByText("Include refunded orders?");
+      const before = await third.boundingBox();
+      await questions.getByLabel("Your answer to: Which columns go in the file?").fill("Id, total and date");
+      await t.tap(questions.getByRole("button", { name: "Answer" }));
+      await t.see("1 question from the agent");
+      await t.page.waitForTimeout(300);
+      const after = await third.boundingBox();
+      if (Math.abs(after.y - before.y) > 2) throw new Error(`the last question moved ${Math.round(after.y - before.y)}px`);
+      await t.see(questions.getByText("Id, total and date"));
+    });
+    await t.step("Open the spec from the chat", async () => {
+      await t.tap(t.page.getByRole("tab", { name: /Design/ }));
+      await t.tap(chat.getByRole("button", { name: "Open the spec" }).first());
+      await t.see(t.page.getByRole("tab", { name: /Spec/, selected: true }));
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.see(questions);
+      await shot(t, "spec-dark");
     });
   },
 

@@ -1,16 +1,104 @@
 name: CI
 
+# What runs is decided by scripts/ci-route.mjs from the files a change touches; a path it can't place runs everything.
+# Pull requests run what they touch. main runs what each push touched, plus the Mac build and the Linux static builds when Rust changed.
+# Every night, and by hand, everything runs: all journeys, the WebKit journeys, the Mac-only journeys and the Linux static builds.
+# "PR checks passed" is the one check to require: it fails when any job that ran failed or was cancelled.
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 18 * * *"
+  workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A newer push to a pull request replaces the run before it; runs on main never wait for or cancel each other.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.route.outputs.rust }}
+      mac: ${{ steps.route.outputs.mac }}
+      web: ${{ steps.route.outputs.web }}
+      docs: ${{ steps.route.outputs.docs }}
+      release: ${{ steps.route.outputs.release }}
+      musl: ${{ steps.route.outputs.musl }}
+      webkit: ${{ steps.route.outputs.webkit }}
+      e2e: ${{ steps.route.outputs.e2e }}
+      e2e_matrix: ${{ steps.route.outputs.e2e_matrix }}
+      nightly: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: route
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          case "$EVENT" in
+            pull_request) node scripts/ci-route.mjs --base "$PR_BASE" --head "$PR_HEAD" ;;
+            push) node scripts/ci-route.mjs --main --base "$PUSH_BEFORE" --head "$PUSH_AFTER" ;;
+            *) node scripts/ci-route.mjs --all ;;
+          esac
+
+  # Cheap checks that need nothing installed. They run on every change.
+  guards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: The router places paths as its cases say
+        run: node scripts/ci-route.mjs --self-test
+      - name: Ratchets only go down
+        run: node scripts/ratchets.mjs --self-test && node scripts/ratchets.mjs
+      - name: Recorded agent transcripts are scrubbed
+        run: node scripts/scrub-transcripts.mjs --self-test && node scripts/scrub-transcripts.mjs --check
+      - name: The release's golden journeys are on the map
+        run: node scripts/release-gate.mjs --check
+
   rust:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The Mac shell (apps/desktop/src-tauri) shares no code with the crates and builds in rust-macos.
+      - run: mkdir -p apps/desktop/dist
+      - run: cargo clippy --workspace --exclude threadline-desktop --all-targets -- -D warnings
+      - name: Tests, which also write the TypeScript types again
+        run: |
+          find packages/api-client/src/generated -type f -delete
+          cargo test --workspace --exclude threadline-desktop
+      - name: Generated TypeScript types are up to date
+        run: |
+          git add -N packages/api-client/src/generated
+          git diff --exit-code --stat packages/api-client/src/generated
+
+  # macOS runners are scarce (about half of these jobs were cancelled waiting for one), so pull requests take one only when they touch the Mac shell, dependencies or code that differs on macOS.
+  rust-macos:
+    needs: changes
+    if: needs.changes.outputs.mac == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -18,17 +106,16 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: mkdir -p apps/desktop/dist
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
-      - name: Generated TypeScript types are up to date
-        run: |
-          cargo test -q -p tl-api -p tl-core --features tl-core/ts
-          git diff --exit-code packages/api-client/src/generated
 
   # The service also runs on Linux SSH hosts; it must keep building as a static binary there.
   linux-daemon:
-    if: github.event_name == 'push'
+    needs: changes
+    if: needs.changes.outputs.musl == 'true'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -41,6 +128,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: mlugg/setup-zig@v2
       - uses: taiki-e/install-action@v2
         with:
@@ -49,6 +137,8 @@ jobs:
       - run: cargo zigbuild -p tl-daemon -p tl-cli --target ${{ matrix.target }}
 
   web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -62,8 +152,25 @@ jobs:
       - run: pnpm -r lint
       - run: pnpm -r test
 
-  # Threadline's own journeys (threadline/map.json): the real daemon, the UI in headless Chromium, stand-in agent CLIs.
+  docs:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @threadline/docs
+      - run: pnpm --filter @threadline/docs test
+      - run: pnpm --filter @threadline/docs build
+
+  # One debug build of the service and the command line, shared by every job that drives them.
   e2e-daemon:
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true' || needs.changes.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -71,6 +178,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: e2e
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: mkdir -p apps/desktop/dist
       - run: cargo build -p tl-daemon -p tl-cli
       - uses: actions/upload-artifact@v4
@@ -81,13 +189,35 @@ jobs:
             target/debug/threadline
           retention-days: 1
 
+  # A data folder written by the last release still opens with nothing lost, and the service and command pass the release's own checks.
+  release-checks:
+    needs: [changes, e2e-daemon]
+    if: needs.changes.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: e2e-daemon
+          path: target/debug
+      - run: chmod +x target/debug/threadline-daemon target/debug/threadline
+      - name: A data folder from v0.1.1 opens with nothing lost
+        run: node scripts/upgrade-check.mjs --fixture --new target/debug/threadline-daemon
+      - name: The service and the command line pass the release gate
+        run: node scripts/release-gate.mjs --daemon target/debug/threadline-daemon --cli target/debug/threadline --skip-ui
+
+  # Threadline's own journeys (threadline/map.json): the real daemon, the UI in headless Chromium, stand-in agent CLIs.
+  # Shards are cut by measured time (apps/desktop/e2e/timings.json); a change inside one feature folder runs that screen's journeys and the crawler.
   e2e:
-    needs: e2e-daemon
+    needs: [changes, e2e-daemon]
+    if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
+      matrix: ${{ fromJSON(needs.changes.outputs.e2e_matrix) }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -101,14 +231,27 @@ jobs:
           name: e2e-daemon
           path: target/debug
       - run: chmod +x target/debug/threadline-daemon target/debug/threadline
+      - id: playwright
+        run: echo "version=$(node -p "require('./apps/desktop/package.json').devDependencies.playwright")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - run: pnpm --filter @threadline/desktop exec playwright install --with-deps --only-shell chromium
       # The agent browser starts Chromium with its sandbox on, and Ubuntu 24.04 keeps unprivileged user namespaces from programs without an AppArmor profile ("No usable sandbox!").
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: node apps/desktop/e2e/run.mjs --check
-      - name: Journeys (shard ${{ matrix.shard }}/3)
-        run: node apps/desktop/e2e/run.mjs all --shard ${{ matrix.shard }}/3
+      - name: Journeys (${{ matrix.screens }})
+        run: node apps/desktop/e2e/run.mjs ${{ matrix.screens }}
         env:
           E2E_OUT: ${{ github.workspace }}/e2e-out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results-${{ matrix.shard }}
+          path: e2e-out/*/results.json
+          if-no-files-found: ignore
+          retention-days: 7
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -118,7 +261,8 @@ jobs:
 
   # The whole product path on a messy backend fixture, with every number cross-checked against the source (docs/testing.md).
   realuse:
-    needs: e2e-daemon
+    needs: [changes, e2e-daemon]
+    if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -136,7 +280,7 @@ jobs:
       - run: chmod +x target/debug/threadline-daemon target/debug/threadline
       - run: pnpm --filter @threadline/desktop exec playwright install --with-deps --only-shell chromium
       - name: Real use on the messy backend, stand-in agent
-        run: node apps/desktop/e2e/realuse/realuse.mjs --repo apps/desktop/e2e/fixtures/messy --agent fake --checks "python3 scripts/check.py --strict" --out realuse-out
+        run: node apps/desktop/e2e/realuse/realuse.mjs --repo apps/desktop/e2e/fixtures/messy --agent fake --checks "python3 scripts/check.py --strict" --strict --out realuse-out
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -144,13 +288,18 @@ jobs:
           path: realuse-out
           retention-days: 7
 
+  # WebKit is the engine of the macOS window. The crawler walks every screen in it on each UI change;
+  # the journeys in it found nothing Chromium hadn't over 57 runs, so they run on main and every night.
   e2e-webkit:
-    needs: e2e-daemon
+    needs: [changes, e2e-daemon]
+    if: needs.changes.outputs.webkit != 'none' && needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        run: [crawl, journeys]
+        exclude:
+          - run: ${{ needs.changes.outputs.webkit != 'full' && 'journeys' || 'none' }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -164,17 +313,70 @@ jobs:
           name: e2e-daemon
           path: target/debug
       - run: chmod +x target/debug/threadline-daemon target/debug/threadline
+      - id: playwright
+        run: echo "version=$(node -p "require('./apps/desktop/package.json').devDependencies.playwright")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-webkit-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - run: pnpm --filter @threadline/desktop exec playwright install --with-deps webkit
-      - name: Crawler and journeys in WebKit, the engine of the macOS window (shard ${{ matrix.shard }}/2)
-        run: |
-          if [ "${{ matrix.shard }}" = 1 ]; then node apps/desktop/e2e/run.mjs crawl; else node apps/desktop/e2e/run.mjs docs features spec settings connect; fi
+      - name: In WebKit (${{ matrix.run }})
+        run: node apps/desktop/e2e/run.mjs ${{ matrix.run == 'crawl' && 'crawl' || 'docs features spec settings connect' }}
         env:
           E2E_BROWSER: webkit
           E2E_OUT: ${{ github.workspace }}/e2e-out
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-webkit-evidence-${{ matrix.shard }}
+          name: e2e-webkit-evidence-${{ matrix.run }}
           path: e2e-out
           retention-days: 7
 
+  # Journeys that need a Mac (lsof and ps as macOS has them, memory on This Mac, the offer to install Docker) run nowhere else.
+  e2e-mac:
+    needs: changes
+    if: needs.changes.outputs.nightly == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: e2e-mac
+      - run: pnpm install --frozen-lockfile
+      - run: mkdir -p apps/desktop/dist
+      - run: cargo build -p tl-daemon -p tl-cli
+      - run: pnpm --filter @threadline/desktop exec playwright install --only-shell chromium
+      - name: Mac-only journeys
+        run: node apps/desktop/e2e/run.mjs all --mac-only
+        env:
+          E2E_OUT: ${{ github.workspace }}/e2e-out
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-mac-evidence
+          path: e2e-out
+          retention-days: 7
+
+  passed:
+    name: PR checks passed
+    if: always()
+    needs: [changes, guards, rust, rust-macos, linux-daemon, web, docs, e2e-daemon, release-checks, e2e, e2e-webkit, e2e-mac]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job that ran passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          bad=$(echo "$NEEDS" | jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key] | join(", ")')
+          # The router itself must have run: without it every other job is skipped, which would look like a pass.
+          route=$(echo "$NEEDS" | jq -r '.changes.result')
+          if [ "$route" != "success" ]; then echo "::error::The router did not finish ($route)."; exit 1; fi
+          if [ -n "$bad" ]; then echo "::error::Failed or cancelled: $bad"; exit 1; fi
+          echo "All good."

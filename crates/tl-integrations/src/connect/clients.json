@@ -3,5 +3,6 @@
   "gitlab": { "client_id": "" },
   "bitbucket": { "client_id": "", "client_secret": "" },
   "azure": { "client_id": "" },
-  "jira": { "client_id": "", "client_secret": "" }
+  "jira": { "client_id": "", "client_secret": "" },
+  "notion": { "client_id": "" }
 }

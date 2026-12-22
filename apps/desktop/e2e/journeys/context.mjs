@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CLI } from "../lib/fleet.mjs";
 import { fakeHome, homeOf, rulesRepo } from "../lib/rules.mjs";
+import { collectWithHooks, hooksDialog } from "../lib/outside.mjs";
 
 export { env } from "../lib/rules.mjs";
 
@@ -43,10 +44,17 @@ const hookOut = (command, input) =>
     child.stdin.end(input);
   });
 
+/** A sub-folder, a test that imports the area, and a personal file with a database host in it. */
+const AREA_FILES = {
+  "app/notification/templates/mail.py": "SUBJECT = \"Your parcel is on its way\"\n",
+  "tests/notification/test_outbox.py": "from app.notification.outbox import Outbox\n\n\ndef test_put():\n    assert Outbox().put({})[\"state\"] == \"waiting\"\n",
+  ".claude/CLAUDE.local.md": "# My local setup\n\n- Always connect to the reports database at db.internal.example:3306 before running the slow tests.\n- Use port 8010 for the local server.\n",
+};
+
 export default {
   "Brief an agent from the command line": async (t) => {
     fakeHome(homeOf(t.work, t.name));
-    await t.open(rulesRepo(t), { name: "rules" });
+    await t.open(rulesRepo(t, { files: AREA_FILES }), { name: "rules" });
     await t.step("threadline context for an area", async () => {
       const out = await tl(t, "context", "notification");
       for (const want of ["# Context: Notification (area)", "`.claude/skills/send-message/SKILL.md`", "Never call a provider from a request handler", "`docs/notification/usage.md` — Sending messages", "PAR-12 retry waiting messages", "applies everywhere"]) {
@@ -54,6 +62,20 @@ export default {
       }
       if (out.indexOf("send-message") > out.indexOf("applies everywhere")) throw new Error("the specific rule isn't first");
       if (out.includes("vault")) throw new Error("a folder nobody allowed is in the briefing");
+    });
+    await t.step("The team's rules lead, a personal file's connection details stay out", async () => {
+      const out = await tl(t, "context", "notification");
+      const [team, mine] = [out.indexOf("- `AGENTS.md`"), out.indexOf("- `.claude/CLAUDE.local.md`")];
+      if (team < 0 || mine < team) throw new Error(`the personal file comes before the team's:\n${out}`);
+      if (out.includes("db.internal.example") || !out.includes("Use port 8010 for the local server")) throw new Error(`the personal file's lines:\n${out}`);
+    });
+    await t.step("The area's layout and the docs its rules point to are in it", async () => {
+      const out = await tl(t, "context", "notification");
+      for (const want of ["## Structure\n- Sub-folders: `templates` (1)\n- Imported by: `main.py` (1)\n- Tests: `tests/notification` (1)", "`docs/conventions.md` — Conventions", "(`.claude/CLAUDE.md` points here)"]) {
+        if (!out.includes(want)) throw new Error(`missing "${want}" in:\n${out}`);
+      }
+      const loud = JSON.parse(await tl(t, "context", "NOTIFICATION", "--json")).result;
+      if (loud.target.kind !== "area" || loud.structure.length !== 3) throw new Error(JSON.stringify([loud.target, loud.structure]));
     });
     await t.step("An issue key, a path and a budget", async () => {
       const issue = JSON.parse(await tl(t, "context", "PAR-12", "--json")).result;
@@ -74,7 +96,7 @@ export default {
       if (!out.includes(`${f.id} Retry failed sends`) || !out.includes(`${f.id} checks — \`false\` failed`)) throw new Error(out);
     });
     await t.step("Work collected outside Threadline is in it", async () => {
-      await t.rpc("capture.set", { repo: t.repo, settings: { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 } });
+      await collectWithHooks(t, { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 });
       await t.rpc("capture.collect", { repo: t.repo });
       const out = await t.until(async () => {
         const text = await tl(t, "context", "PAR-12");
@@ -107,6 +129,10 @@ export default {
     let command;
     await t.step("Turn it on", async () => {
       await t.tap(toggle());
+      const dialog = hooksDialog(t);
+      await t.see(dialog.getByText(/context-hook claude_code/));
+      if (ours().length) throw new Error("the hook was written before anyone agreed");
+      await t.tap(dialog.getByRole("button", { name: "Add hooks" }));
       await t.see(/Claude Code: a session-start hook in .*settings\.json/);
       await t.see(/Codex: not on this Mac/);
       const now = JSON.parse(readFileSync(settings, "utf8"));

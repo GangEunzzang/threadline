@@ -23,6 +23,13 @@ describe("needOf", () => {
     expect(needOf(feature({ spec: "done", design: "done", build: "active" }))).toBeNull();
   });
 
+  it("doesn't say ready to ship while done-when items are open", () => {
+    useLang.getState().setPref("en");
+    const f = feature({ spec: "done", design: "skipped", build: "done", qa: "done", ship: "needs_you" });
+    f.stages[4] = { ...f.stages[4]!, note: "2 of 3 done-when items met", say: { code: "ship_unmet", vars: { met: "2", total: "3" } } };
+    expect(needOf(f)).toMatchObject({ kind: "decide", text: "2 of 3 done-when items met", action: "See what’s left", tab: "ship" });
+  });
+
   it("asks nothing more once the feature has landed, unless it changed again", () => {
     useLang.getState().setPref("en");
     const merged = { method: "merge", stale: false, merged_ms: null, closed: false } as unknown as FeatureView["shipped"];

@@ -1,6 +1,6 @@
 import type { LiveSession, WorkThread } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { collected, isSettled, liveOf, outsideRollUp, threadCounts, threadHas, threadMatches, threadTag } from "./model";
+import { collected, isSettled, liveOf, outsideRollUp, storedParts, threadCounts, threadHas, threadMatches, threadTag } from "./model";
 
 const NOW = 100 * 86_400_000;
 
@@ -11,16 +11,27 @@ function thread(over: Partial<WorkThread>): WorkThread {
 const session = (state: "working" | "waiting" | "done", live: boolean) => ({ id: state, agent: "claude_code", title: "go", branch: null, worktree: "/r", started_ms: 1, ended_ms: 2, state, live, detail: null, prompts: 1, files: 0, commits: [], backfilled: false });
 
 describe("collected threads", () => {
-  it("sorts into the same filters as features, keeping the last week in view", () => {
+  it("sorts into the same filters as features, and All holds every one of them", () => {
     const merged = thread({});
     const mergedOld = thread({ updated_ms: NOW - 9 * 86_400_000 });
     const review = thread({ state: "in_review", updated_ms: NOW - 20 * 86_400_000 });
     const waiting = thread({ state: "waiting" });
     const quietOld = thread({ state: "quiet", updated_ms: NOW - 10 * 86_400_000 });
-    expect([merged, mergedOld, review, waiting, quietOld].map((t) => threadMatches(t, "all", NOW))).toEqual([true, false, true, true, false]);
-    expect(threadMatches(waiting, "needs", NOW) && !threadMatches(review, "needs", NOW)).toBe(true);
-    expect(threadMatches(review, "review", NOW) && threadMatches(merged, "done", NOW) && threadMatches(mergedOld, "done", NOW) && isSettled(quietOld)).toBe(true);
-    expect(threadMatches(thread({ state: "working" }), "running", NOW)).toBe(true);
+    const all = [merged, mergedOld, review, waiting, quietOld, thread({ state: "working" })];
+    const count = (f: Parameters<typeof threadMatches>[1]) => all.filter((t) => threadMatches(t, f)).length;
+    expect(count("all")).toBe(all.length);
+    for (const f of ["needs", "running", "review", "done"] as const) expect(count(f)).toBeLessThanOrEqual(count("all"));
+    expect(count("done")).toBe(3);
+    expect(threadMatches(waiting, "needs") && !threadMatches(review, "needs")).toBe(true);
+    expect(threadMatches(review, "review") && threadMatches(merged, "done") && threadMatches(mergedOld, "done") && isSettled(quietOld)).toBe(true);
+    expect(threadMatches(thread({ state: "working" }), "running")).toBe(true);
+  });
+
+  it("says what is stored only from what the app data holds", () => {
+    const stored = { dir: "/d", sessions: 0, prompts: 0, bytes: 0 };
+    expect(storedParts({ stored, commits: 0, prs: 0, collected_ms: null })).toBeNull();
+    expect(storedParts({ stored: { ...stored, bytes: 2048 }, commits: 927, prs: 471, collected_ms: 5 })).toEqual({ commits: 927, prs: 471, sessions: 0, prompts: 0 });
+    expect(storedParts({ stored: { ...stored, sessions: 1, prompts: 2, bytes: 90 }, commits: 0, prs: 0, collected_ms: null })).toEqual({ commits: 0, prs: 0, sessions: 1, prompts: 2 });
   });
 
   it("leaves adopted threads to their features", () => {
