@@ -3,8 +3,13 @@ import type { CostGap } from "./CostGap";
 import type { CostSource } from "./CostSource";
 import type { FeatureId } from "./FeatureId";
 import type { RunPurpose } from "./RunPurpose";
+import type { SideKind } from "./SideKind";
 
-export type RunRecord = { feature: FeatureId, title: string, agent: string, purpose: RunPurpose, started_ms: number, duration_ms: number | null, cost_usd: number | null, ok: boolean | null, 
+export type RunRecord = { 
+/**
+ * None for a run that belongs to the repository, not to one feature.
+ */
+feature: FeatureId | null, title: string, agent: string, purpose: RunPurpose, started_ms: number, duration_ms: number | null, cost_usd: number | null, ok: boolean | null, 
 /**
  * The model the agent said it used, else the one picked for the run.
  */
@@ -16,4 +21,12 @@ gap: CostGap | null,
 /**
  * The run before it for the same step failed, so this one tries again.
  */
-retry: boolean, };
+retry: boolean, 
+/**
+ * What a run outside the spec, design and build steps was for.
+ */
+side: SideKind | null, 
+/**
+ * Threadline started it without being asked.
+ */
+auto: boolean, };

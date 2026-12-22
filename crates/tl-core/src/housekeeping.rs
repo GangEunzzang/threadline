@@ -21,7 +21,8 @@ pub struct WorktreeInfo {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct RunRecord {
-    pub feature: FeatureId,
+    /// None for a run that belongs to the repository, not to one feature.
+    pub feature: Option<FeatureId>,
     pub title: String,
     pub agent: String,
     pub purpose: RunPurpose,
@@ -51,6 +52,127 @@ pub struct RunRecord {
     /// The run before it for the same step failed, so this one tries again.
     #[serde(default)]
     pub retry: bool,
+    /// What a run outside the spec, design and build steps was for.
+    #[serde(default)]
+    pub side: Option<SideKind>,
+    /// Threadline started it without being asked.
+    #[serde(default)]
+    pub auto: bool,
+}
+
+/// What an agent run outside a feature's own steps was for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum SideKind {
+    /// Looking for clean-ups of the map and docs index.
+    Tidy,
+    RuleSummary,
+    RuleName,
+    ReportWording,
+    ReviewReply,
+    DocsAnswer,
+    DocsSort,
+}
+
+/// One agent run Threadline started outside a feature's event log, kept so its cost is counted and it can be seen.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SideRun {
+    pub id: String,
+    pub kind: SideKind,
+    #[serde(default)]
+    pub auto: bool,
+    #[serde(default)]
+    pub feature: Option<FeatureId>,
+    pub agent: String,
+    pub started_ms: i64,
+    #[serde(default)]
+    pub duration_ms: Option<u64>,
+    #[serde(default)]
+    pub cost_usd: Option<f64>,
+    #[serde(default)]
+    pub ok: Option<bool>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub input_tokens: Option<u64>,
+    #[serde(default)]
+    pub cached_input_tokens: Option<u64>,
+    #[serde(default)]
+    pub output_tokens: Option<u64>,
+}
+
+/// How many side runs are kept per repository.
+const SIDE_RUNS_KEPT: usize = 300;
+
+pub fn side_runs_from(stored: Option<&str>) -> Vec<SideRun> {
+    stored.and_then(|raw| serde_json::from_str(raw).ok()).unwrap_or_default()
+}
+
+/// The list as it is stored, oldest dropped past the limit.
+pub fn side_runs_stored(runs: &[SideRun]) -> String {
+    serde_json::to_string(&runs[runs.len().saturating_sub(SIDE_RUNS_KEPT)..]).unwrap_or_else(|_| "[]".into())
+}
+
+/// Side runs as ledger rows. `live` says whether a run without an end is still going; one that isn't was lost to a restart.
+pub fn side_records(runs: &[SideRun], title_of: impl Fn(&FeatureId) -> Option<String>, live: impl Fn(&str) -> bool, prices: &crate::cost::PriceTable) -> Vec<RunRecord> {
+    runs.iter()
+        .map(|s| {
+            let mut r = RunRecord {
+                feature: s.feature.clone(),
+                title: s.feature.as_ref().and_then(&title_of).unwrap_or_default(),
+                agent: s.agent.clone(),
+                purpose: RunPurpose::default(),
+                started_ms: s.started_ms,
+                duration_ms: s.duration_ms,
+                cost_usd: s.cost_usd,
+                ok: s.ok.or_else(|| (!live(&s.id)).then_some(false)),
+                model: s.model.clone(),
+                input_tokens: s.input_tokens,
+                cached_input_tokens: s.cached_input_tokens,
+                output_tokens: s.output_tokens,
+                cost_source: None,
+                gap: None,
+                retry: false,
+                side: Some(s.kind),
+                auto: s.auto,
+            };
+            settle(&mut r, prices);
+            r
+        })
+        .collect()
+}
+
+/// Fills in the cost from the price table when the agent gave none, and says why when there is none.
+fn settle(r: &mut RunRecord, prices: &crate::cost::PriceTable) {
+    use crate::cost::{CostGap, CostSource};
+    if r.cost_usd.is_some() {
+        r.cost_source = Some(CostSource::Agent);
+    } else if let (Some(model), Some(input), Some(output)) = (&r.model, r.input_tokens, r.output_tokens) {
+        r.cost_usd = prices.estimate(model, input, r.cached_input_tokens.unwrap_or(0), output);
+        r.cost_source = r.cost_usd.map(|_| CostSource::Table);
+    }
+    r.gap = if r.ok.is_none() {
+        Some(CostGap::Running)
+    } else if r.output_tokens.is_none() && r.cost_usd.is_none() {
+        Some(if crate::cost::reports_tokens(&r.agent) { CostGap::Ended } else { CostGap::NoTokens })
+    } else if r.cost_usd.is_none() {
+        Some(CostGap::NoPrice)
+    } else {
+        None
+    };
+}
+
+/// What a set of runs adds up to. Every screen that shows a run count or a cost shows these.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RunTotals {
+    pub runs: usize,
+    pub duration_ms: u64,
+    pub cost_usd: f64,
+}
+
+pub fn totals(runs: &[RunRecord]) -> RunTotals {
+    runs.iter().fold(RunTotals::default(), |t, r| RunTotals { runs: t.runs + 1, duration_ms: t.duration_ms + r.duration_ms.unwrap_or(0), cost_usd: t.cost_usd + r.cost_usd.unwrap_or(0.0) })
 }
 
 /// A feature has at most one doc draft at a time, so one key tracks it.
@@ -58,12 +180,11 @@ const DOCS_RUN: &str = "docs";
 
 /// Agent runs of one feature, oldest first, with what each used and cost. `drafting`: a doc draft is still going.
 pub fn runs_in(id: &FeatureId, title: &str, events: &[Event], drafting: bool, prices: &crate::cost::PriceTable) -> Vec<RunRecord> {
-    use crate::cost::{CostGap, CostSource};
     let mut out: Vec<RunRecord> = Vec::new();
     let mut open: HashMap<String, usize> = HashMap::new();
     let mut picked: HashMap<String, String> = HashMap::new();
     let record = |agent: &str, purpose: RunPurpose, at_ms: i64| RunRecord {
-        feature: id.clone(),
+        feature: Some(id.clone()),
         title: title.to_string(),
         agent: agent.to_string(),
         purpose,
@@ -78,6 +199,8 @@ pub fn runs_in(id: &FeatureId, title: &str, events: &[Event], drafting: bool, pr
         cost_source: None,
         gap: None,
         retry: false,
+        side: None,
+        auto: false,
     };
     for e in events {
         let at = |run_id: &crate::ids::RunId| open.get(&run_id.to_string()).copied();
@@ -108,6 +231,7 @@ pub fn runs_in(id: &FeatureId, title: &str, events: &[Event], drafting: bool, pr
                     r.output_tokens = Some(r.output_tokens.unwrap_or(0) + output_tokens);
                 }
             }
+            // A run that reported its end more than once counts once: the last report has the whole run's time and cost.
             EventKind::RunFinished { run_id, ok, duration_ms, cost_usd, .. } => {
                 if let Some(i) = at(run_id) {
                     out[i].ok = Some(*ok);
@@ -143,21 +267,7 @@ pub fn runs_in(id: &FeatureId, title: &str, events: &[Event], drafting: bool, pr
         }
     }
     for r in &mut out {
-        if r.cost_usd.is_some() {
-            r.cost_source = Some(CostSource::Agent);
-        } else if let (Some(model), Some(input), Some(output)) = (&r.model, r.input_tokens, r.output_tokens) {
-            r.cost_usd = prices.estimate(model, input, r.cached_input_tokens.unwrap_or(0), output);
-            r.cost_source = r.cost_usd.map(|_| CostSource::Table);
-        }
-        r.gap = if r.ok.is_none() {
-            Some(CostGap::Running)
-        } else if r.output_tokens.is_none() && r.cost_usd.is_none() {
-            Some(if crate::cost::reports_tokens(&r.agent) { CostGap::Ended } else { CostGap::NoTokens })
-        } else if r.cost_usd.is_none() {
-            Some(CostGap::NoPrice)
-        } else {
-            None
-        };
+        settle(r, prices);
     }
     out
 }
@@ -195,7 +305,8 @@ pub struct Finished {
     pub detail: String,
 }
 
-/// The work that ended in one feature's thread, oldest first. CI results repeat per poll, so only the latest per commit counts.
+/// The work that ended in one feature's thread, oldest first. CI results repeat per poll, so only the latest per commit counts,
+/// and a feature is built over several runs, so only its latest build counts.
 pub fn finished_in(id: &FeatureId, title: &str, events: &[Event]) -> Vec<Finished> {
     let mut purposes: HashMap<String, RunPurpose> = HashMap::new();
     let mut out: Vec<Finished> = Vec::new();
@@ -245,6 +356,12 @@ pub fn finished_in(id: &FeatureId, title: &str, events: &[Event]) -> Vec<Finishe
             _ => {}
         }
     }
+    let latest_build = out.iter().rposition(|f| f.kind == FinishedKind::Build);
+    let mut at = 0;
+    out.retain(|f| {
+        at += 1;
+        f.kind != FinishedKind::Build || Some(at - 1) == latest_build
+    });
     out
 }
 
@@ -294,6 +411,40 @@ mod tests {
         assert_eq!(got[3].gap, Some(CostGap::Ended));
         assert_eq!((got[4].gap, got[4].output_tokens), (Some(CostGap::NoPrice), Some(10)));
         assert_eq!(got[5].gap, Some(CostGap::Running));
+    }
+
+    #[test]
+    fn a_run_that_ended_more_than_once_is_one_run_at_its_last_cost() {
+        use crate::cost::PriceTable;
+        let id = FeatureId::from_number(1);
+        let run = |n| RunId::new(&id, n);
+        let start = |seq, n, purpose| ev(seq, EventKind::RunStarted { run_id: run(n), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "main".into(), purpose });
+        let end = |seq, n, ms, cost| ev(seq, EventKind::RunFinished { run_id: run(n), ok: true, summary: None, duration_ms: ms, cost_usd: Some(cost) });
+        let events = vec![
+            start(1, 1, RunPurpose::SpecReview),
+            end(2, 1, 117_000, 1.45),
+            start(3, 2, RunPurpose::Build),
+            end(4, 2, 150_000, 2.09),
+            start(5, 3, RunPurpose::Build),
+            end(6, 3, 19_000, 2.40),
+            end(7, 3, 51_000, 2.46),
+            end(8, 3, 76_000, 2.63),
+        ];
+        let sum = totals(&runs_in(&id, "Orders", &events, false, &PriceTable::standard()));
+        assert_eq!((sum.runs, sum.duration_ms), (3, 343_000));
+        assert!((sum.cost_usd - 6.17).abs() < 1e-9, "{}", sum.cost_usd);
+        let done = finished_in(&id, "Orders", &events);
+        assert_eq!(done.iter().map(|f| (f.kind, f.key.as_str())).collect::<Vec<_>>(), vec![(FinishedKind::Build, "FEAT-1#8")], "one build entry for the feature");
+    }
+
+    #[test]
+    fn side_runs_are_ledger_rows_and_a_lost_one_has_ended() {
+        use crate::cost::{CostGap, PriceTable};
+        let side = |id: &str, ok: Option<bool>, cost| SideRun { id: id.into(), kind: SideKind::Tidy, auto: true, feature: None, agent: "claude_code".into(), started_ms: 5, duration_ms: ok.map(|_| 900), cost_usd: cost, ok, model: None, input_tokens: None, cached_input_tokens: None, output_tokens: None };
+        let got = side_records(&[side("a", Some(true), Some(0.31)), side("b", None, None), side("c", None, None)], |_| None, |id| id == "b", &PriceTable::standard());
+        assert_eq!(got.iter().map(|r| (r.side, r.auto, r.ok)).collect::<Vec<_>>(), vec![(Some(SideKind::Tidy), true, Some(true)), (Some(SideKind::Tidy), true, None), (Some(SideKind::Tidy), true, Some(false))]);
+        assert_eq!(got[1].gap, Some(CostGap::Running));
+        assert!((totals(&got).cost_usd - 0.31).abs() < 1e-9);
     }
 
     #[test]
