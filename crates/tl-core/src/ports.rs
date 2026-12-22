@@ -922,6 +922,14 @@ pub trait DocFiles: Send + Sync {
     fn rule_children(&self, _path: &str) -> Vec<String> {
         Vec::new()
     }
+    /// When each of `paths` was last committed, however long ago. Paths changed since, untracked or outside git are left out.
+    fn committed_ms(&self, _root: &Path, _paths: &[String]) -> std::collections::HashMap<String, i64> {
+        Default::default()
+    }
+    /// The source files among `files` whose text has one of `needles`.
+    fn files_naming(&self, _root: &Path, _files: &[String], _needles: &[String]) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// Full text of a repository's docs and code in passages, kept on this Mac for questions asked of them.

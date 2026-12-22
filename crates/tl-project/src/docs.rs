@@ -9,6 +9,11 @@ use tl_core::{t, ScanScope};
 
 const MAX_DOCS: usize = 2_000;
 const MAX_TEXT: u64 = 2 * 1024 * 1024;
+const MAX_DATED: usize = 200;
+const MAX_SEARCHED: usize = 20_000;
+const MAX_SOURCE: u64 = 512 * 1024;
+const WORKERS: usize = 8;
+const SOURCE_EXT: &[&str] = &["py", "ts", "tsx", "js", "jsx", "mjs", "cjs", "go", "rs", "java", "kt", "kts", "rb", "php", "cs", "swift", "scala", "vue", "svelte", "dart", "ex", "exs"];
 const MAX_IMAGE: u64 = 10 * 1024 * 1024;
 
 pub struct LocalDocs {
@@ -22,7 +27,40 @@ impl LocalDocs {
 
     /// A doc's file, with `threadline/…` ones looked up where the record is kept.
     fn at(&self, root: &Path, path: &str) -> std::path::PathBuf {
+        if tl_core::notion::is_notion_path(path) {
+            let kept_here = self.records.private_root(root).join(path);
+            if kept_here.is_file() {
+                return kept_here;
+            }
+        }
         if tl_core::record::is_record_path(path) { self.records.path(root, path) } else { root.join(path) }
+    }
+
+    /// Notion pages read in as docs. They stay on this Mac unless the person keeps them in the repository.
+    fn notion_docs(&self, root: &Path) -> Vec<DocEntry> {
+        let mut out: Vec<DocEntry> = Vec::new();
+        for dir in [self.records.private_root(root).join(tl_core::notion::DIR), self.records.path(root, tl_core::notion::DIR)] {
+            for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+                let file = entry.path();
+                let rel = format!("{}/{}", tl_core::notion::DIR, entry.file_name().to_string_lossy());
+                if !tl_core::notion::is_notion_path(&rel) || out.iter().any(|d| d.path == rel) {
+                    continue;
+                }
+                let Ok(text) = fs::read_to_string(&file) else { continue };
+                let changed_ms = fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64);
+                out.push(DocEntry { title: title_with(&rel, &text, None), path: rel, changed_ms, ..DocEntry::default() });
+            }
+        }
+        out
+    }
+
+    /// The index entries of Notion pages kept on this Mac only, which never go into the repository's `docs.json`.
+    fn notion_index(&self, root: &Path) -> std::path::PathBuf {
+        self.records.private_root(root).join(tl_core::notion::DIR).join("index.json")
+    }
+
+    fn kept_here(&self, root: &Path, path: &str) -> bool {
+        tl_core::notion::is_notion_path(path) && !root.join(path).is_file()
     }
 }
 
@@ -198,6 +236,11 @@ impl DocFiles for LocalDocs {
                 }
             }
         }
+        for d in self.notion_docs(root) {
+            if !docs.iter().any(|x| x.path == d.path) {
+                docs.push(d);
+            }
+        }
         docs.sort_by(|a, b| a.path.cmp(&b.path));
         docs
     }
@@ -321,6 +364,55 @@ impl DocFiles for LocalDocs {
         fs::read_to_string(path).ok().map(|text| tl_core::rules::FileText { text, changed_ms })
     }
 
+    fn committed_ms(&self, root: &Path, paths: &[String]) -> std::collections::HashMap<String, i64> {
+        let dirty = dirty_paths(root);
+        let clean: Vec<&String> = paths.iter().filter(|p| !dirty.contains(*p)).take(MAX_DATED).collect();
+        let found = std::sync::Mutex::new(std::collections::HashMap::new());
+        std::thread::scope(|scope| {
+            for part in clean.chunks(clean.len().div_ceil(WORKERS).max(1)) {
+                let found = &found;
+                scope.spawn(move || {
+                    for p in part {
+                        let at = git_out(root, &["log", "-1", "--format=%ct", "--", p.as_str()]).and_then(|o| o.trim().parse::<i64>().ok());
+                        if let (Some(at), Ok(mut f)) = (at, found.lock()) {
+                            f.insert((*p).clone(), at * 1000);
+                        }
+                    }
+                });
+            }
+        });
+        found.into_inner().unwrap_or_default()
+    }
+
+    fn files_naming(&self, root: &Path, files: &[String], needles: &[String]) -> Vec<String> {
+        if needles.is_empty() {
+            return Vec::new();
+        }
+        let code: Vec<&String> = files.iter().filter(|f| f.rsplit_once('.').is_some_and(|(_, e)| SOURCE_EXT.contains(&e.to_ascii_lowercase().as_str()))).take(MAX_SEARCHED).collect();
+        let found = std::sync::Mutex::new(Vec::new());
+        std::thread::scope(|scope| {
+            for part in code.chunks(code.len().div_ceil(WORKERS).max(1)) {
+                let found = &found;
+                scope.spawn(move || {
+                    for f in part {
+                        let file = root.join(f.as_str());
+                        let small = fs::metadata(&file).is_ok_and(|m| m.len() <= MAX_SOURCE);
+                        if small
+                            && let Ok(text) = fs::read_to_string(&file)
+                            && needles.iter().any(|n| text.contains(n.as_str()))
+                            && let Ok(mut out) = found.lock()
+                        {
+                            out.push((*f).clone());
+                        }
+                    }
+                });
+            }
+        });
+        let mut out = found.into_inner().unwrap_or_default();
+        out.sort();
+        out
+    }
+
     fn rule_children(&self, path: &str) -> Vec<String> {
         let mut names: Vec<String> = fs::read_dir(path).map(|d| d.flatten().filter(|e| e.path().is_file()).map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
         names.sort();
@@ -332,16 +424,27 @@ impl DocFiles for LocalDocs {
     }
 
     fn load_index(&self, root: &Path) -> Option<DocIndex> {
-        serde_json::from_str(&fs::read_to_string(self.records.path(root, INDEX)).ok()?).ok()
+        let mut index: DocIndex = serde_json::from_str(&fs::read_to_string(self.records.path(root, INDEX)).ok()?).ok()?;
+        if let Some(here) = fs::read_to_string(self.notion_index(root)).ok().and_then(|t| serde_json::from_str::<DocIndex>(&t).ok()) {
+            index.docs.extend(here.docs.into_iter().filter(|e| self.kept_here(root, &e.path)));
+            index.docs.sort_by(|a, b| a.path.cmp(&b.path));
+        }
+        Some(index)
     }
 
     fn save_index(&self, root: &Path, index: &DocIndex) -> PortResult<()> {
-        let file = self.records.path(root, INDEX);
-        if let Some(dir) = file.parent() {
-            fs::create_dir_all(dir).map_err(|e| PortError(e.to_string()))?;
+        let (here, shared): (Vec<_>, Vec<_>) = index.docs.iter().cloned().partition(|e| self.kept_here(root, &e.path));
+        let write = |file: std::path::PathBuf, index: &DocIndex| {
+            if let Some(dir) = file.parent() {
+                fs::create_dir_all(dir).map_err(|e| PortError(e.to_string()))?;
+            }
+            let text = serde_json::to_string_pretty(index).map_err(|e| PortError(e.to_string()))?;
+            fs::write(file, text + "\n").map_err(|e| PortError(e.to_string()))
+        };
+        if !here.is_empty() || self.notion_index(root).is_file() {
+            write(self.notion_index(root), &DocIndex { docs: here })?;
         }
-        let text = serde_json::to_string_pretty(index).map_err(|e| PortError(e.to_string()))?;
-        fs::write(file, text + "\n").map_err(|e| PortError(e.to_string()))
+        write(self.records.path(root, INDEX), &DocIndex { docs: shared })
     }
 }
 
@@ -396,6 +499,30 @@ mod tests {
         assert_eq!(at("README.md"), Some(1_700_000_000_000));
         assert_eq!(at("docs/guide.md"), Some(1_700_086_400_000));
         assert!(at("docs/draft.md").is_some_and(|t| t > 1_700_086_400_000), "not committed yet, so the file's own time");
+
+        fs::create_dir_all(d.join("app/orders")).expect("dirs");
+        fs::create_dir_all(d.join("api")).expect("dirs");
+        fs::write(d.join(".rules.md"), "- Keep handlers thin\n").expect("w");
+        fs::write(d.join("app/orders/service.py"), "def total():\n    return 0\n").expect("w");
+        fs::write(d.join("api/routes.py"), "from app.orders.service import total\n").expect("w");
+        fs::write(d.join("api/health.py"), "def ok():\n    return True\n").expect("w");
+        fs::write(d.join("api/notes.md"), "See app/orders for totals.\n").expect("w");
+        git(&["add", "-A"], "");
+        git(&["commit", "-q", "-m", "three"], "1700172800 +0000");
+        for n in 0..3 {
+            git(&["commit", "-q", "--allow-empty", "-m", &format!("later {n}")], "1700259200 +0000");
+        }
+        fs::write(d.join("docs/guide.md"), "Intro, once more\n").expect("w");
+        fs::write(d.join("docs/fresh.md"), "# Fresh\n").expect("w");
+        let paths: Vec<String> = [".rules.md", "README.md", "docs/guide.md", "docs/fresh.md", "nowhere.md"].iter().map(|s| s.to_string()).collect();
+        let committed = LocalDocs::default().committed_ms(&d, &paths);
+        assert_eq!(committed.get(".rules.md"), Some(&1_700_172_800_000), "the commit, however old the file on disk is");
+        assert_eq!(committed.get("README.md"), Some(&1_700_000_000_000));
+        assert_eq!(committed.len(), 2, "changed, untracked and missing files have no commit time: {committed:?}");
+
+        let files: Vec<String> = ["app/orders/service.py", "api/routes.py", "api/health.py", "api/notes.md"].iter().map(|s| s.to_string()).collect();
+        let needles = tl_core::context::import_needles(&["app/orders".to_string()]);
+        assert_eq!(LocalDocs::default().files_naming(&d, &files, &needles), vec!["api/routes.py"], "source files only");
         let _ = fs::remove_dir_all(&d);
     }
 

@@ -3,6 +3,7 @@ import { Button, Icon, StateCard } from "@threadline/ui";
 import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 import { useHookConsent } from "../../../entities/term-agent";
 import { useT } from "../../../shared/i18n";
+import { useMachine } from "../../../shared/machine";
 import { Notice } from "../../../shared/Notice";
 import { useRoute } from "../../../shared/route";
 import { ScreenHeader } from "../../../shared/ScreenHeader";
@@ -13,7 +14,7 @@ import { planContextHook, suggestCheck, useContextHook, useEnforce, useEnforceAc
 import { CheckEditor, CorrectionCard, EnforcedPanel, type EnforceActions, type EnforceRule, type OpenEditor } from "./Enforce";
 import { checkFor, checksFor, draftFor, ordered } from "./enforceModel";
 import { enforceText } from "./enforceText";
-import { appliesTo, fileName, groups, inRepo, needsStarter, pairs, type Group } from "./model";
+import { appliesTo, fileName, groups, inRepo, loadedInRuns, needsStarter, pairs, type Group } from "./model";
 import styles from "./Rules.module.css";
 import { text } from "./text";
 
@@ -40,6 +41,7 @@ function Row({ file, tag, enforced = 0, onOpen }: { file: RuleFile; tag?: string
   const t = useT(text);
   const te = useT(enforceText);
   const lines = file.rules.length > 0 ? file.rules.slice(0, 4).join(" · ") : file.summary;
+  const loaded = loadedInRuns(file, useMachine().data?.prefs.user_tools);
   return (
     <li>
       <button className={styles.row} onClick={() => onOpen(file.path)} title={file.path}>
@@ -47,6 +49,11 @@ function Row({ file, tag, enforced = 0, onOpen }: { file: RuleFile; tag?: string
           <span className={styles.fileTitle}>
             <span className={styles.ellipsis}>{file.title}</span>
             {tag && <span className={styles.tag}>{tag}</span>}
+            {!loaded && (
+              <span className={styles.tag} title={file.kind === "instructions" || file.kind === "linked" ? t("notInRunsHelp") : t("notInRunsTools")}>
+                {t("notInRuns")}
+              </span>
+            )}
             {enforced > 0 && (
               <span className={styles.tag}>
                 <span className={styles.dotOk} aria-hidden />
@@ -495,6 +502,7 @@ function Detail({ repo, view, file, actions, enforce, onEnforce, onOpen }: { rep
   );
   const kind = file.kind === "instructions" ? t("kindInstructions") : file.kind === "skill" ? t("kindSkill") : file.kind === "agent" ? t("kindAgent") : file.kind === "command" ? t("kindCommand") : t("kindLinked");
   const summarising = view.summarising.includes(file.path) || actions.summarise.isPending;
+  const loaded = loadedInRuns(file, useMachine().data?.prefs.user_tools);
   return (
     <div className={styles.detail}>
       <div className={styles.docGrid}>
@@ -539,6 +547,15 @@ function Detail({ repo, view, file, actions, enforce, onEnforce, onOpen }: { rep
             <span className={styles.propLabel}>{t("applies")}</span>
             <Applies file={file} max={12} />
           </div>
+          {!loaded && (
+            <div className={styles.propBlock}>
+              <span className={styles.propLabel}>{t("inRuns")}</span>
+              <span className={styles.propText}>{file.kind === "instructions" || file.kind === "linked" ? t("notInRunsHelp") : t("notInRunsTools")}</span>
+              <button className={styles.railAction} onClick={() => go({ name: "agent-tools" })}>
+                {t("agentTools")}
+              </button>
+            </div>
+          )}
           {file.summary && (
             <div className={styles.propBlock}>
               <span className={styles.propLabel}>{t("summary")}</span>
@@ -654,7 +671,7 @@ export function RulesScreen({ repo, file }: { repo: RepoInfo; file?: string }) {
           <Overview repo={repo} view={view} actions={actions} enforce={enforce.data} enforceActions={enforceActions} onEdit={setEditing} onEnforce={enforceRule} onOpen={open} />
         )}
       </div>
-      {editing && <CheckEditor key={editing.id || editing.rule} initial={editing} actions={enforceActions} onClose={() => setEditing(null)} />}
+      {editing && <CheckEditor key={editing.id || editing.rule} initial={editing} repo={repo.path} view={enforce.data} actions={enforceActions} onClose={() => setEditing(null)} />}
     </>
   );
 }

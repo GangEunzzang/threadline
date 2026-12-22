@@ -395,7 +395,7 @@ pub fn plain(line: &str) -> String {
         rest = &rest[end + 1..];
     }
     out.push_str(rest);
-    out.replace("**", "").replace("__", "").replace('`', "")
+    out.split('`').enumerate().map(|(i, part)| if i % 2 == 1 { part.to_string() } else { part.replace("**", "").replace("__", "") }).collect()
 }
 
 fn snippet(line: &str, query: &str) -> String {

@@ -21,13 +21,14 @@ import { DocMarkdown, type DocContext } from "./DocMarkdown";
 import { DocsHealth } from "./DocsHealth";
 import { DocsNav, type NavMode } from "./DocsNav";
 import { useKindLabel } from "./kinds";
+import { isNotionDoc, NotionDocCard, NotionPane, useNotion } from "../../shared/notion";
 import { band, byKind, byPurpose, changeKey, docBody, filterDocs, isWikiPath, openChanges, withTitle, type DocFilter } from "./model";
 import { usePurposeLabel } from "./purposes";
 import styles from "./Docs.module.css";
 
 const text: Dict<
   | "docs" | "search" | "searchLabel" | "clear" | "setup" | "reload" | "loadFailed" | "loadFailedTitle" | "pick" | "missing" | "accepted" | "open" | "dismissed" | "undo" | "otherChanges" | "change"
-  | "startTitle" | "startHelp" | "startDraft" | "startSetup" | "health" | "total" | "totalOne" | "dupesOne" | "stale" | "unsorted" | "dupes" | "uncovered" | "metaHidden" | "metaShown" | "showAll"
+  | "notion" | "startTitle" | "startHelp" | "startDraft" | "startSetup" | "health" | "total" | "totalOne" | "dupesOne" | "stale" | "unsorted" | "dupes" | "uncovered" | "metaHidden" | "metaShown" | "showAll"
   | "pinsStale" | "pinsStaleOne" | "generatedTag" | "generatedTagHelp" | "score" | "scoreLabel" | "part_coverage" | "part_freshness" | "part_links" | "part_duplicates" | "part_orphans" | "byPurpose"
   | "exportSite" | "askDocs" | "wikiSaved" | "wikiTitle" | "wikiBody" | "wikiBodyTour" | "wikiDraft" | "wikiRedraft" | "wikiDrafting" | "byWiki" | "closePeek"
   | "modes" | "byType" | "bySite" | "byFolder" | "staleTitle" | "staleBody" | "staleBodyOne" | "staleBodyLater" | "draftUpdate" | "markReviewed" | "updating" | "stop" | "dupOf" | "openDup" | "inRules" | "andMore" | "sortAgent" | "sorting" | "starterReady" | "starterReadyBody" | "starterReadyBodyOne" | "starterDrafting" | "starterDraftingBody"
@@ -55,6 +56,7 @@ const text: Dict<
     startDraft: "Draft starter docs",
     startSetup: "Choose folders",
     health: "Docs health",
+    notion: "Notion",
     total: "{n} docs",
     totalOne: "1 doc",
     dupesOne: "1 looks like a duplicate",
@@ -134,6 +136,7 @@ const text: Dict<
     startDraft: "시작 문서 만들기",
     startSetup: "폴더 고르기",
     health: "문서 상태",
+    notion: "Notion",
     total: "문서 {n}개",
     totalOne: "문서 1개",
     dupesOne: "중복으로 보임 1",
@@ -285,7 +288,7 @@ function StaleCard({ doc, drafting, busy, onUpdate, onReviewed, onStop }: { doc:
   );
 }
 
-export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q }: { repo: RepoInfo; path?: string; anchor?: string; view?: "health" | "ask"; q?: string }) {
+export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q }: { repo: RepoInfo; path?: string; anchor?: string; view?: "health" | "ask" | "notion"; q?: string }) {
   const t = useT(text);
   const kindLabel = useKindLabel();
   const purposeLabel = usePurposeLabel();
@@ -324,6 +327,8 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   const purposes = useMemo(() => byPurpose(visible), [visible]);
   const score = docs.data?.score ?? null;
   const showHealth = view === "health" && !!score;
+  const showNotion = view === "notion";
+  const notion = useNotion(repo.path, showNotion || all.some((d) => isNotionDoc(d.path)));
   const navMode: NavMode = (mode === "site" && !site) || (mode === "wiki" && wiki.length === 0) ? "type" : mode;
   const setMode = (m: NavMode) => {
     localStorage.setItem(MODE, m);
@@ -605,6 +610,10 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               {t("uncovered", { n: health.screens_without_docs, total: health.screens })}
             </button>
           )}
+          <button className={styles.stripItem} aria-pressed={showNotion} onClick={() => go(showNotion ? { name: "docs", path: path ?? undefined } : { name: "docs", path: path ?? undefined, view: "notion" })}>
+            <Icon name="globe" size={12} />
+            {t("notion")}
+          </button>
           <span className={styles.stripSpacer} />
           <button className={styles.stripItem} aria-pressed={view === "ask"} onClick={() => go(view === "ask" ? { name: "docs", path: path ?? undefined } : { name: "docs", path: path ?? undefined, view: "ask" })}>
             <Icon name="help" size={12} />
@@ -674,7 +683,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               wiki={wiki}
               docs={visible}
               kindLabel={(k) => kindLabel(k)}
-              selected={showHealth || view === "ask" ? null : path}
+              selected={showHealth || showNotion || view === "ask" ? null : path}
               pending={pending}
               drafts={drafts}
               sources={docs.data?.sources ?? []}
@@ -692,7 +701,9 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
             />
           </aside>
           <div ref={paneRef} className={styles.main}>
-            {view === "ask" ? (
+            {showNotion ? (
+              <NotionPane repo={repo.path} />
+            ) : view === "ask" ? (
               <Ask repo={repo.path} question={q} agentName={agentName} onOpenDoc={(p, a) => (open(p), setAnchor(a))} onSetUp={() => go({ name: "agents" })} />
             ) : showHealth && score ? (
               <>
@@ -720,6 +731,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                   <div className={styles.docMeta}>
                     <code className={styles.docPath}>{path}</code>
                     {entry && <span className={styles.kindTag}>{entry.placed === "guess" ? kindLabel("unsorted") : kindLabel(entry.kind, 1)}</span>}
+                    {isNotionDoc(path) && <span className={styles.kindTag}>Notion</span>}
                     {(entry?.generated || (!entry && wikiPage)) && (
                       <span className={styles.kindTag} title={t("generatedTagHelp")}>
                         <Icon name="rotate" size={12} />
@@ -738,6 +750,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                     )}
                   </div>
                 )}
+                {path && !change && <NotionDocCard view={notion.data} path={path} />}
                 {entry && !change && <StaleCard doc={entry} drafting={updating} busy={actions.update.isPending || actions.reviewed.isPending} onUpdate={() => actions.update.mutate(entry.path)} onReviewed={() => actions.reviewed.mutate(entry.path)} onStop={() => updating && stop.mutate(updating.feature)} />}
                 {wikiPage && !wikiPage.by_hand && !change && (!wikiPage.has_prose || wikiPage.drafting) && (
                   <section className={styles.callout} aria-label={t("wikiTitle")}>

@@ -21,6 +21,7 @@ pub mod resources;
 pub mod housekeeping;
 pub mod issues;
 pub mod links;
+pub mod notion;
 pub mod map;
 pub mod projects;
 pub mod orchestration;
@@ -114,6 +115,8 @@ struct Inner {
     doc_drafts: Mutex<HashMap<FeatureId, Option<Box<dyn RunHandle>>>>,
     /// The docs index, kept until HEAD, a doc, the map or the features change.
     docs_cache: Mutex<Option<docs::DocsCache>>,
+    /// Counts every time the docs were told to be read again, so an index built from an older listing is never kept.
+    docs_gen: std::sync::atomic::AtomicU64,
     /// An agent is sorting docs no rule could place.
     docs_sorting: Mutex<bool>,
     /// Questions asked of the docs and code, newest last.
@@ -229,6 +232,7 @@ impl App {
                 builds: Mutex::new(HashMap::new()),
                 doc_drafts: Mutex::new(HashMap::new()),
                 docs_cache: Mutex::new(None),
+                docs_gen: std::sync::atomic::AtomicU64::new(0),
                 docs_sorting: Mutex::new(false),
                 doc_asks: Mutex::new(Default::default()),
                 reference: Mutex::new(Default::default()),

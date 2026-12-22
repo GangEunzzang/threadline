@@ -1,6 +1,6 @@
 import type { RuleFile, RuleFinding, RulesView } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { appliesTo, fileName, groups, inRepo, needsStarter, pairs } from "./model";
+import { appliesTo, fileName, groups, inRepo, loadedInRuns, needsStarter, pairs } from "./model";
 
 const file = (path: string, more: Partial<RuleFile> = {}): RuleFile => ({
   path,
@@ -16,6 +16,7 @@ const file = (path: string, more: Partial<RuleFile> = {}): RuleFile => ({
   changed_ms: null,
   applies: [],
   scoped: false,
+  mentions: [],
   areas: [],
   agent: "Any agent",
   in_docs: true,
@@ -45,12 +46,23 @@ describe("rules model", () => {
     ]);
   });
 
-  it("shows areas before paths and counts the rest", () => {
-    const a = appliesTo(file("x", { areas: ["Checkout"], applies: ["src/cart/", "src/pay/", "docs/"] }));
-    expect(a.shown.map((s) => s.label)).toEqual(["Checkout", "src/cart/", "src/pay/"]);
+  it("shows only a declared scope: what a file mentions doesn't narrow where it applies", () => {
+    expect(appliesTo(file(".claude/CLAUDE.md", { areas: ["Notification"], mentions: ["docs/", "tests/layout_test.py"] })).shown).toEqual([]);
+    const a = appliesTo(file(".cursor/rules/cart.mdc", { scoped: true, areas: ["Checkout"], applies: ["src/cart/", "src/pay/", "docs/"] }));
+    expect(a.shown.map((s) => s.label)).toEqual(["src/cart/", "src/pay/", "docs/"]);
     expect(a.more).toBe(1);
     expect(appliesTo(file("x")).shown).toEqual([]);
+    expect(appliesTo(file(".claude/skills/send/SKILL.md", { kind: "skill", areas: ["Notification"], mentions: ["app/notification/outbox.py"] })).shown.map((s) => s.label)).toEqual(["Notification"]);
     expect(appliesTo(file("mobile/CLAUDE.md", { scoped: true, areas: ["Reports"], applies: ["mobile/"] })).shown.map((s) => s.label)).toEqual(["mobile/", "Reports"]);
+  });
+
+  it("knows which user-level files Threadline's own runs load", () => {
+    const global = file("~/.claude/CLAUDE.md", { layer: "global" });
+    const skill = file("~/.claude/skills/ship/SKILL.md", { layer: "global", kind: "skill" });
+    expect([loadedInRuns(global, "tools"), loadedInRuns(global, "off"), loadedInRuns(global, "all"), loadedInRuns(global, undefined)]).toEqual([false, false, true, true]);
+    expect([loadedInRuns(skill, "tools"), loadedInRuns(skill, "off"), loadedInRuns(skill, "all")]).toEqual([true, false, true]);
+    expect(loadedInRuns(file("AGENTS.md"), "off")).toBe(true);
+    expect(loadedInRuns(file("~/.codex/AGENTS.md", { layer: "global" }), "off")).toBe(true);
   });
 
   it("offers a starter only when the repository has no instruction file of its own", () => {

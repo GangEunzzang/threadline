@@ -5,7 +5,11 @@ import type { BriefItem } from "./BriefItem";
 import type { BriefRule } from "./BriefRule";
 import type { Target } from "./Target";
 
-export type Briefing = { query: string, target: Target, rules: Array<BriefRule>, docs: Array<BriefDoc>, changes: Array<BriefChange>, 
+export type Briefing = { query: string, target: Target, rules: Array<BriefRule>, 
+/**
+ * How the place is laid out: its folders, the code that imports it and where its tests are.
+ */
+structure: Array<string>, docs: Array<BriefDoc>, changes: Array<BriefChange>, 
 /**
  * Work collected from sessions, commits and pull requests outside Threadline, when the repository collects it.
  */

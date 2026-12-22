@@ -22,6 +22,7 @@ mod remote;
 mod report;
 mod plugins;
 mod notify;
+mod notion;
 mod prices;
 mod pings;
 mod monitor;

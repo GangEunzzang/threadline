@@ -26,4 +26,8 @@ naming: Array<string>,
 /**
  * This copy of Threadline has a command-line tool for the hooks to call.
  */
-ready: boolean, };
+ready: boolean, 
+/**
+ * A change that adds fewer lines of code than this is never measured by a comment-share check.
+ */
+density_min: number, };

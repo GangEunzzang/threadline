@@ -117,6 +117,7 @@ li[aria-expanded="false"] > .folder .chev { transform: none; }
 .areaHead { padding: 8px 8px 2px 26px; font-size: var(--tl-size-micro); font-weight: var(--tl-weight-medium); color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .navSection > div > [role="group"] .docItem, .navSection > div > [role="group"] + [role="group"] { margin-left: 0; }
 .navSection > div .docItem { padding-left: 26px; }
+.fromTag { flex: none; display: grid; place-items: center; width: 14px; height: 14px; border-radius: var(--tl-radius-sm); background: var(--tl-sunken); color: var(--tl-muted); font-size: 9px; font-weight: var(--tl-weight-strong); line-height: 1; }
 .staleDot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--tl-you); margin-right: 2px; }
 
 .docGrid { display: flex; align-items: flex-start; gap: 8px; max-width: 1080px; margin: 0 auto; padding-right: 20px; }
