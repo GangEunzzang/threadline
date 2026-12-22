@@ -193,6 +193,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- **The doc editor in the app's own window (WebKit)**: opening the editor no longer throws "Applying a mismatched transaction" (taking focus changes the selection in WebKit, and the caret was then placed with a transaction made before that), and leaving the editor with Esc or Done now waits for a save that was still on its way, so a late save can no longer land after the page went back to reading and get mixed into the next change, such as a ticked to-do.
 - **A pin or filing made while Docs was reading is kept.** Docs saves its index by itself when the code moves; a reading that began before you pinned a paragraph could finish after and write the index without the pin. It now leaves the file alone when it changed underneath it.
 - **Trying an agent entry is on the run ledger.** **Try it on a sample** in Settings → Agents starts a real agent run; with a repository open it is now listed on Agents under Recent runs as "Trying an agent entry", with its time and cost.
 - **A command that has just ended has all of its output.** A check or preview command was reported finished the moment its process exited, while its last lines were still in the pipe, so reading it right then could miss them. It is finished once the output is read (or half a second later, when a helper it left behind keeps the pipe open).
