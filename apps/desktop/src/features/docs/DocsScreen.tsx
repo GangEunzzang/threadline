@@ -25,6 +25,8 @@ import { useKindLabel } from "./kinds";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useQueryClient } from "@tanstack/react-query";
 import { isNotionDoc, NotionDocCard, NotionIssueCard, notionKeys, useNotion, useNotionActions, useNotionAutoSync, useNotionPage } from "../../shared/notion";
+import { useConfluence, useConfluenceActions, useConfluenceAutoSync } from "../../shared/confluence";
+import { ConfluencePageView, ConfluenceTree } from "./confluence/ConfluencePageView";
 import { NewPage, type NewPageMode } from "./NewPage";
 import { isRecent, relativeTime } from "../../shared/time";
 import { NotionDatabasePage, NotionPageView } from "./page/NotionPageView";
@@ -45,6 +47,7 @@ const text: Dict<
   | "notion" | "startTitle" | "startHelp" | "startDraft" | "startSetup" | "health" | "total" | "totalOne" | "dupesOne" | "stale" | "unsorted" | "dupes" | "uncovered" | "metaHidden" | "metaShown" | "showAll"
   | "pinsStale" | "pinsStaleOne" | "generatedTag" | "generatedTagHelp" | "score" | "scoreLabel" | "part_coverage" | "part_freshness" | "part_links" | "part_duplicates" | "part_orphans" | "byPurpose"
   | "exportSite" | "askDocs" | "wikiSaved" | "wikiTitle" | "wikiBody" | "wikiBodyTour" | "wikiDraft" | "wikiRedraft" | "wikiDrafting" | "byWiki" | "closePeek"
+  | "confluenceLine" | "confluenceLineOne" | "confluenceSyncNow" | "confluenceReading" | "confluenceConnect" | "confluenceNeeds" | "confluenceOpen"
   | "newPage" | "moveToNotion" | "copyToRepo" | "notionLine" | "notionLineOne" | "notionSyncNow" | "notionReading" | "notionConnect" | "notionNeeds" | "notionOpen"
   | "notionSyncing" | "notionSynced" | "notionWaiting" | "notionEdited" | "justNow" | "tryAgain" | "done"
   | "edit" | "draftFound" | "draftRestore" | "draftDiscard" | "taskFailed"
@@ -85,6 +88,13 @@ const text: Dict<
     notionLine: "Notion · {n} pages · Synced {when}",
     notionLineOne: "Notion · 1 page · Synced {when}",
     notionSyncNow: "Sync now",
+    confluenceLine: "Confluence · {n} pages · Synced {when}",
+    confluenceLineOne: "Confluence · 1 page · Synced {when}",
+    confluenceSyncNow: "Sync Confluence",
+    confluenceReading: "Confluence · Reading…",
+    confluenceConnect: "Connect Confluence",
+    confluenceNeeds: "Confluence needs a look",
+    confluenceOpen: "Open Settings → Confluence",
     notionReading: "Notion · Syncing…",
     notionConnect: "Connect Notion",
     notionNeeds: "Notion needs a look",
@@ -191,6 +201,13 @@ const text: Dict<
     notionLine: "Notion · 문서 {n}개 · {when} 동기화",
     notionLineOne: "Notion · 문서 1개 · {when} 동기화",
     notionSyncNow: "지금 동기화",
+    confluenceLine: "Confluence · 페이지 {n}개 · {when} 동기화",
+    confluenceLineOne: "Confluence · 페이지 1개 · {when} 동기화",
+    confluenceSyncNow: "Confluence 동기화",
+    confluenceReading: "Confluence · 읽는 중…",
+    confluenceConnect: "Confluence 연결",
+    confluenceNeeds: "Confluence 확인 필요",
+    confluenceOpen: "설정 → Confluence 열기",
     notionReading: "Notion · 동기화 중…",
     notionConnect: "Notion 연결",
     notionNeeds: "Notion 확인 필요",
@@ -395,7 +412,10 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   const notion = useNotion(repo.path);
   useNotionAutoSync(repo.path, notion.data);
   // Pages read from Notion sit in their own tree, the way Notion nests them, so the lists of repository docs leave them out.
-  const inTree = useMemo(() => new Set(filter === "all" ? (notion.data?.docs ?? []).map((d) => d.path) : []), [notion.data, filter]);
+  const confluence = useConfluence(repo.path);
+  const confluenceActions = useConfluenceActions(repo.path);
+  useConfluenceAutoSync(repo.path, confluence.data);
+  const inTree = useMemo(() => new Set(filter === "all" ? [...(notion.data?.docs ?? []), ...(confluence.data?.docs ?? [])].map((d) => d.path) : []), [notion.data, confluence.data, filter]);
   const visible = useMemo(() => filterDocs(all.filter((d) => (showMeta || d.kind !== "meta" || filter !== "all") && !inTree.has(d.path)), filter), [all, showMeta, filter, inTree]);
   const groups = useMemo(() => byKind(visible, showMeta || filter !== "all"), [visible, showMeta, filter]);
   const purposes = useMemo(() => byPurpose(visible), [visible]);
@@ -436,6 +456,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   const check = useDocCheck(repo.path, view === "health");
   const notionDoc = notion.data?.docs.find((d) => d.path === path) ?? null;
   const asPage = !!notionDoc && changes.length === 0;
+  const confluenceDoc = confluence.data?.docs.find((d) => d.path === path) ?? null;
   const pageVersion = notionDoc ? `${notionDoc.edited}:${notionDoc.synced_ms}:${notionDoc.pending_ms ?? ""}` : null;
   const page = useNotionPage(repo.path, asPage ? path : null, pageVersion);
   const notionPage = page.data;
@@ -466,7 +487,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   const [taskNote, setTaskNote] = useState(false);
   const [draftSeen, setDraftSeen] = useState(0);
   const shown = local && local.path === path && local.over === current ? local.text : current;
-  const editable = !!entry && !change && !notionDoc && typeof shown === "string" && /\.(md|markdown)$/i.test(path ?? "");
+  const editable = !!entry && !change && !notionDoc && !confluenceDoc && typeof shown === "string" && /\.(md|markdown)$/i.test(path ?? "");
   const isEditing = editable && editing?.path === path;
   const kept = useMemo(() => (draftSeen >= 0 && editable && !isEditing && path && typeof shown === "string" ? readDraft(repo.path, path) : null), [editable, isEditing, path, shown, repo.path, draftSeen]);
   const unsaved = kept && kept.text !== shown ? kept : null;
@@ -813,6 +834,23 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               {t("notionSyncNow")}
             </button>
           )}
+          <button className={styles.stripItem} title={t("confluenceOpen")} onClick={() => go({ name: "settings", at: "confluence" })}>
+            {(confluence.data?.issue || confluence.data?.connection.issue) && <span className={styles.youDot} aria-hidden />}
+            <Icon name="globe" size={12} />
+            {confluence.data?.issue || confluence.data?.connection.issue
+              ? t("confluenceNeeds")
+              : confluence.data?.connection.state === "connected" && confluence.data.sources.length > 0
+                ? confluence.data.syncing
+                  ? t("confluenceReading")
+                  : t.plural(confluence.data.docs.length, "confluenceLineOne", "confluenceLine", { when: confluence.data.synced_ms ? relativeTime(confluence.data.synced_ms) : "…" })
+                : t("confluenceConnect")}
+          </button>
+          {confluence.data?.connection.state === "connected" && confluence.data.sources.length > 0 && (
+            <button className={styles.stripItem} disabled={confluence.data.syncing || confluenceActions.sync.isPending} onClick={() => confluenceActions.sync.mutate()}>
+              <Icon name="rotate" size={12} />
+              {t("confluenceSyncNow")}
+            </button>
+          )}
           <span className={styles.stripSpacer} />
           <button className={styles.stripItem} aria-pressed={view === "ask"} onClick={() => go(view === "ask" ? { name: "docs", path: path ?? undefined } : { name: "docs", path: path ?? undefined, view: "ask" })}>
             <Icon name="help" size={12} />
@@ -899,6 +937,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               onRules={() => go({ name: "rules" })}
             />
             {notion.data && !query.trim() && filter === "all" && <NotionTree view={notion.data} selected={showHealth || view === "ask" || showDb ? null : path} database={showDb?.id ?? null} onOpen={(p) => open(p)} onDatabase={openDatabase} />}
+            {confluence.data && !query.trim() && filter === "all" && <ConfluenceTree view={confluence.data} selected={showHealth || view === "ask" || showDb ? null : path} onOpen={(p) => open(p)} />}
           </aside>
           <div ref={paneRef} className={styles.main}>
             {view === "ask" ? (
@@ -931,7 +970,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                   </div>
                 )}
                 {error && <Notice onDismiss={clearErrors}>{error.message}</Notice>}
-                {path && !(asPage && page.data) && (
+                {path && !(asPage && page.data) && !confluenceDoc && (
                   <div className={styles.docMeta}>
                     <code className={styles.docPath}>{path}</code>
                     {entry && <span className={styles.kindTag}>{entry.placed === "guess" ? kindLabel("unsorted") : kindLabel(entry.kind, 1)}</span>}
@@ -1050,6 +1089,8 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                     }}
                     onDismissed={onDismissed}
                   />
+                ) : confluenceDoc ? (
+                  <ConfluencePageView repo={repo.path} doc={confluenceDoc} open={open} scrollTo={scrollTo} />
                 ) : asPage && notionPage ? (
                   <NotionPageView
                     repo={repo.path}

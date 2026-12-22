@@ -22,6 +22,7 @@ pub mod housekeeping;
 pub mod issues;
 pub mod links;
 pub mod notion;
+pub mod confluence;
 pub mod map;
 pub mod projects;
 pub mod orchestration;

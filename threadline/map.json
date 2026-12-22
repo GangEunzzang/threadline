@@ -3115,6 +3115,96 @@
           ]
         },
         {
+          "id": "confluence",
+          "name": "Confluence",
+          "route": "docs",
+          "files": [
+            "apps/desktop/src/features/docs/confluence",
+            "apps/desktop/src/shared/confluence",
+            "crates/tl-app/src/confluence.rs",
+            "crates/tl-core/src/confluence.rs",
+            "crates/tl-daemon/src/confluence.rs",
+            "crates/tl-integrations/src/confluence"
+          ],
+          "journeys": [
+            {
+              "name": "Connect Confluence with an API token",
+              "steps": [
+                "Sidebar → Settings → Confluence",
+                "Connect opens the guided card; Open Atlassian goes to the API tokens page",
+                "Enter the site, the email and a wrong token, then the right one",
+                "Look again in Korean and dark",
+                "Disconnect"
+              ],
+              "pass_when": "A wrong token is refused and not saved; the right one shows acme.atlassian.net · Dana Kim · 2 spaces · API token, the token is in the secret store only, and nothing was written to Confluence.",
+              "watch_out": "Runs against fakes/confluence.mjs through THREADLINE_CONFLUENCE_BASE; never a real site.",
+              "command": "node apps/desktop/e2e/run.mjs confluence"
+            },
+            {
+              "name": "Read a Confluence space as its page tree",
+              "steps": [
+                "Settings → Confluence → Add spaces or pages → Engineering",
+                "Open the tree in the left nav down to Rollback",
+                "Open the page; use the breadcrumb and the children list",
+                "A teammate saves the page again → Sync Confluence in Docs",
+                "The page is deleted in Confluence → sync"
+              ],
+              "pass_when": "Five pages are read and nested as in Confluence; the page shows its space, the pages above it, last editor, version and labels; the pages are in the docs index and search and not in the repository; after a teammate's save only that page is read again and shows version 2 by Lee Park; a deleted page leaves; nothing was written to Confluence.",
+              "watch_out": "Runs against fakes/confluence.mjs through THREADLINE_CONFLUENCE_BASE; never a real site.",
+              "command": "node apps/desktop/e2e/run.mjs confluence"
+            },
+            {
+              "name": "A Confluence page reads like Confluence",
+              "steps": [
+                "Docs → Confluence tree → Engineering home → Release plan",
+                "Read down the page: contents, summary, panels, checklist, table, columns, macros",
+                "Open the expand; follow a link to another page",
+                "Look again in Korean and dark"
+              ],
+              "pass_when": "The page shows a contents list, a date, mentions, three status lozenges, a Jira chip, five kinds of panel, ticked and open tasks, a decision, an expand that opens, a table with a header row and column, merged and shaded cells and row numbers, two columns at two thirds and one third, a code block, the attached picture loaded through the daemon, an attached file, and an unknown macro kept in place with Open in Confluence; a link to another page opens it here.",
+              "watch_out": "Runs against fakes/confluence.mjs through THREADLINE_CONFLUENCE_BASE; never a real site.",
+              "command": "node apps/desktop/e2e/run.mjs confluence"
+            },
+            {
+              "name": "Confluence on a repository with few docs",
+              "steps": [
+                "Open the sparse pocket repository → Docs → Connect Confluence",
+                "Connect with a link to the site, an email and a token",
+                "Add spaces or pages → search Runbooks → add",
+                "Open Rollback from the tree"
+              ],
+              "pass_when": "The site address is read out of a pasted link; the one page and the page below it are read and shown beside the repository's own doc; nothing is written into the repository or to Confluence.",
+              "watch_out": "Runs against fakes/confluence.mjs through THREADLINE_CONFLUENCE_BASE; never a real site.",
+              "command": "node apps/desktop/e2e/run.mjs confluence"
+            },
+            {
+              "name": "Fix what stops Confluence",
+              "steps": [
+                "Read a space, then Confluence answers 429 with a minute to wait → Sync Confluence in Docs",
+                "Try again",
+                "A short limit",
+                "Confluence turns the token down → Reconnect",
+                "A picked page is gone"
+              ],
+              "pass_when": "A long wait shows one card with the seconds and keeps the pages; a short one is waited out silently; a revoked token shows one card whose Reconnect opens the form and keeps the pages; a missing page is named and the rest stays.",
+              "watch_out": "Runs against fakes/confluence.mjs through THREADLINE_CONFLUENCE_BASE; never a real site.",
+              "command": "node apps/desktop/e2e/run.mjs confluence"
+            },
+            {
+              "name": "Sign in to Confluence with your own OAuth app",
+              "steps": [
+                "Settings → Confluence → Connect → Sign in with an OAuth app instead",
+                "Enter the client ID and secret → Save and sign in",
+                "Approve in the browser",
+                "Disconnect"
+              ],
+              "pass_when": "The card says why Threadline ships no secret and shows the callback URL; the sign-in address has the client ID, the scopes with offline_access and no secret; the code is exchanged with the app's own secret, the site is read through the access token, the secret is only in the secret store, and Disconnect removes it.",
+              "watch_out": "Runs against fakes/confluence.mjs through THREADLINE_CONFLUENCE_BASE; never a real site.",
+              "command": "node apps/desktop/e2e/run.mjs confluence"
+            }
+          ]
+        },
+        {
           "id": "rules",
           "name": "Rules",
           "route": "rules",

@@ -1,0 +1,252 @@
+//! Confluence for a repository: reading picked spaces and pages in as docs, on top of the connector.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{Arc, Mutex};
+use tl_app::App;
+use tl_core::confluence::{adf_path, is_confluence_path, ConfluenceChild, ConfluenceFile, ConfluenceFound, ConfluenceIssue, ConfluencePage, ConfluencePlace, ConfluenceRead, ConfluenceState, ConfluenceView};
+use tl_core::notion::NotionCrumb;
+use tl_core::ports::Clock;
+use tl_core::t;
+use tl_integrations::confluence::auth::Confluence;
+use tl_integrations::confluence::sync;
+use tl_integrations::confluence::{adf, cql_for, Fail, Shelf};
+
+pub struct ConfluenceDesk {
+    pub link: Confluence,
+    busy: Mutex<HashSet<String>>,
+    /// A page's attachments by page id and version, so opening it again asks nothing.
+    files: Mutex<HashMap<String, Vec<ConfluenceFile>>>,
+}
+
+struct RepoShelf<'a>(&'a App);
+
+impl Shelf for RepoShelf<'_> {
+    fn read(&self, path: &str) -> Option<String> {
+        self.0.confluence_read(path)
+    }
+    fn write(&self, path: &str, text: &str) -> Result<(), String> {
+        self.0.confluence_write(path, text)
+    }
+    fn remove(&self, path: &str) {
+        if is_confluence_path(path) || path.ends_with(".adf") {
+            self.0.confluence_remove(path);
+        }
+    }
+}
+
+fn now() -> i64 {
+    crate::repos::SystemClock.now_ms()
+}
+
+/// A page id out of what was typed: an id, or a Confluence link with `/pages/<id>` or `pageId=<id>` in it.
+pub fn page_id(target: &str) -> Option<String> {
+    let t = target.trim();
+    let digits = |s: &str| -> Option<String> {
+        let d: String = s.chars().take_while(|c| c.is_ascii_digit()).collect();
+        (!d.is_empty()).then_some(d)
+    };
+    if !t.is_empty() && t.chars().all(|c| c.is_ascii_digit()) {
+        return Some(t.to_string());
+    }
+    t.split_once("/pages/").and_then(|(_, r)| digits(r)).or_else(|| t.split_once("pageId=").and_then(|(_, r)| digits(r)))
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const CHARS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len() * 4 / 3 + 4);
+    for chunk in bytes.chunks(3) {
+        let n = (chunk[0] as u32) << 16 | (*chunk.get(1).unwrap_or(&0) as u32) << 8 | *chunk.get(2).unwrap_or(&0) as u32;
+        for i in 0..4 {
+            out.push(if i <= chunk.len() { CHARS[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    out
+}
+
+fn has_files(adf: &serde_json::Value) -> bool {
+    match adf {
+        serde_json::Value::Object(o) => (matches!(o.get("type").and_then(|t| t.as_str()), Some("media" | "mediaInline")) && o.get("attrs").is_some_and(|a| a["type"] != "external")) || o.get("content").is_some_and(has_files),
+        serde_json::Value::Array(a) => a.iter().any(has_files),
+        _ => false,
+    }
+}
+
+impl ConfluenceDesk {
+    pub fn system() -> Self {
+        Self { link: Confluence::system(), busy: Mutex::default(), files: Mutex::default() }
+    }
+
+    fn key(app: &App) -> String {
+        app.repo().display().to_string()
+    }
+
+    fn is_busy(&self, app: &App) -> bool {
+        self.busy.lock().is_ok_and(|b| b.contains(&Self::key(app)))
+    }
+
+    fn issue_of(&self, fail: &Fail) -> ConfluenceIssue {
+        self.link.note(fail);
+        fail.issue(None)
+    }
+
+    pub fn view(&self, app: &App) -> ConfluenceView {
+        let syncing = self.is_busy(app);
+        let state = app.confluence_state();
+        let mut docs: Vec<_> = state.docs.into_values().collect();
+        docs.sort_by(|a, b| a.position.cmp(&b.position).then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase())));
+        ConfluenceView { connection: self.link.connection(), sources: state.sources, docs, synced_ms: state.synced_ms, syncing, issue: state.issue }
+    }
+
+    /// The spaces this account can see and, when something was typed, the pages that match it.
+    pub fn find(&self, query: &str) -> ConfluenceFound {
+        let q = query.trim().to_lowercase();
+        let found = self.link.with(|c| {
+            let spaces = c.spaces(250)?.into_iter().filter(|s| q.is_empty() || s.name.to_lowercase().contains(&q) || s.key.to_lowercase().contains(&q)).collect();
+            let pages = c.search(&cql_for(query), 25)?;
+            Ok((spaces, pages))
+        });
+        match found {
+            Ok((spaces, pages)) => ConfluenceFound { spaces, pages, issue: None },
+            Err(f) => ConfluenceFound { issue: Some(f.issue(None)), ..ConfluenceFound::default() },
+        }
+    }
+
+    pub fn set_sources(self: &Arc<Self>, app: &App, sources: Vec<ConfluencePlace>) -> Result<ConfluenceView, String> {
+        let mut state = app.confluence_state();
+        state.sources = sources;
+        app.set_confluence_state(&state).map_err(|e| e.to_string())?;
+        self.sync(app)
+    }
+
+    /// Reads the picked sources again in the background; the view says when it is done.
+    pub fn sync(self: &Arc<Self>, app: &App) -> Result<ConfluenceView, String> {
+        if !self.busy.lock().is_ok_and(|mut b| b.insert(Self::key(app))) {
+            return Ok(self.view(app));
+        }
+        let (me, app2) = (self.clone(), app.clone());
+        std::thread::spawn(move || {
+            me.sync_now(&app2);
+            if let Ok(mut b) = me.busy.lock() {
+                b.remove(&Self::key(&app2));
+            }
+        });
+        Ok(self.view(app))
+    }
+
+    fn sync_now(&self, app: &App) {
+        let mut state = app.confluence_state();
+        let head = app.notion_head();
+        let run = self.link.with(|client| sync::sync(client, &mut state, &RepoShelf(app), &head, now()));
+        if let Err(f) = run {
+            state.issue = Some(self.issue_of(&f));
+        }
+        let mut saved = app.confluence_state();
+        saved.docs = state.docs;
+        saved.people = state.people;
+        saved.synced_ms = state.synced_ms.or(saved.synced_ms);
+        saved.issue = state.issue;
+        let _ = app.set_confluence_state(&saved);
+        app.confluence_changed();
+    }
+
+    fn crumbs(state: &ConfluenceState, parent: Option<&str>) -> Vec<NotionCrumb> {
+        let mut out = Vec::new();
+        let mut at = parent.map(String::from);
+        while let Some(doc) = at.take().filter(|_| out.len() < 12).and_then(|id| state.docs.get(&id)) {
+            out.push(NotionCrumb { title: doc.title.clone(), icon: None, path: Some(doc.path.clone()), database: None });
+            at = doc.parent.clone();
+        }
+        out.reverse();
+        out
+    }
+
+    fn files_of(&self, page: &str, version: u32) -> Vec<ConfluenceFile> {
+        let key = format!("{page}@{version}");
+        if let Some(known) = self.files.lock().ok().and_then(|f| f.get(&key).cloned()) {
+            return known;
+        }
+        let Ok(found) = self.link.with(|c| c.files(page)) else { return Vec::new() };
+        if let Ok(mut all) = self.files.lock() {
+            all.insert(key, found.clone());
+        }
+        found
+    }
+
+    /// A page read from Confluence with its document as Confluence keeps it.
+    pub fn page(&self, app: &App, path: &str) -> Result<ConfluencePage, String> {
+        let state = app.confluence_state();
+        let doc = state.docs.values().find(|d| d.path == path).ok_or_else(|| t!("{path} wasn't read from Confluence.", "{path}는 Confluence에서 가져온 문서가 아니에요."))?;
+        let adf: serde_json::Value = app.confluence_read(&adf_path(path)).and_then(|t| serde_json::from_str(&t).ok()).ok_or_else(|| t!("{} hasn't been read yet. Sync again.", "{} 문서를 아직 읽지 않았어요. 다시 동기화해 주세요.", doc.title))?;
+        let mut below = Vec::new();
+        let mut at = vec![doc.page.clone()];
+        while let Some(id) = at.pop().filter(|_| below.len() < 400) {
+            let mut kids: Vec<_> = state.docs.values().filter(|d| d.parent.as_deref() == Some(id.as_str())).collect();
+            kids.sort_by_key(|d| d.position);
+            for k in kids {
+                below.push(ConfluenceChild { page: k.page.clone(), title: k.title.clone(), path: k.path.clone(), parent: k.parent.clone() });
+                at.push(k.page.clone());
+            }
+        }
+        let files = if has_files(&adf) { self.files_of(&doc.page, doc.version) } else { Vec::new() };
+        Ok(ConfluencePage {
+            path: doc.path.clone(),
+            page: doc.page.clone(),
+            title: doc.title.clone(),
+            url: doc.url.clone(),
+            space: doc.space.clone(),
+            version: doc.version,
+            edited: doc.edited.clone(),
+            editor: doc.editor.clone(),
+            labels: doc.labels.clone(),
+            adf,
+            crumbs: Self::crumbs(&state, doc.parent.as_deref()),
+            below,
+            pages: state.docs.values().map(|d| (d.page.clone(), d.path.clone())).collect::<BTreeMap<_, _>>(),
+            files,
+        })
+    }
+
+    /// An attachment as a `data:` address the page can show, downloaded once and kept on this Mac.
+    pub fn file(&self, app: &App, page: &str, id: &str) -> Result<String, String> {
+        let state = app.confluence_state();
+        let doc = state.docs.get(page).ok_or_else(|| t!("That page wasn't read from Confluence.", "그 페이지는 Confluence에서 가져오지 않았어요."))?;
+        let file = self.files_of(page, doc.version).into_iter().find(|f| f.id == id).ok_or_else(|| t!("That file isn't attached to the page any more.", "그 파일은 더 이상 페이지에 첨부되어 있지 않아요."))?;
+        let safe: String = id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+        let kept = app.confluence_files(page).join(safe);
+        if !kept.is_file() {
+            self.link.with(|c| c.download(&file.url, &kept).map_err(Fail::Other)).map_err(|f| f.text())?;
+        }
+        let bytes = std::fs::read(&kept).map_err(|e| e.to_string())?;
+        Ok(format!("data:{};base64,{}", if file.media_type.is_empty() { "application/octet-stream" } else { &file.media_type }, base64(&bytes)))
+    }
+
+    /// A page as Markdown: the copy kept here when it was read in, else straight from Confluence.
+    pub fn read(&self, app: Option<&App>, target: &str) -> Result<ConfluenceRead, String> {
+        let id = page_id(target);
+        if let Some(app) = app {
+            let state = app.confluence_state();
+            let known = state.docs.values().find(|d| d.path == target || id.as_deref() == Some(d.page.as_str()) || d.title.eq_ignore_ascii_case(target.trim()));
+            if let Some(d) = known
+                && let Some(markdown) = app.confluence_read(&d.path)
+            {
+                return Ok(ConfluenceRead { title: d.title.clone(), url: d.url.clone(), version: d.version, path: Some(d.path.clone()), markdown });
+            }
+        }
+        let id = id.ok_or_else(|| t!("Name a doc read from Confluence, a page id or a Confluence link.", "Confluence에서 가져온 문서, 페이지 ID 또는 Confluence 링크를 지정해 주세요."))?;
+        let (page, url) = self.link.with(|c| c.page(&id).map(|p| (c.web(&p["_links"]), p)).map(|(u, p)| (p, u))).map_err(|f| f.text())?;
+        let title = page["title"].as_str().unwrap_or_default().to_string();
+        Ok(ConfluenceRead { markdown: adf::page_markdown(&title, &adf::of_page(&page)), title, url, version: page["version"]["number"].as_u64().unwrap_or(0) as u32, path: None })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn reads_a_page_id_out_of_a_link() {
+        assert_eq!(super::page_id("https://acme.atlassian.net/wiki/spaces/ENG/pages/123456/Order+flow").as_deref(), Some("123456"));
+        assert_eq!(super::page_id("https://acme.atlassian.net/wiki/pages/viewpage.action?pageId=77").as_deref(), Some("77"));
+        assert_eq!(super::page_id("98765").as_deref(), Some("98765"));
+        assert_eq!(super::page_id("docs/guide.md"), None);
+        assert_eq!(super::base64(b"ab"), "YWI=");
+    }
+}
