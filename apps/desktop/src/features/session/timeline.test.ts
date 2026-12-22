@@ -9,6 +9,16 @@ let seq = 0;
 const ev = (kind: EventKind): Event => ({ seq: ++seq, feature_id: "FEAT-1", at_ms: seq * 1000, v: 1, kind });
 
 describe("buildTimeline", () => {
+  it("says once that there is no design step when design is skipped right after approval", () => {
+    const texts = (events: Event[]) => buildTimeline(events).map((i) => (i.kind === "system" ? i.text : i.kind));
+    expect(texts([ev({ type: "spec_approved" }), ev({ type: "design_skipped" })])).toEqual(["Spec approved. No design step for this one. Tell the agent what to build."]);
+    expect(texts([ev({ type: "spec_approved" }), ev({ type: "message_sent", text: "later" }), ev({ type: "design_skipped" })])).toEqual([
+      "Spec approved. Draft designs on the Design tab, or tell the agent what to build.",
+      "user",
+      "Design skipped.",
+    ]);
+  });
+
   it("groups consecutive tool calls into one steps block inside the run", () => {
     const run_id = "FEAT-1-run-3";
     const items = buildTimeline([

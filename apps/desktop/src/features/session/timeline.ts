@@ -4,7 +4,7 @@ import { resetTime } from "../../shared/time";
 import { agentName } from "../../shared/agentName";
 
 const text: Dict<
-  | "created" | "specApproved" | "checksPassed" | "checksFailed" | "verified" | "merged" | "prOpened" | "released" | "imageAdded"
+  | "created" | "specApproved" | "specApprovedNoDesign" | "checksPassed" | "checksFailed" | "verified" | "merged" | "prOpened" | "released" | "imageAdded"
   | "drafting" | "designsReadyOne" | "designsReady" | "noDesigns" | "designApproved" | "designSkipped" | "designReopened"
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "revising" | "revised" | "notRevised" | "agentPinOne" | "agentPins" | "pinsSentOne" | "pinsSent"
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed" | "screenPassedOne" | "screenFailedOne" | "screenRuns"
@@ -16,6 +16,7 @@ const text: Dict<
   en: {
     created: "Feature created. Edit the spec on the right, then approve it.",
     specApproved: "Spec approved. Draft designs on the Design tab, or tell the agent what to build.",
+    specApprovedNoDesign: "Spec approved. No design step for this one. Tell the agent what to build.",
     checksPassed: "Checks passed · {command}",
     checksFailed: "Checks failed · {command}",
     verified: "You marked the changes as verified.",
@@ -99,6 +100,7 @@ const text: Dict<
   ko: {
     created: "기능을 만들었어요. 오른쪽에서 스펙을 고친 뒤 승인해 주세요.",
     specApproved: "스펙을 승인했어요. 디자인 탭에서 시안을 그리거나, 에이전트에게 만들 걸 알려 주세요.",
+    specApprovedNoDesign: "스펙을 승인했어요. 이번에는 디자인 단계가 없어요. 에이전트에게 만들 걸 알려 주세요.",
     checksPassed: "점검 통과 · {command}",
     checksFailed: "점검 실패 · {command}",
     verified: "변경을 확인했다고 표시했어요.",
@@ -352,6 +354,11 @@ export function buildTimeline(events: Event[]): Item[] {
   let restacked = false;
   let handoff = false;
   const attempts = new Map<number, number>();
+  const noDesign = new Set<number>();
+  events.forEach((e, i) => {
+    const next = events[i + 1];
+    if (e.kind.type === "spec_approved" && next?.kind.type === "design_skipped") noDesign.add(e.seq).add(next.seq);
+  });
   for (const e of events) {
     const k = e.kind;
     if (!["restacked", "branch_updated", "files_changed", "shipped"].includes(k.type)) restacked = false;
@@ -361,7 +368,7 @@ export function buildTimeline(events: Event[]): Item[] {
         push({ kind: "system", key: `s${e.seq}`, text: t("created"), tone: "neutral" });
         break;
       case "spec_approved":
-        push({ kind: "system", key: `s${e.seq}`, text: t("specApproved"), tone: "ok" });
+        push({ kind: "system", key: `s${e.seq}`, text: t(noDesign.has(e.seq) ? "specApprovedNoDesign" : "specApproved"), tone: "ok" });
         break;
       case "message_sent": {
         texts.set(e.seq, k.text);
@@ -582,6 +589,7 @@ export function buildTimeline(events: Event[]): Item[] {
         push({ kind: "system", key: `s${e.seq}`, text: t("designApproved", { key: k.key }), tone: "ok" });
         break;
       case "design_skipped":
+        if (noDesign.has(e.seq)) break;
         push({ kind: "system", key: `s${e.seq}`, text: t("designSkipped"), tone: "neutral" });
         break;
       case "design_reopened":
