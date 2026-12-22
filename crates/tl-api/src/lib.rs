@@ -1179,6 +1179,28 @@ pub enum Request {
     /// The newest picture of the active tab after `after`, or null when there's none newer.
     #[serde(rename = "agent_browser.frame")]
     AgentBrowserFrame { repo: String, id: FeatureId, #[ts(type = "number")] after: u64 },
+    /// The element under a point of the browser's window, for a note; `deep` also looks for its source file. Reading only: it doesn't take over.
+    #[serde(rename = "agent_browser.probe")]
+    AgentBrowserProbe { repo: String, id: FeatureId, x: f64, y: f64, #[serde(default)] #[ts(optional)] deep: Option<bool> },
+    /// Where the feature's open notes are in the browser's window now.
+    #[serde(rename = "agent_browser.pins")]
+    AgentBrowserPins { repo: String, id: FeatureId },
+    /// The notes pinned to elements of the feature's running app.
+    #[serde(rename = "app_notes.get")]
+    AppNotesGet { repo: String, id: FeatureId },
+    /// Pins a note; a note from the Browser pane gets its picture from the browser.
+    #[serde(rename = "app_notes.add")]
+    AppNotesAdd { repo: String, id: FeatureId, note: tl_core::app_notes::AppNoteDraft },
+    #[serde(rename = "app_notes.resolve")]
+    AppNotesResolve { repo: String, id: FeatureId, note: u32, resolved: bool },
+    #[serde(rename = "app_notes.remove")]
+    AppNotesRemove { repo: String, id: FeatureId, note: u32 },
+    /// Sends the unsent notes, or the ones in `notes`, to the feature's agent as one message.
+    #[serde(rename = "app_notes.send")]
+    AppNotesSend { repo: String, id: FeatureId, #[serde(default)] #[ts(optional)] notes: Option<Vec<u32>> },
+    /// A note's picture as a data URL, or null.
+    #[serde(rename = "app_notes.shot")]
+    AppNotesShot { repo: String, id: FeatureId, note: u32 },
     /// The person lets agent browsers in this repository start with the preview's cookies, or stops it. Agents can't.
     #[serde(rename = "agent_browser.preview_cookies")]
     AgentBrowserPreviewCookies { repo: String, id: FeatureId, on: bool },
@@ -1245,6 +1267,9 @@ pub enum Request {
     /// Puts every preview and agent terminal idle for a minute or more to sleep now.
     #[serde(rename = "resources.sleep_idle")]
     ResourcesSleepIdle,
+    /// Threadline's own programs and what it runs, with their memory and a text report (Settings → This Mac → Memory).
+    #[serde(rename = "memory.get")]
+    MemoryGet,
     /// Listening TCP ports of what features run, with the ports two features want. Every repository unless `repo`; one feature with `id`.
     #[serde(rename = "ports.get")]
     PortsGet { #[serde(default)] #[ts(optional)] repo: Option<String>, #[serde(default)] #[ts(optional)] id: Option<FeatureId> },

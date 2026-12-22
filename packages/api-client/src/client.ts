@@ -58,9 +58,12 @@ import type { RunComparison } from "./generated/RunComparison";
 import type { ScreenVisual } from "./generated/ScreenVisual";
 import type { ReviewPack } from "./generated/ReviewPack";
 import type { BlockerView } from "./generated/BlockerView";
+import type { AppNotesView } from "./generated/AppNotesView";
 import type { BrowserFrame } from "./generated/BrowserFrame";
 import type { BrowserReply } from "./generated/BrowserReply";
 import type { BrowserState } from "./generated/BrowserState";
+import type { NoteAnchor } from "./generated/NoteAnchor";
+import type { NotePin } from "./generated/NotePin";
 import type { QueueView } from "./generated/QueueView";
 import type { FeatureScreens } from "./generated/FeatureScreens";
 import type { Prototype } from "./generated/Prototype";
@@ -152,6 +155,7 @@ import type { CommitStatus } from "./generated/CommitStatus";
 import type { FileChange } from "./generated/FileChange";
 import type { ReviewPoint } from "./generated/ReviewPoint";
 import type { ResourcesView } from "./generated/ResourcesView";
+import type { MemoryView } from "./generated/MemoryView";
 import type { PortsView } from "./generated/PortsView";
 
 export type Results = {
@@ -544,6 +548,14 @@ export type Results = {
   "agent_browser.input": null;
   "agent_browser.control": null;
   "agent_browser.frame": BrowserFrame | null;
+  "agent_browser.probe": NoteAnchor | null;
+  "agent_browser.pins": NotePin[];
+  "app_notes.get": AppNotesView;
+  "app_notes.add": AppNotesView;
+  "app_notes.resolve": AppNotesView;
+  "app_notes.remove": AppNotesView;
+  "app_notes.send": AppNotesView;
+  "app_notes.shot": string | null;
   "agent_browser.preview_cookies": BrowserState;
   "device.get": DeviceState;
   "device.run": DeviceReply;
@@ -554,6 +566,7 @@ export type Results = {
   "resources.stop": null;
   "resources.wake": null;
   "resources.sleep_idle": number;
+  "memory.get": MemoryView;
   "ports.get": PortsView;
   "ports.stop": null;
   "session.rewind_preview": RewindPreview;

@@ -55,6 +55,8 @@ export const keys = {
   agentLinks: ["agent-links"] as const,
   termAgents: ["term-agents"] as const,
   agentBrowser: (repo: string, id: string) => ["agent-browser", repo, id] as const,
+  appNotes: (repo: string, id: string) => ["app-notes", repo, id] as const,
+  browserPins: (repo: string, id: string) => ["agent-browser-pins", repo, id] as const,
   device: (repo: string, id: string) => ["device", repo, id] as const,
   termLayout: (repo: string, id: string) => ["term-layout", repo, id] as const,
   agentHooks: ["agent-hooks"] as const,

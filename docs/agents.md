@@ -104,6 +104,7 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `browser_wait` | Until text shows or goes, a selector is visible, the URL matches, or the next load | `threadline browser wait --text "Saved"` |
 | `browser_tabs` | List, open, switch and close tabs | `threadline browser tabs` / `tab new` / `tab switch 2` |
 | `browser_eval` | Run JavaScript on the app under development (localhost or the preview only) | `threadline browser eval "document.title"` |
+| `browser_notes` | Notes the person pinned to elements of the running app and hasn't sent: selector, source file, picture; `resolve` marks them done | `threadline browser notes` / `notes resolve 2` |
 | `browser_close` | Close the feature's browser | `threadline browser close` |
 | `browser_dblclick` / `browser_check` / `browser_focus` / `browser_clear` | Double-click; tick or untick; focus; empty a field | `threadline browser check e6` |
 | `browser_drag` / `browser_upload` / `browser_download` | Drag onto another element; put files on an input; save a download | `threadline browser upload e5 ./a.pdf` |
@@ -251,6 +252,8 @@ pane rather than typing into one the person uses, and close it when you are done
     threadline terminal split <pane> down          # a second shell under it
     threadline terminal close <pane>
 
+- An agent terminal that Threadline put to sleep after sitting idle wakes for `send`: it starts again on its saved session
+  first, then gets the text, and `send` says **Woke the terminal and sent.** `read` and `wait` on a sleeping pane fail until then.
 - `wait` returns when the text shows (exit 0), the program ends (`--exit`), or nothing was printed for `--idle`
   seconds (2 by default when nothing else is asked). It exits 124 on a timeout and 1 when the program ended first.
   Always pass `--after` with the `end` that `send` printed, so output from before your command doesn't match.

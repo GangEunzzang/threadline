@@ -36,6 +36,7 @@
 .gaugeFull { color: var(--tl-you); }
 .ring { --used: 0; width: 13px; height: 13px; border-radius: 50%; background: conic-gradient(currentColor calc(var(--used) * 1turn), var(--tl-line) 0); mask: radial-gradient(circle, transparent 3.5px, black 4px); }
 .gaugeText { min-width: 0; }
+.cacheSoon .ring { color: var(--tl-you); }
 
 .suggest { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 4; max-height: 280px; overflow: auto; padding: 6px; border-radius: var(--tl-radius-control); background: var(--tl-raised); border: 0; box-shadow: var(--tl-shadow-pop); display: flex; flex-direction: column; gap: 1px; }
 .suggestion { display: flex; align-items: baseline; gap: 8px; min-height: 28px; padding: 5px 8px; border-radius: var(--tl-radius-control); cursor: pointer; min-width: 0; }

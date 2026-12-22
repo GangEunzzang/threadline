@@ -5,6 +5,13 @@
   var box = null;
   var tag = null;
   var current = null;
+  var noting = false;
+  var held = null;
+  var heldRect = "";
+  var pins = [];
+  var marks = {};
+  var ticking = null;
+  var anchor = window.__threadlineAnchor;
 
   function send(msg) {
     msg.threadline = msg.threadline || "picker";
@@ -201,6 +208,10 @@
     });
   }
 
+  function boxOf(r) {
+    return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
+  }
+
   function click(e) {
     stop(e);
     var el = target(e) || current;
@@ -208,6 +219,7 @@
     var r = el.getBoundingClientRect();
     var text = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 200);
     set(false);
+    if (noting && anchor) return note(el, r);
     send({ threadline: "pick-capturing" });
     raster(el, r).then(function (png) {
       send({
@@ -215,13 +227,109 @@
         selector: selector(el),
         tag: el.tagName.toLowerCase(),
         text: text,
-        box: { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) },
+        box: boxOf(r),
         scroll: { x: Math.round(window.scrollX), y: Math.round(window.scrollY) },
         viewport: { width: window.innerWidth, height: window.innerHeight },
         url: location.href,
         png: png,
       });
     });
+  }
+
+  // A click while annotating: the element stays outlined while the person writes, and its picture follows.
+  function note(el, r) {
+    var token = String(Date.now()) + Math.random().toString(36).slice(2, 8);
+    var described = anchor.describe(el);
+    hold(el);
+    anchor.source(el).then(
+      function (found) { return found; },
+      function () { return { source: null, component: null }; },
+    ).then(function (found) {
+      described.source = found.source;
+      described.component = found.component;
+      send({ threadline: "note-picked", token: token, anchor: described });
+    });
+    raster(el, r).then(function (png) {
+      send({ threadline: "note-shot", token: token, png: png });
+    });
+  }
+
+  function hold(el) {
+    held = el;
+    heldRect = "";
+    if (el) {
+      ensure();
+      show(el);
+    } else if (!on) hide();
+    track();
+  }
+
+  function mark(id) {
+    if (marks[id]) return marks[id];
+    var m = document.createElement("div");
+    m.setAttribute("data-threadline-picker", "");
+    m.setAttribute("aria-hidden", "true");
+    m.textContent = String(id);
+    m.style.cssText = "position:fixed;z-index:2147483646;pointer-events:none;min-width:18px;height:18px;box-sizing:border-box;padding:0 5px;border-radius:9px 9px 9px 2px;background:#7c5cff;color:#fff;font:600 11px/18px -apple-system,system-ui,sans-serif;text-align:center;box-shadow:0 0 0 1.5px #fff,0 2px 6px rgba(0,0,0,.25);display:none";
+    document.documentElement.appendChild(m);
+    marks[id] = m;
+    return m;
+  }
+
+  function here() {
+    return location.pathname.replace(/\/+$/, "") || "/";
+  }
+
+  function place() {
+    if (held) {
+      if (!held.isConnected) {
+        held = null;
+        hide();
+        send({ threadline: "note-held", rect: null });
+      } else {
+        show(held);
+        var now = JSON.stringify(boxOf(held.getBoundingClientRect()));
+        if (now !== heldRect) {
+          heldRect = now;
+          send({ threadline: "note-held", rect: JSON.parse(now) });
+        }
+      }
+    }
+    var seen = {};
+    for (var i = 0; i < pins.length; i++) {
+      var n = pins[i];
+      seen[n.id] = true;
+      var el = anchor && (!n.path || n.path === here()) ? anchor.find(n.selector, n.text, n.tag) : null;
+      var r = el ? el.getBoundingClientRect() : null;
+      var m = mark(n.id);
+      if (!r || (r.width === 0 && r.height === 0)) m.style.display = "none";
+      else {
+        m.style.display = "block";
+        m.style.left = Math.max(2, r.left - 10) + "px";
+        m.style.top = Math.max(2, r.top - 15) + "px";
+      }
+    }
+    for (var id in marks) {
+      if (!seen[id]) {
+        marks[id].remove();
+        delete marks[id];
+      }
+    }
+  }
+
+  function track() {
+    var busy = held || pins.length > 0;
+    if (busy && !ticking) {
+      ticking = setInterval(place, 400);
+      window.addEventListener("scroll", place, true);
+      window.addEventListener("resize", place);
+    } else if (!busy && ticking) {
+      clearInterval(ticking);
+      ticking = null;
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    }
+    place();
   }
 
   function key(e) {
@@ -245,7 +353,7 @@
       ensure();
       document.documentElement.style.cursor = "crosshair";
     } else {
-      hide();
+      if (!held) hide();
       document.documentElement.style.cursor = "";
     }
   }
@@ -351,7 +459,15 @@
 
   window.addEventListener("message", function (e) {
     if (e.source !== window.parent || !e.data) return;
-    if (e.data.threadline === "pick") set(!!e.data.on);
+    if (e.data.threadline === "pick") {
+      noting = !!e.data.note;
+      if (e.data.on) hold(null);
+      set(!!e.data.on);
+    } else if (e.data.threadline === "note-hold" && !e.data.on) hold(null);
+    else if (e.data.threadline === "notes" && Array.isArray(e.data.list)) {
+      pins = e.data.list.filter(function (n) { return n && typeof n.selector === "string"; }).slice(0, 200);
+      track();
+    }
     else if (e.data.threadline === "nav" && e.data.reload) location.reload();
     else if (e.data.threadline === "nav" && typeof e.data.go === "number") history.go(e.data.go);
   });

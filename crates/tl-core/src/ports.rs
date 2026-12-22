@@ -1056,6 +1056,8 @@ pub enum AgentEvent {
     Limits { windows: Vec<crate::usage::LimitWindow>, hit: bool, resets_ms: Option<i64> },
     /// Tokens this run used.
     Usage(TokenUsage),
+    /// How long the prompt cache lives after this run's latest request, in seconds.
+    CacheTtl(u32),
     /// A file the agent is writing, as far as it has come; it is not on disk yet.
     Draft { path: String, text: String },
 }
