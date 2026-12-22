@@ -336,15 +336,15 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
 
   const readme = all.find((d) => /^readme\.[a-z]+$/i.test(d.path)) ?? null;
   const fallback = readme?.path ?? visible[0]?.path ?? pending[0]?.change.path ?? null;
-  const chosen = routePath && (known.has(routePath) || pending.some((p) => p.change.path === routePath)) ? routePath : routePath && docs.isLoading ? routePath : fallback;
+  const chosen = routePath && (known.has(routePath) || wiki.some((p) => p.path === routePath) || pending.some((p) => p.change.path === routePath)) ? routePath : routePath && docs.isLoading ? routePath : fallback;
   const path = chosen;
   const changes = path ? openChanges(pending, path) : [];
   const change = changes.find((c) => changeKey(c) === picked) ?? changes[0] ?? null;
-  const exists = path ? known.has(path) : false;
+  const exists = path ? known.has(path) || wiki.some((p) => p.path === path) : false;
   const doc = useDoc(repo.path, exists ? path : null, all.find((d) => d.path === path)?.changed_ms);
   const current = exists ? (doc.isSuccess ? doc.data : undefined) : null;
   const entry = all.find((d) => d.path === path) ?? null;
-  const title = entry?.title ?? path ?? "";
+  const title = entry?.title ?? wiki.find((p) => p.path === path)?.title ?? path ?? "";
   const dup = entry?.dup_of ? all.find((d) => d.path === entry.dup_of) : null;
   const wikiPage = wiki.find((p) => p.path === path) ?? null;
   const updating = drafts.find((d) => d.doc === path && d.state === "drafting") ?? null;
@@ -720,7 +720,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                   <div className={styles.docMeta}>
                     <code className={styles.docPath}>{path}</code>
                     {entry && <span className={styles.kindTag}>{entry.placed === "guess" ? kindLabel("unsorted") : kindLabel(entry.kind, 1)}</span>}
-                    {entry?.generated && (
+                    {(entry?.generated || (!entry && wikiPage)) && (
                       <span className={styles.kindTag} title={t("generatedTagHelp")}>
                         <Icon name="rotate" size={12} />
                         {t("generatedTag")}

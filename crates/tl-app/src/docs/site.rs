@@ -6,13 +6,18 @@ use tl_core::t;
 impl App {
     fn site(&self, tool: SiteTool) -> AppResult<Site> {
         let built = self.doc_index()?;
-        let docs: Vec<SiteDoc> = built
+        let mut docs: Vec<SiteDoc> = built
             .docs
             .iter()
             .zip(built.texts.iter())
             .filter(|(d, _)| !d.obsolete)
             .map(|(d, (_, text))| SiteDoc { path: d.path.clone(), title: d.title.clone(), summary: d.summary.clone(), kind: Some(d.kind), purpose: d.purpose, generated: d.generated, text: text.clone() })
             .collect();
+        for (path, title, text) in self.unsaved_wiki() {
+            if !docs.iter().any(|d| d.path == path) {
+                docs.push(SiteDoc { path, title, summary: String::new(), kind: None, purpose: Some(tl_core::doc_health::Purpose::Explanation), generated: true, text });
+            }
+        }
         if docs.is_empty() {
             return Err(AppError::Rejected(t!("There are no docs to export yet.", "아직 내보낼 문서가 없어요.")));
         }

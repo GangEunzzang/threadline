@@ -2644,7 +2644,7 @@
                 "Dark"
               ],
               "pass_when": "The Wiki tab lists an architecture overview, a tour and a page per domain or map area, each written from the code with Mermaid diagrams; a file link opens the code at its line; Draft the text runs one read-only agent round whose prose is only saved after Accept; a commit regenerates the tables while the prose and hand-written notes stay; prose naming code that changed is flagged as a paragraph out of date; Draft this on a missing overview drafts that area's wiki page",
-              "watch_out": "Pages live in threadline/wiki/ between generated markers; a page without markers is hand-written and left alone. Prose is pinned to the code it names only once the page is in threadline/docs.json",
+              "watch_out": "A page is a file in threadline/wiki/ only once its text was accepted; until then it is kept in the app and the repository stays clean. A page without markers is hand-written and left alone. Prose is pinned to the code it names only once the page is in threadline/docs.json",
               "command": "node apps/desktop/e2e/run.mjs docs"
             },
             {

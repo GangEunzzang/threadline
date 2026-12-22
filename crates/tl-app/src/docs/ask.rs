@@ -61,6 +61,16 @@ impl App {
                 batch.push(ask::IndexedFile { path: d.path.clone(), hash, source: source_of(d), chunks: ask::chunk_doc(&d.title, text) });
             }
         }
+        for (path, title, text) in self.unsaved_wiki() {
+            if seen.contains(&path) {
+                continue;
+            }
+            let hash = tl_core::doc_index::text_hash(&text);
+            if known.get(&path) != Some(&hash) {
+                batch.push(ask::IndexedFile { path: path.clone(), hash, source: AskSource::Wiki, chunks: ask::chunk_doc(&title, &text) });
+            }
+            seen.insert(path);
+        }
         let files = ports.files.index(root).unwrap_or_default();
         let dirty: HashSet<String> = if full { HashSet::new() } else { ports.files.changes(root, None).into_iter().map(|c| c.path).collect() };
         let code: Vec<&String> = files.iter().filter(|f| tl_core::wiki::is_code(f) && !seen.contains(*f)).take(ask::MAX_FILES).collect();
