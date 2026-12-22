@@ -1,0 +1,10 @@
+[
+  {
+    "id": "storefront",
+    "name": "Storefront",
+    "repos": [
+      "{{ROOT}}/repos/shop",
+      "{{ROOT}}/repos/pocket"
+    ]
+  }
+]

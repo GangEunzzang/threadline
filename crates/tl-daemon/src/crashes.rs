@@ -14,7 +14,7 @@ fn os() -> String {
 /// Called from the panic hook, so it stays synchronous and ignores its own errors.
 pub fn write(data_dir: &Path, source: CrashSource, kind: CrashKind, message: String, details: String) {
     let at_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
-    let record = CrashRecord { source, kind, at_ms, version: env!("CARGO_PKG_VERSION").into(), os: os(), message, details };
+    let record = CrashRecord { source, kind, at_ms, version: tl_core::VERSION.into(), os: os(), message, details };
     let folder = dir(data_dir);
     if std::fs::create_dir_all(&folder).is_err() {
         return;

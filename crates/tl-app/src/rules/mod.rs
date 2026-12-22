@@ -315,7 +315,7 @@ impl App {
             let cwd = self.repo().to_path_buf();
             let home = self.inner.ports.usage.home(driver.id(), &self.inner.ports.usage.choose(driver.id(), None, None));
             let request = RunRequest { env: self.repo_agent_env(&cwd).unwrap_or_default(), cwd, prompt, resume_session: None, allow_commands: false, read_only: true, extra_dirs: Vec::new(), allowed_tools: Vec::new(), model, resume_at: None, fork_session: false, home, remote: None };
-            driver.start(request, sink)?;
+            self.start_side(tl_core::housekeeping::SideKind::RuleSummary, false, None, &driver, request, sink)?;
             Ok(())
         })();
         if let Err(e) = started {

@@ -365,4 +365,26 @@ mod tests {
         assert!(new.contains(&format!("${{{ENV}:-{BIN}}}")) && new.contains("claude-hook.sh"));
         assert_eq!(command("codex", Some(Path::new("/a\"b/threadline"))), command("codex", None), "a path the shell could misread isn't written");
     }
+
+    /// Events no recording under `crates/tl-testkit/transcripts` holds yet; take one out when a recording gets it.
+    const UNRECORDED: &[(&str, &str)] = &[("claude_code", "StopFailure"), ("codex", "PermissionRequest")];
+
+    #[test]
+    fn every_event_threadline_hooks_is_one_the_cli_really_sends() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tl-testkit/transcripts");
+        for a in AGENTS {
+            let mut sent = std::collections::BTreeSet::new();
+            for version in std::fs::read_dir(root.join(a.id)).expect("recordings").flatten() {
+                for scenario in std::fs::read_dir(version.path()).into_iter().flatten().flatten() {
+                    let hooks = std::fs::read_to_string(scenario.path().join("hooks.jsonl")).unwrap_or_default();
+                    sent.extend(hooks.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter_map(|v| v["hook_event_name"].as_str().map(str::to_string)));
+                }
+            }
+            for event in a.events {
+                let waived = UNRECORDED.contains(&(a.id, event));
+                assert!(sent.contains(*event) || waived, "{} never sent `{event}` in any recording: a renamed event would leave the terminal status stuck", a.name);
+                assert!(!(sent.contains(*event) && waived), "{} `{event}` is recorded now; take it off UNRECORDED", a.name);
+            }
+        }
+    }
 }

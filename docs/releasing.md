@@ -6,8 +6,45 @@ How a version of Threadline gets from `main` to people's Macs.
 
 1. Move the **Unreleased** section of `CHANGELOG.md` under the new version and merge that.
 2. Run **Actions → Release → Run workflow** with the version (for example `0.1.0`).
-3. The workflow builds the app for Apple silicon and Intel and drafts a GitHub release with both DMGs. Check the draft, then publish it.
-   - Each app also carries the background service and the `threadline` command built for Linux (`threadline-daemon-linux-x86_64`, `threadline-linux-x86_64` and their `aarch64` twins, static musl builds made with `cargo zigbuild`), next to its own in `Contents/MacOS`. It installs them on Linux SSH hosts. CI builds both on every pull request so they keep compiling.
+3. The workflow builds the app for Apple silicon and Intel, runs the **release gate** on the built bundles (below), and only when both pass drafts a GitHub release with both DMGs. Check the draft, then publish it.
+   - Each app also carries the background service and the `threadline` command built for Linux (`threadline-daemon-linux-x86_64`, `threadline-linux-x86_64` and their `aarch64` twins, static musl builds made with `cargo zigbuild`), next to its own in `Contents/MacOS`. It installs them on Linux SSH hosts. CI builds both so they keep compiling.
+   - The version you type becomes the app's version and the one the background service and the command report (`THREADLINE_VERSION` at build time, read as `tl_core::VERSION`).
+4. Publishing runs **Release smoke** (below) and **Update manifests**.
+
+### Release gate
+
+A failed gate stops the run before a draft exists. It never opens a window: it runs the bundle's background service and command on a private HOME and data folder.
+
+| Step | What it checks |
+|---|---|
+| Bundle | `Info.plist` has the version; the app, `threadline-daemon`, `threadline` and `threadline-voice` are inside and built for the chip; the four Linux files are inside, static, for the right machines; the phone companion's pages are inside; the Developer ID signature holds for the app and each helper with the hardened runtime, and the notarization ticket is stapled (both required whenever the Apple secrets are set) |
+| Service and command | The bundle's service starts on an empty data folder and reports the release's version; opens a repository and a sparse one; takes a feature from one line to a finished build with the stand-in agents; reads the map and docs back; the bundled command lists, creates, approves, runs and diffs a feature; everything is still there after a restart; `daemon.shutdown` exits cleanly with no crash in the log |
+| Golden journeys | The ten UI journeys in `threadline/golden-journeys.json`, driven in headless Chromium against the bundle's service and command (Apple silicon build) |
+| Upgrade | A data folder written by the latest published release's own service, and the committed copy of what v0.1.1 wrote, are opened by the new build: every repository, feature, event, pin, prompt, variable, key binding, preference, project, automation, map and doc is still there, a second start reads the same, and the folder still takes writes |
+
+The Intel build gets the bundle checks and, under Rosetta, the service and command checks; its UI journeys are not run.
+
+Run the same gate by hand:
+
+```sh
+node scripts/release-gate.mjs --app target/release/bundle/macos/Threadline.app --version 0.2.0
+node scripts/release-gate.mjs --daemon target/debug/threadline-daemon --cli target/debug/threadline   # a build outside a bundle
+node scripts/upgrade-check.mjs --old <old Threadline.app>/Contents/MacOS/threadline-daemon --new target/debug/threadline-daemon
+node scripts/upgrade-check.mjs --fixture          # the committed v0.1.1 data folder; this one runs on pull requests
+node scripts/release-gate.mjs --check             # every golden journey is on the map
+```
+
+`threadline/golden-journeys.json` is the list: one journey per thing a release must never break, each with its reason, between 5 and 12 so the gate stays short. Change it there.
+
+The committed data folder is `scripts/release/fixtures/data-v0.1.1` (databases as JSON, the repositories as git bundles, every path under a neutral root). Regenerate it with `node scripts/upgrade-check.mjs --write-fixture --old <v0.1.1 threadline-daemon>`; add a folder for a newer release the same way when the record's format changes. The check moves the repositories to a new place first, as someone who moved a folder would, so it also covers `repo.relocate`.
+
+### Release smoke
+
+`release-smoke.yml` runs when a release is published, or from **Actions → Release smoke → Run workflow** with a tag. It downloads the published update file and both DMGs, runs the gate on what people actually get (signature and notarization required unless the repository variable `RELEASE_UNSIGNED` is `true`), opens the v0.1.1 data folder with the published service, and waits for `beta.json` (and `stable.json` for a normal release) to name the tag, point at its files and carry the signatures published beside them. A red Release smoke means: unpublish, fix, release again.
+
+### If the draft step fails
+
+The gated bundles are kept as workflow artifacts (`bundle-<target>`) for 7 days; re-run the failed `draft` job. It uploads those files as they are; nothing is rebuilt.
 
 ## 2. Signing and notarization
 

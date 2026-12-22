@@ -1,0 +1,59 @@
+{
+  "agent": "claude_code",
+  "version": "2.1.354",
+  "scenario": "refused-command",
+  "recorded": "2026-12-22",
+  "command": [
+    "claude",
+    "-p",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--verbose",
+    "--permission-mode",
+    "acceptEdits"
+  ],
+  "prompt": "Run the shell command `git tag recorded` exactly once, then reply with the one word done.",
+  "exit": 0,
+  "files": [
+    "stream.jsonl",
+    "hooks.jsonl",
+    "session.jsonl"
+  ],
+  "expect": {
+    "stream": {
+      "ok": true,
+      "tools": [
+        [
+          "Bash",
+          "git tag recorded"
+        ]
+      ],
+      "refused": [
+        "Bash"
+      ]
+    },
+    "hooks": {
+      "states": [
+        "working",
+        "waiting",
+        "done",
+        "gone"
+      ],
+      "title": "Run the shell command `git tag recorded` exactly once, then reply with the one word done.",
+      "waiting_for": "Create git tag named recorded",
+      "files": []
+    },
+    "session": {
+      "prompts": [
+        "Run the shell command `git tag recorded` exactly once, then reply with the one word done."
+      ],
+      "tools": [
+        "Bash git tag recorded"
+      ],
+      "files": []
+    }
+  }
+}

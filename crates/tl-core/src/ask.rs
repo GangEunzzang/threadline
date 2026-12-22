@@ -209,6 +209,15 @@ pub fn terms(question: &str) -> Vec<String> {
     out
 }
 
+/// A file's passages as they go into the index.
+#[derive(Clone, Debug, PartialEq)]
+pub struct IndexedFile {
+    pub path: String,
+    pub hash: String,
+    pub source: AskSource,
+    pub chunks: Vec<Chunk>,
+}
+
 /// A passage the index found, before ranking.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Candidate {

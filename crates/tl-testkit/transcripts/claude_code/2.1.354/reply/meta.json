@@ -1,0 +1,50 @@
+{
+  "agent": "claude_code",
+  "version": "2.1.354",
+  "scenario": "reply",
+  "recorded": "2026-12-22",
+  "command": [
+    "claude",
+    "-p",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--verbose",
+    "--permission-mode",
+    "acceptEdits"
+  ],
+  "prompt": "Reply with the single word ok. Do not use any tool.",
+  "exit": 0,
+  "files": [
+    "stream.jsonl",
+    "hooks.jsonl",
+    "session.jsonl"
+  ],
+  "expect": {
+    "stream": {
+      "ok": true,
+      "answer": "ok",
+      "tools": [],
+      "refused": []
+    },
+    "hooks": {
+      "states": [
+        "working",
+        "done",
+        "gone"
+      ],
+      "title": "Reply with the single word ok. Do not use any tool.",
+      "files": []
+    },
+    "session": {
+      "prompts": [
+        "Reply with the single word ok. Do not use any tool."
+      ],
+      "tools": [],
+      "files": [],
+      "last_reply": "ok"
+    }
+  }
+}

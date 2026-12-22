@@ -258,6 +258,35 @@ impl RepoKind {
     }
 }
 
+/// A domain a feature's changed files belong to, with how much of it they touch.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct TouchedDomain {
+    pub id: String,
+    pub name: String,
+    pub files: u32,
+    /// Endpoints defined in the changed files.
+    pub endpoints: u32,
+}
+
+/// The domains that own the changed files, most files first. Files under no domain are left out.
+pub fn touched(found: &Assembled, changed: &[String]) -> Vec<TouchedDomain> {
+    let owners = Owners::of(&found.map);
+    let mut out: Vec<TouchedDomain> = Vec::new();
+    for file in changed {
+        let Some(id) = owners.owner(file) else { continue };
+        let at = out.iter().position(|d| d.id == id).unwrap_or_else(|| {
+            let name = found.map.find(id).map(|(_, d)| d.name.clone()).unwrap_or_else(|| id.to_string());
+            out.push(TouchedDomain { id: id.to_string(), name, ..TouchedDomain::default() });
+            out.len() - 1
+        });
+        out[at].files += 1;
+        out[at].endpoints += found.detail(id).map_or(0, |d| d.endpoints.iter().filter(|e| &e.file == file).count() as u32);
+    }
+    out.sort_by(|a, b| b.files.cmp(&a.files).then_with(|| a.name.cmp(&b.name)));
+    out
+}
+
 /// Another domain's table that this domain's code names.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -1489,6 +1518,25 @@ mod tests {
 
     fn ids(a: &Assembled) -> Vec<(String, String, Vec<String>)> {
         a.map.areas.iter().flat_map(|area| area.domains.iter().map(move |d| (area.name.clone(), d.id.clone(), d.dirs.clone()))).collect()
+    }
+
+    #[test]
+    fn touched_domains_count_changed_files_and_their_endpoints() {
+        let endpoint = |path: &str, file: &str| Endpoint { method: "GET".into(), path: path.into(), file: file.into(), line: 1, ..Endpoint::default() };
+        let domain = |id: &str, name: &str, dir: &str| Domain { id: id.into(), name: name.into(), dirs: vec![dir.into()], locked: false };
+        let found = Assembled {
+            map: DomainMap { areas: vec![DomainArea { name: "Sales".into(), domains: vec![domain("orders", "Orders", "app/orders"), domain("customers", "Customers", "app/customers")] }] },
+            details: vec![
+                DomainDetail { id: "orders".into(), endpoints: vec![endpoint("/orders", "app/orders/router.py"), endpoint("/orders/{id}", "app/orders/router.py"), endpoint("/orders/export", "app/orders/export.py")], ..DomainDetail::default() },
+                DomainDetail { id: "customers".into(), endpoints: vec![endpoint("/customers", "app/customers/router.py")], ..DomainDetail::default() },
+            ],
+        };
+        let changed = ["app/orders/router.py", "app/orders/service.py", "app/customers/models.py", "README.md"].map(String::from);
+        assert_eq!(
+            touched(&found, &changed),
+            vec![TouchedDomain { id: "orders".into(), name: "Orders".into(), files: 2, endpoints: 2 }, TouchedDomain { id: "customers".into(), name: "Customers".into(), files: 1, endpoints: 0 }]
+        );
+        assert!(touched(&found, &["docs/a.md".to_string()]).is_empty());
     }
 
     #[test]

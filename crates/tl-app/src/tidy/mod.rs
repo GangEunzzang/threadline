@@ -56,7 +56,7 @@ impl App {
         if !has_map && docs.is_empty() {
             return Err(AppError::Rejected(t!("There's no map or docs to tidy yet. Draft the map first.", "정리할 지도나 문서가 아직 없어요. 먼저 지도를 만들어 주세요.")));
         }
-        self.start_tidy(&map, &docs)?;
+        self.start_tidy(&map, &docs, false)?;
         self.tidy_view()
     }
 
@@ -72,7 +72,7 @@ impl App {
         if self.tidy_state().seen.as_deref() == Some(tidy::fingerprint(map, docs, &domains).as_str()) {
             return;
         }
-        let _ = self.start_tidy(map, docs);
+        let _ = self.start_tidy(map, docs, true);
     }
 
     /// A fresh draft of the map was saved from the map editor.
@@ -87,7 +87,7 @@ impl App {
         }
     }
 
-    fn start_tidy(&self, map: &FeatureMap, docs: &[DocEntry]) -> AppResult<()> {
+    fn start_tidy(&self, map: &FeatureMap, docs: &[DocEntry], auto: bool) -> AppResult<()> {
         {
             let mut running = self.inner.tidying.lock().map_err(|_| AppError::Rejected("lock".into()))?;
             if *running {
@@ -129,7 +129,7 @@ impl App {
             let cwd = self.repo().to_path_buf();
             let home = self.inner.ports.usage.home(driver.id(), &self.inner.ports.usage.choose(driver.id(), None, None));
             let request = RunRequest { env: self.repo_agent_env(&cwd).unwrap_or_default(), cwd, prompt: text, resume_session: None, allow_commands: false, read_only: true, extra_dirs: Vec::new(), allowed_tools: Vec::new(), model, resume_at: None, fork_session: false, home, remote: None };
-            driver.start(request, sink)?;
+            self.start_side(tl_core::housekeeping::SideKind::Tidy, auto, None, &driver, request, sink)?;
             Ok(())
         })();
         if let Err(e) = &started {

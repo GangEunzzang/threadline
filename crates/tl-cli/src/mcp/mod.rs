@@ -89,7 +89,7 @@ fn initialize(params: &Value) -> Value {
     json!({
         "protocolVersion": version,
         "capabilities": { "tools": { "listChanged": false }, "resources": { "listChanged": false, "subscribe": false }, "prompts": { "listChanged": false }, "logging": {} },
-        "serverInfo": { "name": "threadline", "title": "Threadline", "version": env!("CARGO_PKG_VERSION") },
+        "serverInfo": { "name": "threadline", "title": "Threadline", "version": tl_core::VERSION },
         "instructions": INSTRUCTIONS,
     })
 }
