@@ -139,7 +139,7 @@ export function Sidebar({ connection, waiting, needsYou, docChanges, rulesWaitin
           <Icon name="image" />
           {t("designs")}
         </button>
-        <button {...navItem(view.name === "map" || view.name === "screen")} onClick={() => go({ name: "map" })}>
+        <button {...navItem(view.name === "map" || view.name === "screen" || view.name === "domain")} onClick={() => go({ name: "map" })}>
           <Icon name="branch" />
           {t("map")}
         </button>

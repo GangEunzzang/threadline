@@ -356,7 +356,9 @@ mod tests {
 }
 mod issues;
 pub use issues::Trackers;
+pub mod domains;
 mod map;
+
 pub use map::LocalMaps;
 mod pixels;
 mod device_video;

@@ -22,6 +22,7 @@ pub mod timeline;
 pub mod docs;
 pub mod doc_index;
 pub mod doc_nav;
+pub mod domains;
 pub mod rules;
 pub mod rule_checks;
 pub mod corrections;

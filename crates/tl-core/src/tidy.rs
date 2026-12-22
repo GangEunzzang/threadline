@@ -1,5 +1,6 @@
 use crate::doc_index::{text_hash, DocIndex, DocKind, IndexEntry, Placed};
 use crate::docs::DocEntry;
+use crate::domains::{check_edit, DomainEdit, DomainMap};
 use crate::map::{FeatureMap, MapArea, MapScreen, ScreenKind};
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +19,12 @@ pub enum TidyChange {
     MarkDuplicate { path: String, of: String },
     MoveDoc { path: String, area: String },
     ObsoleteDoc { path: String },
+    RenameDomain { domain: String, name: String },
+    /// Regroups a domain under an area, new or existing.
+    MoveDomain { domain: String, area: String },
+    MergeDomains { from: String, into: String },
+    /// `dirs` of `domain` become a domain of their own called `name`.
+    SplitDomain { domain: String, name: String, dirs: Vec<String> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,6 +32,7 @@ pub enum TidyChange {
 #[serde(rename_all = "snake_case")]
 pub enum TidyGroup {
     Map,
+    Domains,
     Docs,
 }
 
@@ -32,8 +40,20 @@ impl TidyChange {
     pub fn group(&self) -> TidyGroup {
         match self {
             TidyChange::RetypeDoc { .. } | TidyChange::MarkDuplicate { .. } | TidyChange::MoveDoc { .. } | TidyChange::ObsoleteDoc { .. } => TidyGroup::Docs,
+            TidyChange::RenameDomain { .. } | TidyChange::MoveDomain { .. } | TidyChange::MergeDomains { .. } | TidyChange::SplitDomain { .. } => TidyGroup::Domains,
             _ => TidyGroup::Map,
         }
+    }
+
+    /// The edit of the domain map this change is, when it is one.
+    pub fn domain_edit(&self) -> Option<DomainEdit> {
+        Some(match self {
+            TidyChange::RenameDomain { domain, name } => DomainEdit::Rename { domain: domain.clone(), name: name.clone() },
+            TidyChange::MoveDomain { domain, area } => DomainEdit::Move { domain: domain.clone(), area: area.clone() },
+            TidyChange::MergeDomains { from, into } => DomainEdit::Merge { from: from.clone(), into: into.clone() },
+            TidyChange::SplitDomain { domain, name, dirs } => DomainEdit::Split { domain: domain.clone(), name: name.clone(), dirs: dirs.clone() },
+            _ => return None,
+        })
     }
 
     /// The same change always gets the same id, so a rejected one is known when it comes back.
@@ -127,8 +147,11 @@ impl TidyState {
 }
 
 /// A hash of what tidying looks at, so an automatic run happens only when something changed.
-pub fn fingerprint(map: &FeatureMap, docs: &[DocEntry]) -> String {
+pub fn fingerprint(map: &FeatureMap, docs: &[DocEntry], domains: &DomainMap) -> String {
     let mut text = String::new();
+    for (a, d) in domains.domains() {
+        text.push_str(&format!("{}|{}|{}|{}|{}\n", a.name, d.id, d.name, d.dirs.join(","), d.locked));
+    }
     for a in &map.areas {
         text.push_str(&format!("#{}\n", a.name));
         for s in &a.screens {
@@ -209,12 +232,33 @@ pub fn canonical(change: &TidyChange, map: &FeatureMap, docs: &[DocEntry]) -> Ti
         TidyChange::MarkDuplicate { path, of } => TidyChange::MarkDuplicate { path: p(path), of: p(of) },
         TidyChange::MoveDoc { path, area } => TidyChange::MoveDoc { path: p(path), area: a(area) },
         TidyChange::ObsoleteDoc { path } => TidyChange::ObsoleteDoc { path: p(path) },
+        TidyChange::RenameDomain { domain, name } => TidyChange::RenameDomain { domain: s(domain), name: one_line(name, NAME) },
+        TidyChange::MoveDomain { domain, area } => TidyChange::MoveDomain { domain: s(domain), area: one_line(area, NAME) },
+        TidyChange::MergeDomains { from, into } => TidyChange::MergeDomains { from: s(from), into: s(into) },
+        TidyChange::SplitDomain { domain, name, dirs } => {
+            let mut dirs: Vec<String> = dirs.iter().map(|d| d.trim().trim_start_matches("./").trim_end_matches('/').to_string()).filter(|d| !d.is_empty()).collect();
+            dirs.sort();
+            dirs.dedup();
+            TidyChange::SplitDomain { domain: s(domain), name: one_line(name, NAME), dirs }
+        }
     }
 }
 
 /// What the change looks like on the map and docs as they are now, or None when it can't apply:
 /// something it names is gone, a person locked or filed it by hand, or it is already so.
 pub fn check(change: &TidyChange, map: &FeatureMap, docs: &[DocEntry]) -> Option<(String, String, String, Vec<String>)> {
+    check_in(change, map, docs, &DomainMap::default())
+}
+
+/// `check`, with the domain map for changes to domains. A clean-up never touches a domain a person locked.
+pub fn check_in(change: &TidyChange, map: &FeatureMap, docs: &[DocEntry], domains: &DomainMap) -> Option<(String, String, String, Vec<String>)> {
+    if let Some(edit) = change.domain_edit() {
+        return check_edit(&edit, domains, false);
+    }
+    check_screens(change, map, docs)
+}
+
+fn check_screens(change: &TidyChange, map: &FeatureMap, docs: &[DocEntry]) -> Option<(String, String, String, Vec<String>)> {
     let free = |a: &MapArea| a.screens.iter().all(|s| !s.locked);
     let named = |n: &str| !n.trim().is_empty();
     match change {
@@ -280,16 +324,17 @@ pub fn check(change: &TidyChange, map: &FeatureMap, docs: &[DocEntry]) -> Option
             let d = doc(docs, path)?;
             (d.placed != Placed::Hand && !d.obsolete).then(|| (d.title.clone(), crate::t!("Current", "현재 문서"), crate::t!("Obsolete", "더 이상 맞지 않음"), Vec::new()))
         }
+        TidyChange::RenameDomain { .. } | TidyChange::MoveDomain { .. } | TidyChange::MergeDomains { .. } | TidyChange::SplitDomain { .. } => None,
     }
 }
 
 /// The proposals worth showing from what the agent said: known ids only, nothing locked, already so, rejected or already waiting.
-pub fn propose(said: &[(TidyChange, String)], map: &FeatureMap, docs: &[DocEntry], state: &TidyState) -> Vec<Pending> {
+pub fn propose(said: &[(TidyChange, String)], map: &FeatureMap, docs: &[DocEntry], domains: &DomainMap, state: &TidyState) -> Vec<Pending> {
     let mut out: Vec<Pending> = Vec::new();
     for (change, reason) in said {
         let change = canonical(change, map, docs);
         let id = change.key();
-        if state.rejected.contains(&id) || state.pending.iter().chain(out.iter()).any(|p| p.id == id) || check(&change, map, docs).is_none() {
+        if state.rejected.contains(&id) || state.pending.iter().chain(out.iter()).any(|p| p.id == id) || check_in(&change, map, docs, domains).is_none() {
             continue;
         }
         out.push(Pending { id, change, reason: one_line(reason, REASON) });
@@ -301,15 +346,19 @@ pub fn propose(said: &[(TidyChange, String)], map: &FeatureMap, docs: &[DocEntry
 }
 
 /// The waiting proposals that still apply, as shown for review, map first.
-pub fn view(pending: &[Pending], map: &FeatureMap, docs: &[DocEntry]) -> Vec<TidyProposal> {
+pub fn view(pending: &[Pending], map: &FeatureMap, docs: &[DocEntry], domains: &DomainMap) -> Vec<TidyProposal> {
     let mut out: Vec<TidyProposal> = pending
         .iter()
         .filter_map(|p| {
-            let (subject, before, after, also) = check(&p.change, map, docs)?;
+            let (subject, before, after, also) = check_in(&p.change, map, docs, domains)?;
             Some(TidyProposal { id: p.id.clone(), group: p.change.group(), change: p.change.clone(), reason: p.reason.clone(), subject, before, after, also })
         })
         .collect();
-    out.sort_by_key(|p| p.group == TidyGroup::Docs);
+    out.sort_by_key(|p| match p.group {
+        TidyGroup::Map => 0,
+        TidyGroup::Domains => 1,
+        TidyGroup::Docs => 2,
+    });
     out
 }
 
@@ -497,7 +546,7 @@ mod tests {
             {"op": "mark_duplicate", "path": "docs/notes.md", "of": "docs/notes.md"},
             {"op": "obsolete_doc", "path": "docs/gone.md"}
         ]"#);
-        assert_eq!(propose(&got, &map(), &docs(), &TidyState::default()), Vec::new());
+        assert_eq!(propose(&got, &map(), &docs(), &DomainMap::default(), &TidyState::default()), Vec::new());
     }
 
     #[test]
@@ -509,20 +558,20 @@ mod tests {
             {"op": "obsolete_doc", "path": "./docs/notes-old.md", "reason": "Replaced by notes"}
         ]"#);
         let mut state = TidyState::default();
-        let first = propose(&got, &map(), &docs(), &state);
+        let first = propose(&got, &map(), &docs(), &DomainMap::default(), &state);
         assert_eq!(first.iter().map(|p| p.reason.as_str()).collect::<Vec<_>>(), vec!["A document's page", "One screen", "Replaced by notes"]);
         assert_eq!(first[1].change, TidyChange::MergeAreas { from: "Misc".into(), into: "Settings".into() });
         state.pending = first.clone();
-        assert!(propose(&got, &map(), &docs(), &state).is_empty(), "the same proposals again add nothing");
+        assert!(propose(&got, &map(), &docs(), &DomainMap::default(), &state).is_empty(), "the same proposals again add nothing");
         state.reject(&first[0].id);
         state.pending.clear();
-        assert_eq!(propose(&got, &map(), &docs(), &state).len(), 2, "the rejected one stays away");
+        assert_eq!(propose(&got, &map(), &docs(), &DomainMap::default(), &state).len(), 2, "the rejected one stays away");
     }
 
     #[test]
     fn shows_before_and_after_and_drops_what_no_longer_applies() {
-        let pending = propose(&said(r#"[{"op": "nest_screen", "screen": "doc-id", "parent": "docs"}, {"op": "retype_doc", "path": "docs/notes.md", "kind": "runbook"}, {"op": "move_screen", "screen": "billing", "area": "Settings"}]"#), &map(), &docs(), &TidyState::default());
-        let shown = crate::i18n::in_language(false, || view(&pending, &map(), &docs()));
+        let pending = propose(&said(r#"[{"op": "nest_screen", "screen": "doc-id", "parent": "docs"}, {"op": "retype_doc", "path": "docs/notes.md", "kind": "runbook"}, {"op": "move_screen", "screen": "billing", "area": "Settings"}]"#), &map(), &docs(), &DomainMap::default(), &TidyState::default());
+        let shown = crate::i18n::in_language(false, || view(&pending, &map(), &docs(), &DomainMap::default()));
         assert_eq!(shown.iter().map(|p| (p.group, p.subject.as_str(), p.before.as_str(), p.after.as_str())).collect::<Vec<_>>(), vec![
             (TidyGroup::Map, "Id", "Top level", "Under Documents"),
             (TidyGroup::Map, "Billing", "Misc", "Settings"),
@@ -530,7 +579,7 @@ mod tests {
         ]);
         let mut moved = map();
         assert!(apply_map(&mut moved, &pending[2].change));
-        assert_eq!(view(&pending, &moved, &docs()).len(), 2, "applied by hand: gone from the list");
+        assert_eq!(view(&pending, &moved, &docs(), &DomainMap::default()).len(), 2, "applied by hand: gone from the list");
     }
 
     #[test]
@@ -583,8 +632,37 @@ mod tests {
         let d = docs();
         let mut later = d.clone();
         later[0].summary = "Changed summary".into();
-        assert_eq!(fingerprint(&m, &d), fingerprint(&m, &later));
+        let none = DomainMap::default();
+        assert_eq!(fingerprint(&m, &d, &none), fingerprint(&m, &later, &none));
         later[0].kind = DocKind::Reference;
-        assert_ne!(fingerprint(&m, &d), fingerprint(&m, &later));
+        assert_ne!(fingerprint(&m, &d, &none), fingerprint(&m, &later, &none));
+    }
+
+    #[test]
+    fn domain_clean_ups_are_checked_against_the_domain_map_and_leave_locked_domains_alone() {
+        use crate::domains::{Domain, DomainArea};
+        let d = |id: &str, dirs: &[&str], locked: bool| Domain { id: id.into(), name: crate::domains::readable(id), dirs: dirs.iter().map(|x| x.to_string()).collect(), locked };
+        let domains = DomainMap { areas: vec![DomainArea { name: "Other".into(), domains: vec![d("orders", &["api/orders", "app/orders"], false), d("order-notes", &["api/order_notes"], false), d("billing", &["api/billing"], true)] }] };
+        let got = said(r#"[
+            {"op": "rename_domain", "domain": "orders", "name": "Purchases", "reason": "What the team calls it"},
+            {"op": "move_domain", "domain": "orders", "area": "Sales", "reason": "Sells things"},
+            {"op": "merge_domains", "from": "order-notes", "into": "orders", "reason": "Notes are part of an order"},
+            {"op": "split_domain", "domain": "orders", "name": "Order API", "dirs": ["./api/orders/"], "reason": "Own router folder"},
+            {"op": "rename_domain", "domain": "billing", "name": "Money"},
+            {"op": "merge_domains", "from": "billing", "into": "orders"},
+            {"op": "split_domain", "domain": "orders", "name": "Elsewhere", "dirs": ["api/billing"]},
+            {"op": "move_domain", "domain": "ghost", "area": "Sales"}
+        ]"#);
+        let pending = propose(&got, &FeatureMap::default(), &[], &domains, &TidyState::default());
+        let shown = view(&pending, &FeatureMap::default(), &[], &domains);
+        assert_eq!(shown.iter().map(|p| (p.group, p.subject.as_str(), p.before.as_str(), p.after.as_str())).collect::<Vec<_>>(), vec![
+            (TidyGroup::Domains, "Orders", "Orders", "Purchases"),
+            (TidyGroup::Domains, "Orders", "Other", "Sales"),
+            (TidyGroup::Domains, "Order notes", "Order notes", "Orders"),
+            (TidyGroup::Domains, "Orders", "Orders", "Order API"),
+        ]);
+        assert_eq!(shown[3].also, vec!["api/orders"], "paths are written the way the map writes them");
+        assert!(propose(&got, &FeatureMap::default(), &[], &DomainMap::default(), &TidyState::default()).is_empty(), "without a domain map there is nothing to change");
+        assert_ne!(fingerprint(&FeatureMap::default(), &[], &domains), fingerprint(&FeatureMap::default(), &[], &DomainMap::default()));
     }
 }

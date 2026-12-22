@@ -244,6 +244,127 @@ pub fn thread(d: &serde_json::Value) -> String {
     out.join("\n")
 }
 
+/// The domain map, one domain per line under its area.
+pub fn domains(v: &serde_json::Value) -> String {
+    let text = |x: &serde_json::Value| x.as_str().unwrap_or_default().to_string();
+    if v["scanning"] == true && v["exists"] != true {
+        return "Reading the code. Ask again in a moment.".to_string();
+    }
+    if v["exists"] != true {
+        return "No endpoints or tables found in this repository's code.".to_string();
+    }
+    let frameworks: Vec<String> = v["frameworks"].as_array().into_iter().flatten().map(text).collect();
+    let mut out = vec![format!("{} · {} endpoints · {} tables · {} jobs", frameworks.join(", "), v["endpoints"], v["tables"], v["jobs"])];
+    for a in v["areas"].as_array().into_iter().flatten() {
+        out.push(format!("\n{}", text(&a["name"])));
+        for d in a["domains"].as_array().into_iter().flatten() {
+            let mut line = format!("  {:<24} {:>4} endpoints · {} tables · {} docs", text(&d["id"]), d["endpoints"], d["tables"], d["docs"]);
+            if d["commits"].as_u64().unwrap_or(0) > 0 {
+                line.push_str(&format!(" · {} commits in 30 days", d["commits"]));
+            }
+            if d["fresh"].as_u64().unwrap_or(0) > 0 {
+                line.push_str(&format!(" · {} new", d["fresh"]));
+            }
+            out.push(line);
+        }
+    }
+    out.push("\nOne domain: threadline domains show <id>. An endpoint: threadline endpoint <path>.".to_string());
+    out.join("\n")
+}
+
+fn endpoint_line(e: &serde_json::Value) -> String {
+    let s = |k: &str| e[k].as_str().unwrap_or_default();
+    let mut line = format!("  {:<7} {}  {}:{}", s("method"), s("path"), s("file"), e["line"]);
+    if !s("handler").is_empty() {
+        line.push_str(&format!("  {}", s("handler")));
+    }
+    line
+}
+
+/// One domain: its folders, a page of endpoints, tables, jobs, docs, recent work and tests.
+pub fn domain(v: &serde_json::Value) -> String {
+    let text = |x: &serde_json::Value| x.as_str().unwrap_or_default().to_string();
+    let list = |key: &str| v[key].as_array().cloned().unwrap_or_default();
+    let card = &v["card"];
+    let dirs: Vec<String> = card["dirs"].as_array().into_iter().flatten().map(text).collect();
+    let mut out = vec![format!("{} ({}) · {} · {}", text(&card["name"]), text(&card["id"]), text(&card["area"]), dirs.join(", "))];
+    let page = &v["endpoints"];
+    let items = page["items"].as_array().cloned().unwrap_or_default();
+    out.push(format!("\nEndpoints {} of {}", items.len(), page["matching"]));
+    out.extend(items.iter().map(endpoint_line));
+    let more = page["matching"].as_u64().unwrap_or(0).saturating_sub(page["offset"].as_u64().unwrap_or(0) + items.len() as u64);
+    if more > 0 {
+        out.push(format!("  … {more} more: --offset {}", page["offset"].as_u64().unwrap_or(0) + items.len() as u64));
+    }
+    let tables = list("tables");
+    if !tables.is_empty() {
+        out.push("\nTables".into());
+        for t in &tables {
+            let to: Vec<String> = t["relations"].as_array().into_iter().flatten().map(|r| text(&r["to"])).collect();
+            out.push(format!("  {} ({})  {}:{}{}", text(&t["name"]), text(&t["entity"]), text(&t["file"]), t["line"], if to.is_empty() { String::new() } else { format!("  → {}", to.join(", ")) }));
+        }
+    }
+    let jobs = list("jobs");
+    if !jobs.is_empty() {
+        out.push("\nJobs".into());
+        out.extend(jobs.iter().map(|j| format!("  {} ({}{})  {}:{}", text(&j["name"]), text(&j["kind"]), j["schedule"].as_str().map(|s| format!(", {s}")).unwrap_or_default(), text(&j["file"]), j["line"])));
+    }
+    let docs = list("docs");
+    if !docs.is_empty() {
+        out.push("\nDocs".into());
+        out.extend(docs.iter().map(|d| format!("  {}{}", text(&d["path"]), if d["stale"] == true { "  (older than the code)" } else { "" })));
+    }
+    let work = list("work");
+    if !work.is_empty() {
+        out.push("\nRecent work".into());
+        out.extend(work.iter().take(10).map(|w| format!("  {} {} ({} ago)", text(&w["commit"]), clip(w["title"].as_str().unwrap_or_default(), 70), ago(w["at_ms"].as_i64().unwrap_or(0)))));
+    }
+    if v["tests_total"].as_u64().unwrap_or(0) > 0 {
+        out.push(format!("\nTests: {} files", v["tests_total"]));
+    }
+    out.join("\n")
+}
+
+/// What a search of the domain map found.
+pub fn domain_hits(v: &serde_json::Value, none: &str) -> String {
+    let rows: Vec<String> = v
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|h| {
+            let s = |k: &str| h[k].as_str().unwrap_or_default();
+            match s("kind") {
+                "endpoint" => format!("{:<7} {}  {}:{}  ({})", s("method"), s("path"), s("file"), h["line"], s("domain")),
+                "table" => format!("table   {}  {}:{}  ({})", s("label"), s("file"), h["line"], s("domain")),
+                _ => format!("domain  {} ({})", s("label"), s("domain")),
+            }
+        })
+        .collect();
+    if rows.is_empty() { none.to_string() } else { rows.join("\n") }
+}
+
+/// One endpoint: where it is handled, who may call it and the models it takes and returns.
+pub fn endpoint(v: &serde_json::Value) -> String {
+    let e = &v["endpoint"];
+    let s = |k: &str| e[k].as_str().unwrap_or_default();
+    let mut out = vec![format!("{} {}", s("method"), s("path")), format!("Domain: {} ({})", v["domain_name"].as_str().unwrap_or_default(), v["domain"].as_str().unwrap_or_default()), format!("Handler: {}:{} {}", s("file"), e["line"], s("handler")).trim_end().to_string()];
+    if !s("summary").is_empty() {
+        out.push(s("summary").to_string());
+    }
+    let auth: Vec<&str> = e["auth"].as_array().into_iter().flatten().filter_map(serde_json::Value::as_str).collect();
+    if !auth.is_empty() {
+        out.push(format!("Guarded by: {}", auth.join(", ")));
+    }
+    for m in v["models"].as_array().into_iter().flatten() {
+        let at = m["file"].as_str().map(|f| format!("  {f}:{}", m["line"])).unwrap_or_default();
+        out.push(format!("{}: {}{at}", if m["role"] == "request" { "Takes" } else { "Returns" }, m["name"].as_str().unwrap_or_default()));
+    }
+    for d in v["docs"].as_array().into_iter().flatten() {
+        out.push(format!("Doc: {}", d["path"].as_str().unwrap_or_default()));
+    }
+    out.join("\n")
+}
+
 fn ci_state(pr: &tl_core::ci::PrWatch) -> String {
     use tl_core::ci::{CiState, ReviewState};
     let (done, all) = pr.progress();

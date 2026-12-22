@@ -8,6 +8,7 @@ pub mod computer;
 pub mod design;
 pub mod design_system;
 pub mod docs;
+pub mod domains;
 pub mod files;
 pub mod features;
 pub mod library;
@@ -112,6 +113,8 @@ struct Inner {
     docs_sorting: Mutex<bool>,
     /// Held while deciding whether to start starter docs, so two requests at once start one round.
     docs_starting: Mutex<()>,
+    /// The last reading of a backend's code and what is derived from it.
+    domains: Mutex<domains::DomainsCache>,
     /// An agent is looking for clean-ups of the map and docs index.
     tidying: Mutex<bool>,
     /// The rule files as last read, and the summaries being written.
@@ -216,6 +219,7 @@ impl App {
                 docs_cache: Mutex::new(None),
                 docs_sorting: Mutex::new(false),
                 docs_starting: Mutex::new(()),
+                domains: Mutex::new(Default::default()),
                 tidying: Mutex::new(false),
                 rules: Mutex::new(Default::default()),
                 enforce: Mutex::new(Default::default()),
