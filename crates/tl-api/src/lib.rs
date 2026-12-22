@@ -814,6 +814,9 @@ pub enum Request {
     /// A check that would enforce this rule, guessed from its words.
     #[serde(rename = "rules.check.suggest")]
     RulesCheckSuggest { repo: String, rule: String },
+    /// The id a new check for this rule would get.
+    #[serde(rename = "rules.check.id")]
+    RulesCheckId { repo: String, rule: String },
     /// Adds the checks to the repository's git hooks, or takes them out.
     #[serde(rename = "rules.hooks")]
     RulesHooks { repo: String, on: bool },

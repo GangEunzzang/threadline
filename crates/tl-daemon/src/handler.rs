@@ -535,6 +535,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::RulesEnforce { repo } => enforce(repos.get(&repo)?.enforce_view()),
         Request::RulesCheckSave { repo, check } => enforce(repos.get(&repo)?.save_check(check)),
         Request::RulesCheckRemove { repo, id } => enforce(repos.get(&repo)?.remove_check(&id)),
+        Request::RulesCheckId { repo, rule } => json(repos.get(&repo)?.check_id(&rule)),
         Request::RulesCheckSuggest { repo, rule } => {
             repos.get(&repo)?;
             json(tl_core::rule_checks::suggest(&rule))

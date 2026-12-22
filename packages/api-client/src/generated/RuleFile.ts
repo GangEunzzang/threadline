@@ -14,13 +14,17 @@ path: string, place: RulePlace, layer: RuleLayer, kind: RuleKind, title: string,
  */
 rules: Array<string>, links: Array<RulePointer>, linked_from: Array<string>, hops: number, changed_ms: number | null, 
 /**
- * Paths and globs it names; empty means everywhere.
+ * Its declared scope: front matter paths or globs, or the folder it sits in. Empty means everywhere.
  */
 applies: Array<string>, 
 /**
- * `applies` came from the file's own scope (front matter globs or the folder it sits in), not from mentions.
+ * `applies` is not empty.
  */
-scoped: boolean, areas: Array<string>, agent: string, 
+scoped: boolean, 
+/**
+ * Code paths the text names. They place the file near that code; they are not its scope.
+ */
+mentions: Array<string>, areas: Array<string>, agent: string, 
 /**
  * Listed on the Docs screen too.
  */

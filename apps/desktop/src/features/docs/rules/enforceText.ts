@@ -5,7 +5,7 @@ export const enforceText: Dict<
   | "statusOn" | "statusShip" | "neverBlocked" | "blocked" | "letThrough" | "edit" | "remove" | "enforce" | "enforcedTag" | "enforcedCount"
   | "hooksOff" | "hooksOffHelp" | "hooksOn" | "hooksPartial" | "install" | "reinstall" | "uninstall" | "hooksTracked" | "noCli" | "ci" | "private"
   | "diff_pattern" | "message_pattern" | "protect_branch" | "touch_together" | "comment_density" | "command"
-  | "editorTitle" | "editorEdit" | "save" | "fieldRule" | "fieldKind" | "fieldPattern" | "fieldPaths" | "fieldPathsHint" | "fieldBranches" | "fieldWhen" | "fieldRequire" | "fieldNewOnly" | "fieldMax" | "fieldRun" | "editorFoot"
+  | "editorTitle" | "editorEdit" | "save" | "fieldRule" | "fieldKind" | "fieldPattern" | "fieldPaths" | "fieldPathsHint" | "fieldBranches" | "fieldWhen" | "fieldRequire" | "fieldNewOnly" | "fieldMax" | "fieldRun" | "editorFoot" | "fieldId" | "fieldIdHint" | "fieldIdEdit" | "idTaken" | "densityMin" | "densityShort"
   | "dismiss" | "correctedTitle" | "correctedBody" | "correctedBodyOne" | "trend" | "alreadySays" | "addTo" | "createFile" | "nameIt" | "naming" | "named" | "layerTeam" | "layerPersonal" | "from"
 > = {
   en: {
@@ -59,6 +59,12 @@ export const enforceText: Dict<
     fieldNewOnly: "Only when the files are new",
     fieldMax: "At most (%)",
     fieldRun: "Command",
+    fieldId: "Id",
+    fieldIdHint: "Names the check in the block message. A person lets one run through with THREADLINE_OVERRIDE={id}.",
+    fieldIdEdit: "A saved check keeps its id.",
+    idTaken: "Another check already has the id {id}. Pick a different one.",
+    densityMin: "Changes that add fewer than {n} lines of code aren’t measured.",
+    densityShort: "{n}+ lines",
     editorFoot: "A broken check blocks with one line naming the rule and {file}. People can let one run through; agents can't.",
     dismiss: "Dismiss",
     correctedTitle: "You keep telling agents: {label}",
@@ -126,6 +132,12 @@ export const enforceText: Dict<
     fieldNewOnly: "새 파일일 때만",
     fieldMax: "최대 (%)",
     fieldRun: "명령",
+    fieldId: "Id",
+    fieldIdHint: "막을 때 메시지에 이 이름이 나와요. 사람은 THREADLINE_OVERRIDE={id} 로 한 번 통과시킬 수 있어요.",
+    fieldIdEdit: "저장한 검사의 id는 바뀌지 않아요.",
+    idTaken: "{id}는 다른 검사가 쓰고 있는 id예요. 다른 이름을 골라 주세요.",
+    densityMin: "코드를 {n}줄보다 적게 추가한 변경은 재지 않아요.",
+    densityShort: "{n}줄 이상",
     editorFoot: "어기면 규칙과 {file}을 적은 한 줄로 막아요. 사람은 한 번 통과시킬 수 있고 에이전트는 못 해요.",
     dismiss: "닫기",
     correctedTitle: "에이전트에게 계속 하는 말: {label}",

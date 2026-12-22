@@ -176,6 +176,15 @@ export default {
       const out = await tl(t, "domains", "show", "invoices", "--method", "post");
       for (const line of ["Invoices (invoices)", "Endpoints 3 of 3", "POST    /api/v1/staff/invoices/{invoice_id}/send  api/invoices/staff.py:35  send_invoice", "invoice_lines (InvoiceLineEntity)", "worker.tasks.invoices_overdue.mark_overdue (cron"]) if (!out.stdout.includes(line)) throw new Error(`no "${line}" in: ${out.stdout}`);
     });
+    await t.step("A domain is found by its folder name, and a near miss names the close ones", async () => {
+      const byFolder = await tl(t, "domains", "show", "payment_methods");
+      if (!byFolder.stdout.includes("(payment-methods)")) throw new Error(byFolder.stdout.slice(0, 300));
+      const missed = await tl(t, "domains", "show", "paymnt", "--allow-fail");
+      const said = missed.stdout + missed.stderr;
+      if (missed.code === 0 || !said.includes("There is no domain paymnt. Close ones: payments.")) throw new Error(`${missed.code}: ${said}`);
+      const part = await tl(t, "domains", "show", "methods", "--allow-fail");
+      if (part.code === 0 || !(part.stdout + part.stderr).includes("Close ones: payment-methods.")) throw new Error(`${part.code}: ${part.stdout}${part.stderr}`);
+    });
     await t.step("threadline endpoint finds one by its path", async () => {
       const one = await json(t, "endpoint", "POST", "/api/v1/staff/payments/{id}/refund");
       if (one.endpoint.handler !== "refund_payment" || one.domain !== "payments" || one.models[0]?.file !== "app/payments/scheme.py") throw new Error(JSON.stringify(one).slice(0, 500));

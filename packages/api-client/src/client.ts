@@ -487,6 +487,7 @@ export type Results = {
   "rules.check.save": EnforceView;
   "rules.check.remove": EnforceView;
   "rules.check.suggest": CheckKind | null;
+  "rules.check.id": string;
   "rules.hooks": EnforceView;
   "rules.correction.accept": EnforceView;
   "rules.correction.dismiss": EnforceView;

@@ -43,10 +43,17 @@ const hookOut = (command, input) =>
     child.stdin.end(input);
   });
 
+/** A sub-folder, a test that imports the area, and a personal file with a database host in it. */
+const AREA_FILES = {
+  "app/notification/templates/mail.py": "SUBJECT = \"Your parcel is on its way\"\n",
+  "tests/notification/test_outbox.py": "from app.notification.outbox import Outbox\n\n\ndef test_put():\n    assert Outbox().put({})[\"state\"] == \"waiting\"\n",
+  ".claude/CLAUDE.local.md": "# My local setup\n\n- Always connect to the reports database at db.internal.example:3306 before running the slow tests.\n- Use port 8010 for the local server.\n",
+};
+
 export default {
   "Brief an agent from the command line": async (t) => {
     fakeHome(homeOf(t.work, t.name));
-    await t.open(rulesRepo(t), { name: "rules" });
+    await t.open(rulesRepo(t, { files: AREA_FILES }), { name: "rules" });
     await t.step("threadline context for an area", async () => {
       const out = await tl(t, "context", "notification");
       for (const want of ["# Context: Notification (area)", "`.claude/skills/send-message/SKILL.md`", "Never call a provider from a request handler", "`docs/notification/usage.md` — Sending messages", "PAR-12 retry waiting messages", "applies everywhere"]) {
@@ -54,6 +61,20 @@ export default {
       }
       if (out.indexOf("send-message") > out.indexOf("applies everywhere")) throw new Error("the specific rule isn't first");
       if (out.includes("vault")) throw new Error("a folder nobody allowed is in the briefing");
+    });
+    await t.step("The team's rules lead, a personal file's connection details stay out", async () => {
+      const out = await tl(t, "context", "notification");
+      const [team, mine] = [out.indexOf("- `AGENTS.md`"), out.indexOf("- `.claude/CLAUDE.local.md`")];
+      if (team < 0 || mine < team) throw new Error(`the personal file comes before the team's:\n${out}`);
+      if (out.includes("db.internal.example") || !out.includes("Use port 8010 for the local server")) throw new Error(`the personal file's lines:\n${out}`);
+    });
+    await t.step("The area's layout and the docs its rules point to are in it", async () => {
+      const out = await tl(t, "context", "notification");
+      for (const want of ["## Structure\n- Sub-folders: `templates` (1)\n- Imported by: `main.py` (1)\n- Tests: `tests/notification` (1)", "`docs/conventions.md` — Conventions", "(`.claude/CLAUDE.md` points here)"]) {
+        if (!out.includes(want)) throw new Error(`missing "${want}" in:\n${out}`);
+      }
+      const loud = JSON.parse(await tl(t, "context", "NOTIFICATION", "--json")).result;
+      if (loud.target.kind !== "area" || loud.structure.length !== 3) throw new Error(JSON.stringify([loud.target, loud.structure]));
     });
     await t.step("An issue key, a path and a budget", async () => {
       const issue = JSON.parse(await tl(t, "context", "PAR-12", "--json")).result;

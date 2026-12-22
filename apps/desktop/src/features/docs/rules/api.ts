@@ -74,6 +74,11 @@ export function useEnforceActions(repo: string) {
   };
 }
 
+/** The id a new check for `rule` would get; the editor shows it for the person to keep or change. */
+export function useCheckId(repo: string, rule: string, enabled: boolean) {
+  return useQuery({ queryKey: ["rule-check-id", repo, rule], queryFn: () => call("rules.check.id", { repo, rule }), enabled, staleTime: 0, gcTime: 0 });
+}
+
 export function suggestCheck(repo: string, rule: string) {
   return call("rules.check.suggest", { repo, rule });
 }

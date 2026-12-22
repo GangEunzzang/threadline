@@ -1,4 +1,4 @@
-import type { RuleFile, RuleFinding, RulesView } from "@threadline/api-client";
+import type { RuleFile, RuleFinding, RulesView, UserTools } from "@threadline/api-client";
 
 export type GroupKey = "global" | "team" | "personal" | "skills" | "agents" | "commands";
 export type Group = { key: GroupKey; files: RuleFile[]; linked: RuleFile[] };
@@ -24,12 +24,20 @@ export function groups(files: RuleFile[]): Group[] {
   return ORDER.map((k) => out.get(k)).filter((g): g is Group => !!g && (g.files.length > 0 || g.linked.length > 0));
 }
 
-/** Areas first, then paths (a file's own scope comes before the areas it covers); empty means the file applies everywhere. */
+/** A file's declared scope, then the areas that scope covers. A skill, subagent or command is found by the areas it names. An instruction file with no scope applies everywhere, whatever it mentions. */
 export function appliesTo(f: RuleFile, max = 3): { shown: { label: string; path: boolean }[]; more: number } {
   const areas = f.areas.map((label) => ({ label, path: false }));
   const paths = f.applies.map((label) => ({ label, path: true }));
-  const all = f.scoped ? [...paths, ...areas] : [...areas, ...paths];
+  const all = f.scoped ? [...paths, ...areas] : f.kind === "instructions" || f.kind === "linked" ? [] : areas;
   return { shown: all.slice(0, max), more: Math.max(0, all.length - max) };
+}
+
+/** Whether agents Threadline starts load a file from the person's own Claude Code folder. Instruction files load only when every user setting does; skills, subagents and commands unless tools are off. */
+export function loadedInRuns(f: RuleFile, userTools: UserTools | undefined): boolean {
+  if (f.place !== "home" || !f.path.startsWith("~/.claude/")) return true;
+  if (userTools === undefined || userTools === "all") return true;
+  if (f.kind === "skill" || f.kind === "agent" || f.kind === "command") return userTools === "tools";
+  return false;
 }
 
 /** No instruction file of the repository's own: the moment to offer a first AGENTS.md. */

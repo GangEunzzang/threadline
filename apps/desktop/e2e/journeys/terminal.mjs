@@ -223,6 +223,48 @@ export default {
       await t.see(t.page.locator(".xterm-rows").getByText("hello-from-e2e").last());
     });
   },
+  "Korean text fills its cells": async (t) => {
+    let f;
+    let a;
+    await t.step("Print a Korean line", async () => {
+      plainPrompt(t);
+      await t.open(t.fixture("pocket"));
+      f = await t.feature(SPEC);
+      await reopenTerminal(t, f);
+      a = await firstShell(t, f);
+      await run(t, a, "echo '한글은 두 칸을 채운다 漢字かな wide-ok'", /wide-ok\s*\n/);
+      await t.see(t.page.locator(`[data-pane="${a}"] .xterm-rows`).getByText("wide-ok").last());
+    });
+    await t.step("Each wide letter takes two cells with little air between", async () => {
+      const gaps = await t.until(async () => {
+        const found = await t.page.evaluate((pane) => {
+          const rows = document.querySelector(`[data-pane="${pane}"] .xterm-rows`);
+          const cell = (rows?.querySelector("div")?.getBoundingClientRect().width ?? 0) / Math.max(1, Number(rows?.closest(".xterm")?.querySelector("textarea")?.getAttribute("aria-colcount") ?? 0));
+          const of = (text) => {
+            const span = [...(rows?.querySelectorAll("span") ?? [])].reverse().find((s) => s.children.length === 0 && s.textContent.includes(text));
+            if (!span) return null;
+            const range = document.createRange();
+            range.setStart(span.firstChild, span.textContent.indexOf(text));
+            range.setEnd(span.firstChild, span.textContent.indexOf(text) + text.length);
+            const style = getComputedStyle(span);
+            return { advance: range.getBoundingClientRect().width / text.length, spacing: parseFloat(style.letterSpacing) || 0, size: parseFloat(style.fontSize) };
+          };
+          return { cell, hangul: of("한글은"), cjk: of("漢字") };
+        }, a);
+        return found.hangul && found.cjk ? found : null;
+      }, { what: "the Korean line drawn as rows" });
+      for (const [name, g] of Object.entries({ Korean: gaps.hangul, CJK: gaps.cjk })) {
+        const air = g.spacing / g.advance;
+        if (air > 0.12) throw new Error(`${name} letters leave ${Math.round(air * 100)}% of their two cells empty (${JSON.stringify(g)})`);
+        if (g.spacing < -0.5) throw new Error(`${name} letters are wider than two cells and overlap (${JSON.stringify(g)})`);
+      }
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await reopenTerminal(t, f);
+      await t.see(t.page.locator(`[data-pane="${a}"] .xterm-rows`).getByText("wide-ok").last());
+    });
+  },
   "See what an agent in the terminal is doing": async (t) => {
     const claudeDir = join(t.home, ".claude");
     const settingsFile = join(claudeDir, "settings.json");
