@@ -2,11 +2,14 @@ import type { KeepAwake, OpenApp } from "@threadline/api-client";
 import { useT, type Dict } from "../../shared/i18n";
 import { useMachine, useSetMachine } from "../../shared/machine";
 import { Notice } from "../../shared/Notice";
+import { MemorySection } from "./MemorySection";
 import { APP_LABELS, pickApp, useOpenApps, useOpenInPref } from "../../shared/openIn";
 import styles from "./Settings.module.css";
 
+const SLEEP_CHOICES = [15, 30, 60, 0] as const;
+
 const text: Dict<
-  "title" | "login" | "loginMeta" | "awake" | "awakeMeta" | "awakeNow" | "on" | "whileAgents" | "off" | "openIn" | "openInMeta" | "loading" | "noEditors" | "parallel" | "parallelMeta"
+  "title" | "login" | "sleep" | "sleepMeta" | "never" | "hour" | "min" | "loginMeta" | "awake" | "awakeMeta" | "awakeNow" | "on" | "whileAgents" | "off" | "openIn" | "openInMeta" | "loading" | "noEditors" | "parallel" | "parallelMeta"
 > = {
   en: {
     title: "This Mac",
@@ -24,6 +27,11 @@ const text: Dict<
     noEditors: "No editor or terminal app found. Folders open in Finder.",
     parallel: "Agents at once",
     parallelMeta: "Per repository. Worker features past this wait and start when an agent finishes.",
+    sleep: "Put idle agents to sleep",
+    sleepMeta: "Agent terminals and previews idle this long stop to free memory. Opening one, or sending it a message, picks its session up again.",
+    never: "Never",
+    hour: "1 h",
+    min: "{n} min",
   },
   ko: {
     title: "이 Mac",
@@ -41,6 +49,11 @@ const text: Dict<
     noEditors: "편집기나 터미널 앱을 찾지 못했어요. 폴더는 Finder로 열어요.",
     parallel: "동시 작업 에이전트 수",
     parallelMeta: "저장소마다 적용돼요. 넘친 워커 기능은 기다렸다가 에이전트가 끝나면 시작해요.",
+    sleep: "쉬는 에이전트 재우기",
+    sleepMeta: "이만큼 쉰 에이전트 터미널과 미리보기를 멈춰 메모리를 비워요. 열거나 메시지를 보내면 세션을 이어서 다시 시작해요.",
+    never: "안 함",
+    hour: "1시간",
+    min: "{n}분",
   },
 };
 
@@ -129,7 +142,28 @@ export function MachineSection() {
             ))}
           </select>
         </div>
+        <div className={styles.row}>
+          <span className={styles.rowText}>
+            <span className={styles.rowTitle}>{t("sleep")}</span>
+            <span className={styles.rowMetaWrap}>{t("sleepMeta")}</span>
+          </span>
+          <span className={styles.segment} role="radiogroup" aria-label={t("sleep")}>
+            {SLEEP_CHOICES.map((m) => (
+              <button
+                key={m}
+                role="radio"
+                aria-checked={prefs?.sleep_after_min === m}
+                className={prefs?.sleep_after_min === m ? styles.segOn : styles.seg}
+                disabled={!prefs || save.isPending}
+                onClick={() => prefs && save.mutate({ ...prefs, sleep_after_min: m })}
+              >
+                {m === 0 ? t("never") : m === 60 ? t("hour") : t("min", { n: m })}
+              </button>
+            ))}
+          </span>
+        </div>
       </div>
+      <MemorySection />
     </section>
   );
 }

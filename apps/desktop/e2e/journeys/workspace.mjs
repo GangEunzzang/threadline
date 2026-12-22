@@ -279,6 +279,41 @@ export default {
       await t.see(t.page.getByLabel("에이전트의 계획").getByText("계획", { exact: true }));
     });
   },
+  "The prompt cache counts down after a Claude run": async (t) => {
+    await t.open(t.fixture("pocket"));
+    const timer = () => t.page.getByRole("timer", { name: /Prompt cache/ });
+    let f;
+    await t.step("Claude builds and writes to its five-minute cache", async () => {
+      t.scenario([{ mode: "edit", match: "Build it", text: "Built it.", usage: { cache_ttl: "5m" } }]);
+      f = await t.feature(SPEC);
+      await t.goFeature(f.id);
+      await t.see(timer());
+      const label = await timer().getAttribute("aria-label");
+      if (!/^Prompt cache: [45]:\d\d left$/.test(label)) throw new Error(`the timer says "${label}"`);
+      const title = await timer().getAttribute("title");
+      if (!title.includes("Send now")) throw new Error(`no hint to send now: ${title}`);
+    });
+    await t.step("It counts down every second", async () => {
+      const before = await timer().innerText();
+      await t.until(async () => (await timer().innerText()) !== before, { what: "the timer to tick", timeout: 4000 });
+    });
+    await t.step("A session on the hour-long cache shows an hour", async () => {
+      t.scenario([{ mode: "edit", match: "longer", text: "Done.", usage: { cache_ttl: "1h" } }]);
+      await t.rpc("message.send", { repo: t.repo, id: f.id, text: "Make the label longer", agent: null, allow_commands: null, attachments: [] });
+      await t.idle(f.id);
+      await t.until(async () => /^Cache (59|60) min$/.test(await timer().innerText()), { what: "the hour-long cache" });
+      if (!(await timer().getAttribute("title")).includes("for an hour")) throw new Error("the hour isn't explained");
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.see(timer());
+    });
+    await t.step("Codex has no timer", async () => {
+      await t.theme("light");
+      await pickCodex(t);
+      if (await timer().count()) throw new Error("a timer shows for Codex");
+    });
+  },
   "Resize the chat beside the stage": async (t) => {
     await t.open(t.fixture("pocket"));
     const divider = t.page.getByRole("separator", { name: /Resize the chat/ });

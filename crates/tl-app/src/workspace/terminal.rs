@@ -188,8 +188,33 @@ impl App {
         Ok(list)
     }
 
+    /// Types into a pane. An agent terminal put to sleep starts again first, resuming its session, so the input reaches it.
     pub fn write_pane(&self, pane: &str, data: &str) -> AppResult<()> {
+        self.wake_for_input(pane)?;
         Ok(self.inner.ports.terminals.write(pane, data.as_bytes())?)
+    }
+
+    fn wake_for_input(&self, pane: &str) -> AppResult<()> {
+        if !self.is_asleep(&format!("pane:{pane}")) {
+            return Ok(());
+        }
+        let Some((feature, _)) = self.panes().remove(pane) else { return Ok(()) };
+        self.attach_pane(&feature, pane, 120, 32, false)?;
+        let terminals = &self.inner.ports.terminals;
+        let started = std::time::Instant::now();
+        let mut last = 0;
+        let mut quiet = std::time::Instant::now();
+        while started.elapsed() < std::time::Duration::from_secs(15) {
+            let end = terminals.snapshot(pane).map_or(0, |s| s.end);
+            if end != last {
+                last = end;
+                quiet = std::time::Instant::now();
+            } else if quiet.elapsed() >= std::time::Duration::from_millis(800) && (end > 0 || started.elapsed() >= std::time::Duration::from_millis(1500)) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        Ok(())
     }
 
     pub fn resize_pane(&self, pane: &str, cols: u16, rows: u16) -> AppResult<()> {

@@ -555,6 +555,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ResourcesGet { full } => json(repos.monitor.view(repos, full.unwrap_or(false))),
         Request::ResourcesStop { repo, id } => json(repos.get(&repo)?.stop_resource(&id).map_err(e)?),
         Request::ResourcesWake { repo, id } => json(repos.get(&repo)?.wake(&id).map_err(e)?),
+        Request::MemoryGet => json(repos.monitor.memory(repos)),
         Request::ResourcesSleepIdle => json(repos.apps().iter().map(|a| a.sleep_idle(60_000)).sum::<usize>()),
         Request::PortsGet { repo, id } => json(tl_app::resources::ports_view(&repos.apps(), std::process::id()).only(repo.as_deref(), id.as_ref())),
         Request::PortsStop { repo, id, pid, port } => json(tl_app::resources::stop_port(&repos.apps(), std::process::id(), &repo, id.as_ref(), pid, port).map_err(e)?),
@@ -697,6 +698,22 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             json(())
         }
         Request::AgentBrowserFrame { repo, id, after } => json(repos.browsers.frame(&repo, id.as_str(), after)),
+        Request::AgentBrowserProbe { repo, id, x, y, deep } => json(repos.browsers.probe(&repo, id.as_str(), x, y, deep.unwrap_or(false))?),
+        Request::AgentBrowserPins { repo, id } => {
+            let notes = repos.get(&repo)?.open_app_notes(&id);
+            json(repos.browsers.pins(&repo, id.as_str(), &notes))
+        }
+        Request::AppNotesGet { repo, id } => json(repos.get(&repo)?.app_notes(&id).map_err(e)?),
+        Request::AppNotesAdd { repo, id, mut note } => {
+            if note.surface == tl_core::app_notes::NoteSurface::Browser && note.png_base64.is_none() {
+                note.png_base64 = repos.browsers.crop(&repo, id.as_str(), &note.anchor);
+            }
+            notes_changed(repos, &repo, &id, repos.get(&repo)?.add_app_note(&id, note).map_err(e)?)
+        }
+        Request::AppNotesResolve { repo, id, note, resolved } => notes_changed(repos, &repo, &id, repos.get(&repo)?.resolve_app_note(&id, note, resolved).map_err(e)?),
+        Request::AppNotesRemove { repo, id, note } => notes_changed(repos, &repo, &id, repos.get(&repo)?.remove_app_note(&id, note).map_err(e)?),
+        Request::AppNotesSend { repo, id, notes } => notes_changed(repos, &repo, &id, repos.get(&repo)?.send_app_notes(&id, notes.as_deref()).map_err(e)?),
+        Request::AppNotesShot { repo, id, note } => json(repos.get(&repo)?.app_note_shot(&id, note).map_err(e)?),
         Request::AgentBrowserPreviewCookies { repo, id, on } => {
             repos.browsers.set_preview_cookies(&repo, on)?;
             let preview = browser_preview(repos, &repo, &id, false)?;
@@ -759,6 +776,12 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::AgentHooksInstall { agents } => json(crate::agent_hooks::install(agents.as_deref())?),
         Request::AgentHooksUninstall { agents } => json(crate::agent_hooks::uninstall(agents.as_deref())?),
     }
+}
+
+/// Answers with the notes and tells every pane that shows them.
+fn notes_changed(repos: &Repos, repo: &str, id: &tl_core::FeatureId, view: tl_core::app_notes::AppNotesView) -> Result<serde_json::Value, String> {
+    repos.browsers.changed(repo, id.as_str());
+    json(view)
 }
 
 /// The feature's preview for its browser; `start` runs it first when it's set up and stopped, and waits for it to answer.
