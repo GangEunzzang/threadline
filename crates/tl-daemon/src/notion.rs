@@ -4,14 +4,15 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use tl_app::App;
 use tl_core::notion::{
-    is_notion_path, text_hash, NotionDiff, NotionFound, NotionIssue, NotionKindView, NotionPlace, NotionRead, NotionResolve, NotionState, NotionSync, NotionView, PlanAction, PublishKind, PublishPlan,
+    blocks_path, database_path, is_notion_path, text_hash, NotionCrumb, NotionDatabase, NotionDiff, NotionFound, NotionIssue, NotionKindView, NotionPage, NotionPlace, NotionRead, NotionResolve, NotionState, NotionSync, NotionView, PlanAction, PublishKind,
+    PublishPlan,
 };
 use tl_core::ports::Clock;
 use tl_core::t;
 use tl_integrations::notion::auth::Notion;
 use tl_integrations::notion::publish::{self, LocalDoc};
 use tl_integrations::notion::sync::{self, theirs_path, Shelf};
-use tl_integrations::notion::{md, page_title, Fail};
+use tl_integrations::notion::{md, page_title, view, Fail};
 
 pub struct NotionDesk {
     pub link: Notion,
@@ -31,7 +32,7 @@ impl Shelf for RepoShelf<'_> {
         self.app.notion_write(path, text, self.in_repo)
     }
     fn remove(&self, path: &str) {
-        if is_notion_path(path) || path.ends_with(".theirs") {
+        if is_notion_path(path) || path.ends_with(".theirs") || path.ends_with(".blocks") {
             self.app.notion_remove(path);
         }
     }
@@ -119,7 +120,74 @@ impl NotionDesk {
             waiting,
             publishing,
             last_publish: state.last_publish,
+            databases: state.databases.into_values().collect(),
         }
+    }
+
+    /// The pages and databases above `parent`, outermost first.
+    fn crumbs(state: &NotionState, parent: Option<&str>) -> Vec<NotionCrumb> {
+        let mut out = Vec::new();
+        let mut at = parent.map(String::from);
+        while let Some(id) = at.take().filter(|_| out.len() < 12) {
+            if let Some(ds) = id.strip_prefix("db:") {
+                let Some(db) = state.databases.get(ds) else { break };
+                out.push(NotionCrumb { title: db.title.clone(), icon: db.icon.clone(), path: None, database: Some(db.id.clone()) });
+                at = db.parent.clone();
+            } else {
+                let Some(doc) = state.docs.get(&id) else { break };
+                out.push(NotionCrumb { title: doc.title.clone(), icon: doc.icon.clone(), path: Some(doc.path.clone()), database: None });
+                at = doc.parent.clone();
+            }
+        }
+        out.reverse();
+        out
+    }
+
+    /// A page read from Notion with its blocks as Notion keeps them. Pictures Notion hosts are asked for again once their links ran out.
+    pub fn page(&self, app: &App, path: &str) -> Result<NotionPage, String> {
+        let state = app.notion_state();
+        let doc = state.docs.values().find(|d| d.path == path).ok_or_else(|| t!("{path} wasn't read from Notion.", "{path}는 Notion에서 가져온 문서가 아니에요."))?;
+        let file = blocks_path(&doc.path);
+        let mut kept: serde_json::Value = app.notion_read(&file, false).and_then(|t| serde_json::from_str(&t).ok()).ok_or_else(|| t!("{} hasn't been read with its blocks yet. Sync again.", "{} 문서의 블록을 아직 읽지 않았어요. 다시 동기화해 주세요.", doc.title))?;
+        if view::expired(&kept["blocks"], now())
+            && let Ok(blocks) = self.link.with(|client| client.tree(&doc.page))
+        {
+            kept["blocks"] = serde_json::Value::Array(blocks);
+            let _ = app.notion_write(&file, &kept.to_string(), false);
+        }
+        let pages = doc.children.iter().filter_map(|c| state.docs.get(c)).map(|d| (d.page.clone(), d.path.clone())).collect();
+        let databases = state.databases.values().filter(|db| db.parent.as_deref() == Some(doc.page.as_str())).map(|db| (db.database.clone(), db.id.clone())).collect();
+        Ok(NotionPage {
+            path: doc.path.clone(),
+            page: doc.page.clone(),
+            title: doc.title.clone(),
+            icon: view::icon_of(&kept["page"]),
+            cover: view::cover_of(&kept["page"]),
+            url: doc.url.clone(),
+            edited: doc.edited.clone(),
+            blocks: kept["blocks"].take(),
+            crumbs: Self::crumbs(&state, doc.parent.as_deref()),
+            props: view::props(&kept["page"]),
+            pages,
+            databases,
+        })
+    }
+
+    /// A database read from Notion as a table: its properties as columns, its pages as rows.
+    pub fn database(&self, app: &App, id: &str) -> Result<NotionDatabase, String> {
+        let state = app.notion_state();
+        let db = state.databases.get(id).ok_or_else(|| t!("That database hasn't been read from Notion.", "그 데이터베이스는 Notion에서 가져오지 않았어요."))?;
+        let kept: serde_json::Value = app.notion_read(&database_path(id), false).and_then(|t| serde_json::from_str(&t).ok()).ok_or_else(|| t!("{} hasn't been read yet. Sync again.", "{} 데이터베이스를 아직 읽지 않았어요. 다시 동기화해 주세요.", db.title))?;
+        let rows = kept["rows"].as_array().cloned().unwrap_or_default();
+        Ok(NotionDatabase {
+            id: db.id.clone(),
+            title: db.title.clone(),
+            icon: db.icon.clone(),
+            url: kept["source"]["url"].as_str().unwrap_or_default().to_string(),
+            columns: view::columns(&kept["source"], &rows),
+            rows: rows.iter().map(|r| view::row(r, state.docs.get(r["id"].as_str().unwrap_or_default()).map(|d| d.path.clone()))).collect(),
+            crumbs: Self::crumbs(&state, db.parent.as_deref()),
+        })
     }
 
     pub fn search(&self, query: &str, cursor: Option<&str>) -> NotionFound {
@@ -162,6 +230,7 @@ impl NotionDesk {
         };
         let mut saved = app.notion_state();
         saved.docs = state.docs;
+        saved.databases = state.databases;
         saved.published = state.published;
         saved.synced_ms = state.synced_ms.or(saved.synced_ms);
         saved.issue = issue;

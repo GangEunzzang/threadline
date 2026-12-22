@@ -4,6 +4,7 @@ pub mod auth;
 pub mod md;
 pub mod publish;
 pub mod sync;
+pub mod view;
 
 #[cfg(test)]
 pub(crate) mod fake;

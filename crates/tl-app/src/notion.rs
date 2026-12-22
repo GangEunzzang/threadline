@@ -25,13 +25,16 @@ impl App {
         self.inner.ports.vcs.head(self.repo()).unwrap_or_default()
     }
 
-    /// Where a Notion-side file lives. Notion's version of a doc, kept while the two differ, is always on this Mac;
+    /// Where a Notion-side file lives. Notion's version of a doc, kept while the two differ, and the block trees are always on this Mac;
     /// pages read in are too, unless the repository keeps them.
     fn notion_file(&self, path: &str, in_repo: bool) -> Option<PathBuf> {
         let records = &self.inner.ports.records;
         let here = records.private_root(self.repo());
         if let Some(doc) = path.strip_suffix(".theirs") {
             return Some(here.join("threadline/notion-theirs").join(format!("{}.md", doc.replace('/', "__"))));
+        }
+        if let Some(doc) = path.strip_suffix(".blocks") {
+            return Some(here.join("threadline/notion-blocks").join(format!("{}.json", doc.replace(['/', ':'], "__"))));
         }
         notion::is_notion_path(path).then(|| if in_repo { records.path(self.repo(), path) } else { here.join(path) })
     }

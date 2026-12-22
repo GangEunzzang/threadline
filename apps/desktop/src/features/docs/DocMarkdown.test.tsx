@@ -46,4 +46,16 @@ describe("decodeEntities", () => {
   it("decodes named and numeric references", () => {
     expect(decodeEntities("&lt;a&gt; &#39;x&#39; &#x41; &copy;")).toBe("<a> 'x' A &copy;");
   });
+
+  it("shows details as a toggle that opens, and alerts and emoji quotes as callouts", () => {
+    renderDoc({ source: "<details>\n<summary>Why?</summary>\n\nBecause **reasons**.\n\n</details>\n\n> [!WARNING]\n> Careful now.\n\n> 💡 Bright idea.\n\n> Just a quote.\n" });
+    const head = screen.getByRole("button", { name: "Why?" });
+    expect(head.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("reasons")).toBeNull();
+    fireEvent.click(head);
+    expect(screen.getByText("reasons").tagName).toBe("STRONG");
+    const notes = screen.getAllByRole("note");
+    expect(notes.map((n) => n.textContent)).toEqual(["⚠️WarningCareful now.", "💡Bright idea."]);
+    expect(screen.getByText("Just a quote.").closest("blockquote")).toBeTruthy();
+  });
 });

@@ -9,6 +9,8 @@ export const notionKeys = {
   search: (query: string) => ["notion", "search", query] as const,
   plan: (repo: string, paths: string[] | null) => ["notion", "plan", repo, paths] as const,
   diff: (repo: string, path: string) => ["notion", "diff", repo, path] as const,
+  page: (repo: string, path: string) => ["notion", "page", repo, path] as const,
+  database: (repo: string, id: string) => ["notion", "database", repo, id] as const,
 };
 
 export function useNotionConnection() {
@@ -25,6 +27,8 @@ export function useNotion(repo: string, enabled = true) {
     if (was.current && !busy) {
       void client.invalidateQueries({ queryKey: keys.docs(repo) });
       void client.invalidateQueries({ queryKey: ["doc", repo] });
+      void client.invalidateQueries({ queryKey: ["notion", "page", repo] });
+      void client.invalidateQueries({ queryKey: ["notion", "database", repo] });
       void client.invalidateQueries({ queryKey: notionKeys.connection });
     }
     was.current = busy;
@@ -47,6 +51,15 @@ export function useNotionAutoSync(repo: string, view: NotionView | undefined) {
     asked.current = repo;
     void call("notion.sync", { repo }).then((v) => client.setQueryData(notionKeys.view(repo), v), () => undefined);
   }, [repo, view, client]);
+}
+
+/** A doc read from Notion as its blocks; `version` (when it was last read) asks again after a sync brought a newer one. */
+export function useNotionPage(repo: string, path: string | null, version?: string | number | null) {
+  return useQuery({ queryKey: [...notionKeys.page(repo, path ?? ""), version ?? null], queryFn: () => call("notion.page", { repo, path: path ?? "" }), enabled: !!path, retry: false, staleTime: 60_000 });
+}
+
+export function useNotionDatabase(repo: string, id: string | null, version?: number | null) {
+  return useQuery({ queryKey: [...notionKeys.database(repo, id ?? ""), version ?? null], queryFn: () => call("notion.database", { repo, id: id ?? "" }), enabled: !!id, retry: false, staleTime: 60_000 });
 }
 
 export function useNotionSearch(query: string, enabled: boolean) {

@@ -467,6 +467,8 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::NotionResolve { repo, path, how } => json(repos.notion.resolve(&repos.get(&repo)?, &path, how)?),
         Request::NotionLink { repo, path, page } => json(repos.notion.link_page(&repos.get(&repo)?, &path, &page)?),
         Request::NotionUnlink { repo, path } => json(repos.notion.unlink(&repos.get(&repo)?, &path)?),
+        Request::NotionPage { repo, path } => json(repos.notion.page(&repos.get(&repo)?, &path)?),
+        Request::NotionDatabase { repo, id } => json(repos.notion.database(&repos.get(&repo)?, &id)?),
         Request::NotionRead { repo, target } => {
             let app = match repo {
                 Some(r) => Some(repos.get(&r)?),

@@ -24,4 +24,12 @@ children: Array<string>,
 /**
  * The repository's HEAD when the text was taken, so later code changes can flag it.
  */
-head: string, };
+head: string, 
+/**
+ * The page's emoji, or the address of its icon picture.
+ */
+icon: string | null, 
+/**
+ * What it sits under in Notion: a page id, or `db:` and a data source id.
+ */
+parent: string | null, };

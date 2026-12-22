@@ -15,9 +15,15 @@ export const b = {
   ol: (s, children = []) => ({ type: "numbered_list_item", numbered_list_item: { rich_text: rich(s), children } }),
   todo: (s, checked = false) => ({ type: "to_do", to_do: { rich_text: rich(s), checked } }),
   code: (s, language = "plain text") => ({ type: "code", code: { rich_text: rich(s), language } }),
-  callout: (s, emoji = "💡") => ({ type: "callout", callout: { rich_text: rich(s), icon: { type: "emoji", emoji } } }),
+  callout: (s, emoji = "💡", color = "default") => ({ type: "callout", callout: { rich_text: rich(s), icon: { type: "emoji", emoji }, color } }),
   toggle: (s, children = []) => ({ type: "toggle", toggle: { rich_text: rich(s), children } }),
-  image: (url) => ({ type: "image", image: { type: "external", external: { url }, caption: [] } }),
+  image: (url, caption = "") => ({ type: "image", image: { type: "external", external: { url }, caption: caption ? rich(caption) : [] } }),
+  quote: (s) => ({ type: "quote", quote: { rich_text: rich(s) } }),
+  divider: () => ({ type: "divider", divider: {} }),
+  bookmark: (url, caption = "") => ({ type: "bookmark", bookmark: { url, caption: caption ? rich(caption) : [] } }),
+  columns: (...cols) => ({ type: "column_list", column_list: { children: cols.map((children) => ({ type: "column", column: { children } })) } }),
+  /** Text in pieces: `b.text(["plain ", ["bold", { bold: true }], ["link", {}, "https://…"]])`. */
+  text: (parts) => ({ type: "paragraph", paragraph: { rich_text: parts.flatMap((part) => (typeof part === "string" ? rich(part) : rich(part[0], part[1]).map((r) => (part[2] ? { ...r, text: { ...r.text, link: { url: part[2] } }, href: part[2] } : r)))) } }),
   table: (rows) => ({ type: "table", table: { table_width: rows[0].length, has_column_header: true, has_row_header: false, children: rows.map((r) => ({ type: "table_row", table_row: { cells: r.map((c) => rich(c)) } })) } }),
 };
 
@@ -76,11 +82,11 @@ export async function startNotion() {
     state,
     pages,
     /** A page under the workspace, another page (`{ page }`) or a data source (`{ source }`). */
-    page(title, content = [], { page, source, props } = {}) {
+    page(title, content = [], { page, source, props, icon, cover } = {}) {
       const pid = id("a");
       const parent = page ? { type: "page_id", page_id: page } : source ? { type: "data_source_id", data_source_id: source } : { type: "workspace", workspace: true };
       const name = source ? "Name" : "title";
-      pages.set(pid, { object: "page", id: pid, url: url(pid), last_edited_time: stamp(), in_trash: false, parent, properties: { ...(props ?? {}), [name]: { id: "title", type: "title", title: rich(title) } } });
+      pages.set(pid, { object: "page", id: pid, url: url(pid), last_edited_time: stamp(), in_trash: false, icon: icon ? { type: "emoji", emoji: icon } : null, cover: cover ? { type: "external", external: { url: cover } } : null, parent, properties: { ...(props ?? {}), [name]: { id: "title", type: "title", title: rich(title) } } });
       for (const c of content) insert(pid, c);
       if (page) {
         blocks.set(`ref-${pid}`, { object: "block", id: pid, type: "child_page", parent: page, has_children: false, child_page: { title } });
@@ -88,9 +94,15 @@ export async function startNotion() {
       }
       return pid;
     },
-    source(title) {
+    /** A database: on its own, or inside a page (`{ page }`). `properties` is its schema beside the title, as Notion describes one. */
+    source(title, { page, properties, icon } = {}) {
       const sid = id("d");
-      sources.set(sid, { title, database: id("b") });
+      const database = id("b");
+      sources.set(sid, { title, database, properties: properties ?? {}, icon: icon ? { type: "emoji", emoji: icon } : null });
+      if (page) {
+        blocks.set(`ref-${database}`, { object: "block", id: database, type: "child_database", parent: page, has_children: false, child_database: { title } });
+        kids.set(page, [...(kids.get(page) ?? []), `ref-${database}`]);
+      }
       return sid;
     },
     /** A teammate rewrites a page; its edit time moves on a minute. */
@@ -237,7 +249,7 @@ export async function startNotion() {
         if (parts[0] === "data_sources" && parts.length === 2 && req.method === "GET") {
           const s = sources.get(parts[1]);
           if (!s || hidden.has(parts[1])) return missing(parts[1]);
-          return send(200, { object: "data_source", id: parts[1], title: rich(s.title), parent: { type: "database_id", database_id: s.database }, properties: { Name: { id: "title", name: "Name", type: "title", title: {} } } });
+          return send(200, { object: "data_source", id: parts[1], title: rich(s.title), icon: s.icon, url: url(s.database), parent: { type: "database_id", database_id: s.database }, properties: { Name: { id: "title", name: "Name", type: "title", title: {} }, ...Object.fromEntries(Object.entries(s.properties).map(([name, p]) => [name, { id: name, name, ...p }])) } });
         }
         if (parts[0] === "data_sources" && parts[2] === "query" && req.method === "POST") {
           if (!sources.has(parts[1]) || hidden.has(parts[1])) return missing(parts[1]);
@@ -273,6 +285,60 @@ export function seed(notion, { file = "src/orders/export.ts" } = {}) {
   const shared = notion.page("Engineering docs", [b.p("Docs Threadline publishes for the team.")]);
   const decisions = notion.source("Decision log");
   return { handbook, checklist, runbooks, restart, rotate, shared, decisions };
+}
+
+/** A workspace that uses what Notion pages are made of: an icon and cover, toggles, callouts, columns, a bookmark, a sub-page and a database inside the page. */
+export function seedPages(notion) {
+  const guide = notion.page(
+    "Launch guide",
+    [
+      b.callout("Read this before the first release.", "🚀", "blue_background"),
+      b.text(["Releases go out on ", ["Tuesdays", { bold: true }], " after the ", ["checks", { code: true }], " pass. See the ", ["release notes", {}, "https://example.com/releases"], "."]),
+      b.h(1, "Before you start"),
+      b.todo("Ask for access to the staging store", true),
+      b.todo("Read the runbook"),
+      b.toggle("What if a check fails?", [b.p("Fix it on the branch and run the checks again."), b.li("Never skip a failing check")]),
+      b.h(2, "Steps"),
+      b.ol("Tag the release", [b.li("Use the version from the changelog", [b.li("Patch releases skip the notes")])]),
+      b.ol("Watch the rollout"),
+      b.quote("Slow is smooth, smooth is fast."),
+      b.divider(),
+      b.columns([b.h(3, "Owners"), b.li("Ada: exports"), b.li("Grace: review")], [b.h(3, "Hours"), b.p("Weekdays, 9 to 5.")]),
+      b.code("pnpm release --tag v1.4.0", "shell"),
+      b.table([["Stage", "Who"], ["Tag", "Ada"], ["Rollout", "Grace"]]),
+      b.bookmark("https://example.com/status", "Status page"),
+    ],
+    { icon: "📘", cover: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1200' height='300'><defs><linearGradient id='g' x1='0' x2='1'><stop offset='0' stop-color='%23c7c4f5'/><stop offset='1' stop-color='%23f6d2b8'/></linearGradient></defs><rect width='1200' height='300' fill='url(%23g)'/></svg>" },
+  );
+  const rollback = notion.page("Rollback plan", [b.p("Revert the tag and redeploy the last good build."), b.callout("Tell support first.", "⚠️", "yellow_background")], { page: guide, icon: "↩️" });
+  const tasks = notion.source("Release tasks", {
+    page: guide,
+    icon: "✅",
+    properties: {
+      Status: { type: "status", status: { options: [{ name: "To do", color: "gray" }, { name: "Doing", color: "blue" }, { name: "Done", color: "green" }] } },
+      Owner: { type: "rich_text", rich_text: {} },
+      Points: { type: "number", number: {} },
+      Area: { type: "multi_select", multi_select: { options: [{ name: "api", color: "purple" }, { name: "web", color: "orange" }] } },
+      Urgent: { type: "checkbox", checkbox: {} },
+    },
+  });
+  const task = (name, status, color, owner, points, areas, urgent, body) =>
+    notion.page(name, [b.p(body)], {
+      source: tasks,
+      props: {
+        Status: { type: "status", status: { name: status, color } },
+        Owner: { type: "rich_text", rich_text: rich(owner) },
+        Points: { type: "number", number: points },
+        Area: { type: "multi_select", multi_select: areas.map((a) => ({ name: a, color: a === "api" ? "purple" : "orange" })) },
+        Urgent: { type: "checkbox", checkbox: urgent },
+      },
+    });
+  const rows = {
+    notes: task("Write the release notes", "Doing", "blue", "Ada", 3, ["web"], false, "Collect the merged pull requests and group them."),
+    tag: task("Tag v1.4.0", "To do", "gray", "Grace", 1, ["api"], true, "Run the tag script from main."),
+    smoke: task("Smoke test checkout", "Done", "green", "Ada", 5, ["api", "web"], false, "Place one order end to end."),
+  };
+  return { guide, rollback, tasks, rows };
 }
 
 /** What the browser does once the person approves: follow the sign-in page back to Threadline. */

@@ -2,12 +2,12 @@ use super::auth::Notion;
 use super::fake::{FakeNotion, TOKEN};
 use super::publish::{self, LocalDoc};
 use super::sync::{self, Shelf};
-use super::{md, Client, Fail};
+use super::{md, view, Client, Fail};
 use crate::connect::tools::{MemoryVault, Vault};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
-use tl_core::notion::{text_hash, KindSetting, NotionKind, NotionLink, NotionPlace, NotionProblem, NotionResolve, NotionState, NotionSync, PlanAction, PublishKind};
+use tl_core::notion::{blocks_path, database_path, text_hash, KindSetting, NotionKind, NotionLink, NotionPlace, NotionProblem, NotionResolve, NotionState, NotionSync, PlanAction, PublishKind};
 
 #[derive(Default)]
 struct MemShelf(Mutex<BTreeMap<String, String>>);
@@ -193,7 +193,7 @@ fn imports_pages_child_pages_and_database_rows_then_reads_only_what_changed() {
     let before = fake.0.lock().expect("w").log.len();
     let again = sync::sync(&client, &mut state, &shelf, "abc", LATER + 60_000).expect("sync");
     assert_eq!((again.added, again.updated, again.read), (0, 0, 0), "nothing changed, so no page is read again");
-    assert_eq!(fake.0.lock().expect("w").log.len() - before, 3, "one request per page and one for the rows");
+    assert_eq!(fake.0.lock().expect("w").log.len() - before, 4, "one request per page, one for the database's columns and one for its rows");
 
     fake.0.lock().expect("w").edit(&child, "1. Tag\n2. Ship\n3. Announce\n");
     let third = sync::sync(&client, &mut state, &shelf, "def", LATER + 120_000).expect("sync");
@@ -205,6 +205,56 @@ fn imports_pages_child_pages_and_database_rows_then_reads_only_what_changed() {
     let fourth = sync::sync(&client, &mut state, &shelf, "def", LATER + 180_000).expect("sync");
     assert_eq!(fourth.removed, 1);
     assert!(shelf.read("threadline/notion/restart-the-worker-a0000003.md").is_none() && !state.docs.contains_key(&row));
+}
+
+#[test]
+fn a_page_keeps_its_block_tree_and_a_database_its_columns_and_rows() {
+    let (fake, client) = setup();
+    let (root, child, ds, row) = workspace(&fake);
+    {
+        let mut w = fake.0.lock().expect("w");
+        w.pages.get_mut(&root).expect("root")["icon"] = json!({ "type": "emoji", "emoji": "📘" });
+        w.pages.get_mut(&root).expect("root")["cover"] = json!({ "type": "external", "external": { "url": "https://example.com/cover.png" } });
+        w.edit(&root, "> 💡 Orders are exported every night.\n\n<details>\n<summary>More</summary>\n\nInside the toggle.\n\n</details>\n\n- [x] done\n");
+    }
+    let shelf = MemShelf::default();
+    let mut state = picked(&root, &ds);
+    sync::sync(&client, &mut state, &shelf, "", LATER).expect("sync");
+
+    let kept: Value = serde_json::from_str(&shelf.read(&blocks_path(&state.docs[&root].path)).expect("blocks")).expect("json");
+    let kinds: Vec<&str> = kept["blocks"].as_array().expect("blocks").iter().filter_map(|b| b["type"].as_str()).collect();
+    assert_eq!(kinds, ["child_page", "callout", "toggle", "to_do"], "the types Markdown flattens are kept");
+    assert_eq!(kept["blocks"][1]["callout"]["icon"]["emoji"], "💡");
+    assert_eq!(kept["blocks"][2]["toggle"]["children"][0]["paragraph"]["rich_text"][0]["plain_text"], "Inside the toggle.");
+    assert_eq!(kept["blocks"][3]["to_do"]["checked"], true);
+    assert_eq!((view::icon_of(&kept["page"]).as_deref(), view::cover_of(&kept["page"]).as_deref()), (Some("📘"), Some("https://example.com/cover.png")));
+    assert_eq!((state.docs[&root].icon.as_deref(), state.docs[&root].parent.as_deref()), (Some("📘"), None));
+    assert_eq!(state.docs[&child].parent.as_deref(), Some(root.as_str()));
+    assert_eq!(state.docs[&row].parent, Some(format!("db:{ds}")));
+
+    let db = &state.databases[&ds];
+    assert_eq!((db.title.as_str(), db.rows, db.parent.as_deref()), ("Runbooks", 1, None));
+    let table: Value = serde_json::from_str(&shelf.read(&database_path(&ds)).expect("database")).expect("json");
+    let rows = table["rows"].as_array().expect("rows");
+    let columns = view::columns(&table["source"], rows);
+    assert_eq!(columns.iter().map(|c| (c.name.as_str(), c.kind.as_str())).collect::<Vec<_>>(), [("Name", "title"), ("Owner", "rich_text"), ("Runs", "number"), ("Status", "status"), ("Tags", "multi_select")], "the title leads, the rest by name");
+    let r = view::row(&rows[0], Some(state.docs[&row].path.clone()));
+    assert_eq!((r.title.as_str(), r.path.as_deref()), ("Restart the worker", Some(state.docs[&row].path.as_str())));
+    assert_eq!((r.cells["Runs"].number, r.cells["Runs"].text.as_str()), (Some(3.0), "3"));
+    assert_eq!(r.cells["Tags"].tags.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["ops", "db"]);
+    assert_eq!(r.cells["Status"].text, "Live");
+    let props = view::props(&rows[0]);
+    assert_eq!(props.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Owner", "Runs", "Status", "Tags"]);
+    assert!(view::props(&kept["page"]).is_empty(), "a plain page has no properties to show");
+
+    assert!(view::expired(&json!([{ "image": { "file": { "url": "u", "expiry_time": "2026-01-01T00:00:00.000Z" } } }]), LATER));
+    assert!(!view::expired(&kept["blocks"], LATER));
+
+    fake.0.lock().expect("w").hidden.push(ds.clone());
+    state.sources.retain(|s| s.id != ds);
+    sync::sync(&client, &mut state, &shelf, "", LATER + 60_000).expect("sync");
+    assert!(state.databases.is_empty() && shelf.read(&database_path(&ds)).is_none(), "a source no longer picked takes its table along");
+    assert!(shelf.read(&blocks_path("threadline/notion/restart-the-worker-a0000003.md")).is_none());
 }
 
 #[test]

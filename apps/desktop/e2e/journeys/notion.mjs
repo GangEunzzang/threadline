@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { approve, b, CLIENT, seed, startNotion, TOKEN } from "../fakes/notion.mjs";
+import { approve, b, CLIENT, seed, seedPages, startNotion, TOKEN } from "../fakes/notion.mjs";
 import { mcp, tl } from "../lib/cli.mjs";
 
 const SHOTS = process.env.NOTION_SHOTS;
@@ -12,7 +12,7 @@ const serverFor = async (journey) => {
   if (!servers.has(journey)) servers.set(journey, await startNotion());
   return servers.get(journey);
 };
-for (const name of ["Connect Notion with a token", "Read Notion pages as docs", "Notion on a repository with few docs", "Fix what stops Notion", "Sign in to Notion with a public integration", "Publish docs to Notion with a preview", "A page changed in Notion", "Publish from a repository with few docs"]) await serverFor(name);
+for (const name of ["Connect Notion with a token", "Read Notion pages as docs", "Notion on a repository with few docs", "Fix what stops Notion", "Sign in to Notion with a public integration", "Publish docs to Notion with a preview", "A page changed in Notion", "Publish from a repository with few docs", "Read a Notion page as a page", "A Notion database on a repository with few docs"]) await serverFor(name);
 
 export const env = ({ journey }) => ({ THREADLINE_NOTION_BASE: servers.get(journey)?.url ?? "http://127.0.0.1:9", THREADLINE_OAUTH_PORT: "0" });
 
@@ -216,11 +216,11 @@ export default {
     });
     await t.step("They are docs: listed, rendered, with where they came from", async () => {
       await t.tap(t.page.getByRole("button", { name: "Notion", exact: true }));
-      await t.tap(t.page.getByRole("button", { name: /Team handbook/ }).first());
+      await t.tap(t.page.getByRole("button", { name: "Team handbook", exact: true }).first());
       await t.see(t.page.getByRole("heading", { name: "Team handbook", level: 1 }));
       await t.see("Orders are exported every night.");
       await t.see(t.page.getByRole("cell", { name: "Grace" }));
-      await t.see("From Notion");
+      await t.see(/^Synced /);
       await shots(t, "doc");
       await t.tap(t.page.getByRole("button", { name: "Open in Notion" }));
       const opened = await t.page.evaluate(() => window.__tl.opened.at(-1)?.url);
@@ -649,9 +649,9 @@ export default {
       if (!handbook.stale.files.includes("src/cart.js")) throw new Error(JSON.stringify(handbook.stale));
       await t.page.reload();
       await t.nav("Docs");
-      await t.tap(t.page.getByRole("button", { name: /Team handbook/ }).first());
+      await t.tap(t.page.getByRole("button", { name: "Team handbook", exact: true }).first());
       await t.see(t.page.getByRole("button", { name: "Draft update" }));
-      await t.see("From Notion");
+      await t.see(/^Synced /);
       await shots(t, "stale-notion-doc");
     });
   },
@@ -690,6 +690,140 @@ export default {
       if (!said.includes("0 created, 1 updated") || !notion.text(readme.page).join("\n").includes("Hotfixes any day.")) throw new Error(said.slice(0, 400));
       const again = (await tl(t, "", ["notion", "publish", "--confirm"])).out;
       if (!again.includes("Nothing to publish")) throw new Error(again);
+    });
+  },
+  "Read a Notion page as a page": async (t) => {
+    const notion = await serverFor(t.name);
+    const ids = seedPages(notion);
+    const main = t.page.getByRole("article");
+    await t.step("Pick the Launch guide: the workspace's pages are a tree beside the repository's docs", async () => {
+      await t.open(t.fixture());
+      await connect(t);
+      await t.rpc("notion.sources", { repo: t.repo, sources: [{ id: ids.guide, kind: "page", title: "Launch guide", url: "" }] });
+      const v = await synced(t);
+      if (v.docs.length !== 5 || v.databases.length !== 1) throw new Error(`read ${v.docs.map((d) => d.title).join(", ")} and ${v.databases.length} databases`);
+      await t.nav("Docs");
+      const tree = t.page.getByRole("region", { name: "Notion", exact: true });
+      await t.see(tree.getByText("Acme"));
+      await t.see(tree.getByText("5 pages"));
+      await t.see(tree.getByRole("button", { name: "Launch guide", exact: true }));
+      await t.see(tree.getByRole("button", { name: "Rollback plan", exact: true }));
+      await t.see(tree.getByRole("button", { name: "Release tasks", exact: true }));
+      if (await t.page.getByRole("region", { name: "Unsorted" }).getByRole("button", { name: /Launch guide/ }).count()) throw new Error("the page is listed twice: in the tree and among the repository's docs");
+      await t.tap(tree.getByRole("button", { name: "Collapse Launch guide" }));
+      await t.until(async () => (await tree.getByRole("button", { name: "Rollback plan", exact: true }).count()) === 0, { what: "the tree to close" });
+      await t.tap(tree.getByRole("button", { name: "Expand Launch guide" }));
+      await t.tap(tree.getByRole("button", { name: "Launch guide", exact: true }));
+    });
+    await t.step("The page reads as it does in Notion: cover, icon, title, callout, to-dos, a toggle that opens", async () => {
+      await t.see(main.getByRole("heading", { name: "Launch guide", level: 1 }));
+      await t.see(main.getByRole("navigation", { name: "Where this page is in Notion" }).getByText("Acme"));
+      await t.see(main.getByRole("note").getByText("Read this before the first release."));
+      if (!(await main.locator("img").first().getAttribute("src"))?.startsWith("data:image/svg")) throw new Error("the cover isn't shown");
+      await t.see(main.getByRole("heading", { name: "Before you start", level: 2 }));
+      const boxes = main.getByRole("checkbox");
+      if (!(await boxes.nth(0).isChecked()) || (await boxes.nth(1).isChecked())) throw new Error("the to-dos lost their state");
+      if (await main.getByText("Fix it on the branch and run the checks again.").count()) throw new Error("the toggle is open before anyone opened it");
+      await t.tap(main.getByRole("button", { name: "What if a check fails?" }));
+      await t.see(main.getByText("Fix it on the branch and run the checks again."));
+      await t.see(main.getByText("Patch releases skip the notes"));
+      await t.see(main.getByText("Slow is smooth, smooth is fast."));
+      await t.see(main.getByRole("heading", { name: "Owners" }));
+      await t.see(main.getByRole("columnheader", { name: "Who" }));
+      await t.see(main.getByRole("link", { name: /Status page/ }));
+      await t.see(main.getByText("pnpm release --tag v1.4.0"));
+      await shots(t, "page");
+      await t.tap(main.getByRole("link", { name: "release notes" }));
+      const opened = await t.page.evaluate(() => window.__tl.opened.at(-1)?.url);
+      if (opened !== "https://example.com/releases") throw new Error(`opened ${opened}`);
+    });
+    await t.step("The database inside it is a table: properties as columns, sort, filter, a board by status", async () => {
+      const db = main.getByRole("region", { name: "Release tasks" });
+      await db.scrollIntoViewIfNeeded();
+      for (const name of ["Name", "Area", "Owner", "Points", "Status", "Urgent"]) await t.see(db.getByRole("columnheader", { name: new RegExp(name) }));
+      await t.see(db.getByText("3 rows"));
+      const titles = async () => (await db.getByRole("rowheader").allTextContents()).map((s) => s.trim());
+      await t.tap(db.getByRole("button", { name: "Sort by Points" }));
+      if ((await titles()).join() !== "Tag v1.4.0,Write the release notes,Smoke test checkout") throw new Error(`ascending: ${await titles()}`);
+      await t.tap(db.getByRole("button", { name: /Points, sorted ascending/ }));
+      if ((await titles()).join() !== "Smoke test checkout,Write the release notes,Tag v1.4.0") throw new Error(`descending: ${await titles()}`);
+      await db.getByLabel("Filter the rows of Release tasks").fill("ada");
+      await t.see(db.getByText("2 rows"));
+      await db.getByLabel("Filter the rows of Release tasks").fill("");
+      await t.tap(db.getByRole("button", { name: "api" }).first());
+      await t.see(db.getByText("Area: api"));
+      if ((await titles()).length !== 2) throw new Error(`the tag filter kept ${await titles()}`);
+      await t.tap(db.getByRole("button", { name: /Area: api/ }));
+      await shots(t, "database");
+      await t.tap(db.getByRole("tab", { name: "Board" }));
+      await t.see(db.getByRole("region", { name: "Doing" }).getByText("Write the release notes"));
+      await t.see(db.getByRole("region", { name: "Done" }).getByText("Smoke test checkout"));
+      await shots(t, "board");
+      await t.tap(db.getByRole("tab", { name: "Table" }));
+    });
+    await t.step("A row opens as a page with its properties, and the breadcrumbs lead back", async () => {
+      await t.tap(main.getByRole("button", { name: "Open Tag v1.4.0" }));
+      await t.see(main.getByRole("heading", { name: "Tag v1.4.0", level: 1 }));
+      await t.see(main.getByText("Run the tag script from main."));
+      const props = main.getByLabel("Properties");
+      await t.see(props.getByText("Grace"));
+      await t.see(props.getByText("To do"));
+      const crumbs = main.getByRole("navigation", { name: "Where this page is in Notion" });
+      await t.see(crumbs.getByRole("button", { name: /Launch guide/ }));
+      await shots(t, "row");
+      await t.tap(crumbs.getByRole("button", { name: /Release tasks/ }));
+      await t.see(main.getByRole("heading", { name: "Release tasks", level: 1 }));
+      await t.see(main.getByRole("rowheader", { name: /Smoke test checkout/ }));
+      await shots(t, "database-page");
+    });
+    await t.step("A sub-page opens from its link inside the page", async () => {
+      await t.tap(t.page.getByRole("region", { name: "Notion", exact: true }).getByRole("button", { name: "Launch guide", exact: true }));
+      await t.tap(main.getByRole("button", { name: "Rollback plan" }));
+      await t.see(main.getByRole("heading", { name: "Rollback plan", level: 1 }));
+      await t.see(main.getByRole("note").getByText("Tell support first."));
+    });
+    await t.step("A repository doc reads as a page too: toggles and callouts, not raw Markdown", async () => {
+      writeFileSync(join(t.repo, "docs", "release.md"), "# Releasing\n\n> [!WARNING]\n> Never release on a Friday.\n\n<details>\n<summary>Why Tuesdays?</summary>\n\nSupport is fully staffed.\n\n</details>\n\n- [x] Tag\n- [ ] Announce\n");
+      commit(t, "docs: releasing", "docs");
+      await t.until(async () => (await t.rpc("docs.get", { repo: t.repo })).docs.some((d) => d.path === "docs/release.md"), { what: "the new doc to be listed" });
+      await t.nav("Rules");
+      await t.nav("Docs");
+      await t.tap(t.page.getByRole("button", { name: "Releasing" }).first());
+      await t.see(main.getByRole("heading", { name: "Releasing", level: 1 }));
+      await t.see(main.getByRole("note").getByText("Never release on a Friday."));
+      if (await main.getByText("Support is fully staffed.").count()) throw new Error("the toggle is open before anyone opened it");
+      await t.tap(main.getByRole("button", { name: "Why Tuesdays?" }));
+      await t.see(main.getByText("Support is fully staffed."));
+      await shots(t, "repo-doc");
+      if (notion.writes().length) throw new Error(`reading wrote to Notion: ${JSON.stringify(notion.writes())}`);
+    });
+  },
+  "A Notion database on a repository with few docs": async (t) => {
+    const notion = await serverFor(t.name);
+    const ids = seedPages(notion);
+    await t.step("Pick only the database on the pocket fixture", async () => {
+      await t.open(t.fixture("pocket"));
+      await connect(t);
+      await t.rpc("notion.sources", { repo: t.repo, sources: [{ id: ids.tasks, kind: "database", title: "Release tasks", url: "" }] });
+      const v = await synced(t);
+      if (v.docs.length !== 3 || v.databases[0]?.rows !== 3) throw new Error(JSON.stringify(v.databases));
+      await t.nav("Docs");
+    });
+    await t.step("The database is at the top of the tree and opens as a table; a row opens as a page", async () => {
+      const tree = t.page.getByRole("region", { name: "Notion", exact: true });
+      await t.tap(tree.getByRole("button", { name: "Release tasks", exact: true }));
+      const main = t.page.getByRole("article");
+      await t.see(main.getByRole("heading", { name: "Release tasks", level: 1 }));
+      await t.see(main.getByText("3 rows"));
+      await shots(t, "pocket-database");
+      await t.tap(main.getByRole("button", { name: "Open Smoke test checkout" }));
+      await t.see(main.getByRole("heading", { name: "Smoke test checkout", level: 1 }));
+      await t.see(main.getByText("Place one order end to end."));
+      await t.see(main.getByLabel("Properties").getByText("Done"));
+      await shots(t, "pocket-row");
+    });
+    await t.step("Nothing was written into the repository", async () => {
+      leftAlone(t, "Smoke test checkout");
     });
   },
 };
