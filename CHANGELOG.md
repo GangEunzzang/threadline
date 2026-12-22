@@ -4,6 +4,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ## Unreleased
 
+## 0.1.2 - 2026-12-23
+
 ### Added
 
 - **Linear for agents** (INT-15): `threadline linear status | list | show | create | update | comment`, and the MCP tools `linear_issues`, `linear_issue`, `linear_create`, `linear_update` and `linear_comment`, so Claude Code, Codex or any other agent can read the issue it works on and report back. Reading is free. A write says in words what it would do (`status: Todo → In Review`) and changes nothing until `--confirm` (or `confirm: true`). Statuses, people, labels and priorities are given by name; a name that doesn't exist is refused with the ones that do. Without a key, `show`, `update` and `comment` use the issue of the feature the agent is in, or the key in its branch name.
