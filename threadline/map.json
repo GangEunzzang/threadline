@@ -2730,7 +2730,10 @@
             "apps/desktop/src/features/agent-browser",
             "crates/tl-browser",
             "crates/tl-cli/src/browser.rs",
-            "crates/tl-cli/src/mcp/browser.rs"
+            "crates/tl-cli/src/mcp/browser.rs",
+            "apps/desktop/src/entities/app-note",
+            "crates/tl-core/src/app_notes.rs",
+            "crates/tl-core/src/anchor.js"
           ],
           "journeys": [
             {
@@ -2797,6 +2800,52 @@
               ],
               "pass_when": "profiles keep storage apart; secret values appear only in the page they're sent to; the page sees the emulated width, touch, colour scheme and network state",
               "watch_out": "Secrets go to Threadline's test secret file in journeys (the daemon runs with a test keychain prefix), never the login keychain",
+              "command": "node apps/desktop/e2e/run.mjs browser"
+            },
+            {
+              "name": "Pin notes on the page and send them to the agent",
+              "steps": [
+                "An agent opens the shop in the Browser",
+                "Annotate, hover the Add to cart button",
+                "Click it: the note box opens beside the element",
+                "Write the note and press Enter; the same for the cart count",
+                "The agent clicks while you annotate",
+                "threadline browser notes",
+                "Send 2 notes to the agent",
+                "threadline browser notes resolve 1, browser_notes over MCP",
+                "Dark mode: reopen note 2"
+              ],
+              "pass_when": "hover outlines the element with its selector; each note gets a numbered pin and a row with its selector, and the cart count's row names src/cart.js:1; annotating never takes over; the CLI prints both notes with selector, source, component and a picture file that exists; the agent gets one message with both; resolved notes fold away and reopening one brings back its pin and Send 1 note",
+              "watch_out": "The page carries data-source-file the way a build plugin would; a plain page gives no source (see the sparse journey)",
+              "command": "node apps/desktop/e2e/run.mjs browser"
+            },
+            {
+              "name": "Annotate the preview",
+              "steps": [
+                "Start the preview of the shop",
+                "⌘⇧A",
+                "Click the cart count inside the app and write a note",
+                "Click a list item, Esc; click another and write a note",
+                "Stop annotating and use the app",
+                "Delete a note and reload",
+                "Dark mode"
+              ],
+              "pass_when": "the note box opens beside the clicked element with its component name; the note's row names src/cart.js:1 and a numbered pin sits on the element inside the app; Annotate stays on between notes; with it off the app takes clicks again; notes are kept under the app's own address and survive a reload",
+              "watch_out": "The pins inside the preview are drawn by the picker script, not by Threadline's window",
+              "command": "node apps/desktop/e2e/run.mjs browser"
+            },
+            {
+              "name": "Annotate a sparse app with no preview",
+              "steps": [
+                "Pocket fixture: the agent opens a page the journey serves",
+                "⌘⇧A and pin a note to Save",
+                "threadline browser notes",
+                "The agent goes to another page and back",
+                "Esc, resolve from the list, reopen from the command line",
+                "Dark mode"
+              ],
+              "pass_when": "the note has the selector and a picture and no source line; on another page the pin is gone and the row says On /; Esc turns Annotate off; resolving empties what the agent reads and reopen brings it back",
+              "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs browser"
             },
             {
