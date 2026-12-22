@@ -123,10 +123,36 @@ impl Notion {
 
     pub fn client(&self) -> Res<Client> {
         match self.saved() {
-            Some(s) if s.revoked => Err(Fail::Unauthorized),
+            Some(s) if s.revoked && !self.renew() => Err(Fail::Unauthorized),
             Some(s) => Ok(Client::new(self.inner.http.clone(), &self.inner.base, &s.token)),
             None => Err(Fail::NotConnected),
         }
+    }
+
+    /// Trades a browser sign-in's refresh token for a new access token. False when there is nothing to renew with or Notion says no.
+    pub fn renew(&self) -> bool {
+        let Some(mut saved) = self.saved().filter(|s| s.via == NotionVia::Browser) else { return false };
+        let (Some(refresh), Some(app)) = (saved.refresh.clone(), self.app()) else { return false };
+        let req = Request::new("POST", format!("{}/v1/oauth/token", self.inner.base)).header("Authorization", basic(&app.id, &app.secret)).header("Notion-Version", super::VERSION).json(json!({ "grant_type": "refresh_token", "refresh_token": refresh }));
+        let Ok(v) = crate::http::call(self.inner.http.as_ref(), req) else { return false };
+        let Some(token) = v["access_token"].as_str().filter(|t| !t.is_empty()) else { return false };
+        saved.token = token.to_string();
+        saved.refresh = v["refresh_token"].as_str().map(String::from).or(saved.refresh);
+        saved.revoked = false;
+        self.save(&saved).is_ok()
+    }
+
+    /// Runs `f` with the client. A browser sign-in that ran out is renewed once and `f` runs again; a token Notion still turns down is remembered.
+    pub fn with<T>(&self, mut f: impl FnMut(&Client) -> Res<T>) -> Res<T> {
+        let first = self.client().and_then(|c| f(&c));
+        let out = match first {
+            Err(Fail::Unauthorized) if self.renew() => self.client().and_then(|c| f(&c)),
+            other => other,
+        };
+        if let Err(fail) = &out {
+            self.note(fail);
+        }
+        out
     }
 
     /// Remembers that Notion turned the token down, so every screen offers to connect again.
@@ -249,10 +275,6 @@ impl Notion {
 
     /// What the integration can see that matches `query`.
     pub fn search(&self, query: &str, cursor: Option<&str>) -> Res<(Vec<NotionItem>, Option<String>)> {
-        let found = self.client()?.search(query, cursor, 50);
-        if let Err(f) = &found {
-            self.note(f);
-        }
-        found
+        self.with(|c| c.search(query, cursor, 50))
     }
 }

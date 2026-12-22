@@ -30,7 +30,31 @@ async function shots(t, name) {
 
 const row = (t) => t.page.locator('[data-service="notion"]').first();
 const view = (t) => t.rpc("notion.get", { repo: t.repo });
-const synced = (t) => t.until(async () => !(await view(t)).syncing && (await view(t)), { what: "the sync to end" });
+/** The first read has ended. */
+const synced = (t) => t.until(async () => {
+  const v = await view(t);
+  return !v.syncing && v.synced_ms && v;
+}, { what: "the sync to end" });
+
+/** Presses Sync now and waits for that read to end; the time of the last read is taken first, so an earlier one isn't mistaken for it. */
+async function syncNow(t) {
+  const before = (await view(t)).synced_ms;
+  await t.tap(t.page.getByRole("button", { name: "Sync now" }));
+  return t.until(async () => {
+    const v = await view(t);
+    return !v.syncing && v.synced_ms !== before && v;
+  }, { what: "the sync to end" });
+}
+
+/** Presses the plan's publish button and waits for that publish to end. */
+async function confirmPublish(t, name) {
+  const before = (await view(t)).last_publish?.at_ms;
+  await t.tap(t.page.getByRole("button", { name }));
+  return t.until(async () => {
+    const v = await view(t);
+    return !v.publishing && v.last_publish && v.last_publish.at_ms !== before && v;
+  }, { what: "the publish to end" });
+}
 
 async function openPane(t) {
   await t.nav("Docs");
@@ -49,7 +73,6 @@ async function pick(t, titles) {
   await t.tap(t.page.getByRole("button", { name: titles.length === 1 ? "Add 1" : `Add ${titles.length}` }));
 }
 
-const published = (t) => t.until(async () => !(await view(t)).publishing && (await view(t)), { what: "the publish to end" });
 const kindRow = (t, kind) => t.page.locator(`[data-kind="${kind}"]`);
 
 /** Switches a kind on and sends it to the page or database named. */
@@ -223,8 +246,7 @@ export default {
     await t.step("A teammate’s edit comes in with Sync now", async () => {
       await openPane(t);
       notion.edit(ids.checklist, [b.ol("Tag the release"), b.ol("Ship it"), b.ol("Tell the team")]);
-      await t.tap(t.page.getByRole("button", { name: "Sync now" }));
-      await synced(t);
+      await syncNow(t);
       const v = await view(t);
       const text = await t.rpc("docs.read", { repo: t.repo, path: v.docs.find((d) => d.title === "Release checklist").path });
       if (!text.includes("3. Tell the team")) throw new Error(text);
@@ -335,8 +357,7 @@ export default {
     });
     await t.step("A short rate limit is waited out without a card", async () => {
       notion.limit(2, 1);
-      await t.tap(t.page.getByRole("button", { name: "Sync now" }));
-      const v = await synced(t);
+      const v = await syncNow(t);
       if (v.issue) throw new Error(JSON.stringify(v.issue));
     });
     await t.step("A revoked token: the card offers Reconnect, and a new token fixes it", async () => {
@@ -454,8 +475,7 @@ export default {
     let page;
     await t.step("Confirming creates the pages under the destination, with the docs’ content", async () => {
       await t.tap(t.page.getByRole("button", { name: "Review and publish" }));
-      await t.tap(t.page.getByRole("button", { name: /^Publish \d+ pages$/ }));
-      const v = await published(t);
+      const v = await confirmPublish(t, /^Publish \d+ pages$/);
       page = v.published.find((p) => p.path === "docs/checkout.md");
       if (!page || page.state !== "current") throw new Error(JSON.stringify(v.published));
       if (notion.pages.get(page.page).parent.page_id !== ids.shared) throw new Error("the page isn't under the destination");
@@ -493,8 +513,7 @@ export default {
       await t.see(t.page.locator('tr[data-path="docs/checkout.md"]').getByText("Update"));
       await shots(t, "publish-update-preview");
       const deletes = notion.seen.filter((r) => r.method === "DELETE").length;
-      await t.tap(t.page.getByRole("button", { name: "Publish 1 page" }));
-      const v = await published(t);
+      const v = await confirmPublish(t, "Publish 1 page");
       const now = v.published.find((p) => p.path === "docs/checkout.md");
       if (now.page !== page.page) throw new Error("the update made a new page instead of editing the old one");
       const ids1 = notion.children(page.page).map((blk) => blk.id);
@@ -520,8 +539,7 @@ export default {
       if (notion.writes().length !== writes) throw new Error("the change was written without asking");
       await shots(t, "publish-waiting");
       await t.tap(t.page.getByRole("button", { name: "Review updates" }));
-      await t.tap(t.page.getByRole("button", { name: "Publish 1 page" }));
-      await published(t);
+      await confirmPublish(t, "Publish 1 page");
       if (!notion.text(page.page).join("\n").includes("within three days")) throw new Error("the queued update didn't go out");
       if ((await view(t)).waiting.length) throw new Error("the queue didn't clear");
     });
@@ -538,8 +556,7 @@ export default {
       await t.tap(t.page.getByRole("button", { name: "Choose", exact: true }));
       await t.see(row.getByText("Update"));
       await t.see(row.getByText("Linked by you. Its content becomes this doc."));
-      await t.tap(t.page.getByRole("button", { name: "Publish 1 page" }));
-      await published(t);
+      await confirmPublish(t, "Publish 1 page");
       if (!notion.text(mine).join("\n").includes("within three days") || notion.titleOf(mine) !== "Checkout") throw new Error(notion.text(mine).join("\n"));
     });
     await t.step("The doc itself says it is in Notion", async () => {
@@ -566,8 +583,7 @@ export default {
       writeFileSync(file, readFileSync(file, "utf8").replace("2. Ship it", "2. Ship it on Tuesday"));
       notion.edit(ids.checklist, [b.ol("Tag the release"), b.ol("Ship it"), b.ol("Tell the team")]);
       await openPane(t);
-      await t.tap(t.page.getByRole("button", { name: "Sync now" }));
-      await synced(t);
+      await syncNow(t);
       const row = t.page.locator(`[data-doc="${checklist.path}"]`);
       await t.see(row.getByText("Changed in Notion"));
       if (!readFileSync(file, "utf8").includes("Ship it on Tuesday")) throw new Error("the copy here was replaced without asking");
@@ -600,8 +616,7 @@ export default {
       notion.edit(page.page, [b.p("A teammate rewrote this in Notion.")]);
       await t.page.reload();
       await openPane(t);
-      await t.tap(t.page.getByRole("button", { name: "Sync now" }));
-      await synced(t);
+      await syncNow(t);
       await t.see(t.page.locator('[data-doc="docs/checkout.md"]').getByText("Changed in Notion"));
       await t.tap(t.page.getByRole("button", { name: "Notion", exact: true }));
       await t.tap(t.page.getByRole("button", { name: /^Checkout/ }).first());
@@ -618,8 +633,7 @@ export default {
       if (!notion.text(page.page).join("\n").includes("A teammate rewrote this")) throw new Error("the teammate's page changed early");
       await t.tap(t.page.getByRole("button", { name: "Publish update" }));
       await t.see(t.page.locator('tr[data-path="docs/checkout.md"]').getByText("Update"));
-      await t.tap(t.page.getByRole("button", { name: "Publish 1 page" }));
-      await published(t);
+      await confirmPublish(t, "Publish 1 page");
       if (notion.text(page.page).join("\n").includes("A teammate rewrote this")) throw new Error("the page wasn't brought back to the doc");
       await t.see(/Published now\. The page there matches this doc\./);
     });
@@ -657,8 +671,7 @@ export default {
       await t.tap(t.page.getByRole("button", { name: "Review and publish" }));
       await t.see(t.page.locator('tr[data-path="README.md"]').getByText("Create"));
       await shots(t, "pocket-preview");
-      await t.tap(t.page.getByRole("button", { name: /^Publish \d+ pages?$/ }));
-      const v = await published(t);
+      const v = await confirmPublish(t, /^Publish \d+ pages?$/);
       const readme = v.published.find((p) => p.path === "README.md");
       if (notion.pages.get(readme.page).parent.data_source_id !== ids.decisions) throw new Error("not a row of the database");
       if (v.last_publish.failed.length) throw new Error(JSON.stringify(v.last_publish));

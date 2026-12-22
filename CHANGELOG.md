@@ -185,6 +185,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- **A Notion browser sign-in that ran out renews itself** (DC-19): when Notion turns down the access token of a browser sign-in, Threadline trades the saved refresh token for a new one once and carries on; the **Reconnect** card shows only when that fails too. A pasted integration token has nothing to renew and goes straight to the card.
 - **Looking for clean-ups no longer starts by itself.** Opening a repository used to start a read-only agent run that looked for map and docs clean-ups, on your plan and without asking. It is now off unless **Repository setup → Clean-ups** turns it on (`tidy_auto` in `threadline/config.json`); **Tidy** on the Map and in Docs still looks when you ask.
 - **Threadline's own map commits are not collected work.** A commit that touches only `threadline/` (the map, its changelog, the docs index) no longer counts as a commit made outside Threadline or shows up in a thread.
 - **The service knows its own processes on Linux.** `ps` cuts a program's name to 15 characters there, shorter than `threadline-daemon`, so a restarted service on a Linux host never recognised what the last one left running. It now reads `/proc/<pid>/exe`.
