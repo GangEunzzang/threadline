@@ -20,6 +20,31 @@ pub struct LocalDocs {
     records: Arc<dyn Records>,
 }
 
+/// Replaces a file in one step: the text goes to a file beside it, which then takes its name. Whoever reads meanwhile gets the
+/// old text or the new, never an empty or half-written file, which a reader would take for "no index" or "an empty doc".
+fn write_whole(file: &Path, text: &str) -> std::io::Result<()> {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    if let Some(dir) = file.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    // A link stays a link: its target is written, not the link swapped for a file.
+    if fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_symlink()) {
+        return fs::write(file, text);
+    }
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let tmp = file.with_file_name(format!(".{name}.{}.{}.tmp", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let done = fs::write(&tmp, text).and_then(|()| {
+        if let Ok(meta) = fs::metadata(file) {
+            let _ = fs::set_permissions(&tmp, meta.permissions());
+        }
+        fs::rename(&tmp, file)
+    });
+    if done.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    done
+}
+
 impl LocalDocs {
     pub fn new(records: Arc<dyn Records>) -> Self {
         Self { records }
@@ -265,11 +290,7 @@ impl DocFiles for LocalDocs {
         if !is_markdown(path) {
             return Err(PortError(t!("Only Markdown docs can be changed here.", "여기서는 마크다운 문서만 바꿀 수 있어요.")));
         }
-        let file = self.at(root, path);
-        if let Some(dir) = file.parent() {
-            fs::create_dir_all(dir).map_err(|e| PortError(e.to_string()))?;
-        }
-        fs::write(file, text).map_err(|e| PortError(e.to_string()))
+        write_whole(&self.at(root, path), text).map_err(|e| PortError(e.to_string()))
     }
 
     fn image(&self, root: &Path, path: &str) -> PortResult<String> {
@@ -435,11 +456,8 @@ impl DocFiles for LocalDocs {
     fn save_index(&self, root: &Path, index: &DocIndex) -> PortResult<()> {
         let (here, shared): (Vec<_>, Vec<_>) = index.docs.iter().cloned().partition(|e| self.kept_here(root, &e.path));
         let write = |file: std::path::PathBuf, index: &DocIndex| {
-            if let Some(dir) = file.parent() {
-                fs::create_dir_all(dir).map_err(|e| PortError(e.to_string()))?;
-            }
             let text = serde_json::to_string_pretty(index).map_err(|e| PortError(e.to_string()))?;
-            fs::write(file, text + "\n").map_err(|e| PortError(e.to_string()))
+            write_whole(&file, &(text + "\n")).map_err(|e| PortError(e.to_string()))
         };
         if !here.is_empty() || self.notion_index(root).is_file() {
             write(self.notion_index(root), &DocIndex { docs: here })?;
@@ -451,6 +469,38 @@ impl DocFiles for LocalDocs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reader_never_sees_a_half_written_index_or_doc() {
+        let d = std::env::temp_dir().join(format!("tl-docs-whole-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).expect("dir");
+        let docs = Arc::new(LocalDocs::default());
+        fn index(n: usize) -> DocIndex {
+            DocIndex { docs: (0..n).map(|i| serde_json::from_value(serde_json::json!({ "path": format!("docs/{i}.md"), "title": "x".repeat(200), "kind": "guide" })).expect("entry")).collect() }
+        }
+        docs.save_index(&d, &index(40)).expect("save");
+        docs.write(&d, "docs/a.md", &"line\n".repeat(2000)).expect("write");
+        let writer = {
+            let (docs, d) = (docs.clone(), d.clone());
+            std::thread::spawn(move || {
+                for i in 0..300 {
+                    docs.save_index(&d, &index(40 + i % 3)).expect("save");
+                    docs.write(&d, "docs/a.md", &"line\n".repeat(2000 + i % 3)).expect("write");
+                }
+            })
+        };
+        for _ in 0..3000 {
+            let seen = docs.load_index(&d).map(|i| i.docs.len());
+            assert!(seen.is_some_and(|n| n >= 40), "the index read while it was being saved: {seen:?}");
+            let text = docs.read(&d, "docs/a.md").expect("read").expect("doc");
+            assert!(text.len() >= 10_000 && text.ends_with("line\n"), "a doc read while it was being written: {} bytes", text.len());
+        }
+        writer.join().expect("writer");
+        let left: Vec<String> = fs::read_dir(d.join("docs")).expect("dir").chain(fs::read_dir(d.join("threadline")).expect("dir")).filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".tmp")).collect();
+        assert!(left.is_empty(), "{left:?}");
+        let _ = fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn lists_reads_writes_and_serves_images() {
