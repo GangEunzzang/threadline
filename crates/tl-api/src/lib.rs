@@ -192,6 +192,17 @@ pub enum Request {
     IssuesConnect { repo: String, source: tl_core::IssueSource, fields: std::collections::BTreeMap<String, String> },
     #[serde(rename = "feature.from_issue")]
     FeatureFromIssue { repo: String, issue: tl_core::Issue, #[serde(default)] #[ts(optional)] from: Option<String>, #[serde(default)] #[ts(optional)] on: Option<FeatureId> },
+    /// Features and collected threads tied to a pull request or issue address, an issue key or `#12`.
+    #[serde(rename = "links.find")]
+    LinksFind { repo: String, query: String },
+    /// Starts a feature from a pull request address (on top of its branch) or an issue address or key.
+    #[serde(rename = "feature.from_link")]
+    FeatureFromLink { repo: String, url: String },
+    /// Attaches an address to a feature; a second time with another title renames it.
+    #[serde(rename = "references.add")]
+    ReferencesAdd { repo: String, id: FeatureId, url: String, #[serde(default)] #[ts(optional)] title: Option<String> },
+    #[serde(rename = "references.remove")]
+    ReferencesRemove { repo: String, id: FeatureId, url: String },
     #[serde(rename = "design.reopen")]
     DesignReopen { repo: String, id: FeatureId },
     #[serde(rename = "design.import")]
@@ -676,7 +687,13 @@ pub enum Request {
     #[serde(rename = "sessions.list")]
     SessionsList { repo: String, query: String },
     #[serde(rename = "sessions.get")]
-    SessionsGet { repo: String, agent: String, id: String },
+    SessionsGet { repo: String, agent: String, id: String, #[serde(default)] #[ts(optional)] around: Option<u32> },
+    /// Full-text search over every agent session of the repositories asked, grouped by session. Reads new and grown session files into the index first, a few seconds' worth per call.
+    #[serde(rename = "sessions.search")]
+    SessionsSearch { search: tl_core::session_search::SessionSearchQuery },
+    /// Empties the search index; the next search reads the session files again.
+    #[serde(rename = "sessions.reindex")]
+    SessionsReindex,
     #[serde(rename = "sessions.adopt")]
     SessionsAdopt { repo: String, agent: String, id: String, into: Option<FeatureId> },
     #[serde(rename = "files.list")]

@@ -1,8 +1,10 @@
 mod capture;
 mod records;
+mod session_index;
 
 pub use capture::{LocalCapture, REPOS as CAPTURE_REPOS, SPOOL as CAPTURE_SPOOL};
 pub use records::{main_checkout, LocalRecords};
+pub use session_index::{SessionIndex, MAX_MESSAGES as SESSION_INDEX_MAX_MESSAGES};
 use std::sync::Arc;
 use tl_core::t;
 use rusqlite::{params, Connection};
