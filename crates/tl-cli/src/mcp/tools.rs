@@ -95,6 +95,7 @@ pub const TOOLS: &[Tool] = &[
                 json!({
                     "description": { "type": "string", "description": "What to build. The first line becomes the title." },
                     "from": { "type": "string", "description": "Branch to start from (default: the repository's default branch)." },
+                    "only": { "type": "array", "items": { "type": "string" }, "description": "Check out only these folders (like apps/web) in the feature's folder, for a big monorepo." },
                     "message": { "type": "string", "description": "Approve the spec and send this to the agent to start building." },
                     "agent": { "type": "string", "enum": ["claude", "codex"], "description": "Agent for the build (default: the repository's)." }
                 }),
@@ -294,6 +295,15 @@ pub const TOOLS: &[Tool] = &[
         read_only: true,
         destructive: false,
         run: list_rules,
+    },
+    Tool {
+        name: "list_agent_tools",
+        title: "List agents' MCP servers and skills",
+        description: "Every MCP server in the settings of the agents on this Mac (Claude Code, Codex, Cursor and others) with the agents that have each, plus the skills installed for Claude Code and Codex. Read-only; secret values are never included.",
+        schema: || schema(json!({ "kind": { "type": "string", "enum": ["all", "servers", "skills"], "description": "What to list (default all)." } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: list_agent_tools,
     },
     Tool {
         name: "tidy_suggestions",
@@ -1336,7 +1346,8 @@ fn create_feature(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     let agent = agent(args)?;
     let repo = s.repo(args)?;
     let from = text(args, "from").map(str::to_string);
-    let mut f: FeatureView = parse(s.call(Request::FeatureCreate { repo: repo.clone(), description, from, on: None })?)?;
+    let only = args.get("only").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>());
+    let mut f: FeatureView = parse(s.call(Request::FeatureCreate { repo: repo.clone(), description, from, on: None, only })?)?;
     if let Some(message) = text(args, "message") {
         f = parse(s.call(Request::SpecApprove { repo: repo.clone(), id: f.id.clone() })?)?;
         f = parse(s.call(Request::MessageSend { repo, id: f.id.clone(), text: message.to_string(), agent, allow_commands: None, attachments: Vec::new(), target: None, model: None })?)?;
@@ -1769,6 +1780,17 @@ fn docs_check(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     };
     let report: tl_core::doc_check::CheckReport = serde_json::from_value(v.clone()).map_err(|e| Fail::usage(e.to_string()))?;
     Ok(Reply::new(report.compact().trim_end().to_string(), v))
+}
+
+fn list_agent_tools(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args).ok();
+    let v = s.call(Request::ToolsHubGet { repo })?;
+    let text = match args["kind"].as_str().unwrap_or("all") {
+        "servers" => crate::tools::servers_text(&v),
+        "skills" => crate::tools::skills_text(&v),
+        _ => format!("{}\n\n{}", crate::tools::servers_text(&v), crate::tools::skills_text(&v)),
+    };
+    Ok(Reply::new(text, v))
 }
 
 fn list_rules(s: &mut Session, args: &Value) -> Result<Reply, Fail> {

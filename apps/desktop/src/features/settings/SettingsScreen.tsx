@@ -41,7 +41,7 @@ const text: Dict<
   | "foldersTitle" | "removeShipped" | "foldersHelp" | "noFolders" | "inUse" | "shipped" | "inProgress" | "keep" | "keepLabel" | "remove"
   | "settings" | "appearance" | "language" | "theme" | "termSize" | "termDraw" | "termDrawMeta" | "termGpu" | "termPlain"
   | "agents" | "runTitle" | "runMeta" | "allowLabel" | "defaultsTitle" | "defaultsMeta" | "defaultsOnMac" | "repoSetup"
-  | "privacy" | "noUsage" | "noUsageMeta" | "shortcuts" | "shortcutsMeta" | "change" | "bots" | "botsMeta" | "openBots"
+  | "privacy" | "noUsage" | "noUsageMeta" | "shortcuts" | "shortcutsMeta" | "change" | "bots" | "botsMeta" | "openBots" | "agentTools" | "agentToolsMeta"
 > = {
   en: {
     foldersTitle: "Feature folders · {name}",
@@ -80,6 +80,8 @@ const text: Dict<
     bots: "Bots",
     botsMeta: "Start and follow features from Slack, GitHub and Linear.",
     openBots: "Open",
+    agentTools: "Tools for agents",
+    agentToolsMeta: "MCP servers and skills of every agent on this Mac. Add a server once for several agents.",
   },
   ko: {
     foldersTitle: "기능 폴더 · {name}",
@@ -118,6 +120,8 @@ const text: Dict<
     bots: "봇",
     botsMeta: "Slack·GitHub·Linear에서 기능 시작과 진행 확인",
     openBots: "열기",
+    agentTools: "에이전트 도구",
+    agentToolsMeta: "이 Mac 모든 에이전트의 MCP 서버·스킬 · 서버 하나를 여러 에이전트에 한 번에 추가",
   },
 };
 
@@ -275,6 +279,15 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
                 <span className={styles.rowMeta}>{t(onMac ? "defaultsOnMac" : "defaultsMeta")}</span>
               </span>
               <Button onClick={() => openSetup(true)}>{t("repoSetup")}</Button>
+            </div>
+            <div className={styles.row}>
+              <span className={styles.rowText}>
+                <span className={styles.rowTitle}>{t("agentTools")}</span>
+                <span className={styles.rowMeta}>{t("agentToolsMeta")}</span>
+              </span>
+              <Button aria-label={t("agentTools")} onClick={() => go({ name: "agent-tools" })}>
+                {t("openBots")}
+              </Button>
             </div>
           </div>
         </section>

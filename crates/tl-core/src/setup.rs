@@ -238,3 +238,80 @@ mod tests {
         assert_eq!(config.shared, [SharedFolder { path: "node_modules".into(), link: false }, SharedFolder { path: ".cache".into(), link: true }]);
     }
 }
+
+/// A folder the repository tracks files in, and how many.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct FolderCount {
+    pub path: String,
+    pub files: u32,
+}
+
+/// What a partial checkout can choose from: the repository's size and its folders, top level and inside monorepo containers.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct RepoLayout {
+    pub files: u32,
+    /// Big enough that checking out only some folders is worth offering.
+    pub large: bool,
+    pub folders: Vec<FolderCount>,
+    /// Folders to tick at first: the app folder from the repository setup.
+    pub suggested: Vec<String>,
+}
+
+/// From this many tracked files on, new feature folders offer a partial checkout.
+pub const LARGE_REPO_FILES: u32 = 20_000;
+
+/// Folders that usually hold one project per subfolder, so their subfolders are offered too.
+const CONTAINERS: &[&str] = &["apps", "packages", "services", "libs", "modules", "crates", "projects", "tools"];
+
+/// Counts tracked `paths` by top-level folder, and by subfolder inside monorepo containers.
+pub fn layout_of<'a>(paths: impl IntoIterator<Item = &'a str>, large_from: u32) -> RepoLayout {
+    let mut counts: std::collections::BTreeMap<String, u32> = std::collections::BTreeMap::new();
+    let mut files = 0u32;
+    for p in paths {
+        files += 1;
+        let mut parts = p.split('/');
+        let (Some(top), Some(second)) = (parts.next(), parts.next()) else { continue };
+        *counts.entry(top.to_string()).or_default() += 1;
+        if CONTAINERS.contains(&top) && parts.next().is_some() {
+            *counts.entry(format!("{top}/{second}")).or_default() += 1;
+        }
+    }
+    let folders = counts.into_iter().map(|(path, files)| FolderCount { path, files }).collect();
+    RepoLayout { files, large: files >= large_from, folders, suggested: Vec::new() }
+}
+
+/// Folders a partial checkout keeps whatever was picked: Threadline's own record, when the repository has one.
+pub fn partial_folders(picked: &[String], layout: &RepoLayout) -> Vec<String> {
+    let mut out: Vec<String> = picked.iter().map(|f| f.trim().trim_matches('/').to_string()).filter(|f| !f.is_empty() && !f.contains("..")).collect();
+    if !out.is_empty() && layout.folders.iter().any(|f| f.path == "threadline") && !out.iter().any(|f| f == "threadline") {
+        out.push("threadline".into());
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn counts_top_folders_and_monorepo_projects() {
+        let l = layout_of(["README.md", "apps/web/a.ts", "apps/web/b.ts", "apps/api/c.py", "apps/x.md", "docs/d.md", "threadline/config.json"], 5);
+        assert_eq!(l.files, 7);
+        assert!(l.large);
+        let got: Vec<(&str, u32)> = l.folders.iter().map(|f| (f.path.as_str(), f.files)).collect();
+        assert_eq!(got, vec![("apps", 4), ("apps/api", 1), ("apps/web", 2), ("docs", 1), ("threadline", 1)]);
+        assert!(!layout_of(["a/b"], 5).large);
+    }
+
+    #[test]
+    fn a_partial_checkout_keeps_the_record_and_drops_odd_paths() {
+        let l = layout_of(["apps/web/a", "threadline/config.json"], 1);
+        assert_eq!(partial_folders(&["/apps/web/".into(), "../etc".into(), " ".into()], &l), vec!["apps/web", "threadline"]);
+        assert!(partial_folders(&[], &l).is_empty());
+        assert_eq!(partial_folders(&["apps/web".into()], &layout_of(["apps/web/a"], 1)), vec!["apps/web"]);
+    }
+}

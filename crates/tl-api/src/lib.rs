@@ -50,7 +50,26 @@ pub enum Request {
     #[serde(rename = "feature.thread")]
     FeatureThread { repo: String, id: FeatureId },
     #[serde(rename = "feature.create")]
-    FeatureCreate { repo: String, description: String, #[serde(default)] #[ts(optional)] from: Option<String>, #[serde(default)] #[ts(optional)] on: Option<FeatureId> },
+    FeatureCreate {
+        repo: String,
+        description: String,
+        #[serde(default)]
+        #[ts(optional)]
+        from: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        on: Option<FeatureId>,
+        /// Check out only these folders in the feature's folder (git sparse-checkout).
+        #[serde(default)]
+        #[ts(optional)]
+        only: Option<Vec<String>>,
+    },
+    /// The repository's tracked folders, and whether it's big enough to offer a partial checkout.
+    #[serde(rename = "repo.layout")]
+    RepoLayout { repo: String },
+    /// Checks out only `folders` in the feature's folder; empty checks out everything again.
+    #[serde(rename = "feature.partial_checkout")]
+    FeaturePartialCheckout { repo: String, id: FeatureId, folders: Vec<String> },
     #[serde(rename = "spec.edit")]
     SpecEdit { repo: String, id: FeatureId, body: String },
     #[serde(rename = "spec.review")]
@@ -1051,6 +1070,25 @@ pub enum Request {
     McpConnect { client: String },
     #[serde(rename = "mcp.disconnect")]
     McpDisconnect { client: String },
+    /// Every agent's MCP servers and skills on this Mac, plus the repository's own when `repo` is given.
+    #[serde(rename = "tools_hub.get")]
+    ToolsHubGet { #[serde(default)] #[ts(optional)] repo: Option<String> },
+    /// What adding (or removing) `server` would change in each agent's settings, without writing anything.
+    #[serde(rename = "tools_hub.plan")]
+    ToolsHubPlan { change: HubChangeInput },
+    /// Writes the change into each agent's settings; secret values go to the Keychain. Undo puts the files back.
+    #[serde(rename = "tools_hub.apply")]
+    ToolsHubApply { change: HubChangeInput, #[serde(default)] #[ts(optional)] repo: Option<String> },
+    #[serde(rename = "tools_hub.undo")]
+    ToolsHubUndo { #[serde(default)] #[ts(optional)] repo: Option<String> },
+    /// Copies a skill from a folder or a Git URL into a staging folder and lists what it holds; nothing in it runs.
+    #[serde(rename = "tools_hub.skill_review")]
+    ToolsHubSkillReview { source: String },
+    #[serde(rename = "tools_hub.skill_install")]
+    ToolsHubSkillInstall { review: String, agents: Vec<String>, #[serde(default)] #[ts(optional)] repo: Option<String> },
+    /// Copies the chosen skills into `dest`, as a folder or one zip file.
+    #[serde(rename = "tools_hub.skill_export")]
+    ToolsHubSkillExport { paths: Vec<String>, dest: String, zip: bool },
     /// What agent CLIs in Threadline's terminals are doing, from their hooks.
     #[serde(rename = "term_agents.list")]
     TermAgentsList,
@@ -1364,6 +1402,166 @@ pub struct AgentLink {
     pub guide_installed: bool,
     /// The settings file couldn't be read; Threadline leaves it alone.
     pub error: Option<String>,
+}
+
+/// An agent whose MCP servers and skills Threadline can read and change.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HubAgent {
+    pub id: String,
+    pub name: String,
+    pub found: bool,
+    /// The settings file that holds its MCP servers.
+    pub config: String,
+    /// Where its own skills live, for agents that read skills.
+    pub skills: Option<String>,
+    /// Can use servers reached over HTTP.
+    pub http: bool,
+    /// The settings file couldn't be read; Threadline leaves it alone.
+    pub error: Option<String>,
+}
+
+/// One MCP server, by name, and which agents have it.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HubServer {
+    pub name: String,
+    /// `user` (every repository) or `project` (this repository's `.mcp.json`).
+    pub scope: String,
+    /// `stdio` or `http`.
+    pub transport: String,
+    pub command: Option<String>,
+    pub args: Vec<String>,
+    pub url: Option<String>,
+    /// Names of its environment variables; values are never shown.
+    pub env: Vec<String>,
+    /// Variables kept in the Keychain and handed over at start.
+    pub secrets: Vec<String>,
+    /// Agent ids whose settings have it.
+    pub agents: Vec<String>,
+    /// Agents have it with different commands or addresses.
+    pub differs: bool,
+    /// Threadline's own server, managed in Settings → AI agents.
+    pub ours: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HubSkill {
+    pub name: String,
+    pub description: String,
+    pub agent: String,
+    /// `user` or `project`.
+    pub scope: String,
+    pub path: String,
+    pub files: u32,
+    /// Files that look runnable; Threadline never runs them.
+    pub scripts: u32,
+}
+
+/// The last change Threadline made, which Undo puts back.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HubUndo {
+    pub label: String,
+    #[ts(type = "number")]
+    pub at_ms: i64,
+    pub files: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ToolsHub {
+    pub agents: Vec<HubAgent>,
+    pub servers: Vec<HubServer>,
+    pub skills: Vec<HubSkill>,
+    pub undo: Option<HubUndo>,
+    /// Secret values can be kept in the Keychain (this copy has its command-line tool).
+    pub keychain: bool,
+    /// A folder to suggest for exports.
+    pub downloads: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HubEnvInput {
+    pub key: String,
+    pub value: String,
+    pub secret: bool,
+}
+
+/// A server to add to (or remove from) some agents. Copying one an agent already has names it with `copy_from`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HubChangeInput {
+    pub name: String,
+    pub agents: Vec<String>,
+    #[serde(default)]
+    pub remove: bool,
+    #[serde(default)]
+    #[ts(optional)]
+    pub copy_from: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub command: Option<String>,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub env: Vec<HubEnvInput>,
+}
+
+/// One settings file a change touches.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HubFileChange {
+    pub agent: String,
+    pub path: String,
+    /// A unified diff of the lines that change, with a little context.
+    pub diff: String,
+    pub added: u32,
+    pub removed: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HubPlan {
+    pub files: Vec<HubFileChange>,
+    /// Agents left out, and why.
+    pub skipped: Vec<String>,
+    /// Variables that will go to the Keychain instead of the file.
+    pub secrets: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HubSkillFile {
+    pub path: String,
+    #[ts(type = "number")]
+    pub bytes: u64,
+    pub script: bool,
+}
+
+/// A skill copied into a staging folder, for the person to look over before it is installed.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HubSkillReview {
+    pub id: String,
+    pub source: String,
+    pub name: String,
+    pub description: String,
+    pub files: Vec<HubSkillFile>,
+    /// Agents that already have a skill by this name.
+    pub exists_for: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HubExport {
+    pub path: String,
+    pub skills: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

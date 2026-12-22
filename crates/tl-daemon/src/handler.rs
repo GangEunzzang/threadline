@@ -60,10 +60,16 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::FeaturesList { repo } => json(repos.get(&repo)?.list_features().map_err(e)?),
         Request::FeatureGet { repo, id } => json(repos.get(&repo)?.feature(&id).map_err(e)?),
         Request::FeatureThread { repo, id } => json(repos.get(&repo)?.thread(&id).map_err(e)?),
-        Request::FeatureCreate { repo, description, from, on } => {
+        Request::FeatureCreate { repo, description, from, on, only } => {
             let app = repos.get(&repo)?;
-            start(&app, from, on, || app.create_feature(&description)).map_err(e).and_then(json)
+            let view = start(&app, from, on, || app.create_feature(&description)).map_err(e)?;
+            match only.filter(|o| !o.is_empty()) {
+                Some(folders) => json(app.set_partial_checkout(&view.id, &folders).map_err(e)?),
+                None => json(view),
+            }
         }
+        Request::RepoLayout { repo } => json(repos.get(&repo)?.layout().map_err(e)?),
+        Request::FeaturePartialCheckout { repo, id, folders } => json(repos.get(&repo)?.set_partial_checkout(&id, &folders).map_err(e)?),
         Request::SpecEdit { repo, id, body } => json(repos.get(&repo)?.edit_spec(&id, &body).map_err(e)?),
         Request::SpecReview { repo, id } => json(repos.get(&repo)?.review_spec(&id).map_err(e)?),
         Request::SpecDraft { repo, id } => json(repos.get(&repo)?.draft_spec(&id).map_err(e)?),
@@ -679,6 +685,22 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::McpClients => json(crate::agent_links::list(&repos.data_dir)),
         Request::McpConnect { client } => json(crate::agent_links::connect(&repos.data_dir, &client)?),
         Request::McpDisconnect { client } => json(crate::agent_links::disconnect(&repos.data_dir, &client)?),
+        Request::ToolsHubGet { repo } => json(crate::tools_hub::view(&repos.data_dir, repo.as_deref().map(std::path::Path::new))),
+        Request::ToolsHubPlan { change } => json(crate::tools_hub::plan(&repos.data_dir, &change)?),
+        Request::ToolsHubApply { change, repo } => {
+            crate::tools_hub::apply(&repos.data_dir, &change)?;
+            json(crate::tools_hub::view(&repos.data_dir, repo.as_deref().map(std::path::Path::new)))
+        }
+        Request::ToolsHubUndo { repo } => {
+            crate::tools_hub::undo(&repos.data_dir)?;
+            json(crate::tools_hub::view(&repos.data_dir, repo.as_deref().map(std::path::Path::new)))
+        }
+        Request::ToolsHubSkillReview { source } => json(crate::tools_hub::review(&repos.data_dir, &source)?),
+        Request::ToolsHubSkillInstall { review, agents, repo } => {
+            crate::tools_hub::install(&repos.data_dir, &review, &agents, repo.as_deref().map(std::path::Path::new))?;
+            json(crate::tools_hub::view(&repos.data_dir, repo.as_deref().map(std::path::Path::new)))
+        }
+        Request::ToolsHubSkillExport { paths, dest, zip } => json(crate::tools_hub::export(&paths, &dest, zip)?),
         Request::TermAgentsList => json(repos.term_agents_list()),
         Request::TermAgentReport { pane, agent, event, prompt, message, kind } => {
             repos.term_agent_report(&pane, &agent, &tl_core::term_agent::HookCall { event, prompt, message, kind })?;
