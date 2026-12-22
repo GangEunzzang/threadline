@@ -51,6 +51,8 @@ The **Click everything** journeys (`run.mjs crawl`) open every sidebar page and 
 
 Journeys use tidy fixtures and a stand-in agent, so they can pass while the feature is wrong on a real repository. The **real-use harness** (`node apps/desktop/e2e/realuse/realuse.mjs --repo <path>`) runs the whole path on a copy of any repository and cross-checks the numbers on screen against the source; [docs/testing.md](docs/testing.md) says when to run it. A feature is not done until it has run on a copy of a real repository.
 
+Run a journey you add or change in WebKit as well as Chromium before opening the pull request (`E2E_BROWSER=webkit node apps/desktop/e2e/run.mjs <screen> --journey "<name>"`): the app's window is WebKit.
+
 A new screen or flow gets a journey: add it to `threadline/map.json` (how to get there, steps, when it passes, what to watch out for) and its code to `apps/desktop/e2e/journeys/<screen id>.mjs`. `run.mjs --check` fails when the two disagree. CI runs the journeys a pull request can reach (all of them unless the change stays inside one feature folder) and keeps the screenshots of failed runs. There are no retries: a journey that fails now and then has a race, in the journey or in the product, and gets fixed at the race (docs/testing.md → Journeys that don't flake).
 
 ## Where things go
