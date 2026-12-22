@@ -6,7 +6,7 @@ type Code =
   | "design_revising" | "design_drafting" | "design_skipped" | "design_pick" | "design_none" | "design_draft_or_skip" | "build_waiting_design"
   | "limit_resumes" | "limit_hit" | "build_asked" | "build_gate" | "build_permission" | "build_computer" | "build_working" | "build_ready" | "build_failed" | "file_changed"
   | "files_changed" | "build_no_changes" | "checks_running" | "qa_checking" | "qa_meets_all" | "qa_verified" | "checks_passed" | "checks_failed"
-  | "qa_run_checks" | "ship_merged" | "ship_merged_github" | "ship_pr_closed" | "ship_ci_failed" | "ship_pr_open" | "ship_ready"
+  | "qa_run_checks" | "ship_merged" | "ship_merged_github" | "ship_pr_closed" | "ship_ci_failed" | "ship_pr_open" | "ship_ready" | "ship_unmet"
   | "not_from_phone" | "unknown_repo" | "error";
 
 const text: Dict<Code> = {
@@ -51,6 +51,7 @@ const text: Dict<Code> = {
     ship_ci_failed: "CI checks failed",
     ship_pr_open: "Pull request open",
     ship_ready: "Ready to ship",
+    ship_unmet: "{met} of {total} done-when items met",
     not_from_phone: "This can only be done on the Mac.",
     unknown_repo: "This repository isn’t open on the Mac.",
     error: "Something went wrong.",
@@ -96,6 +97,7 @@ const text: Dict<Code> = {
     ship_ci_failed: "CI 점검 실패",
     ship_pr_open: "PR 열림",
     ship_ready: "출시 준비됨",
+    ship_unmet: "완료 조건 {total}개 중 {met}개 충족",
     not_from_phone: "Mac에서만 할 수 있어요.",
     unknown_repo: "Mac에서 열지 않은 저장소예요.",
     error: "문제가 생겼어요.",

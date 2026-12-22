@@ -174,7 +174,7 @@ export default {
   "A run Threadline starts by itself shows on Agents with its cost": async (t) => {
     const reply = "Nothing to move.\n```tidy\n[]\n```";
     t.scenario([{ mode: "plan", match: "Tidy this project", text: reply, result: reply, cost: 0.12, sleep_ms: 6000 }]);
-    await t.open(t.fixture("pocket", { files: { "threadline/config.json": { agent: "claude_code", app: "mobile", ignore: ["web/**"] } } }));
+    await t.open(t.fixture("pocket", { files: { "threadline/config.json": { agent: "claude_code", app: "mobile", ignore: ["web/**"], tidy_auto: true } } }));
     await t.step("Open Docs; Threadline starts looking for clean-ups", async () => {
       await t.nav("Docs");
       await t.until(() => t.calls("claude").some((c) => c.rule === "Tidy this project"), { timeout: 30_000, what: "the clean-up run to start" });

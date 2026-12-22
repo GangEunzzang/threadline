@@ -275,13 +275,17 @@ mod tests {
     fn reads_1password_references_through_op() {
         let dir = std::env::temp_dir().join(format!("tl-op-{}", std::process::id()));
         fs::create_dir_all(&dir).expect("dir");
+        // Written by a child: a file this process still holds open for writing in a fork of another test can't be run on Linux (ETXTBSY).
+        let script = |path: &std::path::Path, body: &str| {
+            use std::io::Write;
+            let mut writer = std::process::Command::new("sh").args(["-c", "cat > \"$0\" && chmod 755 \"$0\""]).arg(path).stdin(std::process::Stdio::piped()).spawn().expect("writer");
+            writer.stdin.take().expect("stdin").write_all(body.as_bytes()).expect("write");
+            assert!(writer.wait().expect("writer ends").success());
+        };
         let op = dir.join("op");
-        fs::write(&op, "#!/bin/sh\nif [ \"$1\" = read ]; then [ \"$3\" = op://dev/stripe/key ] && printf sk_test_FROM_OP && exit 0; echo '[ERROR] no item' >&2; exit 1; fi\nexit 0\n").expect("write");
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&op, fs::Permissions::from_mode(0o755)).expect("chmod");
+        script(&op, "#!/bin/sh\nif [ \"$1\" = read ]; then [ \"$3\" = op://dev/stripe/key ] && printf sk_test_FROM_OP && exit 0; echo '[ERROR] no item' >&2; exit 1; fi\nexit 0\n");
         let doppler = dir.join("doppler");
-        fs::write(&doppler, "#!/bin/sh\nif [ \"$1\" = secrets ]; then [ \"$3\" = STRIPE_KEY ] && [ \"$6\" = shop ] && [ \"$8\" = dev ] && echo sk_test_FROM_DOPPLER && exit 0; echo 'Doppler Error: Could not find requested secret' >&2; exit 1; fi\nexit 1\n").expect("write");
-        fs::set_permissions(&doppler, fs::Permissions::from_mode(0o755)).expect("chmod");
+        script(&doppler, "#!/bin/sh\nif [ \"$1\" = secrets ]; then [ \"$3\" = STRIPE_KEY ] && [ \"$6\" = shop ] && [ \"$8\" = dev ] && echo sk_test_FROM_DOPPLER && exit 0; echo 'Doppler Error: Could not find requested secret' >&2; exit 1; fi\nexit 1\n");
         let v = LocalVault::with_clis(&dir, &op, &doppler);
         assert_eq!(v.one_password(), ProviderStatus::Ready);
         assert_eq!(v.doppler(), ProviderStatus::SignedOut);

@@ -58,8 +58,16 @@ fn output(cmd: &str, args: &[&str]) -> String {
     Command::new(cmd).args(args).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
 }
 
-fn members(pgid: u32) -> Vec<u32> {
-    output("pgrep", &["-g", &pgid.to_string()]).lines().filter_map(|l| l.trim().parse().ok()).collect()
+/// The group's processes that still run. Linux lists one that has exited and waits to be reaped; that one holds nothing.
+pub(crate) fn members(pgid: u32) -> Vec<u32> {
+    output("pgrep", &["-g", &pgid.to_string()])
+        .lines()
+        .filter_map(|l| l.trim().parse::<u32>().ok())
+        .filter(|pid| {
+            let state = output("ps", &["-o", "state=", "-p", &pid.to_string()]);
+            !state.trim().is_empty() && !state.trim().starts_with('Z')
+        })
+        .collect()
 }
 
 /// What a group member's command line must contain: the command itself for the `sh` that ran it, or what follows the program name

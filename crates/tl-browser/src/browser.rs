@@ -604,6 +604,12 @@ impl Browser {
         let old = {
             let mut st = lock(&self.state);
             if st.casting.as_deref() == Some(session.as_str()) {
+                // A page that is still loading can refuse the first still, and one that never repaints sends no frame: ask again until there is a picture.
+                let blank = st.frame.is_none();
+                drop(st);
+                if blank {
+                    let _ = self.refresh_frame();
+                }
                 return;
             }
             st.casting.replace(session.clone())
