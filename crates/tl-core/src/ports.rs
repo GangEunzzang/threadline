@@ -400,6 +400,18 @@ pub trait Vcs: Send + Sync {
     fn restore_snapshot_paths(&self, _worktree: &Path, _snapshot: &str, _paths: &[String]) -> PortResult<Vec<SnapshotChange>> {
         Err(PortError::new("Selective restore is not supported"))
     }
+    /// Like `create_worktree`, but checks out only `folders` (and the files at the top).
+    fn create_partial_worktree(&self, repo: &Path, path: &Path, branch: &str, base: &str, _folders: &[String]) -> PortResult<()> {
+        self.create_worktree(repo, path, branch, base)
+    }
+    /// Limits an existing folder to `folders`; an empty list checks out everything again.
+    fn set_partial(&self, _worktree: &Path, _folders: &[String]) -> PortResult<()> {
+        Ok(())
+    }
+    /// How many files the repository tracks, and in which folders.
+    fn layout(&self, _repo: &Path) -> PortResult<crate::setup::RepoLayout> {
+        Ok(crate::setup::RepoLayout::default())
+    }
     fn bundle(&self, _worktree: &Path, _commit: &str, _name: &str, _since: Option<&str>) -> PortResult<Vec<u8>> {
         Err(PortError::new("bundles are not supported"))
     }

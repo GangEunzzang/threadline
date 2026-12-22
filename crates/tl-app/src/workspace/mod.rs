@@ -1,5 +1,6 @@
 mod browser;
 mod env;
+mod partial;
 pub use env::secrets_to_lend;
 mod terminal;
 

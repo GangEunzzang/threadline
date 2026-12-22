@@ -146,6 +146,8 @@ pub enum EventKind {
     PinsSent { ids: Vec<String> },
     WorktreeKept { keep: bool },
     CheckoutCopied { commit: String, snapshot: String },
+    /// The feature folder checks out only these folders (git sparse-checkout); empty means everything again.
+    PartialCheckout { folders: Vec<String> },
     IssueLinked { issue: crate::issues::Issue },
     /// Another repository of the project joins the feature, with its own folder on the same branch.
     RepoLinked { repo: String, name: String, folder: String, branch: String, base: String },

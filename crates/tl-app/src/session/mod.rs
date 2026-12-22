@@ -570,6 +570,9 @@ impl App {
             let path = std::path::Path::new(&run.worktree);
             if !path.exists() {
                 self.inner.ports.vcs.restore_worktree(&self.inner.repo, path, &run.branch)?;
+                if !feature.partial_checkout.is_empty() {
+                    self.inner.ports.vcs.set_partial(path, &feature.partial_checkout)?;
+                }
                 self.prepare_worktree(path);
             }
             return Ok((run.branch.clone(), run.worktree.clone(), run.base.clone(), run.session_id.clone()));
@@ -595,7 +598,7 @@ impl App {
             return Ok((branch, path.to_string_lossy().into_owned(), base, None));
         }
         let start = fork.as_ref().map_or(base.as_str(), |f| f.branch.as_str());
-        self.inner.ports.vcs.create_worktree(&self.inner.repo, &path, &branch, start)?;
+        self.inner.ports.vcs.create_partial_worktree(&self.inner.repo, &path, &branch, start, &feature.partial_checkout)?;
         if let Some(files) = fork.as_ref().and_then(|f| f.files.as_deref()).or(checkout.as_ref().map(|(_, snapshot)| snapshot.as_str()))
             && let Err(error) = self.inner.ports.vcs.restore_snapshot(&path, files)
         {

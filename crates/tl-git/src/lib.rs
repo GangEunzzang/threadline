@@ -324,6 +324,35 @@ impl Vcs for GitCli {
         git(repo, &["worktree", "prune"]).map(|_| ())
     }
 
+    fn create_partial_worktree(&self, repo: &Path, path: &Path, branch: &str, base: &str, folders: &[String]) -> PortResult<()> {
+        if folders.is_empty() {
+            return self.create_worktree(repo, path, branch, base);
+        }
+        let p = path.to_string_lossy();
+        git(repo, &["worktree", "add", "--no-checkout", "-B", branch, &p, base])?;
+        let filled = self.set_partial(path, folders).and_then(|_| git(path, &["read-tree", "-mu", "HEAD"]));
+        if let Err(e) = filled {
+            let _ = git(repo, &["worktree", "remove", "--force", &p]);
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    fn set_partial(&self, worktree: &Path, folders: &[String]) -> PortResult<()> {
+        if folders.is_empty() {
+            return git(worktree, &["sparse-checkout", "disable"]).map(|_| ());
+        }
+        let mut args = vec!["sparse-checkout", "set", "--cone", "--"];
+        args.extend(folders.iter().map(String::as_str));
+        git(worktree, &args).map(|_| ())
+    }
+
+    fn layout(&self, repo: &Path) -> PortResult<tl_core::setup::RepoLayout> {
+        let out = git(repo, &["ls-files", "-z"])?;
+        let large_from = std::env::var("THREADLINE_LARGE_REPO_FILES").ok().and_then(|v| v.parse().ok()).unwrap_or(tl_core::setup::LARGE_REPO_FILES);
+        Ok(tl_core::setup::layout_of(out.split('\0').filter(|p| !p.is_empty()), large_from))
+    }
+
     fn restore_worktree(&self, repo: &Path, path: &Path, branch: &str) -> PortResult<()> {
         let _ = git(repo, &["worktree", "prune"]);
         git(repo, &["worktree", "add", &path.to_string_lossy(), branch]).map(|_| ())
@@ -980,6 +1009,31 @@ mod tests {
         assert_eq!(vcs.merge_in(&tree, "origin/main", "Update").expect("merge"), tl_core::MergeIn::Conflicts(vec!["a.txt".into()]));
         assert_eq!(vcs.head(&tree).expect("head"), before, "a conflicted merge is undone");
         assert!(!vcs.has_uncommitted(&tree).expect("status"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_partial_checkout_has_only_the_picked_folders_and_can_grow_back() {
+        let root = scratch("partial");
+        let repo = root.join("repo");
+        for f in ["apps/web/page.tsx", "apps/api/main.py", "docs/guide.md", "README.md"] {
+            std::fs::create_dir_all(repo.join(f).parent().expect("parent")).expect("dir");
+            std::fs::write(repo.join(f), "x\n").expect("write");
+        }
+        init_repo(&repo, "init").expect("init");
+        let vcs = GitCli;
+        let layout = vcs.layout(&repo).expect("layout");
+        assert_eq!(layout.files, 4);
+        assert!(layout.folders.iter().any(|f| f.path == "apps/web" && f.files == 1));
+        let main = vcs.head(&repo).expect("head");
+        let tree = root.join("tree");
+        vcs.create_partial_worktree(&repo, &tree, "thread/feat-1", &main, &["apps/web".into()]).expect("partial");
+        assert!(tree.join("apps/web/page.tsx").is_file() && tree.join("README.md").is_file());
+        assert!(!tree.join("apps/api").exists() && !tree.join("docs").exists());
+        assert!(!vcs.has_uncommitted(&tree).expect("status"), "the folders left out don't read as deleted");
+        assert!(repo.join("docs/guide.md").is_file(), "the main checkout keeps everything");
+        vcs.set_partial(&tree, &[]).expect("everything");
+        assert!(tree.join("docs/guide.md").is_file());
         let _ = std::fs::remove_dir_all(&root);
     }
 

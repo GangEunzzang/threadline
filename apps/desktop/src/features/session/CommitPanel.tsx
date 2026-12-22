@@ -1,15 +1,16 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { call, type FeatureView, type WorkFile } from "@threadline/api-client";
 import { Button } from "@threadline/ui";
 import { useMemo, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
+import { keys } from "../../shared/queryKeys";
 import { useCommitAction, useCommitDiff, useCommitStatus } from "./api";
 import { partPatch, splitPatch, type Hunk } from "./commitModel";
 import styles from "./Commit.module.css";
 
 const text: Dict<
-  | "title" | "branch" | "folder" | "basedOn" | "loading" | "clean" | "cleanSub" | "stageAll" | "unstageAll" | "stageLabel" | "partly"
+  | "title" | "branch" | "folder" | "basedOn" | "checksOut" | "everything" | "checkingOut" | "loading" | "clean" | "cleanSub" | "stageAll" | "unstageAll" | "stageLabel" | "partly"
   | "part" | "partLabel" | "wholeFile" | "more" | "message" | "messagePh" | "write" | "writing" | "amend" | "amendNone" | "amendPushed"
   | "commitOne" | "commit" | "commitNone" | "commitAllOne" | "commitAll" | "amendButton" | "committing" | "done" | "amended" | "added" | "modified" | "deleted" | "partsLoading" | "working" | "hint"
 > = {
@@ -18,6 +19,9 @@ const text: Dict<
     branch: "Branch",
     folder: "Folder",
     basedOn: "Based on",
+    checksOut: "Checks out",
+    everything: "Check out everything",
+    checkingOut: "Checking out…",
     loading: "Reading the feature folder…",
     clean: "Nothing to commit",
     cleanSub: "Every change in the feature folder is committed. Ship takes it from here.",
@@ -57,6 +61,9 @@ const text: Dict<
     branch: "브랜치",
     folder: "기능 폴더",
     basedOn: "기준 커밋",
+    checksOut: "체크아웃",
+    everything: "전체 체크아웃",
+    checkingOut: "체크아웃하는 중…",
     loading: "기능 폴더 읽는 중…",
     clean: "커밋할 변경 없음",
     cleanSub: "기능 폴더의 변경이 모두 커밋됨. 이제 출시 단계",
@@ -160,6 +167,14 @@ export function CommitPanel({ repo, feature }: { repo: string; feature: FeatureV
   const t = useT(text);
   const run = feature.last_run;
   const status = useCommitStatus(repo, feature);
+  const client = useQueryClient();
+  const fullCheckout = useMutation({
+    mutationFn: () => call("feature.partial_checkout", { repo, id: feature.id, folders: [] }),
+    onSuccess: (view) => {
+      client.setQueryData(keys.feature(repo, feature.id), view);
+      void status.refetch();
+    },
+  });
   const [selected, setSelected] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [amend, setAmend] = useState(false);
@@ -206,6 +221,7 @@ export function CommitPanel({ repo, feature }: { repo: string; feature: FeatureV
 
   return (
     <div className={styles.panel}>
+      {fullCheckout.error && <Notice onDismiss={() => fullCheckout.reset()}>{fullCheckout.error.message}</Notice>}
       <div className={styles.kicker}>{t("title", { id: feature.id, name: feature.title })}</div>
       <dl className={styles.meta}>
         <dt>{t("branch")}</dt>
@@ -216,6 +232,19 @@ export function CommitPanel({ repo, feature }: { repo: string; feature: FeatureV
         </dd>
         <dt>{t("basedOn")}</dt>
         <dd data-selectable>{run.base.slice(0, 7)}</dd>
+        {feature.partial_checkout.length > 0 && (
+          <>
+            <dt>{t("checksOut")}</dt>
+            <dd className={styles.partial}>
+              <span data-selectable title={feature.partial_checkout.join(", ")}>
+                {feature.partial_checkout.join(", ")}
+              </span>
+              <button className={styles.link} disabled={fullCheckout.isPending || run.running} onClick={() => fullCheckout.mutate()}>
+                {fullCheckout.isPending ? t("checkingOut") : t("everything")}
+              </button>
+            </dd>
+          </>
+        )}
       </dl>
       {run.running && <p className={styles.note}>{t("working")}</p>}
       {status.error && <Notice>{status.error.message}</Notice>}

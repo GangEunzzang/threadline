@@ -50,7 +50,26 @@ pub enum Request {
     #[serde(rename = "feature.thread")]
     FeatureThread { repo: String, id: FeatureId },
     #[serde(rename = "feature.create")]
-    FeatureCreate { repo: String, description: String, #[serde(default)] #[ts(optional)] from: Option<String>, #[serde(default)] #[ts(optional)] on: Option<FeatureId> },
+    FeatureCreate {
+        repo: String,
+        description: String,
+        #[serde(default)]
+        #[ts(optional)]
+        from: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        on: Option<FeatureId>,
+        /// Check out only these folders in the feature's folder (git sparse-checkout).
+        #[serde(default)]
+        #[ts(optional)]
+        only: Option<Vec<String>>,
+    },
+    /// The repository's tracked folders, and whether it's big enough to offer a partial checkout.
+    #[serde(rename = "repo.layout")]
+    RepoLayout { repo: String },
+    /// Checks out only `folders` in the feature's folder; empty checks out everything again.
+    #[serde(rename = "feature.partial_checkout")]
+    FeaturePartialCheckout { repo: String, id: FeatureId, folders: Vec<String> },
     #[serde(rename = "spec.edit")]
     SpecEdit { repo: String, id: FeatureId, body: String },
     #[serde(rename = "spec.review")]

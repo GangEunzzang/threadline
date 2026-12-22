@@ -560,6 +560,22 @@
               "pass_when": "The empty list offers start from an issue, not a sample project, and New feature opens on From an issue; You decide on the steps is muted",
               "watch_out": "The sample project stays on the welcome screen",
               "command": "node apps/desktop/e2e/run.mjs features"
+            },
+            {
+              "name": "Check out only some folders of a big repository",
+              "steps": [
+                "Pocket with extra web and docs folders, treated as big",
+                "New feature: tick Check out only some folders; mobile (the app folder) is ticked",
+                "Untick everything: Start spec is disabled",
+                "Dark mode, back to light",
+                "Start spec, approve, build: the folder has mobile, threadline and the top-level files only",
+                "Build → Commit: Checks out mobile, threadline",
+                "Check out everything",
+                "threadline feature new --only web"
+              ],
+              "pass_when": "the choice is offered only for a big repository, the feature folder is a sparse checkout of the picked folders while the main checkout keeps everything, Check out everything brings the rest back, and the CLI takes --only",
+              "watch_out": "THREADLINE_LARGE_REPO_FILES lowers the size from which it is offered (20,000 tracked files by default)",
+              "command": "node apps/desktop/e2e/run.mjs features"
             }
           ]
         }

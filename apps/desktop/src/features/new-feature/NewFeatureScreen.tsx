@@ -11,6 +11,7 @@ import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
 import { useDraft } from "../../shared/useDraft";
 import { BranchFrom, startParams } from "./BranchFrom";
 import { IssuePicker } from "./IssuePicker";
+import { PartialCheckout, usePartialChoice } from "./PartialCheckout";
 import styles from "./NewFeature.module.css";
 
 type Step = "spec" | "design" | "build" | "checks" | "ship";
@@ -129,6 +130,7 @@ export function NewFeatureScreen({ repo, from: start }: { repo: RepoInfo; from?:
   const [agent, setAgent] = useState("");
   const [picked, setPicked] = useState<FeatureId | "">("");
   const [created, setCreated] = useState<FeatureId | null>(null);
+  const [only, setOnly] = usePartialChoice();
   const worktrees = useQuery({
     queryKey: ["worktrees", repo.path],
     queryFn: () => call("worktrees.list", { repo: repo.path }),
@@ -165,7 +167,7 @@ export function NewFeatureScreen({ repo, from: start }: { repo: RepoInfo; from?:
         ? await call("feature.get", { repo: repo.path, id: created })
         : copied && mode === "worktree"
           ? await call("worktrees.copy", { repo: repo.path, path: copied.path, description })
-          : await call("feature.create", { repo: repo.path, description, ...startParams(from) });
+          : await call("feature.create", { repo: repo.path, description, ...startParams(from), ...(only?.length ? { only } : {}) });
       setCreated(feature.id);
       client.setQueryData(keys.feature(repo.path, feature.id), feature);
       void client.invalidateQueries({ queryKey: keys.features(repo.path) });
@@ -190,8 +192,9 @@ export function NewFeatureScreen({ repo, from: start }: { repo: RepoInfo; from?:
     if (!created && !create.isPending) setMode(next);
   };
 
+  const partialEmpty = only !== null && only.length === 0;
   const submit = () => {
-    if (text.trim() && !create.isPending) create.mutate();
+    if (text.trim() && !create.isPending && !partialEmpty) create.mutate();
   };
 
   return (
@@ -294,13 +297,14 @@ export function NewFeatureScreen({ repo, from: start }: { repo: RepoInfo; from?:
                     </div>
                   </>
                 )}
+                {!created && <PartialCheckout repo={repo.path} value={only} onChange={setOnly} disabled={create.isPending} />}
                 <div className={styles.actions}>
                   <span className={styles.hint}>
                     {text ? t("draftSaved") : ""}
                     <Kbd>⌘</Kbd> <Kbd>Enter</Kbd>
                     {t("toStart")}
                   </span>
-                  <Button kind="primary" icon={<Icon name="send" size={14} />} disabled={!text.trim() || create.isPending} onClick={submit}>
+                  <Button kind="primary" icon={<Icon name="send" size={14} />} disabled={!text.trim() || create.isPending || partialEmpty} onClick={submit}>
                     {create.isPending ? t("starting") : t(mode === "quick" ? "startTask" : "startSpec")}
                   </Button>
                 </div>

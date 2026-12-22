@@ -37,6 +37,7 @@ Feature IDs point to [features.md](features.md).
 | Checks of every open pull request on its row, with the failing job's log cut down and sent to the session | SH-10 |
 | GitHub: start a feature from an issue, link PRs and checks | INT-1 |
 | Run the same task on several agents or models in their own worktrees, compare them side by side and keep the best | BD-11 (covered) |
+| Check out only some folders of a big monorepo in a new worktree (sparse checkout) | WS-23 (covered) |
 | Hand a session to another agent (or a fresh one) in the same worktree with a written handoff note, also when an agent hits its limit | BD-12 (covered) |
 
 ## Take for operations before the first public release
