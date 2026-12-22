@@ -378,10 +378,11 @@ impl App {
                     }
                     match purpose {
                         RunPurpose::SpecReview if ok => {
+                            let thin = |f: &FeatureView| !f.spec_approved && tl_core::spec::is_thin(&f.spec);
                             if let Some(body) = tl_core::spec::spec_block(&said)
-                                && app.load(&feature_id).is_ok_and(|f| !f.spec_approved && tl_core::spec::is_thin(&f.spec))
+                                && app.load(&feature_id).is_ok_and(|f| thin(&f))
                             {
-                                let _ = app.record(&feature_id, EventKind::SpecEdited { body });
+                                let _ = app.rewrite_spec(&feature_id, |f| Ok(if thin(f) { body.clone() } else { f.spec.clone() }));
                             }
                             let questions = tl_core::spec::questions_block(&said).unwrap_or_default();
                             let _ = app.record(&feature_id, EventKind::SpecQuestions { questions });

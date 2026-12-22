@@ -18,6 +18,31 @@ thread_local! {
     static VAULT: Arc<tl_testkit::FakeVault> = Arc::new(tl_testkit::FakeVault::default());
     static PROBES: Arc<tl_testkit::FakeProbes> = Arc::new(tl_testkit::FakeProbes::default());
     static SCAN: std::cell::RefCell<Option<tl_core::domains::DomainScan>> = const { std::cell::RefCell::new(None) };
+    static HOOKS: std::cell::RefCell<Option<Arc<Hooks>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Lets a test write to a feature at a chosen moment of another write: as an event is published, or the next time the clock is read.
+#[derive(Default)]
+struct Hooks {
+    on_event: Mutex<Option<tl_app::Publish>>,
+    at_next_tick: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    clock: FixedClock,
+}
+
+impl tl_core::ports::Clock for Hooks {
+    fn now_ms(&self) -> i64 {
+        let due = self.at_next_tick.lock().expect("lock").take();
+        if let Some(run) = due {
+            run();
+        }
+        self.clock.now_ms()
+    }
+}
+
+fn hooked_app(script: Vec<AgentEvent>) -> (App, Arc<Hooks>) {
+    let hooks = Arc::new(Hooks::default());
+    HOOKS.with(|h| *h.borrow_mut() = Some(hooks.clone()));
+    (app(script).0, hooks)
 }
 
 type Parts = (App, Prompts, Arc<Mutex<usize>>, Arc<tl_testkit::FakeProcesses>, Arc<tl_testkit::MemoryRuns>);
@@ -51,7 +76,11 @@ fn app_at(repo: &Path, agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompt
     let runs = Arc::new(tl_testkit::MemoryRuns::default());
     let published = Arc::new(Mutex::new(0usize));
     let counter = published.clone();
-    let clock: Arc<dyn tl_core::ports::Clock> = Arc::new(FixedClock::default());
+    let hooks = HOOKS.with(|h| h.borrow_mut().take());
+    let clock: Arc<dyn tl_core::ports::Clock> = match &hooks {
+        Some(hooks) => hooks.clone(),
+        None => Arc::new(FixedClock::default()),
+    };
     let store = Arc::new(SqliteEventStore::in_memory().expect("store"));
     if let Some(scan) = SCAN.with(|s| s.borrow_mut().take()) {
         tl_core::ports::EventStore::set_domain_scan(store.as_ref(), &scan).expect("scan");
@@ -96,9 +125,13 @@ fn app_at(repo: &Path, agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompt
         probes: PROBES.with(|p| p.clone()),
         agent_env: vec![("THREADLINE_SOCKET".into(), "/data/daemon.sock".into())],
     };
-    let publish = Arc::new(move |_: &tl_core::Event| {
+    let publish = Arc::new(move |event: &tl_core::Event| {
         if let Ok(mut n) = counter.lock() {
             *n += 1;
+        }
+        let hook = hooks.as_ref().and_then(|h| h.on_event.lock().expect("lock").clone());
+        if let Some(hook) = hook {
+            hook(event);
         }
     });
     (App::new(repo, ports, publish).expect("app"), prompts, published, processes, runs)
@@ -477,6 +510,54 @@ fn spec_review_questions_block_approval_until_answered() {
     assert!(view.spec.contains("## Decisions\n- Should the reason be required? → Yes"));
     app.approve_spec(&f.id).expect("approves once answered");
     assert_eq!(view.stages[2].status, StageStatus::Waiting);
+}
+
+const TWO_QUESTIONS: &str = "Two gaps.\n```questions\n[{\"id\":\"q1\",\"question\":\"Ask before removing the last item?\",\"options\":[\"No\",\"Yes\"]},{\"id\":\"q2\",\"question\":\"Can it be undone?\",\"options\":[\"Yes\",\"No\"]}]\n```";
+
+#[test]
+fn two_answers_written_at_once_both_reach_the_spec() {
+    let (app, hooks) = hooked_app(vec![AgentEvent::Finished { ok: true, summary: Some(TWO_QUESTIONS.into()), duration_ms: 1, cost_usd: None }]);
+    let f = app.create_feature("Remove an item").expect("creates");
+    app.review_spec(&f.id).expect("reviews");
+    let (other, id) = (app.clone(), f.id.clone());
+    *hooks.on_event.lock().expect("lock") = Some(Arc::new(move |event: &tl_core::Event| {
+        if matches!(&event.kind, EventKind::SpecAnswered { id: q, .. } if q == "q1") {
+            other.answer_question(&id, "q2", "Yes").expect("the second answer, in the middle of the first");
+        }
+    }));
+    app.answer_question(&f.id, "q1", "No").expect("answers");
+    let spec = app.feature(&f.id).expect("loads").spec;
+    assert!(spec.contains("- Ask before removing the last item? → No"), "{spec}");
+    assert!(spec.contains("- Can it be undone? → Yes"), "{spec}");
+    assert_eq!(spec.matches("## Decisions").count(), 1, "{spec}");
+}
+
+#[test]
+fn an_answer_landing_as_an_edit_is_written_is_kept() {
+    let (app, hooks) = hooked_app(vec![AgentEvent::Finished { ok: true, summary: Some(TWO_QUESTIONS.into()), duration_ms: 1, cost_usd: None }]);
+    let f = app.create_feature("Remove an item").expect("creates");
+    let base = app.review_spec(&f.id).expect("reviews").spec;
+    let (other, id) = (app.clone(), f.id.clone());
+    *hooks.at_next_tick.lock().expect("lock") = Some(Box::new(move || {
+        other.answer_question(&id, "q1", "No").expect("an answer, between the edit's read and its write");
+    }));
+    let typed = base.replace("## Done when\n- ", "## Done when\n- The line is gone");
+    let spec = app.edit_spec(&f.id, &typed, Some(&base)).expect("edits").spec;
+    assert!(spec.contains("- The line is gone"), "{spec}");
+    assert!(spec.contains("- Ask before removing the last item? → No"), "{spec}");
+}
+
+#[test]
+fn text_typed_over_an_older_spec_keeps_what_was_added_since() {
+    let (app, _, _) = app(vec![AgentEvent::Finished { ok: true, summary: Some(TWO_QUESTIONS.into()), duration_ms: 1, cost_usd: None }]);
+    let f = app.create_feature("Remove an item").expect("creates");
+    let base = app.review_spec(&f.id).expect("reviews").spec;
+    app.answer_question(&f.id, "q1", "No").expect("answers");
+    let typed = base.replace("## Done when\n- ", "## Done when\n- The line is gone");
+    let spec = app.edit_spec(&f.id, &typed, Some(&base)).expect("edits").spec;
+    assert!(spec.contains("- The line is gone") && spec.contains("- Ask before removing the last item? → No"), "{spec}");
+    let plain = app.edit_spec(&f.id, "Remove an item\n", None).expect("edits").spec;
+    assert_eq!(plain, "Remove an item\n", "without a base the text is taken as written");
 }
 
 #[test]

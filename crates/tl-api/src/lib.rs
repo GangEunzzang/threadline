@@ -71,7 +71,14 @@ pub enum Request {
     #[serde(rename = "feature.partial_checkout")]
     FeaturePartialCheckout { repo: String, id: FeatureId, folders: Vec<String> },
     #[serde(rename = "spec.edit")]
-    SpecEdit { repo: String, id: FeatureId, body: String },
+    SpecEdit {
+        repo: String,
+        id: FeatureId,
+        body: String,
+        /// The spec this text was typed over; what was added to the spec since is kept.
+        #[serde(default)]
+        base: Option<String>,
+    },
     #[serde(rename = "spec.review")]
     SpecReview { repo: String, id: FeatureId },
     #[serde(rename = "spec.draft")]

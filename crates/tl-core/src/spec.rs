@@ -344,6 +344,37 @@ pub fn with_item(spec: &str, heading: &str, line: &str) -> String {
     }
 }
 
+/// `mine` was typed over `base` while the spec became `theirs`: the lines added to the spec in the meantime are put back
+/// under their headings, so an older text never drops them. With nothing added since, it is `mine` as typed.
+pub fn rebase(base: &str, mine: &str, theirs: &str) -> String {
+    if theirs == base || theirs == mine {
+        return mine.to_string();
+    }
+    if mine == base {
+        return theirs.to_string();
+    }
+    let mut known: Vec<&str> = base.lines().collect();
+    let mut heading: Option<&str> = None;
+    let mut out = mine.to_string();
+    for line in theirs.lines() {
+        if let Some(h) = line.strip_prefix("## ") {
+            heading = Some(h.trim());
+        }
+        if let Some(at) = known.iter().position(|k| *k == line) {
+            known.swap_remove(at);
+            continue;
+        }
+        if line.trim().is_empty() || line.trim() == "-" || line.starts_with("## ") || out.lines().any(|l| l == line) {
+            continue;
+        }
+        out = match (heading, line.strip_prefix("- ")) {
+            (Some(h), Some(item)) => with_item(&out, h, item),
+            _ => format!("{}\n{line}\n", out.trim_end()),
+        };
+    }
+    out
+}
+
 /// Text to show people: the JSON blocks are for Threadline, not for reading.
 pub fn without_blocks(text: &str) -> String {
     let mut out = text.to_string();
@@ -483,6 +514,16 @@ mod tests {
         assert_eq!(criteria(&again), vec!["People pick a reason", "Ops see a count"]);
         let last = with_item(&again, "Out of scope", "Exports");
         assert!(last.ends_with("## Out of scope\n- Refunds\n- Exports\n"));
+        let base = "Remove an item\n\n## Done when\n- \n";
+        let answered = "Remove an item\n\n## Done when\n- \n\n## Decisions\n- Ask first? → No\n";
+        let typed = "Remove an item\n\n## Done when\n- The line is gone\n";
+        assert_eq!(rebase(base, typed, answered), "Remove an item\n\n## Done when\n- The line is gone\n\n## Decisions\n- Ask first? → No\n", "an older text keeps the answer");
+        assert_eq!(rebase(base, typed, base), typed, "nothing was added since");
+        assert_eq!(rebase(base, base, answered), answered);
+        let both = with_item(answered, "Done when", "Works offline");
+        let merged = rebase(base, typed, &both);
+        assert!(merged.contains("## Done when\n- The line is gone\n- Works offline\n") && merged.contains("## Decisions\n- Ask first? → No"), "{merged}");
+        assert_eq!(rebase(base, &merged, &both), merged, "what is already there is not added twice");
         let made = with_item("Just a line", "Decisions", "Keep it short");
         assert_eq!(made, "Just a line\n\n## Decisions\n- Keep it short\n");
     }

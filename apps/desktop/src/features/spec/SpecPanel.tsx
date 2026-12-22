@@ -119,12 +119,14 @@ export function SpecPanel({ repo, feature, wide, onWide }: { repo: string; featu
   const thin = !feature.spec_approved && isThin(body);
   const drafting = feature.reviewing && thin;
 
+  const latest = useRef(feature.spec);
   const save = useMutation({
-    mutationFn: (text: string) => call("spec.edit", { repo, id: feature.id, body: text }),
+    mutationFn: (text: string) => call("spec.edit", { repo, id: feature.id, body: text, base: synced }),
     onMutate: () => setState("saving"),
-    onSuccess: (view) => {
+    onSuccess: (view, text) => {
       put(view);
-      setState("saved");
+      setSynced(text);
+      setState(latest.current === text ? "saved" : "editing");
     },
     onError: () => setState("editing"),
   });
@@ -132,6 +134,7 @@ export function SpecPanel({ repo, feature, wide, onWide }: { repo: string; featu
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const onChange = (text: string) => {
+    latest.current = text;
     setBody(text);
     setState("editing");
     window.clearTimeout(timer.current);

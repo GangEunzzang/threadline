@@ -101,6 +101,18 @@ impl EventStore for SqliteEventStore {
         Ok(Event { seq: conn.last_insert_rowid(), feature_id: feature.clone(), at_ms, v: EVENT_VERSION, kind })
     }
 
+    fn append_after(&self, feature: &FeatureId, kind: EventKind, at_ms: i64, after: i64) -> PortResult<Option<Event>> {
+        let json = serde_json::to_string(&kind).map_err(err)?;
+        let conn = self.lock()?;
+        let written = conn
+            .execute(
+                "INSERT INTO events (feature_id, at_ms, v, kind) SELECT ?1, ?2, ?3, ?4 WHERE (SELECT COALESCE(MAX(seq), 0) FROM events WHERE feature_id = ?1) = ?5",
+                params![feature.as_str(), at_ms, EVENT_VERSION, json, after],
+            )
+            .map_err(err)?;
+        Ok((written == 1).then(|| Event { seq: conn.last_insert_rowid(), feature_id: feature.clone(), at_ms, v: EVENT_VERSION, kind }))
+    }
+
     fn events(&self, feature: &FeatureId) -> PortResult<Vec<Event>> {
         let conn = self.lock()?;
         let mut stmt = conn
@@ -797,6 +809,21 @@ mod tests {
         assert_eq!(events.len(), 2);
         assert_eq!(events[1].kind, EventKind::SpecApproved);
         assert_eq!(store.feature_ids().expect("ids"), vec![a, b]);
+    }
+
+    #[test]
+    fn appends_after_only_while_nothing_newer_was_written() {
+        let store = SqliteEventStore::in_memory().expect("opens");
+        let a = FeatureId::from_number(1);
+        let b = FeatureId::from_number(2);
+        let made = store.append(&a, EventKind::FeatureCreated { title: "A".into(), description: "a".into() }, 1).expect("append");
+        store.append(&b, EventKind::FeatureCreated { title: "B".into(), description: "b".into() }, 2).expect("append");
+        let edit = |body: &str| EventKind::SpecEdited { body: body.into() };
+        let first = store.append_after(&a, edit("one"), 3, made.seq).expect("append").expect("nothing newer on this feature");
+        assert!(store.append_after(&a, edit("stale"), 4, made.seq).expect("append").is_none(), "an edit was written since");
+        assert!(store.append_after(&a, edit("two"), 5, first.seq).expect("append").is_some());
+        let bodies: Vec<_> = store.events(&a).expect("reads").into_iter().filter_map(|e| if let EventKind::SpecEdited { body } = e.kind { Some(body) } else { None }).collect();
+        assert_eq!(bodies, vec!["one", "two"]);
     }
 
     #[test]
