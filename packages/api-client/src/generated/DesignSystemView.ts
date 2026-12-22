@@ -2,6 +2,15 @@
 import type { ComponentInfo } from "./ComponentInfo";
 import type { OffSystem } from "./OffSystem";
 import type { SystemSource } from "./SystemSource";
+import type { ThemeValues } from "./ThemeValues";
 import type { Token } from "./Token";
 
-export type DesignSystemView = { source: SystemSource, files: Array<string>, components_dir: string | null, tokens: Array<Token>, components: Array<ComponentInfo>, off_system: Array<OffSystem>, };
+export type DesignSystemView = { 
+/**
+ * The set this is.
+ */
+id: string, source: SystemSource, themes: Array<ThemeValues>, 
+/**
+ * What to know about its components, in the words of whoever keeps it. Agents read it before they design.
+ */
+notes: string, files: Array<string>, components_dir: string | null, tokens: Array<Token>, components: Array<ComponentInfo>, off_system: Array<OffSystem>, };

@@ -35,8 +35,8 @@ describe("recalling earlier prompts", () => {
     expect(ownWords("This button\n\nAbout this element in the running app (http://x):\n- selector: `b`")).toBe("This button");
     const events = [
       ev(1, { type: "message_sent", text: "First" }),
-      ev(2, { type: "design_requested", round: 1, screen: "s", brief: "Calmer" }),
-      ev(3, { type: "design_requested", round: 2, screen: "s", brief: "Imported shot.png" }),
+      ev(2, { type: "design_requested", round: 1, screen: "s", brief: "Calmer", set: null }),
+      ev(3, { type: "design_requested", round: 2, screen: "s", brief: "Imported shot.png", set: null }),
       ev(4, { type: "message_sent", text: "Second" }),
     ];
     expect(earlierPrompts(events)).toEqual(["First", "Calmer", "Second"]);

@@ -190,6 +190,8 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["browser", rest @ ..] => browser::flags(rest.first().copied()),
         ["device", rest @ ..] => device::flags(rest.first().copied()),
         ["tidy", ..] => &["wait", "all"],
+        ["feature", "from", ..] => &["new"],
+        ["search", ..] => &["all", "no-wait", "rebuild"],
         ["attempts", ..] => &["wait"],
         ["handoff", ..] => &["draft", "keep-running"],
         ["report", ..] => &["all", "plain", "mark"],
@@ -201,6 +203,8 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
     match words.as_slice() {
         ["status"] | ["features"] => status(ctx, true),
         ["features", "list"] => status(ctx, false),
+        ["feature", "from", link] => feature_from(ctx, link),
+        ["reference" | "references", rest @ ..] => reference(ctx, rest),
         ["feature", "new", ..] => feature_new(ctx),
         ["feature", "show", ..] => feature_show(ctx),
         ["current"] => feature_show(ctx),
@@ -228,6 +232,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             }
             Ok(Out::new(json!({ "screen": screen }), format!("Running the journeys of {screen}. Wait for them with: threadline wait --map {screen}")))
         }
+        ["search", query @ ..] => search(ctx, &query.join(" ")),
         ["threads"] | ["threads", "list"] => {
             let repo = ctx.repo()?;
             let v = ctx.call(Request::ThreadsList { repo })?;
@@ -938,4 +943,108 @@ fn reply(ctx: &mut Ctx) -> Result<Out, Fail> {
     let repo = ctx.repo()?;
     let f: FeatureView = parse(ctx.call(Request::WorkerReply { repo, id: id.clone(), answer })?)?;
     Ok(Out::new(serde_json::to_value(&f).unwrap_or_default(), format!("✓ sent · {id} continues")))
+}
+
+/// What `threadline search` and the `search_sessions` tool ask, from what was typed.
+#[derive(Default)]
+pub(crate) struct SearchFilters<'a> {
+    pub agent: Option<&'a str>,
+    pub role: Option<&'a str>,
+    pub since: Option<&'a str>,
+    pub until: Option<&'a str>,
+    pub cursor: Option<&'a str>,
+    pub limit: Option<u32>,
+}
+
+pub(crate) fn search_query(query: &str, repo: Option<String>, filters: SearchFilters) -> Result<tl_core::session_search::SessionSearchQuery, Fail> {
+    use tl_core::session_search as ss;
+    let SearchFilters { agent, role, since, until, cursor, limit } = filters;
+    if query.trim().is_empty() {
+        return Err(Fail::usage("Say what to search for: threadline search \"free shipping\"."));
+    }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+    let when = |name: &str, text: Option<&str>| match text {
+        None => Ok(None),
+        Some(t) => ss::parse_when(t, now).map(Some).ok_or_else(|| Fail::usage(format!("{name} takes 7d, 12h, 2w or a day like 2026-12-01, not {t}."))),
+    };
+    let role = match role {
+        None => None,
+        Some(r) => Some(ss::role_from(r).ok_or_else(|| Fail::usage(format!("The role is user (what you asked), agent (what it said) or tool (its tool calls), not {r}.")))?),
+    };
+    Ok(ss::SessionSearchQuery {
+        query: query.trim().to_string(),
+        repos: repo.into_iter().collect(),
+        agent: agent.map(ss::agent_key),
+        role,
+        from_ms: when("--since", since)?,
+        to_ms: when("--until", until)?,
+        cursor: cursor.map(str::to_string),
+        limit,
+    })
+}
+
+fn search(ctx: &mut Ctx, query: &str) -> Result<Out, Fail> {
+    if ctx.args.flag("rebuild") {
+        ctx.call(Request::SessionsReindex)?;
+        if query.trim().is_empty() {
+            return Ok(Out::new(Value::Null, "Emptied the session search index. The next search reads the session files again."));
+        }
+    }
+    let repo = if ctx.args.flag("all") { None } else { ctx.repo().ok() };
+    let limit = match ctx.args.value("limit") {
+        None => None,
+        Some(n) => Some(n.parse::<u32>().map_err(|_| Fail::usage(format!("--limit takes a number, not {n}.")))?),
+    };
+    let filters = SearchFilters { agent: ctx.args.value("agent"), role: ctx.args.value("role"), since: ctx.args.value("since"), until: ctx.args.value("until"), cursor: ctx.args.value("cursor"), limit };
+    let q = search_query(query, repo, filters)?;
+    let started = std::time::Instant::now();
+    loop {
+        let v = ctx.call(Request::SessionsSearch { search: q.clone() })?;
+        let page: tl_core::session_search::SessionSearchPage = parse(v.clone())?;
+        if page.indexing.is_none() || ctx.args.flag("no-wait") || started.elapsed() > std::time::Duration::from_secs(120) {
+            return Ok(Out::new(v, tl_core::session_search::compact(&page)));
+        }
+    }
+}
+
+/// Starts a feature from a pull request or issue address; with one already tied to it, says which instead (unless --new).
+fn feature_from(ctx: &mut Ctx, link: &str) -> Result<Out, Fail> {
+    let repo = ctx.repo()?;
+    let found: tl_core::links::LinkFound = parse(ctx.call(Request::LinksFind { repo: repo.clone(), query: link.to_string() })?)?;
+    if !ctx.args.flag("new") && !found.features.is_empty() {
+        let text = format!("Already here:\n{}\nStart another with --new.", tl_core::links::found_lines(&found));
+        return Ok(Out::new(serde_json::to_value(&found).unwrap_or_default(), text));
+    }
+    let f: FeatureView = parse(ctx.call(Request::FeatureFromLink { repo, url: link.to_string() })?)?;
+    let from = f.branch_from.as_ref().map(|b| format!(" on top of {b}")).unwrap_or_default();
+    Ok(Out::new(serde_json::to_value(&f).unwrap_or_default(), format!("Started {} · {}{from}.", f.id, f.title)))
+}
+
+fn reference(ctx: &mut Ctx, words: &[&str]) -> Result<Out, Fail> {
+    let repo = ctx.repo()?;
+    let feature = |word: Option<&str>| match word.and_then(place::feature_id) {
+        Some(id) => Ok((id, true)),
+        None => place::feature(None).map(|id| (id, false)).map_err(no_feature),
+    };
+    let listed = |f: &FeatureView| Out::new(serde_json::to_value(&f.references).unwrap_or_default(), tl_core::links::reference_lines(&f.references));
+    match words {
+        ["find", link] => {
+            let v = ctx.call(Request::LinksFind { repo, query: link.to_string() })?;
+            let found: tl_core::links::LinkFound = parse(v.clone())?;
+            Ok(Out::new(v, tl_core::links::found_lines(&found)))
+        }
+        [] | ["list"] | ["list", _] => {
+            let (id, _) = feature(words.get(1).copied())?;
+            let f: FeatureView = parse(ctx.call(Request::FeatureGet { repo, id })?)?;
+            Ok(listed(&f))
+        }
+        ["add", rest @ ..] | ["remove", rest @ ..] if !rest.is_empty() && rest.len() <= 2 => {
+            let (id, named) = feature(rest.first().copied().filter(|_| rest.len() == 2))?;
+            let url = rest[usize::from(named)].to_string();
+            let request = if words[0] == "add" { Request::ReferencesAdd { repo, id, url, title: ctx.args.value("title").map(str::to_string) } } else { Request::ReferencesRemove { repo, id, url } };
+            let f: FeatureView = parse(ctx.call(request)?)?;
+            Ok(listed(&f))
+        }
+        _ => Err(Fail::usage("Use: threadline reference list [FEAT-n] | add [FEAT-n] <url> [--title …] | remove [FEAT-n] <url> | find <url or key>.")),
+    }
 }

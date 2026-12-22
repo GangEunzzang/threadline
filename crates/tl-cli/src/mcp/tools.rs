@@ -145,7 +145,7 @@ pub const TOOLS: &[Tool] = &[
         name: "draft_designs",
         title: "Draft designs",
         description: "Asks an agent for a few design options for the feature's screen. Takes minutes; wait_for the feature, then list them with get_feature (designs) and choose with pick_design.",
-        schema: || with_id(json!({ "brief": { "type": "string", "description": "What the options should explore." }, "references": { "type": "array", "items": { "type": "string" }, "description": "Paths of reference images." } }), &["brief"]),
+        schema: || with_id(json!({ "brief": { "type": "string", "description": "What the options should explore." }, "references": { "type": "array", "items": { "type": "string" }, "description": "Paths of reference images." }, "design_set": { "type": "string", "description": "The id of the design set to draw with, when the repository has several. Leave out to use the feature's." } }), &["brief"]),
         read_only: false,
         destructive: false,
         run: draft_designs,
@@ -359,6 +359,74 @@ pub const TOOLS: &[Tool] = &[
         read_only: true,
         destructive: false,
         run: work_threads,
+    },
+    Tool {
+        name: "find_by_link",
+        title: "Find work by a link",
+        description: "The features and collected threads tied to a pull request or issue address, an issue key such as ABC-123, or a number such as #12: a feature started from that issue, one whose pull request it is, or one it was attached to. `can_start` says a feature can be started from it with start_from_link.",
+        schema: || schema(json!({ "link": { "type": "string", "description": "A pull request or issue address, an issue key, or #number." } }), &["link"]),
+        read_only: true,
+        destructive: false,
+        run: find_by_link,
+    },
+    Tool {
+        name: "start_from_link",
+        title: "Start a feature from a link",
+        description: "Starts a feature from a pull request address (its folder starts on top of the pull request's branch; its title, text, unresolved review comments and failing checks become the spec) or from an issue address or key (the issue becomes the spec and the feature's pull request closes it). When a feature is already tied to the link it is returned instead, unless new is true.",
+        schema: || schema(json!({ "link": { "type": "string", "description": "A pull request or issue address, or an issue key." }, "new": { "type": "boolean", "description": "Start another feature even when one is already tied to it." } }), &["link"]),
+        read_only: false,
+        destructive: false,
+        run: start_from_link,
+    },
+    Tool {
+        name: "references",
+        title: "A feature's links",
+        description: "Addresses attached to a feature: pull requests, issues and any other page, each with its kind, key and title.",
+        schema: || with_id(json!({}), &[]),
+        read_only: true,
+        destructive: false,
+        run: references,
+    },
+    Tool {
+        name: "add_reference",
+        title: "Attach a link to a feature",
+        description: "Attaches an address (https://…) to a feature so it can be found by it later; title is what to call it.",
+        schema: || with_id(json!({ "url": { "type": "string" }, "title": { "type": "string" } }), &["url"]),
+        read_only: false,
+        destructive: false,
+        run: add_reference,
+    },
+    Tool {
+        name: "remove_reference",
+        title: "Detach a link from a feature",
+        description: "Takes an attached address off a feature, so the feature is no longer found by it. The feature's own issue and pull request stay.",
+        schema: || with_id(json!({ "url": { "type": "string" } }), &["url"]),
+        read_only: false,
+        destructive: false,
+        run: remove_reference,
+    },
+    Tool {
+        name: "search_sessions",
+        title: "Search every agent session",
+        description: "Full-text search over what was asked, what agents said and their tool calls in every Claude Code and Codex session of a repository and its worktrees, wherever the session was started (Threadline, a terminal, an editor, sessions collected from outside). Finds words, \"quoted phrases\", file names, issue keys and addresses such as a pull request link. Results are grouped by session, newest first, with up to three matching messages each (`#n` is the message's place in the session); `feature` names the Threadline feature the session belongs to, `thread` a collected thread. `next` is the cursor for the following page. While `indexing` is set, session files are still being read: call again for the rest.",
+        schema: || {
+            schema(
+                json!({
+                    "query": { "type": "string", "description": "Words that must all appear in one message; put a phrase in double quotes." },
+                    "all_repos": { "type": "boolean", "description": "Search every repository opened lately instead of one." },
+                    "agent": { "type": "string", "description": "Only this agent: claude or codex." },
+                    "role": { "type": "string", "enum": ["user", "agent", "tool"], "description": "Only what the person asked, what the agent said, or tool calls." },
+                    "since": { "type": "string", "description": "Only messages after this: 7d, 12h, 2w or a day like 2026-12-01." },
+                    "until": { "type": "string", "description": "Only messages before this, in the same form." },
+                    "cursor": { "type": "string", "description": "`next` from the page before." },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "Sessions per page (20 by default)." }
+                }),
+                &["query"],
+            )
+        },
+        read_only: true,
+        destructive: false,
+        run: search_sessions,
     },
     Tool {
         name: "work_thread",
@@ -657,6 +725,168 @@ pub const TOOLS: &[Tool] = &[
         read_only: false,
         destructive: false,
         run: |s, a| super::browser::run(s, a, "close"),
+    },
+    Tool {
+        name: "browser_dblclick",
+        title: "Double-click",
+        description: "Double-clicks an element by ref or CSS selector.",
+        schema: || with_id(json!({ "target": { "type": "string", "description": TARGET } }), &["target"]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "dblclick"),
+    },
+    Tool {
+        name: "browser_check",
+        title: "Check or uncheck",
+        description: "Ticks (`checked` true, the default) or unticks a checkbox, radio or switch; does nothing when it already is, and fails when the click didn't change it.",
+        schema: || with_id(json!({ "target": { "type": "string", "description": TARGET }, "checked": { "type": "boolean" } }), &["target"]),
+        read_only: false,
+        destructive: false,
+        run: super::browser::check,
+    },
+    Tool {
+        name: "browser_focus",
+        title: "Focus",
+        description: "Puts the keyboard focus on an element, for keys sent with browser_press afterwards.",
+        schema: || with_id(json!({ "target": { "type": "string", "description": TARGET } }), &["target"]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "focus"),
+    },
+    Tool {
+        name: "browser_clear",
+        title: "Clear a field",
+        description: "Empties a text field (frameworks see input and change events).",
+        schema: || with_id(json!({ "target": { "type": "string", "description": TARGET } }), &["target"]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "clear"),
+    },
+    Tool {
+        name: "browser_drag",
+        title: "Drag and drop",
+        description: "Drags the `from` element onto the `to` element; works with HTML drag and drop and with pointer-based drag libraries.",
+        schema: || with_id(json!({ "from": { "type": "string", "description": TARGET }, "to": { "type": "string", "description": TARGET } }), &["from", "to"]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "drag"),
+    },
+    Tool {
+        name: "browser_upload",
+        title: "Upload files",
+        description: "Puts files (absolute paths) on a file input, or on the file picker that clicking `target` opens.",
+        schema: || with_id(json!({ "target": { "type": "string", "description": TARGET }, "files": { "type": "array", "items": { "type": "string" } } }), &["target", "files"]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "upload"),
+    },
+    Tool {
+        name: "browser_download",
+        title: "Download",
+        description: "Clicks `target` and waits for the file it downloads, answering with its path. `dir` (absolute) sets the download folder; with only `dir`, nothing is clicked.",
+        schema: || with_id(json!({ "target": { "type": "string", "description": TARGET }, "dir": { "type": "string" } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "download"),
+    },
+    Tool {
+        name: "browser_get",
+        title: "Read an element",
+        description: "Reads `what` of `target`: text, html, value, attr (with `name`) or box; or the page's url or title (no target).",
+        schema: || with_id(json!({ "what": { "type": "string", "enum": ["text", "html", "value", "attr", "box", "url", "title"] }, "target": { "type": "string", "description": TARGET }, "name": { "type": "string", "description": "The attribute, for attr." } }), &["what"]),
+        read_only: true,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "get"),
+    },
+    Tool {
+        name: "browser_is",
+        title: "Check an element's state",
+        description: "Whether `target` is visible, enabled, checked, focused or editable; data.value is true or false.",
+        schema: || with_id(json!({ "what": { "type": "string", "enum": ["visible", "enabled", "checked", "focused", "editable"] }, "target": { "type": "string", "description": TARGET } }), &["what", "target"]),
+        read_only: true,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "is"),
+    },
+    Tool {
+        name: "browser_find",
+        title: "Find elements",
+        description: "Finds up to 20 elements `by` role (with an optional accessible `name`), text, label, placeholder or testid, and gives each a ref to act on. Quicker than a whole snapshot on long pages.",
+        schema: || with_id(json!({ "by": { "type": "string", "enum": ["role", "text", "label", "placeholder", "testid"] }, "value": { "type": "string" }, "name": { "type": "string" } }), &["by", "value"]),
+        read_only: true,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "find"),
+    },
+    Tool {
+        name: "browser_highlight",
+        title: "Highlight an element",
+        description: "Outlines an element in the person's live picture for 3 seconds, to point at it.",
+        schema: || with_id(json!({ "target": { "type": "string", "description": TARGET } }), &["target"]),
+        read_only: true,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "highlight"),
+    },
+    Tool {
+        name: "browser_mouse",
+        title: "Mouse",
+        description: "Moves, presses (down), releases (up) or clicks the mouse at page coordinates `x`, `y`, or turns the wheel by `dy`/`dx`. For canvases and custom widgets; prefer refs elsewhere.",
+        schema: || with_id(json!({ "action": { "type": "string", "enum": ["move", "down", "up", "click", "wheel"] }, "x": { "type": "number" }, "y": { "type": "number" }, "dx": { "type": "number" }, "dy": { "type": "number" } }), &["action"]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "mouse"),
+    },
+    Tool {
+        name: "browser_emulate",
+        title: "Emulate a device or network",
+        description: "Sets any of: `device` (a preset such as iphone-16, iphone-se, pixel-9, galaxy-s24, ipad-air, ipad-pro, laptop, or desktop to go back), a custom `width`/`height`/`dpr`/`touch`/`user_agent`, `offline`, `color_scheme` (light, dark, none) and `reduced_motion` (reduce, no-preference, none). With nothing, answers what's emulated now.",
+        schema: || with_id(json!({ "device": { "type": "string" }, "width": { "type": "integer" }, "height": { "type": "integer" }, "dpr": { "type": "number" }, "touch": { "type": "boolean" }, "user_agent": { "type": "string" }, "offline": { "type": "boolean" }, "color_scheme": { "type": "string", "enum": ["light", "dark", "none"] }, "reduced_motion": { "type": "string", "enum": ["reduce", "no-preference", "none"] } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: super::browser::emulate,
+    },
+    Tool {
+        name: "browser_auth",
+        title: "Headers and HTTP sign-in",
+        description: "Sets `headers` (an object; an empty value removes one) sent with every request, and an HTTP sign-in (`user`, `password`) for sites that ask, on the feature's browser profile. Kept in the keychain; values never appear in logs or replies. `clear` removes both first.",
+        schema: || with_id(json!({ "headers": { "type": "object", "additionalProperties": { "type": "string" } }, "user": { "type": "string" }, "password": { "type": "string" }, "clear": { "type": "boolean" } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: super::browser::auth,
+    },
+    Tool {
+        name: "browser_clipboard",
+        title: "Page clipboard",
+        description: "Reads the page's clipboard (what it copied), or writes `text` to it for the page to paste. The Mac's own clipboard is never touched.",
+        schema: || with_id(json!({ "text": { "type": "string" } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "clipboard"),
+    },
+    Tool {
+        name: "browser_dialog",
+        title: "Answer a dialog",
+        description: "Accepts (with optional prompt `text`) or dismisses the alert, confirm or prompt the page opened. Commands say when one is waiting.",
+        schema: || with_id(json!({ "accept": { "type": "boolean" }, "text": { "type": "string" } }), &["accept"]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "dialog"),
+    },
+    Tool {
+        name: "browser_storage",
+        title: "Local and session storage",
+        description: "get, set, remove, clear or list keys of localStorage (`area` local) or sessionStorage (session). Only on localhost or the preview.",
+        schema: || with_id(json!({ "area": { "type": "string", "enum": ["local", "session"] }, "op": { "type": "string", "enum": ["get", "set", "remove", "clear", "list"] }, "key": { "type": "string" }, "value": { "type": "string" } }), &["area", "op"]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "storage"),
+    },
+    Tool {
+        name: "browser_profile",
+        title: "Browser profiles",
+        description: "The repository's browser profiles, each with its own sign-ins and cookies: list, create `name`, use `name` (reopens the page on it), clone into a new `name` (from `from`, default the current) or delete `name`. `default` is the feature's own. A profile runs in one feature's browser at a time.",
+        schema: || with_id(json!({ "action": { "type": "string", "enum": ["list", "create", "use", "clone", "delete"] }, "name": { "type": "string" }, "from": { "type": "string" } }), &["action"]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "profile"),
     },
     Tool {
         name: "terminal_list",
@@ -1179,7 +1409,8 @@ fn draft_designs(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     let brief = need(args, "brief")?.to_string();
     let references = args.get("references").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect());
     let repo = s.repo(args)?;
-    let f: FeatureView = parse(s.call(Request::DesignStart { repo, id: id.clone(), brief, allow_commands: None, references })?)?;
+    let set = args.get("design_set").and_then(Value::as_str).map(str::to_string);
+    let f: FeatureView = parse(s.call(Request::DesignStart { repo, id: id.clone(), brief, allow_commands: None, references, set })?)?;
     Ok(feature_reply(&f, format!("Drafting designs for {id}. wait_for it, then get_feature shows the options.")))
 }
 
@@ -1514,6 +1745,61 @@ fn work_threads(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
         None => s.call(Request::ThreadsList { repo })?,
     };
     Ok(Reply::new(show::threads(&v, "No collected threads. Collecting is turned on per repository in Settings → Work outside Threadline."), v))
+}
+
+fn find_by_link(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let v = s.call(Request::LinksFind { repo, query: need(args, "link")?.to_string() })?;
+    let found: tl_core::links::LinkFound = parse(v.clone())?;
+    Ok(Reply::new(tl_core::links::found_lines(&found), v))
+}
+
+fn start_from_link(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let link = need(args, "link")?.to_string();
+    let v = s.call(Request::LinksFind { repo: repo.clone(), query: link.clone() })?;
+    let found: tl_core::links::LinkFound = parse(v.clone())?;
+    if !flag(args, "new") && !found.features.is_empty() {
+        return Ok(Reply::new(format!("Already here (pass new: true to start another):\n{}", tl_core::links::found_lines(&found)), v));
+    }
+    let f: FeatureView = parse(s.call(Request::FeatureFromLink { repo, url: link })?)?;
+    let from = f.branch_from.as_ref().map(|b| format!(" on top of {b}")).unwrap_or_default();
+    Ok(feature_reply(&f, format!("Started {} · {}{from}", f.id, f.title)))
+}
+
+fn references_reply(f: &FeatureView) -> Reply {
+    Reply::new(format!("{} links\n{}", f.id, tl_core::links::reference_lines(&f.references)), json!({ "id": f.id, "references": f.references }))
+}
+
+fn references(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let repo = s.repo(args)?;
+    Ok(references_reply(&s.feature(&repo, &id)?))
+}
+
+fn add_reference(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let repo = s.repo(args)?;
+    let title = args.get("title").and_then(Value::as_str).map(str::to_string);
+    let f: FeatureView = parse(s.call(Request::ReferencesAdd { repo, id, url: need(args, "url")?.to_string(), title })?)?;
+    Ok(references_reply(&f))
+}
+
+fn remove_reference(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let repo = s.repo(args)?;
+    let f: FeatureView = parse(s.call(Request::ReferencesRemove { repo, id, url: need(args, "url")?.to_string() })?)?;
+    Ok(references_reply(&f))
+}
+
+fn search_sessions(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let text = |k: &str| args.get(k).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty());
+    let repo = if flag(args, "all_repos") { None } else { Some(s.repo(args)?) };
+    let filters = crate::SearchFilters { agent: text("agent"), role: text("role"), since: text("since"), until: text("until"), cursor: text("cursor"), limit: number(args, "limit").map(|n| n as u32) };
+    let q = crate::search_query(text("query").unwrap_or_default(), repo, filters)?;
+    let v = s.call(Request::SessionsSearch { search: q })?;
+    let page: tl_core::session_search::SessionSearchPage = parse(v.clone())?;
+    Ok(Reply::new(tl_core::session_search::compact(&page), v))
 }
 
 fn work_thread(s: &mut Session, args: &Value) -> Result<Reply, Fail> {

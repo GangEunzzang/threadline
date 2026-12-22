@@ -14,7 +14,7 @@ export type CommandId =
   | "nextPack" | "prevPack" | "approvePack" | "sendBackPack" | "selectPack"
   | "designUndo" | "designRedo" | "designParent" | "designChild" | "designNext" | "designPrev" | "designSelectAll" | "designNudge" | "designNudgeFar"
   | "designDuplicate" | "designDelete" | "designCopy" | "designCut" | "designPaste" | "designGroup" | "designUngroup" | "designHide" | "designLock"
-  | "designZoomIn" | "designZoomOut" | "designFit" | "designActual" | "designPan" | "designReplay"
+  | "designZoomIn" | "designZoomOut" | "designFit" | "designActual" | "designPan" | "designReplay" | "designCompare" | "designNextSet"
   | "replayToggle" | "replayNext" | "replayPrev" | "replayExit";
 
 export type CommandDef = { id: CommandId; scope: Scope; keys: string | null; fixed?: boolean };
@@ -92,6 +92,8 @@ export const COMMANDS: CommandDef[] = [
   { id: "designActual", scope: "design", keys: "Shift+0", fixed: true },
   { id: "designPan", scope: "design", keys: "Space", fixed: true },
   { id: "designReplay", scope: "design", keys: "Shift+R", fixed: true },
+  { id: "designCompare", scope: "design", keys: "Shift+C", fixed: true },
+  { id: "designNextSet", scope: "design", keys: "Shift+S", fixed: true },
   { id: "replayToggle", scope: "replay", keys: "Space", fixed: true },
   { id: "replayNext", scope: "replay", keys: "ArrowRight", fixed: true },
   { id: "replayPrev", scope: "replay", keys: "ArrowLeft", fixed: true },

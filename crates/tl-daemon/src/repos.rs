@@ -119,6 +119,7 @@ pub struct Repos {
     pub clis: Arc<crate::agents::Agents>,
     pub plugins: Arc<crate::plugins::Plugins>,
     pub monitor: Arc<crate::monitor::Monitor>,
+    pub session_search: crate::session_search::SessionSearch,
     terminals: Arc<tl_checks::PtyTerminals>,
     pub companion: Arc<crate::companion::Companion>,
     pub pings: Arc<crate::pings::Pings>,
@@ -177,7 +178,11 @@ impl Repos {
                     let _ = browser_events.send(line);
                 }
             }),
-        ));
+        )
+        .with_redact({
+            let redactor = redactor.clone();
+            Arc::new(move |values: Vec<String>| redactor.add(values))
+        }));
         browsers.keep_tidy();
         let device_events = events.clone();
         let devices = Arc::new(tl_device::Devices::new(
@@ -206,6 +211,7 @@ impl Repos {
             machine,
             claude,
             monitor: Arc::default(),
+            session_search: crate::session_search::SessionSearch::new(&data_dir),
             terminals,
             companion,
             pings: Arc::new(crate::pings::Pings::load(&data_dir)),

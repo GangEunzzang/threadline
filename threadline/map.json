@@ -470,9 +470,38 @@
             "apps/desktop/src/features/new-feature",
             "apps/desktop/src/entities/feature",
             "apps/desktop/src/app/Sidebar.tsx",
-            "apps/desktop/src/app/PinnedList.tsx"
+            "apps/desktop/src/app/PinnedList.tsx",
+            "apps/desktop/src/entities/link",
+            "crates/tl-core/src/links.rs",
+            "crates/tl-app/src/links/mod.rs"
           ],
           "journeys": [
+            {
+              "name": "Start from a pull request link",
+              "steps": [
+                "A repository whose origin has the pull request's branch; gh is a stand-in",
+                "⌘K → paste the pull request's address → Enter",
+                "Start from this pull request",
+                "Links on the feature: attach and detach an address",
+                "⌘K → paste the address again",
+                "New feature → paste an issue's address"
+              ],
+              "pass_when": "The feature starts on top of the pull request's branch with its text and failing checks in the spec, the address is on its Links, pasting it again jumps to the feature, and an issue address starts one from the issue",
+              "watch_out": "gh answers from $TL_FAKE_DIR/gh.json; the pull request's review threads are not scripted, so the spec has no review comments here",
+              "command": "node apps/desktop/e2e/run.mjs features"
+            },
+            {
+              "name": "A link with nothing behind it",
+              "steps": [
+                "The sparse pocket repository → New feature",
+                "Type ABC-123",
+                "Start from this issue with no tracker connected",
+                "A feature → Links"
+              ],
+              "pass_when": "The card names the issue, the failed start says what to connect with a way to Settings, and a feature without links says so",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs features"
+            },
             {
               "name": "Start a feature from the list",
               "steps": [
@@ -1017,7 +1046,8 @@
           "files": [
             "apps/desktop/src/features/design/assembly",
             "crates/tl-core/src/timeline.rs",
-            "crates/tl-app/src/design/build.rs"
+            "crates/tl-app/src/design/build.rs",
+            "crates/tl-agents/src/drivers/drafts.rs"
           ],
           "journeys": [
             {
@@ -1031,6 +1061,18 @@
               ],
               "pass_when": "Option A gains layers a few at a time with its styles applied and no markup in its text, the caption counts them, each option has its own layer list, a recording with every moment of the file growing is saved beside each design, and a second round assembles the same way",
               "watch_out": "The stand-in agent writes each file a few hundred characters at a time, cutting tags in half; only whole nodes may reach the page",
+              "command": "node apps/desktop/e2e/run.mjs design-assembly"
+            },
+            {
+              "name": "An option assembles while the agent is still typing it",
+              "steps": [
+                "Open an approved feature (Design tab)",
+                "Draft 3 designs with an agent that streams its Write call",
+                "Watch option A before its file is written",
+                "Wait for the run to end"
+              ],
+              "pass_when": "Layers of option A are on the canvas and still coming while the file does not exist yet, the design run was started with partial messages on, and the recording follows the typing",
+              "watch_out": "Only Claude Code reports a tool call's input while it streams; other agents' options assemble when their file lands",
               "command": "node apps/desktop/e2e/run.mjs design-assembly"
             },
             {
@@ -1074,6 +1116,52 @@
               "pass_when": "A file that lands whole is still revealed layer by layer, and its replay says it plays in document order",
               "watch_out": "One write of the whole file says nothing about the order it was written in, so the order is the document's",
               "command": "node apps/desktop/e2e/run.mjs design-assembly"
+            }
+          ]
+        },
+        {
+          "id": "design-sets",
+          "name": "Design sets",
+          "route": "designs · Design system, and feature · Design tab · Edit",
+          "files": [
+            "apps/desktop/src/features/design-system",
+            "apps/desktop/src/features/design/sets",
+            "crates/tl-project/src/design_system.rs",
+            "crates/tl-core/src/design_system.rs"
+          ],
+          "journeys": [
+            {
+              "name": "Add a second design set and switch and compare a design",
+              "steps": [
+                "Open Design system in a repository with one design system from before sets",
+                "New set, Learn from code for the mobile folder",
+                "Rename it, look at its dark theme",
+                "Fork a third set, add a dark theme and notes",
+                "Export it, delete it, import the file",
+                "Draft designs on a feature",
+                "Edit option A, pick Mobile under Design sets",
+                "Use a suggestion, then all of them",
+                "Pick a token for the fill",
+                "Compare, swap Brand for Brand · dark",
+                "Dark mode, Shift+C",
+                "Canvas, Show as Mobile",
+                "Pick Mobile for the next round and ask for one"
+              ],
+              "pass_when": "The old system is one set named after the repository and nothing is written until a set changes, then it moves into its own folder byte for byte; the design shows Mobile's values without its file changing; tokens with no match are listed and paired in one click; three frames show the design under three sets; and a round drawn with Mobile gets Mobile's token file in its prompt and no other set's",
+              "watch_out": "Sets are switched by putting values on the variables a design reads, so a design that hard-codes its colours looks the same under every set",
+              "command": "node apps/desktop/e2e/run.mjs design-sets"
+            },
+            {
+              "name": "Design sets in a repository with no tokens",
+              "steps": [
+                "Open Design system in a sparse repository",
+                "Choose a starting point, Learn from the mobile folder",
+                "Create a blank set and add three tokens",
+                "Give a second set the mobile folder and build a feature there"
+              ],
+              "pass_when": "The empty repository shows one empty set, learning from code says what it looks for, a blank set takes its first tokens and replaces the empty one, and a feature that changed files in the mobile folder designs with that folder's set",
+              "watch_out": "A set learned from code needs three or more CSS custom properties in one file",
+              "command": "node apps/desktop/e2e/run.mjs design-sets"
             }
           ]
         }
@@ -2605,7 +2693,10 @@
           "files": [
             "apps/desktop/src/features/session-history",
             "apps/desktop/src/features/session/RewindPanel.tsx",
-            "apps/desktop/src/features/session/ChatRows.tsx"
+            "apps/desktop/src/features/session/ChatRows.tsx",
+            "crates/tl-core/src/session_search.rs",
+            "crates/tl-store/src/session_index.rs",
+            "crates/tl-daemon/src/session_search.rs"
           ],
           "journeys": [
             {
@@ -2619,6 +2710,31 @@
               ],
               "pass_when": "The transcript reads back and a feature is made from it",
               "watch_out": "Sessions are read from CLAUDE_CONFIG_DIR / CODEX_HOME; the harness points both at its own home",
+              "command": "node apps/desktop/e2e/run.mjs sessions"
+            },
+            {
+              "name": "Search every session",
+              "steps": [
+                "Claude Code sessions for two repositories in ~/.claude/projects",
+                "Sessions → search free shipping",
+                "Click the agent's reply",
+                "I asked, then Tool calls",
+                "All repositories",
+                "⌘K → threshold lives"
+              ],
+              "pass_when": "Matches are grouped by session with the words marked, a click opens the transcript at that message, the role and repository filters narrow them, and ⌘K opens the same message",
+              "watch_out": "The index lives in the app data (search/sessions.db) and is filled by the search itself; a first search over large histories answers while it is still reading",
+              "command": "node apps/desktop/e2e/run.mjs sessions"
+            },
+            {
+              "name": "Search with no sessions",
+              "steps": [
+                "The sparse pocket repository",
+                "Sessions",
+                "Search free shipping"
+              ],
+              "pass_when": "The empty state says there is nothing to search yet, in light and dark",
+              "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs sessions"
             },
             {
@@ -2687,6 +2803,40 @@
               ],
               "pass_when": "each command answers in a line or two; console shows the over-budget error and network the 404; eval runs only on localhost",
               "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs browser"
+            },
+            {
+              "name": "An agent uses the whole browser toolkit",
+              "steps": [
+                "Pocket fixture: the agent opens a page the journey serves",
+                "find by text, role, placeholder and test id; dblclick; get and is",
+                "check and uncheck, focus, clear, highlight, mouse, scroll into view",
+                "Drag and drop",
+                "Upload two files, download a CSV to a folder; the pane lists it",
+                "Click opens an alert: the reply says so, other actions wait, the pane shows it; OK in the pane",
+                "A prompt answered by the agent",
+                "The page's own clipboard and local storage",
+                "The new tools over MCP",
+                "Activity names each command",
+                "Dark mode"
+              ],
+              "pass_when": "every command answers in a line or two and the page changes as asked; an open dialog blocks other actions until answered from the pane or the CLI; the downloaded file is on disk and listed under Downloads; MCP lists the new browser tools",
+              "watch_out": "The clipboard is the page's own; the Mac's clipboard is never touched. Downloads go to the journey's work folder",
+              "command": "node apps/desktop/e2e/run.mjs browser"
+            },
+            {
+              "name": "Profiles and devices with keychain secrets",
+              "steps": [
+                "Pocket fixture: Browser setup shows the profile picker and the preview-cookies switch before a page is open",
+                "Make an admin profile and switch to it: storage from the default profile isn't there",
+                "Clone and delete a profile; the default can't be deleted",
+                "Headers and HTTP sign-in reach the site but never show in replies or the pane",
+                "Emulate iPhone 16, dark and offline; the pickers follow",
+                "Pick iPad Air and the system colour scheme in the pane",
+                "Dark mode on a phone"
+              ],
+              "pass_when": "profiles keep storage apart; secret values appear only in the page they're sent to; the page sees the emulated width, touch, colour scheme and network state",
+              "watch_out": "Secrets go to Threadline's test secret file in journeys (the daemon runs with a test keychain prefix), never the login keychain",
               "command": "node apps/desktop/e2e/run.mjs browser"
             },
             {

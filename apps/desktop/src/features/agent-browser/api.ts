@@ -34,3 +34,12 @@ export function sendInput(repo: string, id: FeatureId, input: BrowserInput) {
 export function nextFrame(repo: string, id: FeatureId, after: number) {
   return call("agent_browser.frame", { repo, id, after });
 }
+
+/** Only the person can let agent browsers start with the preview's cookies. */
+export function usePreviewCookies(repo: string, id: FeatureId) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (on: boolean) => call("agent_browser.preview_cookies", { repo, id, on }),
+    onSuccess: (state) => client.setQueryData(keys.agentBrowser(repo, id), state),
+  });
+}

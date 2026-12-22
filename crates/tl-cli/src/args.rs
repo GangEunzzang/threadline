@@ -1,6 +1,9 @@
 use std::collections::HashMap;
 
-const VALUED: [&str; 32] = ["hook", "duration", "seconds", "hold", "budget", "idle", "repo", "from", "parent", "agent", "prompt", "title", "until", "timeout", "command", "lines", "text", "after", "input-from", "map", "agents", "keep", "to", "note", "note-file", "feature", "selector", "gone", "url", "method", "find", "offset"];
+const VALUED: &[&str] = &[
+    "hook", "duration", "seconds", "hold", "budget", "idle", "repo", "from", "parent", "agent", "prompt", "title", "until", "timeout", "command", "lines", "text", "after", "input-from", "map", "agents", "keep", "to", "note",
+    "note-file", "feature", "selector", "gone", "url", "method", "find", "offset", "name", "width", "height", "dpr", "ua", "color-scheme", "reduced-motion", "x", "y", "dx", "dy",
+];
 
 #[derive(Debug, Default)]
 pub struct Args {
@@ -35,7 +38,7 @@ impl Args {
                 Some((n, v)) => (n.to_string(), Some(v.to_string())),
                 None => (name.to_string(), None),
             };
-            if VALUED.contains(&name.as_str()) {
+            if VALUED.contains(&name.as_str()) || SEARCH_VALUED.contains(&name.as_str()) {
                 let value = match inline {
                     Some(v) => v,
                     None => it.next().ok_or_else(|| format!("--{name} needs a value"))?,
@@ -64,6 +67,9 @@ impl Args {
 }
 
 const GLOBAL: [&str; 2] = ["json", "help"];
+
+/// Options of `threadline search` that take a value.
+const SEARCH_VALUED: [&str; 4] = ["role", "since", "cursor", "limit"];
 
 #[cfg(test)]
 mod tests {

@@ -27,6 +27,7 @@ Feature IDs point to [features.md](features.md).
 | A menu bar item with what waits on you, what runs and what failed, and a way to pause notifications | APP-32 (covered; a native menu, no popover window) |
 | Know what agent CLIs started by hand in the app's terminals are doing (working, waiting, done) through per-agent hooks that report to the app | APP-28 (covered) |
 | A browser agents drive from the CLI (snapshot with element refs, click, fill, screenshot, console, tabs, eval), shown live in the app where you can take over | WK-24 (covered; headless Chromium driven over the DevTools protocol, so it also works with no window) |
+| The rest of Orca's browser commands: session profiles, device emulation, offline, colour scheme, headers and HTTP auth, check, focus, clear, drag, upload, download, dialogs, clipboard, storage, get, is, find, highlight, mouse | WK-29 (covered; secrets live in the keychain, the clipboard stays inside the page; Orca's extension commands are left out) |
 | A simulator or emulator pane people and agents drive (`emulator list/attach/tap/type/gesture/button/rotate`), with an accessibility tree for agents | WK-28, CLI-14 (covered with `simctl`, `idb` and `adb`, so there is no helper to install; Orca's own helper can also turn a simulator and send two fingers, which these tools can't) |
 | Split, zoomable, named terminal panes with GPU drawing, inline pictures, search and quick commands; `terminal list/read/send/wait/split/create/close` for agents | WK-26, WK-27, CLI-13 (covered; also MCP tools, and `wait --after` so earlier output never matches) |
 | Switch a chat to the raw terminal and back | WK-8 |
@@ -37,6 +38,8 @@ Feature IDs point to [features.md](features.md).
 | Checks of every open pull request on its row, with the failing job's log cut down and sent to the session | SH-10 |
 | GitHub: start a feature from an issue, link PRs and checks | INT-1 |
 | Run the same task on several agents or models in their own worktrees, compare them side by side and keep the best | BD-11 (covered) |
+| Search the full text of every agent session, across repositories, from the app and the CLI | APP-30 (covered; also over MCP, and it opens the hit at the message) |
+| Start a workspace from a pull request or issue address, and attach references (URLs, issue keys) to find work by | INT-9, INT-10 (covered) |
 | Hand a session to another agent (or a fresh one) in the same worktree with a written handoff note, also when an agent hits its limit | BD-12 (covered) |
 
 ## Take for operations before the first public release

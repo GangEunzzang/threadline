@@ -120,7 +120,11 @@ macOS asks once to let Threadline control your computer (Privacy & Security → 
 
 **Sessions** in the sidebar lists every Claude Code and Codex chat for this repository and its feature folders, including ones you started in a terminal or your editor. Threadline reads them from `~/.claude/projects` and `~/.codex/sessions`; nothing is copied.
 
-- Search finds words anywhere in the messages. Filter by **In Threadline** or **Started outside**, and by agent.
+- Filter the list by **In Threadline** or **Started outside**, and by agent.
+- Type in the search box to search the full text of every session: what you asked, what the agent said and its tool calls. Results are grouped by session, newest first, with the words marked. Click a line to open the session at that message. Put a phrase in double quotes to match it exactly; file names, issue keys and addresses such as a pull request link work too.
+- **All repositories** searches every repository in the sidebar. **I asked**, **Agent said** and **Tool calls** narrow it to one side of the conversation, and the time menu to the past day, week, month or year.
+- ⌘K finds the same messages: matching sessions show under **Sessions**, and Enter opens one at the message.
+- The search index is a file in Threadline's app data on this Mac. It is filled from the agents' session files as you search; the first search over a long history says how far it is and shows the rest a moment later.
 - Click a session to read it. **Open FEAT-n** goes to the feature it belongs to.
 - **Continue in a new feature** takes a session over: Threadline makes a feature for it and the agent picks the conversation up in the feature's own folder. **Continue in a feature…** does the same in a feature you already have. A Claude Code session goes on in a copy, so the saved one stays as it was; a Codex thread is resumed as it is.
 
@@ -327,6 +331,8 @@ The theme shows right away as a preview, with the contrast of text on panels, se
 
 ## Issues
 
+- Paste a pull request's address, an issue's address (GitHub, Linear or Jira) or an issue key like `ABC-123` into ⌘K or the **New feature** box. If a feature or a collected thread is already tied to it, Threadline shows it and opens it. Otherwise **Start from this pull request** makes a feature whose folder starts on top of the pull request's branch, with the pull request's title, text, open review comments and failing checks as its spec, and **Start from this issue** makes one from the issue.
+- **Links** at the top of a feature lists its issue, its pull request and any address you attach there. Paste an address and press **Add**; hover a row and press × to detach it. Pasting any of those addresses, the issue key or `#12` into ⌘K finds the feature again.
 - **New feature → From an issue** lists open GitHub issues for the repository, or Linear and Jira issues assigned to you. Pick one to start a feature with the issue as its spec. With no tracker connected, the same sign-in rows as Settings → Issues show right there, so one click connects and the issues appear.
 - The pull request links back to the issue: `Closes #12` for GitHub, `Fixes ENG-12` for Linear, the key for Jira. The issue's key also shows at the top of the feature.
 - Connect them in **Settings → Issues** (see [Connecting accounts](#connecting-accounts)). Jira needs a registered app or your site, email and an API token.
@@ -631,7 +637,7 @@ The Design step shows a round's options side by side: each option at the window 
 
 On the canvas, drag or scroll to move, ⌘ + scroll (or + and −) to zoom, and **Fit** (or 0) to see them all; in a narrow window they wrap into rows.
 
-- **Watch it assemble**: while the agent drafts, each option comes together on the canvas as its file is written, layer by layer in document order. The line under an option counts the layers placed and names the one that just landed, and under the canvas each option has its layer list filling in. Only whole pieces are shown, so a half-written tag never reaches the page. An agent that writes a file in one go still gets its option revealed layer by layer when the file arrives. With **Reduce motion** on in macOS, layers appear without moving.
+- **Watch it assemble**: while the agent drafts, each option comes together on the canvas as its file is written, layer by layer in document order. The line under an option counts the layers placed and names the one that just landed, and under the canvas each option has its layer list filling in. Only whole pieces are shown, so a half-written tag never reaches the page. Claude Code's options assemble while it is still typing them, before the file is saved; an agent that only reports a file once it is written gets its option revealed layer by layer when the file arrives. With **Reduce motion** on in macOS, layers appear without moving.
 - **Replay**: **Replay** on an option (the ▷ on the board, the canvas toolbar, or ⇧R in the editor) plays back how it was made: the build first, then every hand edit. Space plays and pauses, ← and → move one layer or one edit, the scrubber goes anywhere, and 1×, 2× and 4× set the speed. Long thinking pauses are cut short and a burst is spread out, so a build takes a few seconds to watch. A design made before recordings existed, or written in one go, plays in document order and says so.
 - **Revise one option**: click an option, then **Talk about it**. Your next message changes only that option, and the agent's new version replaces it. Naming it works too: "make option B's header sticky" or "B안 헤더 고정". Earlier versions stay; pick one from the version list to look at it again.
 - **Pins**: turn on **Add pin** and click a spot on an option to leave a numbered comment there. Agents can leave pins too, when they want your eye on something. Resolve a pin when it's done. **Send pins** sends every open pin of the latest round as one message: pins on one option revise that option, pins on several start a new round.
@@ -682,11 +688,19 @@ To compare:
 
 **Designs → Design system** shows the tokens and components Threadline found in your code, with how often each is used. It also lists hard-coded colors that bypass the system. **Ask an agent to fix these** starts a feature that swaps them for the closest tokens.
 
-**Change starting point** lets you fork an open-source system or import your own tokens:
-- Systems you can fork: Material 3, Carbon, Primer, Fluent 2 or Ant Design.
-- Import: a CSS file with custom properties, or a design tokens JSON file.
+A repository can have several design systems side by side, called **design sets**: one for the web app and one for mobile, a brand set, a client's theme. The list on the left shows them; the one marked **Default** is what a feature designs with unless it works in another set's app folder or you pick one. **New set** starts another:
+- **Fork** an open-source system: Material 3, Carbon, Primer, Fluent 2 or Ant Design.
+- **Import** a CSS file with custom properties, or a design tokens JSON file (the W3C format with `$value`, or one Threadline exported).
+- **Learn from code**: a set that reads the token files of an app folder and follows them as they change. It is not edited in Threadline; duplicate it to get a copy you can change.
+- **Duplicate** a set, or **start blank** and add tokens one by one.
 
-The result lives in `threadline/design-system/` (`tokens.css`, `tokens.json`, and a `NOTICE` with the original license). Edit it in the token editor. It has a live preview and a contrast check that can darken a color until it passes. Agents read it first for every new design.
+Each set has its own tokens, grouped as colors, type, spacing, radius, shadows and sizes, the values that differ per theme (a set learned from code reads them from `[data-theme="dark"]`, `.dark` and `prefers-color-scheme` blocks), an app folder, and **Component notes** in your own words that agents read before they design. The ⋯ menu renames a set, duplicates it, makes it the default, exports it as JSON and deletes it.
+
+A set Threadline keeps lives in `threadline/design-sets/<set>/` (`tokens.css`, `tokens.json`, and a `NOTICE` with the original license), with the list in `threadline/design-sets/index.json`. Edit it in the token editor: it has a live preview, a contrast check that can darken a color until it passes, a **Base** and per-theme view (a value you change under a theme differs in that theme only), and rows to add and remove tokens. A repository that had one design system in `threadline/design-system/` shows it as a set named after the repository; nothing is moved until you change a set, and then that folder moves into `threadline/design-sets/` as it is.
+
+**Which set a design uses.** The Design step shows **Design set** when there is more than one: pick it before drafting, or change it for the next round from the toolbar. The agent gets that set's token files and notes, is told to use no other, and to write `var(--token)` wherever a token covers a value. In the design editor the property pickers list that set's tokens.
+
+**Switch and compare.** Because a design reads its values from variables, it can be shown under another set without changing its file. In the design editor, **Design sets** under the layers lists every set and theme: pick one (or ⇧S for the next) and the canvas shows the design with that set's values. Variables the other set has no token for keep the value the design was drawn with and are listed under **Set** on the right ("9 tokens have no match in Mobile"), each with the closest token of the same kind one click away, or **Use all suggestions**; the pairings are remembered for every design drawn with the first set. **Compare** (⇧C) shows the design under two or three sets side by side. On the options canvas, **Show as** does the same for every option at once.
 
 Only token values are copied from open-source systems. Logos, icons and component code are not, and forks are not affiliated with the original authors. Your own token files are never rewritten.
 
