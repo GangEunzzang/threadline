@@ -661,7 +661,7 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
     });
     await t.step("Docs with no map yet ask for one", async () => {
       await t.open(t.fixture("pocket", { drop: ["threadline/map.json"], files: { "threadline/config.json": { ...config, manual_map: true } } }), { name: "docs" });
-      await t.tap(t.page.getByRole("button", { name: "Tidy", exact: true }));
+      await t.more("Tidy");
       await t.see(dialog().getByText("No map yet"));
       await t.tap(dialog().getByRole("button", { name: "Draft the map" }));
       await t.see(t.page.getByText(/Drafted from the code/), 20_000);

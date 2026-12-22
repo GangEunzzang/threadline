@@ -2597,7 +2597,7 @@
                 "Set up an agent",
                 "Install the agent back, Map → Tidy",
                 "Find clean-ups",
-                "Docs of a repository with no map → Tidy",
+                "Docs of a repository with no map → ⋯ → Tidy",
                 "Draft the map"
               ],
               "pass_when": "With no agent the review is a card that opens Agents; with docs drafts off nothing runs until Find clean-ups; Docs without a map offer Draft the map, which opens the draft",
