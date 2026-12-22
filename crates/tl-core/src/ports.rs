@@ -923,6 +923,10 @@ pub trait Browser: Send + Sync {
     fn jar(&self, repo: &Path, id: &str) -> Option<Arc<dyn CookieJar>>;
     /// Copies the cookies of `domain` and its subdomains from another browser (one of its profiles) into a profile. Returns how many.
     fn import(&self, repo: &Path, id: &str, source: &str, from_profile: Option<&str>, domain: &str) -> PortResult<u32>;
+    /// The profile's cookies that haven't expired.
+    fn cookies(&self, _repo: &Path, _id: &str) -> Vec<crate::browser::Cookie> {
+        Vec::new()
+    }
 }
 
 /// Environment settings, keychain secrets and the 1Password CLI.
