@@ -7,6 +7,7 @@ import { useConfluencePage } from "../../../shared/confluence";
 import { confluenceKeys } from "../../../shared/confluence/api";
 import { keys } from "../../../shared/queryKeys";
 import { clearDraft, readDraft, writeDraft } from "../editor/drafts";
+import { ConfluenceComments } from "./ConfluenceComments";
 import { ConflictDialog, NewPageDialog } from "./ConfluenceDialogs";
 import { useT, type Dict } from "../../../shared/i18n";
 import { Notice } from "../../../shared/Notice";
@@ -295,6 +296,7 @@ export function ConfluencePageView({ repo, doc, docs, open, scrollTo }: { repo: 
           {adf && ctx && ((adf.content ?? []).length === 0 ? <p className={page.unsupported}>{t("empty")}</p> : <AdfView doc={adf} ctx={ctx} />)}
         </div>
       )}
+      {!isEditing && data && <ConfluenceComments repo={repo} path={doc.path} version={doc.version} />}
       {conflict && <ConflictDialog conflict={conflict} busy={busy} error={error} onKeep={() => (setConflict(null), void save(conflict.version))} onTake={() => void takeTheirs()} onClose={() => setConflict(null)} />}
       {making && <NewPageDialog repo={repo} docs={docs} under={doc.page} onMade={(d) => (took(d), open(d.path))} onClose={() => setMaking(false)} />}
     </div>

@@ -206,3 +206,21 @@ fn a_save_on_a_stale_version_is_turned_down_and_a_page_can_be_made() {
     let made = link.with(|c| c.create_page(&space, Some(&page), "Refunds", &doc(json!([para("Within 14 days.")])))).expect("works");
     assert_eq!((made["parentId"].as_str(), made["title"].as_str(), made["version"]["number"].as_u64()), (Some(page.as_str()), Some("Refunds"), Some(1)));
 }
+
+#[test]
+fn turns_markdown_into_a_page_document_and_back() {
+    let md = "---\ntitle: x\n---\n# Order flow\n\nPaid, then **shipped** with `total.ts`, see [the plan](https://example.com/p) and ~~cash~~ *soon*.\n\n## Steps\n\n- [x] Take payment\n- [ ] Pack\n\n- One\n  1. Inner\n- Two\n\n1. First\n2. Second\n\n> [!WARNING]\n> Freeze on Friday.\n\n> Ship small.\n\n| Step | Owner |\n| --- | --- |\n| Pay | Dana |\n\n```bash\nmake deploy\n```\n\n---\n";
+    let (title, page) = adf::from_markdown(md);
+    assert_eq!(title.as_deref(), Some("Order flow"));
+    let kinds: Vec<&str> = page["content"].as_array().expect("blocks").iter().map(|n| n["type"].as_str().unwrap_or_default()).collect();
+    assert_eq!(kinds, ["paragraph", "heading", "taskList", "bulletList", "orderedList", "panel", "blockquote", "table", "codeBlock", "rule"]);
+    assert_eq!(page["content"][0]["content"][1], json!({ "type": "text", "text": "shipped", "marks": [{ "type": "strong" }] }));
+    assert_eq!(page["content"][0]["content"][5]["marks"][0]["attrs"]["href"], "https://example.com/p");
+    assert_eq!(page["content"][2]["content"][0]["attrs"]["state"], "DONE");
+    assert_eq!(page["content"][3]["content"][0]["content"][1]["type"], "orderedList");
+    assert_eq!(page["content"][5]["attrs"]["panelType"], "warning");
+    assert_eq!(page["content"][7]["content"][0]["content"][0]["type"], "tableHeader");
+    let back = adf::page_markdown("Order flow", &page);
+    let expected = "# Order flow\n\nPaid, then **shipped** with `total.ts`, see [the plan](https://example.com/p) and ~~cash~~ *soon*.\n\n## Steps\n\n- [x] Take payment\n- [ ] Pack\n\n- One\n  1. Inner\n- Two\n\n1. First\n2. Second\n\n> **Warning**\n>\n> Freeze on Friday.\n\n> Ship small.\n\n| Step | Owner |\n| --- | --- |\n| Pay | Dana |\n\n```bash\nmake deploy\n```\n\n---\n";
+    assert_eq!(back, expected);
+}

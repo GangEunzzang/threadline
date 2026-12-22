@@ -84,6 +84,7 @@ export async function startConfluence() {
   const spaces = new Map();
   const pages = new Map();
   const files = new Map();
+  const comments = new Map();
   const seen = [];
   const people = { "acc-dana": "Dana Kim", "acc-lee": "Lee Park" };
   const state = { revoked: false, limit: 0, retryAfter: 1, seq: 0, pageSize: 250, codes: new Set(), site: "https://acme.atlassian.net" };
@@ -116,6 +117,14 @@ export async function startConfluence() {
       return fileId;
     },
     remove: (id) => pages.delete(id),
+    comments,
+    /** A teammate comments: below the page, or on a piece of its text when `quote` is given. */
+    comment(page, text, { author = "acc-lee", quote, parent, resolved = false } = {}) {
+      const id = String(5000 + ++state.seq);
+      const kind = parent ? comments.get(parent).kind : quote ? "inline" : "footer";
+      comments.set(id, { id, kind, page, parent: parent ?? null, adf: a.doc(a.p(text)), version: { number: 1, createdAt: new Date(Date.UTC(2026, 0, 13, 9, state.seq)).toISOString(), authorId: author }, quote: quote ?? null, resolved });
+      return id;
+    },
     writes: () => seen.filter((r) => r.method !== "GET" && r.path !== "/wiki/api/v2/users-bulk" && r.path !== "/oauth/token"),
   };
 
@@ -198,6 +207,27 @@ export async function startConfluence() {
         if (!f) return missing();
         res.writeHead(200, { "content-type": f.mediaType, "content-length": f.bytes.length });
         return res.end(f.bytes);
+      }
+      const commentOut = (c) => ({ id: c.id, status: "current", pageId: c.page, version: c.version, body: { atlas_doc_format: { representation: "atlas_doc_format", value: JSON.stringify(c.adf) } }, ...(c.kind === "inline" ? { resolutionStatus: c.resolved ? "resolved" : "open", properties: { inlineOriginalSelection: c.quote, inlineMarkerRef: `ref-${c.id}` } } : {}) });
+      for (const kind of ["footer", "inline"]) {
+        if (req.method === "GET" && at("api", "v2", "pages", "*", `${kind}-comments`)) return paged([...comments.values()].filter((c) => c.page === parts[3] && c.kind === kind && !c.parent).map(commentOut));
+        if (req.method === "GET" && at("api", "v2", `${kind}-comments`, "*", "children")) return paged([...comments.values()].filter((c) => c.parent === parts[3]).map(commentOut));
+        if (req.method === "GET" && at("api", "v2", `${kind}-comments`, "*")) return comments.has(parts[3]) ? send(200, commentOut(comments.get(parts[3]))) : missing();
+        if (req.method === "POST" && at("api", "v2", `${kind}-comments`)) {
+          const above = body.parentCommentId ? comments.get(body.parentCommentId) : null;
+          if (body.parentCommentId && !above) return missing();
+          const id = String(5000 + ++state.seq);
+          comments.set(id, { id, kind, page: above?.page ?? body.pageId, parent: above?.id ?? null, adf: JSON.parse(body.body.value), version: { number: 1, createdAt: new Date().toISOString(), authorId: "acc-dana" }, quote: null, resolved: false });
+          return send(201, commentOut(comments.get(id)));
+        }
+      }
+      if (req.method === "PUT" && at("api", "v2", "inline-comments", "*")) {
+        const c = comments.get(parts[3]);
+        if (!c) return missing();
+        if (body.version?.number !== c.version.number + 1) return send(409, { errors: [{ status: 409, code: "CONFLICT", title: "Version must be incremented" }] });
+        c.version = { ...c.version, number: c.version.number + 1 };
+        if (typeof body.resolved === "boolean") c.resolved = body.resolved;
+        return send(200, commentOut(c));
       }
       if (req.method === "POST" && at("api", "v2", "users-bulk")) return send(200, { results: (body.accountIds ?? []).filter((i) => people[i]).map((i) => ({ accountId: i, displayName: people[i] })) });
       if (req.method === "POST" && at("api", "v2", "pages")) {

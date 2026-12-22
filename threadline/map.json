@@ -3318,6 +3318,30 @@
               "pass_when": "The new page exists in Confluence below Runbooks and opens here and in the tree; the copy in the repository is docs/order-flow.md with the page's Markdown and a note of where it came from; the copy to Confluence is a new page below Runbooks made of real headings, paragraphs and tasks; a page isn't created without a title.",
               "watch_out": "Runs against fakes/confluence.mjs through THREADLINE_CONFLUENCE_BASE; never a real site.",
               "command": "node apps/desktop/e2e/run.mjs confluence"
+            },
+            {
+              "name": "Comments on a Confluence page",
+              "steps": [
+                "Docs → Confluence tree → Rollback → Comments, below the page",
+                "Reply to the comment on the text",
+                "Resolve it, show resolved, reopen it",
+                "Add a comment below the page"
+              ],
+              "pass_when": "Comments below the page and on its text show with their replies and the quoted text, resolved ones folded behind Show resolved; a reply, a resolve, a reopen and a new comment each reach Confluence with one click, and no page is changed by commenting.",
+              "watch_out": "Runs against fakes/confluence.mjs through THREADLINE_CONFLUENCE_BASE; never a real site.",
+              "command": "node apps/desktop/e2e/run.mjs confluence"
+            },
+            {
+              "name": "Agents read and publish Confluence pages",
+              "steps": [
+                "threadline confluence status / search / read",
+                "threadline confluence publish docs/checkout.md --parent Runbooks, then with --confirm",
+                "publish --to the same page; a teammate saves; publish --to again",
+                "The MCP tools confluence_status, _search, _read, _publish, _comment"
+              ],
+              "pass_when": "status, search (words and CQL) and read never write; publish prints the plan and writes only with --confirm; --to saves the next version and refuses when Confluence has a newer version than the one read here; the MCP tools write only with confirm: true.",
+              "watch_out": "Runs against fakes/confluence.mjs through THREADLINE_CONFLUENCE_BASE; never a real site.",
+              "command": "node apps/desktop/e2e/run.mjs confluence"
             }
           ]
         },

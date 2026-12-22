@@ -623,6 +623,18 @@ pub enum Request {
     /// Copies a page into the repository's `docs/` as Markdown and returns the new doc's path.
     #[serde(rename = "confluence.copy_in")]
     ConfluenceCopyIn { repo: String, path: String },
+    /// The comments on a page read from Confluence: below it and on pieces of its text, each with its replies.
+    #[serde(rename = "confluence.comments")]
+    ConfluenceComments { repo: String, path: String },
+    /// Adds a comment below a page, or a reply when `reply_to` names a comment. Nothing is written without `confirm`.
+    #[serde(rename = "confluence.comment")]
+    ConfluenceComment { repo: String, path: String, text: String, #[serde(default)] #[ts(optional)] reply_to: Option<String>, confirm: bool },
+    /// Resolves or reopens a comment on a piece of the page's text. Nothing is written without `confirm`.
+    #[serde(rename = "confluence.comment_resolve")]
+    ConfluenceCommentResolve { repo: String, path: String, id: String, resolved: bool, confirm: bool },
+    /// Publishes a repository doc to Confluence as a new page under `parent` or as the next version of `page`. Without `confirm`, only the plan.
+    #[serde(rename = "confluence.publish")]
+    ConfluencePublish { repo: String, path: String, #[serde(default)] #[ts(optional)] parent: Option<String>, #[serde(default)] #[ts(optional)] page: Option<String>, #[serde(default)] #[ts(optional)] title: Option<String>, confirm: bool },
     /// A page as Markdown: a doc read from Confluence, a page id or a link.
     #[serde(rename = "confluence.read")]
     ConfluenceRead { #[serde(default)] #[ts(optional)] repo: Option<String>, target: String },

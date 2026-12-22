@@ -144,6 +144,11 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `linear_update` | Without `confirm: true`, what would change (`status: Todo → In Review`). With it, changes the issue for the whole team: `state`, `priority`, `assignee`, `labels`, `title`, `description`, by name | `threadline linear update [KEY] --state … [--confirm]` |
 | `linear_comment` | Without `confirm: true`, the comment as it would be posted. With it, posts it as the person | `threadline linear comment [KEY] <text> [--confirm]` |
 | `linear_create` | Without `confirm: true`, what would be created. With it, creates the issue | `threadline linear create <title> [--confirm]` |
+| `confluence_status` | Whether Confluence is connected, the spaces and pages read as docs with each page's version, editor and labels, what needs the person | `threadline confluence status` |
+| `confluence_search` | Spaces this account sees and pages matching `query` (words or CQL). Read-only | `threadline confluence search <words>` |
+| `confluence_read` | A Confluence page as Markdown, by doc path, page id, link or title. Read-only | `threadline confluence read <target>` |
+| `confluence_publish` | A repository doc as a new page under `parent` or as the next version of `page`. Without `confirm: true`, the plan only; never writes over a page that is newer in Confluence | `threadline confluence publish <doc> --parent <page>` / `--to <page>` `--confirm` |
+| `confluence_comment` | Without `text`, the comments on a page with replies and resolution. With `text` (and `reply_to`) or `resolve`, writes only with `confirm: true` | |
 | `notion_status` | Whether Notion is connected, the pages read as docs with each copy's state, where each kind of doc is published | `threadline notion status` |
 | `notion_search` | Pages and databases shared with the Notion integration that match `query`. Read-only | `threadline notion search <words>` |
 | `notion_read` | A Notion page as Markdown, by doc path, page id or link. Read-only | `threadline notion read <target>` |

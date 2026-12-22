@@ -238,6 +238,49 @@ pub struct ConfluenceSaved {
     pub conflict: Option<ConfluenceConflict>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ConfluenceReply {
+    pub id: String,
+    pub author: String,
+    pub created: String,
+    /// The reply as Markdown.
+    pub text: String,
+}
+
+/// A comment on a page: below it, or on a piece of its text.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ConfluenceComment {
+    pub id: String,
+    /// It is on a piece of the page's text, which `quote` holds; such a comment can be resolved.
+    pub inline: bool,
+    pub author: String,
+    pub created: String,
+    /// The comment as Markdown.
+    pub text: String,
+    pub quote: Option<String>,
+    pub resolved: bool,
+    pub replies: Vec<ConfluenceReply>,
+}
+
+/// What publishing a doc to Confluence would do, or did.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ConfluencePublish {
+    /// `create` or `update`.
+    pub action: String,
+    pub title: String,
+    /// The page it goes under, or the page it replaces the text of, by title.
+    pub place: String,
+    /// Blocks the page will hold at its top level.
+    pub blocks: u32,
+    /// False for a plan: nothing was written.
+    pub done: bool,
+    pub url: Option<String>,
+    pub version: Option<u32>,
+}
+
 /// What a repository shows about Confluence.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]

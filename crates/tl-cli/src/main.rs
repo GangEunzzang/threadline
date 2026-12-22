@@ -205,6 +205,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["docs", "check", ..] => &["strict"],
         ["notion", ..] => &["dry-run", "confirm"],
         ["linear", ..] => &["confirm", "mine", "closed"],
+        ["confluence", ..] => &["dry-run", "confirm"],
         ["ask", ..] | ["docs", "ask", ..] => &["passages"],
         ["release-notes", ..] => &["write"],
         ["orchestration", ..] => &["peek"],
@@ -407,6 +408,33 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
                 _ => return Err(Fail::usage("Use threadline linear status, list, show, create, update or comment.")),
             };
             Ok(Out::new(said.data, said.text))
+        }
+        ["confluence"] | ["confluence", "status"] => {
+            let v = match ctx.repo() {
+                Ok(repo) => ctx.call(Request::ConfluenceGet { repo })?,
+                Err(_) => serde_json::json!({ "connection": ctx.call(Request::ConfluenceConnection)? }),
+            };
+            Ok(Out::new(v.clone(), show::confluence_status(&v)))
+        }
+        ["confluence", "search", words @ ..] => {
+            let v = ctx.call(Request::ConfluenceFind { query: words.join(" ") })?;
+            if let Some(message) = v["issue"]["message"].as_str() {
+                return Err(Fail::from(message.to_string()).with_fix("threadline confluence status"));
+            }
+            Ok(Out::new(v.clone(), show::confluence_found(&v)))
+        }
+        ["confluence", "read", target] => {
+            let v = ctx.call(Request::ConfluenceRead { repo: ctx.repo().ok(), target: target.to_string() })?;
+            Ok(Out::new(v.clone(), v["markdown"].as_str().unwrap_or_default().trim_end().to_string()))
+        }
+        ["confluence", "publish", path] => {
+            let confirm = ctx.args.flag("confirm") && !ctx.args.flag("dry-run");
+            let v = ctx.call(Request::ConfluencePublish { repo: ctx.repo()?, path: path.to_string(), parent: ctx.args.value("parent").map(String::from), page: ctx.args.value("to").map(String::from), title: ctx.args.value("title").map(String::from), confirm })?;
+            let mut text = show::confluence_publish(&v);
+            if !confirm && !ctx.args.flag("dry-run") {
+                text.push_str("\n\nNothing was written. Run it again with --confirm to do this.");
+            }
+            Ok(Out::new(v, text))
         }
         ["notion"] | ["notion", "status"] => {
             let v = match ctx.repo() {
