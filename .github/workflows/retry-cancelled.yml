@@ -12,7 +12,8 @@ permissions:
 jobs:
   retry:
     # A run with a cancelled job ends as `failure`, so look at the jobs: retry only when nothing actually failed.
-    if: contains(fromJSON('["cancelled","failure"]'), github.event.workflow_run.conclusion) && github.event.workflow_run.run_attempt < 3
+    # Pull request runs are cancelled on purpose (a newer push, or the pull request closed) and take a macOS runner only rarely; only main is retried.
+    if: github.event.workflow_run.event != 'pull_request' && contains(fromJSON('["cancelled","failure"]'), github.event.workflow_run.conclusion) && github.event.workflow_run.run_attempt < 3
     runs-on: ubuntu-latest
     steps:
       - name: Re-run cancelled jobs
