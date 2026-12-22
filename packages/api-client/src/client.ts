@@ -22,6 +22,8 @@ import type { CrashList } from "./generated/CrashList";
 import type { FeatureId } from "./generated/FeatureId";
 import type { DaemonInfo } from "./generated/DaemonInfo";
 import type { DesignSystemView } from "./generated/DesignSystemView";
+import type { DesignSetsView } from "./generated/DesignSetsView";
+import type { SetChanged } from "./generated/SetChanged";
 import type { DesignVariant } from "./generated/DesignVariant";
 import type { BuildView } from "./generated/BuildView";
 import type { Timeline } from "./generated/Timeline";
@@ -151,6 +153,7 @@ import type { CommitStatus } from "./generated/CommitStatus";
 import type { FileChange } from "./generated/FileChange";
 import type { ReviewPoint } from "./generated/ReviewPoint";
 import type { ResourcesView } from "./generated/ResourcesView";
+import type { PortsView } from "./generated/PortsView";
 
 export type Results = {
   "daemon.info": DaemonInfo;
@@ -339,6 +342,17 @@ export type Results = {
   "ds.save": DesignSystemView;
   "ds.import": DesignSystemView;
   "ds.fix": FeatureView;
+  "ds.sets": DesignSetsView;
+  "ds.set_create": SetChanged;
+  "ds.set_rename": SetChanged;
+  "ds.set_delete": SetChanged;
+  "ds.set_default": SetChanged;
+  "ds.set_app": SetChanged;
+  "ds.set_notes": DesignSystemView;
+  "ds.set_save": DesignSystemView;
+  "ds.set_export": null;
+  "ds.set_map": DesignSetsView;
+  "design.set_pick": FeatureView;
   "run.stop": null;
   "run.cancel_resume": FeatureView;
   "design.pin_add": FeatureView;
@@ -525,6 +539,7 @@ export type Results = {
   "agent_browser.input": null;
   "agent_browser.control": null;
   "agent_browser.frame": BrowserFrame | null;
+  "agent_browser.preview_cookies": BrowserState;
   "device.get": DeviceState;
   "device.run": DeviceReply;
   "device.input": null;
@@ -534,6 +549,8 @@ export type Results = {
   "resources.stop": null;
   "resources.wake": null;
   "resources.sleep_idle": number;
+  "ports.get": PortsView;
+  "ports.stop": null;
   "session.rewind_preview": RewindPreview;
   "session.rewind": FeatureView;
   "session.undo_rewind": FeatureView;

@@ -24,9 +24,11 @@ Feature IDs point to [features.md](features.md).
 | Notify when an agent finishes or needs you: OS notification, Dock badge, sound, mute per feature | APP-8 |
 | Command palette and quick jump (⌘K) | APP-9 |
 | Show each agent account's rate limit and reset time | APP-10 |
+| Listening ports per worktree: what a workspace's dev servers listen on, with a `ports` command for agents | APP-31 (covered; tied to features by process tree, with stop, open in the Browser pane and a notice when two features want one port) |
 | A menu bar item with what waits on you, what runs and what failed, and a way to pause notifications | APP-32 (covered; a native menu, no popover window) |
 | Know what agent CLIs started by hand in the app's terminals are doing (working, waiting, done) through per-agent hooks that report to the app | APP-28 (covered) |
 | A browser agents drive from the CLI (snapshot with element refs, click, fill, screenshot, console, tabs, eval), shown live in the app where you can take over | WK-24 (covered; headless Chromium driven over the DevTools protocol, so it also works with no window) |
+| The rest of Orca's browser commands: session profiles, device emulation, offline, colour scheme, headers and HTTP auth, check, focus, clear, drag, upload, download, dialogs, clipboard, storage, get, is, find, highlight, mouse | WK-29 (covered; secrets live in the keychain, the clipboard stays inside the page; Orca's extension commands are left out) |
 | A simulator or emulator pane people and agents drive (`emulator list/attach/tap/type/gesture/button/rotate`), with an accessibility tree for agents | WK-28, CLI-14 (covered with `simctl`, `idb` and `adb`, so there is no helper to install; Orca's own helper can also turn a simulator and send two fingers, which these tools can't) |
 | Split, zoomable, named terminal panes with GPU drawing, inline pictures, search and quick commands; `terminal list/read/send/wait/split/create/close` for agents | WK-26, WK-27, CLI-13 (covered; also MCP tools, and `wait --after` so earlier output never matches) |
 | Switch a chat to the raw terminal and back | WK-8 |

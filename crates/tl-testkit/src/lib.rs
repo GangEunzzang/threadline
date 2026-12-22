@@ -261,10 +261,13 @@ impl DesignSystems for FakeSystems {
     fn read(&self, _repo: &Path, _scope: &tl_core::ScanScope) -> DesignSystemView {
         let tokens = self.0.lock().map(|t| t.clone()).unwrap_or_default();
         DesignSystemView {
+            id: "test".into(),
             source: SystemSource { managed: !tokens.is_empty(), name: "Test".into(), base: None },
+            themes: Vec::new(),
+            notes: String::new(),
             files: vec!["src/tokens.css".into()],
             components_dir: None,
-            tokens: tokens.into_iter().map(|t| Token { name: t.name, value: t.value, kind: TokenKind::Other, uses: 0, file: String::new() }).collect(),
+            tokens: tokens.into_iter().map(|t| Token { name: t.name, value: t.value, kind: TokenKind::Other, group: tl_core::TokenGroup::Other, uses: 0, file: String::new() }).collect(),
             components: Vec::new(),
             off_system: vec![OffSystem { value: "#222222".into(), file: "src/App.tsx".into(), line: 3, nearest: Some("--ink".into()) }],
         }
@@ -833,6 +836,8 @@ pub struct FakeProcesses {
     pub terminals: Mutex<Vec<(PathBuf, Option<String>)>>,
     /// Other background services that are up.
     pub services: Mutex<Vec<u32>>,
+    /// Processes asked to end.
+    pub terminated: Mutex<Vec<u32>>,
     /// What a process printed, by key.
     pub outputs: Mutex<Vec<(String, String)>>,
     /// Runs as a start begins, before the process exists: a test can read the app from another thread there.
@@ -865,6 +870,10 @@ impl tl_core::ports::Processes for FakeProcesses {
     }
     fn service_alive(&self, pid: u32) -> bool {
         self.services.lock().expect("lock").contains(&pid)
+    }
+    fn terminate(&self, pid: u32) -> PortResult<()> {
+        self.terminated.lock().expect("lock").push(pid);
+        Ok(())
     }
     fn open_terminal(&self, dir: &Path, command: Option<&str>) -> PortResult<()> {
         self.terminals.lock().expect("lock").push((dir.into(), command.map(String::from)));
@@ -1543,6 +1552,9 @@ pub struct FakeProbes {
     /// Folders that are checkouts of the same project.
     pub same: Mutex<Vec<String>>,
     pub strained: std::sync::atomic::AtomicBool,
+    /// The process table and listening sockets; `None` stands for a Mac without `lsof`.
+    pub listening: Mutex<Option<tl_core::listening::Reading>>,
+    pub dirs: Mutex<std::collections::HashMap<u32, String>>,
 }
 
 impl FakeProbes {
@@ -1575,5 +1587,11 @@ impl tl_core::ports::MachineProbes for FakeProbes {
     }
     fn strained(&self) -> bool {
         self.strained.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn listening(&self) -> Option<tl_core::listening::Reading> {
+        self.listening.lock().expect("lock").clone()
+    }
+    fn working_dirs(&self, pids: &[u32]) -> std::collections::HashMap<u32, String> {
+        self.dirs.lock().expect("lock").iter().filter(|(pid, _)| pids.contains(pid)).map(|(pid, dir)| (*pid, dir.clone())).collect()
     }
 }

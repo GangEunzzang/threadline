@@ -98,8 +98,146 @@ pub fn parse(words: &[&str], args: &Args) -> Result<BrowserCmd, Fail> {
             BrowserCmd::Eval { expression }
         }
         "close" => BrowserCmd::Close,
+        "dblclick" => BrowserCmd::Dblclick { target: need(words, 1, "the element")?.to_string() },
+        "check" => BrowserCmd::Check { target: need(words, 1, "the checkbox")?.to_string() },
+        "uncheck" => BrowserCmd::Uncheck { target: need(words, 1, "the checkbox")?.to_string() },
+        "focus" => BrowserCmd::Focus { target: need(words, 1, "the element")?.to_string() },
+        "clear" => BrowserCmd::Clear { target: need(words, 1, "the field")?.to_string() },
+        "scrollintoview" => BrowserCmd::Scroll { target: Some(need(words, 1, "the element")?.to_string()), dy: 0 },
+        "inserttext" => BrowserCmd::Type { target: None, text: need(words, 1, "the text").map(|_| rest(words, 1))? },
+        "keypress" => BrowserCmd::Press { key: need(words, 1, "the key, like Enter")?.to_string(), target: words.get(2).map(|w| w.to_string()) },
+        "drag" => BrowserCmd::Drag { from: need(words, 1, "the element to drag")?.to_string(), to: need(words, 2, "where to drop it")?.to_string() },
+        "upload" => {
+            let target = need(words, 1, "the file input")?.to_string();
+            let files: Vec<String> = words.get(2..).unwrap_or_default().iter().map(|f| absolute(f)).collect();
+            if files.is_empty() {
+                return Err(Fail::usage("Name the files: threadline browser upload e5 ./photo.png"));
+            }
+            BrowserCmd::Upload { target, files }
+        }
+        "download" => BrowserCmd::Download { target: words.get(1).map(|w| w.to_string()), dir: args.value("to").map(absolute) },
+        "get" => {
+            let what = need(words, 1, "what to get: text, html, value, attr, box, url or title")?.to_string();
+            BrowserCmd::Get { target: words.get(2).map(|w| w.to_string()), name: words.get(3).map(|w| w.to_string()).or_else(|| args.value("name").map(str::to_string)), what }
+        }
+        "is" => BrowserCmd::Is { what: need(words, 1, "what to check: visible, enabled, checked, focused or editable")?.to_string(), target: need(words, 2, "the element")?.to_string() },
+        "find" => {
+            let by = need(words, 1, "how to find: role, text, label, placeholder or testid")?.to_string();
+            let value = rest(words, 2);
+            if value.is_empty() {
+                return Err(Fail::usage("Say what to find: threadline browser find text \"Add to cart\""));
+            }
+            BrowserCmd::Find { by, value, name: args.value("name").map(str::to_string) }
+        }
+        "highlight" => BrowserCmd::Highlight { target: need(words, 1, "the element")?.to_string() },
+        "mouse" => {
+            let action = need(words, 1, "move, down, up, click or wheel")?.to_string();
+            let num = |w: Option<&&str>, what: &str| -> Result<Option<f64>, Fail> { w.map(|w| w.parse::<f64>().map_err(|_| Fail::usage(format!("{what} takes a number, not {w}.")))).transpose() };
+            let float = |name: &str| -> Result<Option<f64>, Fail> { args.value(name).map(|v| v.parse::<f64>().map_err(|_| Fail::usage(format!("--{name} takes a number.")))).transpose() };
+            if action == "wheel" {
+                BrowserCmd::Mouse { action, x: float("x")?, y: float("y")?, dy: num(words.get(2), "wheel")?.or(float("dy")?), dx: num(words.get(3), "wheel")?.or(float("dx")?) }
+            } else {
+                BrowserCmd::Mouse { action, x: num(words.get(2), "x")?.or(float("x")?), y: num(words.get(3), "y")?.or(float("y")?), dx: None, dy: None }
+            }
+        }
+        "device" => device(words.get(1).copied(), args)?,
+        "offline" => BrowserCmd::Offline { on: on_off(words.get(1).copied().unwrap_or("on"))? },
+        "media" => media(words, 1, args)?,
+        "set" => match need(words, 1, "what to set: device, offline, media, headers, credentials or downloads")? {
+            "device" => device(words.get(2).copied(), args)?,
+            "offline" => BrowserCmd::Offline { on: on_off(need(words, 2, "on or off")?)? },
+            "media" => media(words, 2, args)?,
+            "headers" => {
+                if args.flag("clear") {
+                    BrowserCmd::Headers { headers: Default::default(), clear: true }
+                } else {
+                    let raw = rest(words, 2);
+                    let headers = serde_json::from_str(&raw).map_err(|_| Fail::usage("Pass the headers as JSON: threadline browser set headers '{\"X-Team\":\"blue\"}'"))?;
+                    BrowserCmd::Headers { headers, clear: false }
+                }
+            }
+            "credentials" => {
+                if args.flag("clear") {
+                    BrowserCmd::Credentials { user: None, pass: None, clear: true }
+                } else {
+                    let user = need(words, 2, "the user name")?.to_string();
+                    let pass = match words.get(3) {
+                        Some(p) => p.to_string(),
+                        None if args.flag("password-stdin") => {
+                            let mut line = String::new();
+                            std::io::stdin().read_line(&mut line).map_err(|e| Fail::from(e.to_string()))?;
+                            line.trim_end_matches(['\n', '\r']).to_string()
+                        }
+                        None => return Err(Fail::usage("Pass the password, or pipe it in with --password-stdin.")),
+                    };
+                    BrowserCmd::Credentials { user: Some(user), pass: Some(pass), clear: false }
+                }
+            }
+            "downloads" => BrowserCmd::Download { target: None, dir: Some(absolute(need(words, 2, "the folder")?)) },
+            other => return Err(Fail::usage(format!("set takes device, offline, media, headers, credentials or downloads, not {other}."))),
+        },
+        "clipboard" => match words.get(1).copied() {
+            None | Some("read") => BrowserCmd::Clipboard { text: None },
+            Some("write") => BrowserCmd::Clipboard { text: Some(need(words, 2, "the text").map(|_| rest(words, 2))?) },
+            Some(other) => return Err(Fail::usage(format!("clipboard takes read or write <text>, not {other}."))),
+        },
+        "dialog" => match need(words, 1, "accept or dismiss")? {
+            "accept" => BrowserCmd::Dialog { accept: true, text: Some(rest(words, 2)).filter(|t| !t.is_empty()) },
+            "dismiss" => BrowserCmd::Dialog { accept: false, text: None },
+            other => return Err(Fail::usage(format!("dialog takes accept [text] or dismiss, not {other}."))),
+        },
+        "storage" => {
+            let area = need(words, 1, "local or session")?.to_string();
+            let op = words.get(2).copied().unwrap_or("list").to_string();
+            BrowserCmd::Storage { area, op, key: words.get(3).map(|w| w.to_string()), value: Some(rest(words, 4)).filter(|v| !v.is_empty()) }
+        }
+        "profile" | "profiles" => {
+            let action = words.get(1).copied().unwrap_or("list").to_string();
+            BrowserCmd::Profile { action, name: words.get(2).map(|w| w.to_string()), from: args.value("from").map(str::to_string) }
+        }
         other => return Err(Fail::usage(format!("Unknown browser command: {other}."))),
     })
+}
+
+fn on_off(w: &str) -> Result<bool, Fail> {
+    match w {
+        "on" | "true" | "yes" => Ok(true),
+        "off" | "false" | "no" => Ok(false),
+        other => Err(Fail::usage(format!("Say on or off, not {other}."))),
+    }
+}
+
+fn device(name: Option<&str>, args: &Args) -> Result<BrowserCmd, Fail> {
+    let int = |n: &str| -> Result<Option<u32>, Fail> { args.value(n).map(|v| number(v, &format!("--{n}"))).transpose() };
+    let dpr = args.value("dpr").map(|v| v.parse::<f64>().map_err(|_| Fail::usage("--dpr takes a number, like 2."))).transpose()?;
+    Ok(BrowserCmd::Device {
+        name: name.map(str::to_string),
+        width: int("width")?,
+        height: int("height")?,
+        dpr,
+        touch: args.flag("touch").then_some(true).or(args.flag("no-touch").then_some(false)),
+        user_agent: args.value("ua").map(str::to_string),
+    })
+}
+
+fn media(words: &[&str], from: usize, args: &Args) -> Result<BrowserCmd, Fail> {
+    let mut color_scheme = args.value("color-scheme").map(str::to_string);
+    let mut reduced_motion = args.value("reduced-motion").map(str::to_string);
+    for w in words.get(from..).unwrap_or_default() {
+        match *w {
+            "dark" | "light" => color_scheme = Some(w.to_string()),
+            "reduce" | "no-preference" => reduced_motion = Some(w.to_string()),
+            "reset" => {
+                color_scheme = Some("none".into());
+                reduced_motion = Some("none".into());
+            }
+            other => return Err(Fail::usage(format!("media takes dark, light, reduce, no-preference or reset, not {other}."))),
+        }
+    }
+    if color_scheme.is_none() && reduced_motion.is_none() {
+        return Err(Fail::usage("Say what to emulate: threadline browser media dark reduce"));
+    }
+    Ok(BrowserCmd::Media { color_scheme, reduced_motion })
 }
 
 fn absolute(p: &str) -> String {
@@ -118,6 +256,8 @@ pub fn flags(sub: Option<&str>) -> &'static [&'static str] {
         Some("console") => &["errors", "clear"],
         Some("network") => &["clear"],
         Some("wait") => &["navigation"],
+        Some("set") => &["clear", "password-stdin", "touch", "no-touch"],
+        Some("device") => &["touch", "no-touch"],
         _ => &[],
     }
 }
@@ -199,5 +339,38 @@ mod tests {
         assert_eq!(cmd("browser screenshot /tmp/a.png --full").ok(), Some(BrowserCmd::Screenshot { path: Some("/tmp/a.png".into()), full: true }));
         assert!(matches!(cmd("browser screenshot shot.png"), Ok(BrowserCmd::Screenshot { path: Some(p), .. }) if p.ends_with("/shot.png") && p.starts_with('/')));
         assert_eq!(flags(Some("console")), ["errors", "clear"]);
+    }
+
+    #[test]
+    fn reads_the_orca_sized_command_set() {
+        assert_eq!(cmd("browser dblclick e2").ok(), Some(BrowserCmd::Dblclick { target: "e2".into() }));
+        assert_eq!(cmd("browser uncheck #terms").ok(), Some(BrowserCmd::Uncheck { target: "#terms".into() }));
+        assert_eq!(cmd("browser drag e1 e4").ok(), Some(BrowserCmd::Drag { from: "e1".into(), to: "e4".into() }));
+        assert!(matches!(cmd("browser upload e5 a.png /tmp/b.png"), Ok(BrowserCmd::Upload { files, .. }) if files.len() == 2 && files.iter().all(|f| f.starts_with('/'))));
+        assert!(cmd("browser upload e5").is_err());
+        assert_eq!(cmd("browser get attr e3 href").ok(), Some(BrowserCmd::Get { what: "attr".into(), target: Some("e3".into()), name: Some("href".into()) }));
+        assert_eq!(cmd("browser get url").ok(), Some(BrowserCmd::Get { what: "url".into(), target: None, name: None }));
+        assert_eq!(cmd("browser is checked e7").ok(), Some(BrowserCmd::Is { what: "checked".into(), target: "e7".into() }));
+        assert_eq!(cmd("browser find role button --name Save").ok(), Some(BrowserCmd::Find { by: "role".into(), value: "button".into(), name: Some("Save".into()) }));
+        assert_eq!(cmd("browser find text \"Add to cart\"").ok(), Some(BrowserCmd::Find { by: "text".into(), value: "Add to cart".into(), name: None }));
+        assert_eq!(cmd("browser mouse click 10 20").ok(), Some(BrowserCmd::Mouse { action: "click".into(), x: Some(10.0), y: Some(20.0), dx: None, dy: None }));
+        assert_eq!(cmd("browser mouse wheel 300").ok(), Some(BrowserCmd::Mouse { action: "wheel".into(), x: None, y: None, dx: None, dy: Some(300.0) }));
+        assert_eq!(cmd("browser device iphone-16").ok(), Some(BrowserCmd::Device { name: Some("iphone-16".into()), width: None, height: None, dpr: None, touch: None, user_agent: None }));
+        assert!(matches!(cmd("browser set device --width 500 --height 900 --dpr 2 --touch"), Ok(BrowserCmd::Device { name: None, width: Some(500), height: Some(900), touch: Some(true), .. })));
+        assert_eq!(cmd("browser set offline on").ok(), Some(BrowserCmd::Offline { on: true }));
+        assert_eq!(cmd("browser media dark reduce").ok(), Some(BrowserCmd::Media { color_scheme: Some("dark".into()), reduced_motion: Some("reduce".into()) }));
+        assert!(cmd("browser media").is_err());
+        let raw = Args::parse(["browser", "set", "headers", r#"{"X-Team":"blue"}"#].map(String::from)).expect("args");
+        let words: Vec<&str> = raw.words.iter().map(String::as_str).collect();
+        assert!(matches!(parse(&words[1..], &raw), Ok(BrowserCmd::Headers { headers, clear: false }) if headers["X-Team"] == "blue"));
+        assert!(matches!(cmd("browser set headers --clear"), Ok(BrowserCmd::Headers { clear: true, .. })));
+        assert_eq!(cmd("browser set credentials ada s3cret").ok(), Some(BrowserCmd::Credentials { user: Some("ada".into()), pass: Some("s3cret".into()), clear: false }));
+        assert_eq!(cmd("browser clipboard write hello there").ok(), Some(BrowserCmd::Clipboard { text: Some("hello there".into()) }));
+        assert_eq!(cmd("browser clipboard").ok(), Some(BrowserCmd::Clipboard { text: None }));
+        assert_eq!(cmd("browser dialog accept Ada").ok(), Some(BrowserCmd::Dialog { accept: true, text: Some("Ada".into()) }));
+        assert_eq!(cmd("browser storage local set theme dark").ok(), Some(BrowserCmd::Storage { area: "local".into(), op: "set".into(), key: Some("theme".into()), value: Some("dark".into()) }));
+        assert_eq!(cmd("browser profile clone admin-2 --from admin").ok(), Some(BrowserCmd::Profile { action: "clone".into(), name: Some("admin-2".into()), from: Some("admin".into()) }));
+        assert_eq!(cmd("browser profile").ok(), Some(BrowserCmd::Profile { action: "list".into(), name: None, from: None }));
+        assert!(matches!(cmd("browser download e3 --to /tmp/dl"), Ok(BrowserCmd::Download { target: Some(_), dir: Some(d) }) if d == "/tmp/dl"));
     }
 }

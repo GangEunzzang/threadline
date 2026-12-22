@@ -253,6 +253,19 @@ GitHub and Gitea have been run end to end against real servers. GitLab, Bitbucke
 
 **Hibernate agents and dev servers idle for** 15 min, 30 min (the default), 1 h or **Never**. A preview server hibernates when the feature's preview, chat and terminal haven't been open for that long; an agent terminal (Claude Code or Codex in a pane) when nothing was typed into it or shown by it. A feature whose agent is working never hibernates, and plain shell terminals keep running. A hibernated feature keeps its chat, files and terminal history: opening the preview starts it again, and opening the terminal tab (or **Wake**) starts the agent again with `claude --resume` or `codex resume`, so the conversation goes on where it was. Hibernated parts stay listed, with the agent session each terminal resumes, even after the background service restarts.
 
+
+### Ports
+
+**Ports** in a feature's header lists the servers that feature is running on this Mac: the port, the address it listens on (`*` is every network interface), the command, who started it, its pid and how long it has been up. The count next to **Ports** is how many are open.
+
+- A server belongs to a feature when something Threadline started for it stands above the listening process: a terminal, an agent terminal, the preview, a command, an agent run or a journey run. A server whose starter has ended still counts while it runs in the feature's folder (**Feature folder**). Other programs on the Mac, and the helper ports Claude Code and Codex keep for themselves, are not listed.
+- Hover or focus a row for its actions: open it in the feature's **Browser** pane, open it in your browser, copy the address, or stop it. Stop asks first; it asks the process to quit and ends it after two seconds if it hasn't. Stopping the preview's or a command's port stops that preview or command, so its pane shows it stopped.
+- When two features want the same port and one of them is listening on it, a line with an orange dot names both: the other one also listens on it (on another address), couldn't start because the address was taken, or has a running preview whose address points at the port, so it shows the first feature's app.
+- **N ports open** in the header of Brief and All work, ⌘K **Ports** and ⌘⌥P (which opens the feature's own Ports while you are on one) list every repository's ports by feature.
+- From a terminal or an agent: `threadline ports`, `threadline ports FEAT-3`, `threadline ports --all`, each with `--json`; over MCP, `list_ports`.
+
+Ports are read with `lsof` and `ps` only while a ports view or count is on screen. Repositories on SSH hosts and cloud machines are left out, and so are ports Docker publishes (they belong to Docker, not to the process in the container).
+
 ### Dictation
 
 Hold **⌥Space** (or the microphone button next to **+**) in the message box, talk, and let go: the words go in where the cursor is. A quick tap starts listening and another tap stops it; **Esc** cancels. The bar above the message box shows the words as they come and how long you've talked.
@@ -678,11 +691,19 @@ To compare:
 
 **Designs → Design system** shows the tokens and components Threadline found in your code, with how often each is used. It also lists hard-coded colors that bypass the system. **Ask an agent to fix these** starts a feature that swaps them for the closest tokens.
 
-**Change starting point** lets you fork an open-source system or import your own tokens:
-- Systems you can fork: Material 3, Carbon, Primer, Fluent 2 or Ant Design.
-- Import: a CSS file with custom properties, or a design tokens JSON file.
+A repository can have several design systems side by side, called **design sets**: one for the web app and one for mobile, a brand set, a client's theme. The list on the left shows them; the one marked **Default** is what a feature designs with unless it works in another set's app folder or you pick one. **New set** starts another:
+- **Fork** an open-source system: Material 3, Carbon, Primer, Fluent 2 or Ant Design.
+- **Import** a CSS file with custom properties, or a design tokens JSON file (the W3C format with `$value`, or one Threadline exported).
+- **Learn from code**: a set that reads the token files of an app folder and follows them as they change. It is not edited in Threadline; duplicate it to get a copy you can change.
+- **Duplicate** a set, or **start blank** and add tokens one by one.
 
-The result lives in `threadline/design-system/` (`tokens.css`, `tokens.json`, and a `NOTICE` with the original license). Edit it in the token editor. It has a live preview and a contrast check that can darken a color until it passes. Agents read it first for every new design.
+Each set has its own tokens, grouped as colors, type, spacing, radius, shadows and sizes, the values that differ per theme (a set learned from code reads them from `[data-theme="dark"]`, `.dark` and `prefers-color-scheme` blocks), an app folder, and **Component notes** in your own words that agents read before they design. The ⋯ menu renames a set, duplicates it, makes it the default, exports it as JSON and deletes it.
+
+A set Threadline keeps lives in `threadline/design-sets/<set>/` (`tokens.css`, `tokens.json`, and a `NOTICE` with the original license), with the list in `threadline/design-sets/index.json`. Edit it in the token editor: it has a live preview, a contrast check that can darken a color until it passes, a **Base** and per-theme view (a value you change under a theme differs in that theme only), and rows to add and remove tokens. A repository that had one design system in `threadline/design-system/` shows it as a set named after the repository; nothing is moved until you change a set, and then that folder moves into `threadline/design-sets/` as it is.
+
+**Which set a design uses.** The Design step shows **Design set** when there is more than one: pick it before drafting, or change it for the next round from the toolbar. The agent gets that set's token files and notes, is told to use no other, and to write `var(--token)` wherever a token covers a value. In the design editor the property pickers list that set's tokens.
+
+**Switch and compare.** Because a design reads its values from variables, it can be shown under another set without changing its file. In the design editor, **Design sets** under the layers lists every set and theme: pick one (or ⇧S for the next) and the canvas shows the design with that set's values. Variables the other set has no token for keep the value the design was drawn with and are listed under **Set** on the right ("9 tokens have no match in Mobile"), each with the closest token of the same kind one click away, or **Use all suggestions**; the pairings are remembered for every design drawn with the first set. **Compare** (⇧C) shows the design under two or three sets side by side. On the options canvas, **Show as** does the same for every option at once.
 
 Only token values are copied from open-source systems. Logos, icons and component code are not, and forks are not affiliated with the original authors. Your own token files are never rewritten.
 

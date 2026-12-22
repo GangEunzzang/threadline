@@ -26,6 +26,7 @@ export function useShortcuts(features: FeatureView[]) {
           back,
           settings: () => go({ name: "settings" }),
           agentTools: () => go({ name: "agent-tools" }),
+          ports: () => go({ name: "ports" }),
           nextNeedsYou: () => {
             const next = nextNeedingYou(features, here);
             if (next) go({ name: "feature", id: next });
