@@ -9,6 +9,7 @@ mod device;
 mod fail;
 mod hook;
 mod live;
+mod mailbox;
 mod mcp;
 mod place;
 mod reference;
@@ -200,6 +201,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["attempts", ..] => &["wait"],
         ["handoff", ..] => &["draft", "keep-running"],
         ["report", ..] => &["all", "plain", "mark"],
+        ["orchestration", ..] => &["peek"],
         _ => &[],
     };
     if let Some(flag) = ctx.args.unknown_flags(known) {
@@ -386,6 +388,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             Ok(Out::new(json!({ "text": reply.text, "data": reply.data }), reply.text))
         }
         ["workers", ..] => workers(ctx),
+        ["orchestration", ..] => mailbox::run(ctx),
         ["attempts", ..] => attempts::run(ctx, &words),
         ["handoff" | "hand-off", ..] => attempts::handoff(ctx),
         ["wait", ..] => wait(ctx),

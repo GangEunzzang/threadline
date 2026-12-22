@@ -81,6 +81,7 @@ pub use say::Say;
 pub mod usage;
 pub mod visual;
 pub mod orchestration;
+pub mod mailbox;
 pub mod ping;
 
 pub use automation::{Automation, AutomationNotice, AutomationRun, AutomationView, AutomationsView, Finish, Missed, NearLimit, RunOutcome, SkipReason, Trigger, WaitReason};

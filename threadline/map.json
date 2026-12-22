@@ -1415,7 +1415,11 @@
             "apps/desktop/src/features/orchestration/model.ts",
             "crates/tl-app/src/orchestration/mod.rs",
             "crates/tl-core/src/orchestration.rs",
-            "crates/tl-app/src/session/mod.rs"
+            "crates/tl-app/src/session/mod.rs",
+            "apps/desktop/src/entities/feature/GateCard.tsx",
+            "crates/tl-app/src/orchestration/mailbox.rs",
+            "crates/tl-core/src/mailbox.rs",
+            "crates/tl-cli/src/mailbox.rs"
           ],
           "journeys": [
             {
@@ -1455,6 +1459,21 @@
               ],
               "pass_when": "The working worker shows a live tool call, the finished one shows Done, and its details list the changed file with no screen-check button since nothing runnable covers it",
               "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs workers"
+            },
+            {
+              "name": "Agents message each other and wait on your decision",
+              "steps": [
+                "A lead with a Claude Code and a Codex worker",
+                "A worker reports and asks the lead from the command line",
+                "You message a worker from the Workers view",
+                "A worker stops for your decision",
+                "The decision waits on Brief and All work too",
+                "Dark mode",
+                "Pick an option with its number and the agent goes on"
+              ],
+              "pass_when": "threadline orchestration report and ask from the workers show in Messages with who sent them and how they were delivered; the lead's reply ends the waiting ask with the answer; a message typed in the Workers view reaches the worker's inbox; a gate shows as a Needs your decision card on Workers, Brief and All work with Decide for Banner at the top; pressing 2 on the card picks Only Home, the waiting gate command prints it and the worker works again",
+              "watch_out": "The workers sleep in the stand-in agents so they stay working; the journey stops them at the end",
               "command": "node apps/desktop/e2e/run.mjs workers"
             }
           ]

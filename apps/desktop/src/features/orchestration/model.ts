@@ -32,7 +32,7 @@ export function firstAsking(view: WorkersView): WorkerView | null {
 
 export function counts(view: WorkersView): { working: number; asking: number; done: number } {
   const of = (s: WorkState) => view.workers.filter((w) => w.state === s).length;
-  return { working: of("working"), asking: of("needs_you"), done: of("done") };
+  return { working: of("working"), asking: view.workers.filter((w) => w.state === "needs_you" && !w.gate).length, done: of("done") };
 }
 
 export function anyRunning(view: WorkersView): boolean {
@@ -112,4 +112,9 @@ export function groups(workers: WorkerView[]): WorkerView[][] {
 export function taskBody(w: WorkerView): string {
   const lines = w.task.split("\n");
   return lines[0]?.trim() === w.title.trim() && lines.length > 1 ? lines.slice(1).join("\n").trim() : w.task;
+}
+
+/** The lead or worker waiting longest on the person's decision. */
+export function firstGate(view: WorkersView): WorkerView | null {
+  return [view.lead, ...view.workers].filter((w) => w.gate).sort((a, b) => (a.gate?.at_ms ?? 0) - (b.gate?.at_ms ?? 0))[0] ?? null;
 }

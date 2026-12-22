@@ -3,6 +3,7 @@ import type { AttemptSpec } from "./AttemptSpec";
 import type { CloudStop } from "./CloudStop";
 import type { ComputerAnswer } from "./ComputerAnswer";
 import type { CriterionStatus } from "./CriterionStatus";
+import type { Delivery } from "./Delivery";
 import type { DesignEdit } from "./DesignEdit";
 import type { DesignVariant } from "./DesignVariant";
 import type { DocChange } from "./DocChange";
@@ -11,6 +12,7 @@ import type { FeatureId } from "./FeatureId";
 import type { FileChange } from "./FileChange";
 import type { Issue } from "./Issue";
 import type { LineNote } from "./LineNote";
+import type { MailKind } from "./MailKind";
 import type { ModelChoice } from "./ModelChoice";
 import type { Pin } from "./Pin";
 import type { Question } from "./Question";
@@ -56,4 +58,4 @@ handle: string, kind: TaskKind, name: string, description: string, prompt: strin
 /**
  * The worker whose saved result this one starts from.
  */
-input_from?: FeatureId, } | { "type": "worker_output_saved", snapshot: WorkerSnapshot, } | { "type": "worker_input_pinned", snapshot: WorkerSnapshot, } | { "type": "worker_started", worker: FeatureId, agent: string, task: string, } | { "type": "ask_answered", answer: string, } | { "type": "lead_note", text: string, } | { "type": "worker_waiting", after: Array<FeatureId>, agent: string, } | { "type": "worker_wait_ended", reason: DropReason, } | { "type": "stacked_on", parent: FeatureId, branch: string, } | { "type": "restacked", onto: string, } | { "type": "reply_draft_started", thread: string, agent: string, } | { "type": "reply_drafted", thread: string, ok: boolean, text: string, cost_usd: number | null, } | { "type": "committed", commit: string, subject: string, amend: boolean, } | { "type": "branch_renamed", from: string, to: string, } | { "type": "line_notes", run_id: RunId, notes: Array<LineNote>, } | { "type": "review_marked", commit: string, } | { "type": "attempts_started", group: number, task: string, attempts: Array<AttemptSpec>, } | { "type": "attempts_review_started", group: number, reviewer: FeatureId, } | { "type": "attempt_picked", group: number, winner: FeatureId | null, kept: Array<FeatureId>, } | { "type": "handed_off", from: string | null, to: string, stopped: boolean, };
+input_from?: FeatureId, } | { "type": "worker_output_saved", snapshot: WorkerSnapshot, } | { "type": "worker_input_pinned", snapshot: WorkerSnapshot, } | { "type": "worker_started", worker: FeatureId, agent: string, task: string, } | { "type": "ask_answered", answer: string, } | { "type": "lead_note", text: string, } | { "type": "worker_waiting", after: Array<FeatureId>, agent: string, } | { "type": "worker_wait_ended", reason: DropReason, } | { "type": "mail_posted", from: FeatureId | null, to: FeatureId, kind: MailKind, text: string, reply_to: bigint | null, delivery: Delivery, } | { "type": "mail_read", reader: FeatureId, upto: bigint, } | { "type": "gate_opened", question: string, options: Array<string>, } | { "type": "gate_resolved", choice: string, note: string | null, } | { "type": "stacked_on", parent: FeatureId, branch: string, } | { "type": "restacked", onto: string, } | { "type": "reply_draft_started", thread: string, agent: string, } | { "type": "reply_drafted", thread: string, ok: boolean, text: string, cost_usd: number | null, } | { "type": "committed", commit: string, subject: string, amend: boolean, } | { "type": "branch_renamed", from: string, to: string, } | { "type": "line_notes", run_id: RunId, notes: Array<LineNote>, } | { "type": "review_marked", commit: string, } | { "type": "attempts_started", group: number, task: string, attempts: Array<AttemptSpec>, } | { "type": "attempts_review_started", group: number, reviewer: FeatureId, } | { "type": "attempt_picked", group: number, winner: FeatureId | null, kept: Array<FeatureId>, } | { "type": "handed_off", from: string | null, to: string, stopped: boolean, };

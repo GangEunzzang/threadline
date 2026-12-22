@@ -36,6 +36,7 @@
 .noteBad { color: var(--tl-sub); }
 .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--tl-soft); font-size: var(--tl-size-micro); color: var(--tl-sub); display: inline-grid; place-items: center; }
 .next { display: flex; align-items: center; gap: 12px; margin: 10px 16px 0; padding: 12px 14px; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); }
+.nextGate { margin: 10px 16px 0; }
 .nextText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .nextKicker { display: inline-flex; align-items: center; gap: 6px; font-size: var(--tl-size-micro); font-weight: var(--tl-weight-medium); color: var(--tl-sub); }
 .nextKicker::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--tl-muted); }

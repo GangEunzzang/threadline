@@ -129,6 +129,9 @@ impl Stage for BuildStage {
                 None => {}
             }
         }
+        if f.gate {
+            return view(self.id(), StageStatus::NeedsYou, Say::new("build_gate"), t!("Needs your decision", "결정이 필요해요"));
+        }
         match f.asked {
             Some(crate::feature::AskKind::Question) if !running => return view(self.id(), StageStatus::NeedsYou, Say::new("build_asked"), t!("The agent asked you something", "에이전트가 물어본 게 있어요")),
             Some(crate::feature::AskKind::Permission) if !running => return view(self.id(), StageStatus::NeedsYou, Say::new("build_permission"), t!("The agent needs permission", "에이전트에게 권한이 필요해요")),
