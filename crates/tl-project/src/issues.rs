@@ -110,13 +110,18 @@ pub(crate) fn parse_jira(site: &str, v: &serde_json::Value) -> Vec<Issue> {
         .collect()
 }
 
+/// Where Linear is asked; `THREADLINE_LINEAR_API` names a stand-in for tests.
+fn linear_api() -> String {
+    std::env::var("THREADLINE_LINEAR_API").ok().filter(|a| !a.is_empty()).unwrap_or_else(|| "https://api.linear.app/graphql".into())
+}
+
 /// Linear's name for the workspace in its addresses, asked once per key.
 fn linear_workspace(key: &str) -> Option<String> {
     static KNOWN: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
     if let Some((_, slug)) = KNOWN.lock().ok()?.as_ref().filter(|(k, _)| k == key) {
         return Some(slug.clone());
     }
-    let config = format!("url = \"https://api.linear.app/graphql\"\nheader = {}\nheader = \"Content-Type: application/json\"\nmax-time = 8\n", quoted(&format!("Authorization: {key}")));
+    let config = format!("url = {}\nheader = {}\nheader = \"Content-Type: application/json\"\nmax-time = 8\n", quoted(&linear_api()), quoted(&format!("Authorization: {key}")));
     let v = curl(&config, Some(r#"{"query":"{ organization { urlKey } }"}"#)).ok()?;
     let slug = v["data"]["organization"]["urlKey"].as_str().filter(|s| !s.is_empty())?.to_string();
     *KNOWN.lock().ok()? = Some((key.to_string(), slug.clone()));
@@ -192,7 +197,7 @@ impl IssueTrackers for Trackers {
                 let token = secret(source).ok_or_else(|| PortError(t!("Connect Linear in Settings first.", "먼저 설정에서 Linear를 연결해 주세요.")))?;
                 let query = format!("{{ issue(id: {}) {{ identifier title description url labels {{ nodes {{ name }} }} }} }}", quoted(key));
                 let body = serde_json::json!({ "query": query }).to_string();
-                let config = format!("url = \"https://api.linear.app/graphql\"\nheader = {}\nheader = \"Content-Type: application/json\"\nmax-time = 15\n", quoted(&format!("Authorization: {token}")));
+                let config = format!("url = {}\nheader = {}\nheader = \"Content-Type: application/json\"\nmax-time = 15\n", quoted(&linear_api()), quoted(&format!("Authorization: {token}")));
                 let v = curl(&config, Some(&body))?;
                 if let Some(err) = v["errors"][0]["message"].as_str() {
                     return Err(PortError(format!("Linear: {err}")));
@@ -235,7 +240,7 @@ impl IssueTrackers for Trackers {
             IssueSource::Linear => {
                 let key = secret(source).ok_or_else(|| PortError(t!("Connect Linear in Settings first.", "먼저 설정에서 Linear를 연결해 주세요.")))?;
                 let body = r#"{"query":"{ issues(first: 100, orderBy: updatedAt, filter: { assignee: { isMe: { eq: true } }, state: { type: { nin: [\"completed\", \"canceled\"] } } }) { nodes { identifier title description url labels { nodes { name } } } } }"}"#;
-                let config = format!("url = \"https://api.linear.app/graphql\"\nheader = {}\nheader = \"Content-Type: application/json\"\n", quoted(&format!("Authorization: {key}")));
+                let config = format!("url = {}\nheader = {}\nheader = \"Content-Type: application/json\"\n", quoted(&linear_api()), quoted(&format!("Authorization: {key}")));
                 let v = curl(&config, Some(body))?;
                 if let Some(err) = v["errors"][0]["message"].as_str() {
                     return Err(PortError(format!("Linear: {err}")));

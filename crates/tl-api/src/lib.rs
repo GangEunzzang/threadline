@@ -683,6 +683,45 @@ pub enum Request {
     /// A page as Markdown: a doc read from Notion, a page id or a link.
     #[serde(rename = "notion.read")]
     NotionRead { #[serde(default)] #[ts(optional)] repo: Option<String>, target: String },
+    /// Linear as the repository's Issues screen shows it, from what is kept on this Mac; nothing is asked of Linear.
+    #[serde(rename = "linear.get")]
+    LinearGet { repo: String },
+    /// Reads what changed in Linear in the background; a read that just ran is not repeated unless `force` is set.
+    #[serde(rename = "linear.sync")]
+    LinearSync { repo: String, #[serde(default)] #[ts(optional)] force: Option<bool> },
+    /// Connects with a personal API key; it is checked with Linear and kept in the keychain.
+    #[serde(rename = "linear.connect")]
+    LinearConnect { repo: String, key: String },
+    #[serde(rename = "linear.disconnect")]
+    LinearDisconnect { repo: String },
+    /// Sets the teams whose issues the repository shows.
+    #[serde(rename = "linear.teams")]
+    LinearTeams { repo: String, teams: Vec<String> },
+    /// One issue as a page, by id or key: description, comments, relations, links and history.
+    #[serde(rename = "linear.issue")]
+    LinearIssue { id: String },
+    /// Changes an issue in Linear right away and answers with the issue as Linear has it.
+    #[serde(rename = "linear.update")]
+    LinearUpdate { id: String, patch: tl_core::linear::LinearPatch },
+    #[serde(rename = "linear.create")]
+    LinearCreate { draft: tl_core::linear::LinearDraft },
+    #[serde(rename = "linear.comment")]
+    LinearComment { issue: String, body: String, #[serde(default)] #[ts(optional)] parent: Option<String> },
+    #[serde(rename = "linear.comment_edit")]
+    LinearCommentEdit { id: String, body: String },
+    #[serde(rename = "linear.comment_delete")]
+    LinearCommentDelete { id: String },
+    #[serde(rename = "linear.relate")]
+    LinearRelate { issue: String, other: String, kind: tl_core::linear::LinearRelationKind },
+    #[serde(rename = "linear.unrelate")]
+    LinearUnrelate { issue: String, relation: String },
+    #[serde(rename = "linear.link_add")]
+    LinearLinkAdd { issue: String, url: String, #[serde(default)] #[ts(optional)] title: Option<String> },
+    #[serde(rename = "linear.link_remove")]
+    LinearLinkRemove { issue: String, attachment: String },
+    /// The workspace's issue templates.
+    #[serde(rename = "linear.templates")]
+    LinearTemplates,
     #[serde(rename = "docs.get")]
     DocsGet { repo: String },
     #[serde(rename = "docs.read")]

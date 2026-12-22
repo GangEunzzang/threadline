@@ -2,7 +2,7 @@ import { call } from "@threadline/api-client";
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
 
-export type Scope = "global" | "feature" | "review" | "composer" | "commit" | "terminal" | "files" | "map" | "packs" | "design" | "replay" | "gate" | "designStep";
+export type Scope = "global" | "feature" | "review" | "composer" | "commit" | "terminal" | "files" | "map" | "packs" | "design" | "replay" | "gate" | "designStep" | "issues";
 
 export type CommandId =
   | "palette" | "shortcuts" | "jumpFeature" | "newFeature" | "allWork" | "allFeatures" | "back" | "settings" | "agentTools" | "nextNeedsYou" | "ports"
@@ -17,7 +17,8 @@ export type CommandId =
   | "designZoomIn" | "designZoomOut" | "designFit" | "designActual" | "designPan" | "designReplay" | "designCompare" | "designNextSet"
   | "replayToggle" | "replayNext" | "replayPrev" | "replayExit"
   | "gatePick" | "gateNote"
-  | "designFromImage" | "designOverlay";
+  | "designFromImage" | "designOverlay"
+  | "issueNext" | "issuePrev" | "issueOpen" | "issueStatus" | "issueAssignee" | "issuePriority" | "issueLabels" | "issueCreate" | "issueSearch";
 
 export type CommandDef = { id: CommandId; scope: Scope; keys: string | null; fixed?: boolean };
 
@@ -107,6 +108,15 @@ export const COMMANDS: CommandDef[] = [
   { id: "gateNote", scope: "gate", keys: "N", fixed: true },
   { id: "designFromImage", scope: "designStep", keys: "Mod+V", fixed: true },
   { id: "designOverlay", scope: "designStep", keys: "O", fixed: true },
+  { id: "issueNext", scope: "issues", keys: "J", fixed: true },
+  { id: "issuePrev", scope: "issues", keys: "K", fixed: true },
+  { id: "issueOpen", scope: "issues", keys: "Enter", fixed: true },
+  { id: "issueStatus", scope: "issues", keys: "S", fixed: true },
+  { id: "issueAssignee", scope: "issues", keys: "A", fixed: true },
+  { id: "issuePriority", scope: "issues", keys: "P", fixed: true },
+  { id: "issueLabels", scope: "issues", keys: "L", fixed: true },
+  { id: "issueCreate", scope: "issues", keys: "C", fixed: true },
+  { id: "issueSearch", scope: "issues", keys: "/", fixed: true },
 ];
 
 const BY_ID = new Map(COMMANDS.map((c) => [c.id, c]));
@@ -156,7 +166,7 @@ const commandKey = (chord: string) => /(^|\+)(Mod|Ctrl)\+/.test(chord);
 
 const RESERVED = new Set(["Mod+Q", "Mod+W", "Mod+C", "Mod+V", "Mod+X", "Mod+A", "Mod+Z", "Mod+Shift+Z", "Mod+H", "Mod+M", "Mod+R", "Mod+F", "Mod+O", "Mod+S", "Mod+Enter", "Enter", "Shift+Enter", "Escape", "Tab", "Shift+Tab"]);
 
-const OWN_KEYS: Scope[] = ["terminal", "files", "design", "replay", "gate", "designStep"];
+const OWN_KEYS: Scope[] = ["terminal", "files", "design", "replay", "gate", "designStep", "issues"];
 
 /** The terminal, the file editor and the design canvas keep their own keys while they have focus, so only their own shortcuts clash with them. */
 function overlaps(a: Scope, b: Scope): boolean {

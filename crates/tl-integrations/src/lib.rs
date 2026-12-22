@@ -8,6 +8,7 @@ pub mod gitea;
 pub mod github;
 pub mod gitlab;
 pub mod http;
+pub mod linear;
 pub mod notion;
 pub mod remote;
 pub mod secrets;

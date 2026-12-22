@@ -351,6 +351,18 @@ The theme shows right away as a preview, with the contrast of text on panels, se
 - The pull request links back to the issue: `Closes #12` for GitHub, `Fixes ENG-12` for Linear, the key for Jira. The issue's key also shows at the top of the feature.
 - Connect them in **Settings → Issues** (see [Connecting accounts](#connecting-accounts)). Jira needs a registered app or your site, email and an API token.
 
+### Linear issues in Threadline
+
+**Issues** in the sidebar is your team's Linear, inside Threadline.
+
+- **Connect** on the card that shows the first time: open Linear → Settings → Security & access, create a personal API key, paste it and press **Connect**. Threadline checks it with Linear and keeps it in the macOS keychain. **Or sign in with your browser** uses the same sign-in as Settings → Issues. Then tick the teams this repository shows (a workspace with one team skips this); change them later under **⋯ → Teams…**.
+- **Tabs**: **My issues**, **Active cycle**, **Backlog**, **All issues** and **Project** (pick one). **List** groups by status in Linear's order; **Board** has a column per status, and dragging a card to another column changes its status.
+- **Keys**, while the list has the keyboard: `J`/`K` or ↑↓ move, `Enter` opens the issue, `S` status, `A` assignee, `P` priority, `L` labels, `C` new issue, `/` search. Each opens a small menu: type to narrow it, Enter to pick. Clicking a row's status, priority or assignee opens the same menu.
+- **Filter** narrows by assignee, label and priority; each filter shows as a chip you can remove.
+- **Every change is written to Linear at once.** It shows immediately; if Linear refuses it, the change is undone and a message at the bottom says which issue and why, with **Retry**. Threadline never changes an issue on its own.
+- **Fresh without hammering Linear**: issues are kept in Threadline's app data, so the list opens at once. While the window is in front Threadline asks Linear only for what changed since the last read, at most every 20 seconds, and waits when Linear asks it to slow down. **⋯ → Refresh from Linear** asks now.
+- **⋯ → Disconnect Linear** forgets the key and everything read with it.
+
 ### Connecting accounts
 
 Every git host and issue tracker in Settings connects with a click:

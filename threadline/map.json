@@ -672,6 +672,60 @@
               "command": "node apps/desktop/e2e/run.mjs features"
             }
           ]
+        },
+        {
+          "id": "issues",
+          "name": "Issues",
+          "route": "issues",
+          "files": [
+            "apps/desktop/src/features/issues",
+            "crates/tl-core/src/linear.rs",
+            "crates/tl-daemon/src/linear.rs",
+            "crates/tl-integrations/src/linear"
+          ],
+          "journeys": [
+            {
+              "name": "Connect Linear from the Issues screen",
+              "steps": [
+                "A repository with nothing set up: Sidebar → Issues",
+                "Paste a wrong key, then the right one",
+                "Pick the Product team",
+                "Look again in Korean and dark",
+                "⋯ → Disconnect Linear"
+              ],
+              "pass_when": "The card lists the three steps and opens Linear's API keys page; a wrong key is refused and not kept; the right one asks which teams to show and then lists only Product's issues under My issues; the key is in the secret store only; Disconnect forgets the key and everything read",
+              "watch_out": "Runs against fakes/linear.mjs through THREADLINE_LINEAR_API; never a real workspace.",
+              "command": "node apps/desktop/e2e/run.mjs issues"
+            },
+            {
+              "name": "Work through issues with the keyboard",
+              "steps": [
+                "Issues → All issues",
+                "J to an issue, S and type “review”, Enter",
+                "P, A and L for priority, assignee and labels",
+                "C, a title and a description, ⌘Enter",
+                "/ to search; Filter → Labels → Bug",
+                "A teammate renames an issue in Linear; ⋯ → Refresh from Linear",
+                "Enter on an issue; set its estimate from the page"
+              ],
+              "pass_when": "Groups are in Linear's order; each key opens its menu and the change shows at once and reaches Linear; the new issue appears with its key; search and the label filter narrow the list; the refresh asks only for what changed since the last read; the issue page shows the description and saves the estimate",
+              "watch_out": "The letter keys work only while the Issues list has the keyboard: not in a field, a menu or a dialog.",
+              "command": "node apps/desktop/e2e/run.mjs issues"
+            },
+            {
+              "name": "Move issues on the board",
+              "steps": [
+                "Issues → All issues → Board",
+                "Drag a card from Todo to In Progress",
+                "Linear refuses the next change; drag a card to Backlog, then Retry",
+                "Linear asks to slow down; ⋯ → Refresh from Linear",
+                "Dark mode"
+              ],
+              "pass_when": "The card moves at once and Linear has the new status; a refused move puts the card back, says which issue and why, and Retry sends it again; a rate limit shows one quiet note and the board stays as it was",
+              "watch_out": "A card can only be dropped on a status its own team has.",
+              "command": "node apps/desktop/e2e/run.mjs issues"
+            }
+          ]
         }
       ]
     },

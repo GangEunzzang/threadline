@@ -133,6 +133,8 @@ pub struct Repos {
     pub notion: Arc<crate::notion::NotionDesk>,
     /// Confluence as a source of docs.
     pub confluence: Arc<crate::confluence::ConfluenceDesk>,
+    /// Linear as the Issues screen: the workspace kept on this Mac and every write to it.
+    pub linear: Arc<crate::linear::LinearDesk>,
     browser: Arc<tl_project::LocalBrowser>,
     probes: Arc<tl_checks::LocalProbes>,
     passages: Arc<dyn tl_core::ports::PassageIndex>,
@@ -206,6 +208,7 @@ impl Repos {
             connections: tl_integrations::connect::Connections::system(),
             notion: Arc::new(crate::notion::NotionDesk::system()),
             confluence: Arc::new(crate::confluence::ConfluenceDesk::system()),
+            linear: Arc::new(crate::linear::LinearDesk::system(&data_dir)),
             projects,
             suggester: Arc::default(),
             remotes,
