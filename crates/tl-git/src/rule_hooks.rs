@@ -255,11 +255,16 @@ mod tests {
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!("tl-hooks-{}-{n}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
+        // With these set every git call lands in that one repository instead of the test's own, and would rewrite its settings.
+        for name in ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"] {
+            assert!(std::env::var_os(name).is_none(), "{name} is set (a git hook?): run these tests without it");
+        }
         fs::create_dir_all(&dir).expect("dir");
         let run = |args: &[&str]| assert!(Command::new("git").args(args).current_dir(&dir).output().expect("git").status.success(), "git {args:?}");
-        run(&["init", "-q", "-b", "main"]);
+        run(&["init", "-q", "-b", "main", "--template="]);
         run(&["config", "user.email", "e2e@threadline.invalid"]);
         run(&["config", "user.name", "Threadline"]);
+        run(&["config", "commit.gpgsign", "false"]);
         let hooks = dir.join(".git").join("hooks");
         run(&["config", "core.hooksPath", &hooks.to_string_lossy()]);
         dir
