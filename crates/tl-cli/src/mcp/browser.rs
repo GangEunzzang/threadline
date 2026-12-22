@@ -130,6 +130,25 @@ pub fn screenshot(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     Ok(reply)
 }
 
+/// The notes the person pinned to the running app; `resolve` marks the numbered ones done first.
+pub fn notes(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let repo = s.repo(args)?;
+    let all = args.get("all").and_then(Value::as_bool).unwrap_or(false);
+    let numbers: Vec<u32> = args.get("resolve").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_u64).map(|n| n as u32).collect()).unwrap_or_default();
+    let mut last = None;
+    for note in numbers {
+        last = Some(s.call(Request::AppNotesResolve { repo: repo.clone(), id: id.clone(), note, resolved: true })?);
+    }
+    let v = match last {
+        Some(v) => v,
+        None => s.call(Request::AppNotesGet { repo, id })?,
+    };
+    let view: tl_core::app_notes::AppNotesView = parse(v)?;
+    let (data, text) = crate::browser::notes_reply(&view, all);
+    Ok(Reply::new(text, data))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

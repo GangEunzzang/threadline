@@ -64,7 +64,7 @@ Feature IDs point to [features.md](features.md).
 - Multiple accounts per agent, with one-click switching.
 - Hibernating idle agents.
 - Agents keep running in a background process while the app is closed.
-- Design Mode in the preview (WK-4).
+- Design Mode in the preview (WK-4), and notes pinned to elements of the running app that go to the agent as one batch (WK-29).
 - SSH and remote machines.
 - Plugins and themes.
 - i18n.
