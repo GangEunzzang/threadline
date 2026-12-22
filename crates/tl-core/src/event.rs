@@ -87,6 +87,8 @@ pub enum EventKind {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         output_tokens: u64,
     },
+    /// How long the agent's prompt cache lives after its latest request, when the run said so.
+    PromptCacheTtl { run_id: RunId, ttl_s: u32 },
     /// The agent tried a tool its permissions don't cover. `rule` is what allowing it would add.
     ToolRefused { run_id: RunId, tool: String, target: String, rule: String },
     ToolAllowed { rule: String, always: bool },

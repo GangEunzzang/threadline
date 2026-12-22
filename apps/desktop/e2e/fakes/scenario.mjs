@@ -2,7 +2,7 @@
 // { "rules": [{ "match": "text in the prompt", "mode": "plan" | "edit", "once": true,
 //   "text": "…", "ask": "a question?", "plan": ["step", …], "edits": { "path": "content" },
 //   "refuse": [{ "tool": "Bash", "command": "npm i x" }], "limits": { "five_hour": 0.4, "seven_day": 0.9, "hit": false },
-//   "usage": { "input": 1200, "output": 300 }, "result": "summary", "error": true, "sleep_ms": 500, "env": ["NAME"],
+//   "usage": { "input": 1200, "output": 300, "cache_ttl": "5m" | "1h" }, "result": "summary", "error": true, "sleep_ms": 500, "env": ["NAME"],
 //   "tools": [{ "name": "Read", "target": "a.ts" }], "step_ms": 300, "plan_done": ["completed", "in_progress"],
 //   "chunks": { "path": ["first piece", "next piece"] }, "chunk_ms": 120 }] }
 // `chunks` files are written a piece at a time, one file after another, the way a file grows while an agent writes it.

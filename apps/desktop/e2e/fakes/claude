@@ -11,8 +11,27 @@ if (args[0] === "--version") {
   process.exit(0);
 }
 if (!args.includes("-p")) {
-  console.log("claude stand-in: interactive mode isn't scripted");
-  process.exit(0);
+  // With `$TL_FAKE_DIR/interactive`, it stays open like the real TUI and answers each line it reads.
+  if (!(process.env.TL_FAKE_DIR && existsSync(join(process.env.TL_FAKE_DIR, "interactive")))) {
+    console.log("claude stand-in: interactive mode isn't scripted");
+    process.exit(0);
+  }
+  record("claude", { interactive: true, args });
+  process.stdout.write(`claude stand-in ready${args.length ? ` (${args.join(" ")})` : ""}\n> `);
+  process.stdin.setEncoding("utf8");
+  let buf = "";
+  process.stdin.on("data", (d) => {
+    buf += d;
+    let i;
+    while ((i = buf.search(/[\r\n]/)) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line) continue;
+      record("claude", { interactive: true, heard: line });
+      process.stdout.write(`claude heard: ${line}\n> `);
+    }
+  });
+  await new Promise(() => {});
 }
 
 const firstLine = await new Promise((resolve) => {
@@ -106,7 +125,12 @@ out({
   result: summary ?? (rule?.ask ? rule.ask : mode === "plan" ? "The spec is clear. No questions." : text),
   duration_ms: rule?.sleep_ms ?? 20,
   total_cost_usd: rule?.cost ?? 0.01,
-  usage: { input_tokens: rule?.usage?.input ?? 1200, cache_read_input_tokens: rule?.usage?.cached ?? 0, output_tokens: rule?.usage?.output ?? 300 },
+  usage: {
+    input_tokens: rule?.usage?.input ?? 1200,
+    cache_read_input_tokens: rule?.usage?.cached ?? 0,
+    output_tokens: rule?.usage?.output ?? 300,
+    ...(rule?.usage?.cache_ttl ? { cache_creation_input_tokens: 800, cache_creation: { ephemeral_5m_input_tokens: rule.usage.cache_ttl === "5m" ? 800 : 0, ephemeral_1h_input_tokens: rule.usage.cache_ttl === "1h" ? 800 : 0 } } : {}),
+  },
   permission_denials: denials,
   session_id: session,
 });

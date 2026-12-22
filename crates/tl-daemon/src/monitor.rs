@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
-use tl_core::resources::{parse_df, parse_ps, parse_vm_stat, state_for, FolderUsage, MachineStats, Pressure, ProcSample, ProcTree, ResourceItem, ResourceKind, ResourcesView};
+use tl_core::resources::{memory_view, own_processes, parse_ps_named, MemoryView, parse_df, parse_ps, parse_vm_stat, state_for, FolderUsage, MachineStats, Pressure, ProcSample, ProcTree, ResourceItem, ResourceKind, ResourcesView};
 
 /// Every 2 s while the Resources screen is open, every 15 s otherwise.
 const FAST: Duration = Duration::from_secs(2);
@@ -125,6 +125,15 @@ impl Monitor {
             }
             monitor.measuring.store(false, Ordering::SeqCst);
         });
+    }
+
+    /// Threadline's own programs, measured now, and what it runs.
+    pub fn memory(self: &Arc<Self>, repos: &Repos) -> MemoryView {
+        let view = self.view(repos, false);
+        let procs = run("ps", &["-axo", "pid=,ppid=,%cpu=,rss=,comm="]).map(|t| parse_ps_named(&t)).unwrap_or_default();
+        let roots: Vec<u32> = repos.apps().iter().flat_map(|a| a.resource_owners()).map(|o| o.pid).collect();
+        let dir = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_string_lossy().into_owned()));
+        memory_view(own_processes(&procs, std::process::id(), &roots, dir.as_deref()), view.items, view.machine)
     }
 
     /// What Threadline runs now. `full` is the Resources screen: it samples often while open and lists feature folders.

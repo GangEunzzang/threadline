@@ -723,6 +723,20 @@
               "command": "node apps/desktop/e2e/run.mjs workspace"
             },
             {
+              "name": "The prompt cache counts down after a Claude run",
+              "steps": [
+                "Claude builds a pocket feature and writes to its 5-minute cache",
+                "Open the feature",
+                "Watch the ring next to the context gauge",
+                "Send another message on the hour-long cache",
+                "Dark mode",
+                "Pick Codex"
+              ],
+              "pass_when": "The composer shows a ring with 4:5x left and a hint to send now, it ticks, an hour-long cache shows 59–60 min, and Codex shows no timer",
+              "watch_out": "The timer hides while the agent works and once the cache lapses; the stand-in writes cache_creation only when a rule sets usage.cache_ttl",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
               "name": "Resize the chat beside the stage",
               "steps": [
                 "Open an approved feature on the sparse pocket app",
@@ -2630,6 +2644,20 @@
               "command": "node apps/desktop/e2e/run.mjs terminal"
             },
             {
+              "name": "A sleeping agent terminal wakes for a message",
+              "steps": [
+                "Open Terminal on a pocket feature",
+                "threadline terminal create --agent claude",
+                "Put the agent terminal to sleep (resources.stop)",
+                "threadline terminal send <pane> \"Run the tests again\"",
+                "threadline terminal wait for the answer",
+                "Reopen Terminal"
+              ],
+              "pass_when": "send says it woke the terminal, the agent started again and answered the message, and the pane is no longer asleep",
+              "watch_out": "The stand-in claude stays open only with $TL_FAKE_DIR/interactive; the wake waits for the agent to draw before typing",
+              "command": "node apps/desktop/e2e/run.mjs terminal"
+            },
+            {
               "name": "An agent reads and drives the terminals",
               "steps": [
                 "threadline terminal create --title \"agent shell\" with the feature open",
@@ -3357,6 +3385,19 @@
               "command": "node apps/desktop/e2e/run.mjs settings --journey \"Tools for agents: install and export skills\""
               },
               {
+              "name": "Memory on This Mac with a report to copy",
+              "steps": [
+                "Open a terminal on a pocket feature",
+                "Settings → This Mac → Memory",
+                "Copy report",
+                "Put idle agents to sleep: 15 min",
+                "Dark mode"
+              ],
+              "pass_when": "Memory lists the background service and the open terminal with their memory, the copied report has groups, kinds and feature ids but no titles or folders, and the sleep setting saves",
+              "watch_out": "Sizes come from the background service's ps sample, taken every 15 s, so a new terminal can take that long to show; macOS only",
+              "command": "node apps/desktop/e2e/run.mjs settings"
+            },
+            {
               "name": "Menu bar item: the switch and what the window sends",
               "steps": [
                 "Open a repository with nothing waiting",

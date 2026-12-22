@@ -32,6 +32,7 @@ import { useSessionPanel } from "./panel";
 import { earlierPrompts, recallStep, replaceTrigger, triggerAt, type Recall, type Trigger } from "./composerText";
 import { currentChoice, optionsFor, useModelPick } from "./modelPick";
 import { ContextGauge, ModelPicker } from "./ModelPicker";
+import { PromptCacheTimer } from "./PromptCacheTimer";
 import { QueuePanel } from "./QueuePanel";
 import { agentLabel } from "./timeline";
 import chat from "./Chat.module.css";
@@ -678,6 +679,7 @@ export function Composer({
             {!asking && <LimitsChip agent={agent} label={agentLabel(agent)} report={nextAccount(accounts.data, feature, agent)?.usage ?? usage.data?.find((r) => r.agent === agent)} />}
             {!asking && <AccountPicker repo={repo} feature={feature} agent={agent} agentLabel={agentLabel(agent)} />}
             {!asking && <ContextGauge context={feature.context} window={optionsFor(agentModels, choice).window} />}
+            {!asking && !running && agent === "claude_code" && <PromptCacheTimer cache={feature.prompt_cache} />}
             {running && (
               <Button icon={<Icon name="stop" size={13} />} onClick={() => stop.mutate()} disabled={stop.isPending}>
                 {t("stop")}

@@ -64,6 +64,18 @@ pub struct ContextView {
     pub model: Option<String>,
 }
 
+/// When the agent's prompt cache was last written or read, and how long it likely lives after that.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct PromptCacheView {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
+    pub ttl_s: u32,
+}
+
+/// Claude's default cache lifetime; one hour when the session asks for it.
+pub const PROMPT_CACHE_TTL_S: u32 = 300;
+
 #[cfg(test)]
 mod tests {
     use super::*;
