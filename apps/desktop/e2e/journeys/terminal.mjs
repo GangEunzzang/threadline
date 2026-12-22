@@ -634,6 +634,37 @@ export default {
       if ((await t.page.evaluate(() => localStorage.getItem("threadline.termGpu"))) !== "off") throw new Error("the choice wasn't kept");
     });
   },
+  "A sleeping agent terminal wakes for a message": async (t) => {
+    let f;
+    let pane;
+    await t.step("Claude Code runs in a terminal of the sparse app", async () => {
+      f = await openTerminal(t, "pocket");
+      mkdirSync(t.fakeDir, { recursive: true });
+      writeFileSync(join(t.fakeDir, "interactive"), "");
+      pane = JSON.parse((await tl(t, f.id, ["terminal", "create", "--agent", "claude", "--title", "claude", "--json"])).out).result.pane;
+      await t.see(t.page.getByRole("tab").getByText("claude"));
+      await t.until(async () => (await read(t, pane).catch(() => "")).includes("claude stand-in ready"), { what: "the agent to start", timeout: 20_000 });
+    });
+    await t.step("It is put to sleep and gives its memory back", async () => {
+      await t.rpc("resources.stop", { repo: t.repo, id: `pane:${pane}` });
+      await t.until(async () => (await t.rpc("resources.get", {})).items.some((i) => i.id === `pane:${pane}` && i.state === "asleep"), { what: "the terminal to be asleep" });
+      const r = await tl(t, f.id, ["terminal", "read", pane], { fails: true });
+      if (r.code === 0) throw new Error(`a sleeping terminal still reads: ${r.out}`);
+    });
+    await t.step("An agent sends it a message: it wakes, resumes and gets it", async () => {
+      const sent = await tl(t, f.id, ["terminal", "send", pane, "Run the tests again"]);
+      if (!sent.out.includes("Woke the terminal and sent.")) throw new Error(`send printed:\n${sent.out}`);
+      const waited = await tl(t, f.id, ["terminal", "wait", pane, "--text", "claude heard: Run the tests again", "--timeout", "20"]);
+      if (!waited.out.includes("claude heard: Run the tests again")) throw new Error(`wait printed:\n${waited.out}`);
+      if ((await t.rpc("resources.get", {})).items.some((i) => i.id === `pane:${pane}` && i.state === "asleep")) throw new Error("still listed as asleep");
+      const heard = t.calls("claude").filter((c) => c.interactive);
+      if (heard.filter((c) => c.args).length !== 2) throw new Error(`the agent should have started twice: ${JSON.stringify(heard)}`);
+    });
+    await t.step("The pane shows the woken session", async () => {
+      await reopenTerminal(t, f);
+      await t.see(t.page.locator(".xterm-rows").getByText("claude heard: Run the tests again").last(), 20_000);
+    });
+  },
   "An agent reads and drives the terminals": async (t) => {
     let f;
     let pane;

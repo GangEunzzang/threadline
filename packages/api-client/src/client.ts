@@ -154,6 +154,7 @@ import type { CommitStatus } from "./generated/CommitStatus";
 import type { FileChange } from "./generated/FileChange";
 import type { ReviewPoint } from "./generated/ReviewPoint";
 import type { ResourcesView } from "./generated/ResourcesView";
+import type { MemoryView } from "./generated/MemoryView";
 import type { PortsView } from "./generated/PortsView";
 
 export type Results = {
@@ -559,6 +560,7 @@ export type Results = {
   "resources.stop": null;
   "resources.wake": null;
   "resources.sleep_idle": number;
+  "memory.get": MemoryView;
   "ports.get": PortsView;
   "ports.stop": null;
   "session.rewind_preview": RewindPreview;

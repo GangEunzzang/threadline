@@ -1252,6 +1252,9 @@ pub enum Request {
     /// Puts every preview and agent terminal idle for a minute or more to sleep now.
     #[serde(rename = "resources.sleep_idle")]
     ResourcesSleepIdle,
+    /// Threadline's own programs and what it runs, with their memory and a text report (Settings → This Mac → Memory).
+    #[serde(rename = "memory.get")]
+    MemoryGet,
     /// Listening TCP ports of what features run, with the ports two features want. Every repository unless `repo`; one feature with `id`.
     #[serde(rename = "ports.get")]
     PortsGet { #[serde(default)] #[ts(optional)] repo: Option<String>, #[serde(default)] #[ts(optional)] id: Option<FeatureId> },

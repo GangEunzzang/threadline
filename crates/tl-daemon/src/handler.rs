@@ -551,6 +551,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ResourcesGet { full } => json(repos.monitor.view(repos, full.unwrap_or(false))),
         Request::ResourcesStop { repo, id } => json(repos.get(&repo)?.stop_resource(&id).map_err(e)?),
         Request::ResourcesWake { repo, id } => json(repos.get(&repo)?.wake(&id).map_err(e)?),
+        Request::MemoryGet => json(repos.monitor.memory(repos)),
         Request::ResourcesSleepIdle => json(repos.apps().iter().map(|a| a.sleep_idle(60_000)).sum::<usize>()),
         Request::PortsGet { repo, id } => json(tl_app::resources::ports_view(&repos.apps(), std::process::id()).only(repo.as_deref(), id.as_ref())),
         Request::PortsStop { repo, id, pid, port } => json(tl_app::resources::stop_port(&repos.apps(), std::process::id(), &repo, id.as_ref(), pid, port).map_err(e)?),

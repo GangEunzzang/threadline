@@ -255,12 +255,304 @@ pub fn state_for(working: bool, asleep: bool) -> ResourceState {
     }
 }
 
+/// What one of Threadline's own programs is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum OwnRole {
+    /// `threadline-daemon` itself, without what it started.
+    Daemon,
+    /// The app window.
+    App,
+    Voice,
+    /// A `threadline` command, such as the MCP server an agent started.
+    Cli,
+    /// The headless browser agents drive.
+    Browser,
+    /// `caffeinate`, while the Mac is kept awake.
+    Awake,
+    Other,
+}
+
+/// One of Threadline's own processes (and what it started) with its memory.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct OwnProcess {
+    pub role: OwnRole,
+    /// The program's file name.
+    pub name: String,
+    pub pid: u32,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub memory: u64,
+    pub cpu: f32,
+    pub processes: u32,
+}
+
+/// Settings → This Mac → Memory: Threadline's own programs, then what it runs, and the same as text to paste.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct MemoryView {
+    pub own: Vec<OwnProcess>,
+    pub items: Vec<ResourceItem>,
+    /// Everything above added up.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub total: u64,
+    pub machine: Option<MachineStats>,
+    /// Plain text for an issue or a message: kinds, feature ids and sizes, no titles or paths.
+    pub report: String,
+}
+
+/// One process from `ps -axo pid=,ppid=,%cpu=,rss=,comm=`, with its program.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NamedProc {
+    pub sample: ProcSample,
+    pub command: String,
+}
+
+pub fn parse_ps_named(text: &str) -> Vec<NamedProc> {
+    text.lines()
+        .filter_map(|line| {
+            let mut rest = line.trim_start();
+            let mut field = || {
+                let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+                let (f, r) = rest.split_at(end);
+                rest = r.trim_start();
+                f.to_string()
+            };
+            let pid = field().parse().ok()?;
+            let ppid = field().parse().ok()?;
+            let cpu = field().replace(',', ".").parse().ok()?;
+            let rss_kb = field().parse().ok()?;
+            let command = rest.trim_end().to_string();
+            (!command.is_empty()).then_some(NamedProc { sample: ProcSample { pid, ppid, cpu, rss_kb }, command })
+        })
+        .collect()
+}
+
+fn role_of(command: &str) -> (OwnRole, String) {
+    let name = command.rsplit('/').next().unwrap_or(command).to_string();
+    let lower = name.to_ascii_lowercase();
+    let role = if lower == "threadline-daemon" {
+        OwnRole::Daemon
+    } else if name == "Threadline" {
+        OwnRole::App
+    } else if lower == "threadline-voice" {
+        OwnRole::Voice
+    } else if name == "threadline" {
+        OwnRole::Cli
+    } else if lower.contains("chrome") || lower.contains("chromium") || lower.contains("headless_shell") || lower.contains("edge") || lower.contains("brave") {
+        OwnRole::Browser
+    } else if lower == "caffeinate" {
+        OwnRole::Awake
+    } else {
+        OwnRole::Other
+    };
+    (role, name)
+}
+
+/// The daemon with the short-lived helpers it runs, the browsers and `caffeinate` it started (each with its children),
+/// and Threadline's other programs (the app, voice, `threadline` commands) from the same folder as the daemon.
+/// Parts in `owned` (agent runs, terminals, previews) are left out; they are listed on their own.
+pub fn own_processes(procs: &[NamedProc], daemon: u32, owned: &[u32], install_dir: Option<&str>) -> Vec<OwnProcess> {
+    let samples: Vec<ProcSample> = procs.iter().map(|p| p.sample).collect();
+    let tree = ProcTree::new(&samples);
+    let by_pid: HashMap<u32, &NamedProc> = procs.iter().map(|p| (p.sample.pid, p)).collect();
+    let mut inside: std::collections::HashSet<u32> = std::collections::HashSet::new();
+    let mut stack = vec![daemon];
+    while let Some(pid) = stack.pop() {
+        if inside.insert(pid) {
+            stack.extend(tree.children.get(&pid).into_iter().flatten());
+        }
+    }
+    let mut broken_out = Vec::new();
+    let mut rows = Vec::new();
+    for child in tree.children.get(&daemon).into_iter().flatten() {
+        let Some(p) = by_pid.get(child) else { continue };
+        let (role, name) = role_of(&p.command);
+        if owned.contains(child) || !matches!(role, OwnRole::Browser | OwnRole::Awake) {
+            continue;
+        }
+        let u = tree.usage(*child, owned);
+        broken_out.push(*child);
+        rows.push(OwnProcess { role, name, pid: *child, memory: u.memory, cpu: u.cpu, processes: u.processes });
+    }
+    for p in procs {
+        let dir = p.command.rsplit_once('/').map(|(d, _)| d);
+        if inside.contains(&p.sample.pid) || install_dir.is_none() || dir != install_dir {
+            continue;
+        }
+        let (role, name) = role_of(&p.command);
+        if matches!(role, OwnRole::App | OwnRole::Voice | OwnRole::Cli) {
+            rows.push(OwnProcess { role, name, pid: p.sample.pid, memory: p.sample.rss_kb * 1024, cpu: p.sample.cpu, processes: 1 });
+        }
+    }
+    rows.sort_by_key(|p| std::cmp::Reverse(p.memory));
+    let mut out = Vec::new();
+    if let Some(d) = by_pid.get(&daemon) {
+        let skip: Vec<u32> = owned.iter().chain(&broken_out).copied().collect();
+        let u = tree.usage(daemon, &skip);
+        out.push(OwnProcess { role: OwnRole::Daemon, name: role_of(&d.command).1, pid: daemon, memory: u.memory, cpu: u.cpu, processes: u.processes });
+    }
+    out.extend(rows);
+    out
+}
+
+/// `512 KB`, `38 MB`, `1.3 GB`, as the app shows sizes.
+pub fn size(bytes: u64) -> String {
+    let b = bytes as f64;
+    let k = 1024.0;
+    if b >= k * k * k {
+        format!("{:.1} GB", b / (k * k * k))
+    } else if b >= k * k {
+        format!("{} MB", (b / (k * k)).round() as u64)
+    } else {
+        format!("{} KB", (b / k).round() as u64)
+    }
+}
+
+fn own_label(role: OwnRole) -> &'static str {
+    match role {
+        OwnRole::Daemon => "Background service",
+        OwnRole::App => "App window",
+        OwnRole::Voice => "Voice",
+        OwnRole::Cli => "threadline command",
+        OwnRole::Browser => "Agent browser",
+        OwnRole::Awake => "Keep awake",
+        OwnRole::Other => "Other",
+    }
+}
+
+fn kind_label(kind: ResourceKind) -> &'static str {
+    match kind {
+        ResourceKind::Agent => "Agent run",
+        ResourceKind::AgentPane => "Agent terminal",
+        ResourceKind::Terminal => "Terminal",
+        ResourceKind::Preview => "Preview",
+        ResourceKind::Command => "Command",
+        ResourceKind::Journey => "Journey",
+        ResourceKind::Daemon => "Background service",
+    }
+}
+
+/// The view for the Memory section, with its text report.
+pub fn memory_view(own: Vec<OwnProcess>, items: Vec<ResourceItem>, machine: Option<MachineStats>) -> MemoryView {
+    let items: Vec<ResourceItem> = items.into_iter().filter(|i| i.kind != ResourceKind::Daemon).collect();
+    let total = own.iter().map(|p| p.memory).sum::<u64>() + items.iter().map(|i| i.memory).sum::<u64>();
+    let mut r = String::from("Threadline memory report\n");
+    if let Some(m) = &machine {
+        let pressure = match m.pressure {
+            Pressure::Normal => "normal",
+            Pressure::Warn => "warning",
+            Pressure::Critical => "critical",
+        };
+        r.push_str(&format!("Mac: {}, {} cores, {} of {} in use, memory pressure {pressure}\n", m.chip, m.cores, size(m.memory_used), size(m.memory_total)));
+    }
+    r.push_str(&format!("Threadline in all: {}\n\nThreadline\n", size(total)));
+    for p in &own {
+        let extra = if p.processes > 1 { format!(", {} processes", p.processes) } else { String::new() };
+        r.push_str(&format!("  {:>9}  {} ({}, pid {}{extra})\n", size(p.memory), own_label(p.role), p.name, p.pid));
+    }
+    let groups: [(&str, &[ResourceKind]); 3] = [
+        ("Agents", &[ResourceKind::Agent, ResourceKind::AgentPane]),
+        ("Terminals", &[ResourceKind::Terminal]),
+        ("Previews and commands", &[ResourceKind::Preview, ResourceKind::Command, ResourceKind::Journey]),
+    ];
+    for (title, kinds) in groups {
+        let list: Vec<&ResourceItem> = items.iter().filter(|i| kinds.contains(&i.kind)).collect();
+        r.push_str(&format!("\n{title}\n"));
+        if list.is_empty() {
+            r.push_str("  none\n");
+        }
+        for i in list {
+            let feature = i.feature.as_ref().map(|f| format!(" · {f}")).unwrap_or_default();
+            let state = match i.state {
+                ResourceState::Asleep => "asleep",
+                ResourceState::Working => "working",
+                ResourceState::Idle => "idle",
+            };
+            let who = if matches!(i.kind, ResourceKind::Agent | ResourceKind::AgentPane) { format!(" ({})", i.label) } else { String::new() };
+            r.push_str(&format!("  {:>9}  {}{who}{feature}, {state}\n", if i.state == ResourceState::Asleep { "–".to_string() } else { size(i.memory) }, kind_label(i.kind)));
+        }
+    }
+    MemoryView { own, items, total, machine, report: r }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn p(pid: u32, ppid: u32, cpu: f32, rss_kb: u64) -> ProcSample {
         ProcSample { pid, ppid, cpu, rss_kb }
+    }
+
+    fn named(pid: u32, ppid: u32, rss_kb: u64, command: &str) -> NamedProc {
+        NamedProc { sample: p(pid, ppid, 0.0, rss_kb), command: command.into() }
+    }
+
+    #[test]
+    fn ps_lines_with_programs_keep_spaces_in_paths() {
+        let got = parse_ps_named("  10     1   0.5  2048 /Applications/Threadline.app/Contents/MacOS/Threadline\n 11 10 0,0 100 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome\nbad line\n");
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[1].command, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+        assert_eq!(got[1].sample.rss_kb, 100);
+    }
+
+    #[test]
+    fn own_processes_split_the_daemon_from_what_it_started_and_find_the_app() {
+        const APP: &str = "/Applications/Threadline.app/Contents/MacOS";
+        let procs = vec![
+            named(1, 0, 10, "/sbin/launchd"),
+            named(100, 1, 40_000, &format!("{APP}/Threadline")),
+            named(200, 1, 30_000, &format!("{APP}/threadline-daemon")),
+            named(201, 200, 100_000, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+            named(202, 201, 50_000, "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Helper"),
+            named(203, 200, 500_000, "/usr/local/bin/claude"),
+            named(204, 203, 9_000, &format!("{APP}/threadline")),
+            named(205, 200, 100, "/usr/bin/caffeinate"),
+            named(206, 200, 2_000, "/usr/bin/git"),
+            named(300, 1, 7_000, &format!("{APP}/threadline")),
+            named(301, 1, 31_000, "/Users/me/dev/target/debug/threadline-daemon"),
+            named(302, 1, 5_000, "/usr/local/bin/threadline"),
+            named(400, 1, 900_000, "/usr/bin/some-other-app"),
+        ];
+        let own = own_processes(&procs, 200, &[203], Some(APP));
+        let rows: Vec<(OwnRole, u32, u64, u32)> = own.iter().map(|p| (p.role, p.pid, p.memory / 1024, p.processes)).collect();
+        assert_eq!(rows[0], (OwnRole::Daemon, 200, 32_000, 2), "the daemon first, with the helpers it runs: {rows:?}");
+        assert_eq!(rows[1], (OwnRole::Browser, 201, 150_000, 2), "then the biggest: the browser with its helpers");
+        assert!(rows.contains(&(OwnRole::Awake, 205, 100, 1)));
+        assert!(rows.contains(&(OwnRole::App, 100, 40_000, 1)));
+        assert!(rows.contains(&(OwnRole::Cli, 300, 7_000, 1)), "a threadline command from the same app");
+        for other in [203, 204, 206, 301, 302, 400] {
+            assert!(!rows.iter().any(|r| r.1 == other), "{other} isn't one of this Threadline's own rows: {rows:?}");
+        }
+    }
+
+    #[test]
+    fn the_report_lists_groups_without_titles_or_paths() {
+        let own = vec![OwnProcess { role: OwnRole::Daemon, name: "threadline-daemon".into(), pid: 7, memory: 31 << 20, cpu: 0.0, processes: 1 }];
+        let item = |kind, memory, state, title: &str| ResourceItem {
+            id: "x".into(),
+            repo: "/Users/me/secret-repo".into(),
+            repo_name: "secret-repo".into(),
+            feature: Some(FeatureId::from_number(3)),
+            title: Some(title.into()),
+            kind,
+            label: "Claude Code".into(),
+            cpu: 0.0,
+            memory,
+            processes: 1,
+            state,
+            idle_ms: None,
+            asleep_since_ms: None,
+            session: None,
+        };
+        let v = memory_view(own, vec![item(ResourceKind::AgentPane, 420 << 20, ResourceState::Idle, "Private plan"), item(ResourceKind::Terminal, 0, ResourceState::Asleep, "Other")], None);
+        assert_eq!(v.total, 451 << 20);
+        assert!(v.report.contains("Threadline in all: 451 MB"), "{}", v.report);
+        assert!(v.report.contains("31 MB  Background service (threadline-daemon, pid 7)"), "{}", v.report);
+        assert!(v.report.contains("420 MB  Agent terminal (Claude Code) · FEAT-3, idle"), "{}", v.report);
+        assert!(v.report.contains("Previews and commands\n  none"), "{}", v.report);
+        assert!(!v.report.contains("secret") && !v.report.contains("Private plan"), "{}", v.report);
     }
 
     #[test]
