@@ -348,9 +348,9 @@ pub fn draft_note(features: &[&FeatureView]) -> String {
         }
         if !f.criteria.is_empty() {
             note.push_str(&t!("**Done when**\n", "**완료 조건**\n"));
-            for c in &f.criteria {
-                let done = f.progress.as_ref().and_then(|p| p.items.iter().find(|i| i.criterion.trim().eq_ignore_ascii_case(c.trim()))).is_some_and(|i| i.status == crate::spec::CriterionState::Done);
-                note.push_str(&format!("- [{}] {c}\n", if done { "x" } else { " " }));
+            for row in &f.done_when.items {
+                let done = row.status == Some(crate::spec::CriterionState::Done);
+                note.push_str(&format!("- [{}] {}\n", if done { "x" } else { " " }, row.text));
             }
             note.push('\n');
         }

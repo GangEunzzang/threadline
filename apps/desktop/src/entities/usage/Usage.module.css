@@ -20,3 +20,9 @@
 .chip { flex: none; max-width: 220px; padding: 2px 8px; border-radius: var(--tl-radius-lg); background: var(--tl-soft); color: var(--tl-sub); font-size: var(--tl-size-meta); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chipHigh { background: var(--tl-you-soft); color: var(--tl-you); }
 .chipFull { background: var(--tl-bad-soft); color: var(--tl-bad); }
+@container composer (max-width: 430px) {
+  .chipRest { display: none; }
+}
+@container composer (max-width: 360px) {
+  .chipLabel { display: none; }
+}

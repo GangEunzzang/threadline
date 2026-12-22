@@ -842,6 +842,28 @@
               "pass_when": "Every screenshot keeps the chat at 360px or more and the stage at 420px or more, and the balance looks right",
               "watch_out": "Look at the screenshots; the numbers alone don't say if the balance is right",
               "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
+              "name": "A reply reads cleanly in the chat",
+              "steps": [
+                "An agent replies with a table, line notes and a done-when report",
+                "Look at the reply",
+                "Dark mode"
+              ],
+              "pass_when": "The table has a header and rows, no JSON or fence shows, and the two router.py chips name their folders",
+              "watch_out": "Blocks the agent writes for Threadline (notes, criteria, spec, questions, suggestions, pins) are never shown",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
+              "name": "The composer fits a narrow chat",
+              "steps": [
+                "A Claude run with a weekly limit and an hour-long cache",
+                "Drag the chat to its narrowest at 1440 and 1180",
+                "Dark mode"
+              ],
+              "pass_when": "Send stays inside the composer and the model picker isn't cut",
+              "watch_out": "The meters drop their text before anything is clipped",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
             }
           ]
         }
@@ -938,6 +960,21 @@
               ],
               "pass_when": "The shortcut approves the spec even with the Next step card hidden; ⌘K lists Next step: Approve spec",
               "watch_out": "Typing in the spec editor is saved before it approves",
+              "command": "node apps/desktop/e2e/run.mjs spec"
+            },
+            {
+              "name": "A backend draft reads once and its questions stay put",
+              "steps": [
+                "Draft the spec for a backend feature",
+                "Read the chat",
+                "Read Screens",
+                "Pick an answer",
+                "Write your own answer",
+                "Open the spec from the chat",
+                "Dark mode"
+              ],
+              "pass_when": "The chat links to the spec, None isn't badged New, and the other questions don't move when one is answered",
+              "watch_out": "Answered questions fold to one line only the next time the panel opens",
               "command": "node apps/desktop/e2e/run.mjs spec"
             }
           ]
@@ -1477,6 +1514,32 @@
               ],
               "pass_when": "The subject is refactor: split the order helpers into modules, the body is the spec's problem and \"3 files changed (2 added, 1 modified) in app/orders\", and the report says what the build did with its three files; neither repeats the test table or \"no code was changed\"",
               "watch_out": "Only a run that changed the files speaks for the feature; a later run that changed nothing is ignored",
+              "command": "node apps/desktop/e2e/run.mjs changes"
+            },
+            {
+              "name": "Done when counts its top-level items everywhere",
+              "steps": [
+                "A spec with nested done-when bullets, built",
+                "Progress: three items with their sub-bullets and evidence",
+                "Chat says the same count",
+                "Changes: the list folds to one line",
+                "Checks → Mark as verified → Ship",
+                "Dark mode"
+              ],
+              "pass_when": "Progress, chat, the folded line and Ship's gate all say 3 of 3, each item shows its own evidence, and the diff has the height",
+              "watch_out": "Nested bullets are details of the item above them; they never get a checkbox of their own",
+              "command": "node apps/desktop/e2e/run.mjs changes"
+            },
+            {
+              "name": "An unmet done-when item keeps Ship from saying ready",
+              "steps": [
+                "Build reports 2 of 3 items met",
+                "Checks → Mark as verified",
+                "Ship",
+                "Dark mode"
+              ],
+              "pass_when": "The gate is red at 2 of 3, the Ship stage and next step say 2 of 3 done-when items met, and merging is still offered",
+              "watch_out": "The gate warns; it never blocks the merge",
               "command": "node apps/desktop/e2e/run.mjs changes"
             }
           ]

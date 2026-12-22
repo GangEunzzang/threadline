@@ -1,6 +1,8 @@
 import type { Detection, FeatureView, SpecSuggestion } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { hasSpecDraft } from "../../shared/agentText";
+import { fileLabels } from "../../shared/fileLabels";
 import { Markdown } from "../../shared/Markdown";
 import { Notice } from "../../shared/Notice";
 import { duration, resetTime } from "../../shared/time";
@@ -22,7 +24,7 @@ import { SignInButton } from "../../entities/account";
 const text: Dict<
   | "workedThrough" | "planLabel" | "planTitle" | "planEnded" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn" | "tokens" | "stopped"
   | "attachTitle" | "suggested" | "criterion" | "decision" | "addToSpec" | "added" | "dropHint" | "loading" | "jump"
-  | "pausedUntil" | "dontResume" | "dontResumeTitle" | "handoffNote" | "editsNote" | "editsNoteOne"
+  | "pausedUntil" | "dontResume" | "dontResumeTitle" | "handoffNote" | "editsNote" | "editsNoteOne" | "specDrafted" | "openSpec"
 > = {
   en: {
     workedThrough: "Worked through {n} steps",
@@ -52,6 +54,8 @@ const text: Dict<
     editsNoteOne: "{n} hand edit to design {option}",
     dontResume: "Don’t go on",
     dontResumeTitle: "Keep the run stopped; send a message when you want it to go on",
+    specDrafted: "Wrote the spec draft.",
+    openSpec: "Open the spec",
   },
   ko: {
     workedThrough: "{n}단계를 진행했어요",
@@ -81,6 +85,8 @@ const text: Dict<
     editsNoteOne: "시안 {option} 직접 수정 {n}개",
     dontResume: "재개 안 함",
     dontResumeTitle: "실행 멈춘 상태 유지 · 이어 가려면 메시지 전송",
+    specDrafted: "스펙 초안을 썼어요.",
+    openSpec: "스펙 열기",
   },
 };
 
@@ -168,11 +174,13 @@ function Suggestions({ items, spec }: { items: SpecSuggestion[]; spec: SpecLink 
   );
 }
 
-type Ctx = { repo: string; feature: FeatureView };
+type Ctx = { repo: string; feature: FeatureView; openSpec?: () => void };
 
 function AgentMessage({ item, running, spec, tools, ctx }: { item: AgentItem; running: boolean; spec: SpecLink; tools: ToolLink; ctx: Ctx }) {
   const t = useT(text);
   const lastText = [...item.blocks].reverse().find((b) => b.type === "text");
+  const labels = fileLabels(item.files.map((f) => f.path));
+  const drafted = item.blocks.some((b) => b.type === "text" && hasSpecDraft(b.text));
   return (
     <div className={styles.agent}>
       <span className={styles.who}>
@@ -192,11 +200,22 @@ function AgentMessage({ item, running, spec, tools, ctx }: { item: AgentItem; ru
           <Steps key={i} steps={b.steps} />
         ),
       )}
+      {drafted && (
+        <span className={styles.specDraft}>
+          <Icon name="docs" size={12} color="var(--tl-muted)" />
+          {t("specDrafted")}
+          {ctx.openSpec && (
+            <button className={styles.specOpen} onClick={ctx.openSpec}>
+              {t("openSpec")}
+            </button>
+          )}
+        </span>
+      )}
       {item.files.length > 0 && (
         <div className={styles.files}>
           {item.files.map((f) => (
             <span key={f.path} className={styles.file} title={f.path}>
-              {f.path.split("/").pop()}
+              {labels.get(f.path) ?? f.path}
               <span className={styles.add}>+{f.added}</span>
               {f.removed > 0 && <span className={styles.del}>−{f.removed}</span>}
             </span>
@@ -284,11 +303,13 @@ export function ChatColumn({
   feature,
   agents,
   locked,
+  openSpec,
 }: {
   repo: string;
   feature: FeatureView;
   agents: Detection[];
   locked?: ReactNode;
+  openSpec?: () => void;
 }) {
   const t = useT(text);
   const lang = useLang((s) => s.lang);
@@ -322,7 +343,7 @@ export function ChatColumn({
   const [finding, setFinding] = useState(false);
   const helpers = latestTasks(items);
   const lastAgent = [...items].reverse().find((i) => i.kind === "agent");
-  const ctx: Ctx = { repo, feature };
+  const ctx: Ctx = { repo, feature, openSpec };
   const addFiles = (paths: string[]) => setFiles((prev) => [...prev, ...paths.filter((p) => !prev.includes(p))].slice(0, 10));
 
   useEffect(() => {

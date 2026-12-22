@@ -172,7 +172,7 @@ const OTHER_TOOL = { model: "opus", hooks: { Stop: [{ hooks: [{ type: "command",
 
 /** Stands in for an agent CLI: runs the hooks in the Claude Code settings file with the payload each event sends. */
 const STUB_AGENT = `import { readFileSync } from "node:fs";
-import { execSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 const PAYLOADS = {
   UserPromptSubmit: { prompt: "Add a dark mode toggle to settings" },
@@ -184,7 +184,12 @@ const dir = process.env.CLAUDE_CONFIG_DIR ?? join(process.env.HOME, ".claude");
 const settings = JSON.parse(readFileSync(join(dir, "settings.json"), "utf8"));
 for (const event of process.argv.slice(2)) {
   const payload = JSON.stringify({ session_id: "stub", cwd: process.cwd(), hook_event_name: event, ...PAYLOADS[event] });
-  for (const group of settings.hooks?.[event] ?? []) for (const hook of group.hooks ?? []) execSync(hook.command, { input: payload, shell: "/bin/sh", stdio: ["pipe", "inherit", "inherit"] });
+  for (const group of settings.hooks?.[event] ?? []) for (const hook of group.hooks ?? []) {
+    // A hook that exits without reading its input closes the pipe early; agent CLIs go on, and so does this.
+    const ran = spawnSync("/bin/sh", ["-c", hook.command], { input: payload, stdio: ["pipe", "inherit", "inherit"] });
+    if (ran.error && ran.error.code !== "EPIPE") throw ran.error;
+    if (ran.status !== 0) throw new Error(\`hook exited with \${ran.status}: \${hook.command}\`);
+  }
 }
 console.log("stub-agent " + process.argv.slice(2).join(" ") + " ok");
 `;

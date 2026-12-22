@@ -157,7 +157,7 @@ fn docker_off_is_asked_once_then_everything_starts_and_run_all_goes() {
     *p.harness.report.lock().expect("lock") = report(true, true);
     finish_last(&p, "#ready#", 0, "준비됨  로컬 서버(18080) (12초)");
     wait_until("Run all to start", || p.app.queue_view().batch.is_some());
-    assert!(p.app.queue_view().ready.is_none(), "the panel goes once the runs start");
+    wait_until("the panel to go once the runs start", || p.app.queue_view().ready.is_none());
     assert_eq!(started(&p).iter().filter(|s| s.1 == "open -a 'Docker'").count(), 1, "asked once, started once");
 }
 
@@ -313,6 +313,7 @@ fn with_the_setting_on_docker_starts_without_asking_and_run_all_goes() {
     *p.harness.report.lock().expect("lock") = report(true, true);
     finish_last(&p, "#ready#", 0, "ready");
     wait_until("Run all to start", || p.app.queue_view().batch.is_some());
+    wait_until("the panel to go", || p.app.queue_view().ready.is_none());
     let fixed = p.app.queue_view().fixed;
     assert_eq!(fixed.len(), 2, "{fixed:?}");
     assert!(fixed[0].auto && fixed[0].ok == Some(true) && fixed[0].fix.contains("Docker"), "{fixed:?}");
@@ -441,6 +442,7 @@ fn services_on_old_code_restart_and_a_stale_dev_build_rebuilds_without_asking() 
     finish_last(&p, "ready#1", 0, "준비됨");
     finish_last(&p, "ready#2", 0, "개발 빌드 설치 끝");
     wait_until("the run to start", || started(&p).iter().any(|s| s.0.ends_with("#map#home")));
+    wait_until("the panel to go", || p.app.queue_view().ready.is_none());
     assert_eq!(p.app.queue_view().fixed.len(), 2, "both show under what was fixed");
 }
 

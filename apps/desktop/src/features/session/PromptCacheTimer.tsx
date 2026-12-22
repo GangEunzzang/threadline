@@ -42,7 +42,7 @@ export function PromptCacheTimer({ cache }: { cache: PromptCacheView | null }) {
   const label = t(soon ? "soon" : "label", { left: shown });
   const title = [label, t("hint"), cache.ttl_s >= 3600 ? t("hour") : ""].filter(Boolean).join("\n");
   return (
-    <span className={`${styles.gauge} ${soon ? styles.cacheSoon : ""}`} role="timer" aria-label={label} title={title} data-testid="prompt-cache">
+    <span className={`${styles.gauge} ${styles.cache} ${soon ? styles.cacheSoon : ""}`} role="timer" aria-label={label} title={title} data-testid="prompt-cache">
       <span ref={ring} className={styles.ring} />
       <span className={styles.gaugeText}>
         {t("cache")} {shown}
