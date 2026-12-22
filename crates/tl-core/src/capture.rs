@@ -329,6 +329,13 @@ pub struct CommitInfo {
     pub files: Vec<String>,
 }
 
+impl CommitInfo {
+    /// A commit of Threadline's own record alone (the map, its changelog, the docs index): bookkeeping, not work to collect.
+    pub fn is_own_record(&self) -> bool {
+        self.parents.len() < 2 && !self.files.is_empty() && self.files.iter().all(|f| f.starts_with("threadline/"))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
@@ -771,7 +778,7 @@ fn groups<'a>(input: &'a Inputs<'a>) -> (BTreeMap<String, Group<'a>>, HashMap<St
         }
         g.prs.push(p);
     }
-    for c in &input.history.commits {
+    for c in input.history.commits.iter().filter(|c| !c.is_own_record()) {
         let at = places.get(&c.sha).cloned().unwrap_or_default();
         if at.branch.as_deref().is_some_and(|b| is_native_branch(b, input.native)) || at.pr.is_some_and(|n| input.native.prs.contains(&n)) {
             continue;
@@ -1061,6 +1068,14 @@ pub fn adoption_brief(d: &ThreadDetail) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_commit_of_threadlines_own_record_is_not_collected_work() {
+        assert!(commit("m1", &["a"], "Draft the domain map", 1, &["threadline/domains.json", "threadline/map-changelog.md"]).is_own_record());
+        assert!(!commit("m2", &["a"], "Add the map and a screen", 1, &["threadline/map.json", "app/orders/models.py"]).is_own_record());
+        assert!(!commit("m3", &["a", "b"], "Merge", 1, &["threadline/map.json"]).is_own_record());
+        assert!(!commit("m4", &["a"], "Empty", 1, &[]).is_own_record());
+    }
 
     fn commit(sha: &str, parents: &[&str], subject: &str, at: i64, files: &[&str]) -> CommitInfo {
         CommitInfo { sha: sha.into(), parents: parents.iter().map(|p| p.to_string()).collect(), subject: subject.into(), body: String::new(), author: "Mina".into(), at_ms: at, files: files.iter().map(|f| f.to_string()).collect() }

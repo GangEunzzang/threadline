@@ -89,7 +89,7 @@ jobs:
       - name: Tests, which also write the TypeScript types again
         run: |
           find packages/api-client/src/generated -type f -delete
-          cargo test --workspace --exclude threadline-desktop
+          cargo test --workspace --exclude threadline-desktop --no-fail-fast
       - name: Generated TypeScript types are up to date
         run: |
           git add -N packages/api-client/src/generated
@@ -110,7 +110,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: mkdir -p apps/desktop/dist
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo test --workspace --no-fail-fast
 
   # The service also runs on Linux SSH hosts; it must keep building as a static binary there.
   linux-daemon:
@@ -214,6 +214,7 @@ jobs:
   e2e:
     needs: [changes, e2e-daemon]
     if: needs.changes.outputs.e2e == 'true'
+    name: e2e (${{ matrix.shard }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

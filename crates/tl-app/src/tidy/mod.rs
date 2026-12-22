@@ -60,9 +60,9 @@ impl App {
         self.tidy_view()
     }
 
-    /// Starts a run by itself when the map or docs index changed since the last one looked, if docs keep themselves here.
+    /// Starts a run by itself when the map or docs index changed since the last one looked, if the team asked for that in setup.
     pub(crate) fn tidy_soon(&self, map: &FeatureMap, docs: &[DocEntry]) {
-        if !self.repo_config().ok().flatten().is_some_and(|c| c.docs_auto()) || self.inner.tidying.lock().map_or(true, |r| *r) {
+        if !self.repo_config().ok().flatten().is_some_and(|c| c.tidy_auto) || self.inner.tidying.lock().map_or(true, |r| *r) {
             return;
         }
         let domains = self.domain_map();

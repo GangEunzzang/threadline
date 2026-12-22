@@ -1,8 +1,8 @@
 {
   "inline-style": 0,
-  "journey-fixed-sleep": 26,
-  "journey-raised-timeout": 24,
-  "journey-hand-rolled-poll": 3,
+  "journey-fixed-sleep": 46,
+  "journey-raised-timeout": 29,
+  "journey-hand-rolled-poll": 4,
   "journey-unbounded-loop": 0,
   "journey-skip-without-reason": 0,
   "unit-test-skip": 0,

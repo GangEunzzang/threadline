@@ -6,7 +6,7 @@ import type { RefPage } from "./RefPage";
  */
 export type GeneratedPage = { page: RefPage, path: string, 
 /**
- * Where it was read from, such as `openapi.yaml` or `FastAPI routers`.
+ * Where it was read from, such as `openapi.yaml` or `FastAPI routes`.
  */
 source: string, 
 /**

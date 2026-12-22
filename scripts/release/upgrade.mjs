@@ -60,7 +60,7 @@ export async function snapshot(client, { shop, pocket }) {
  * Values a newer build may state differently without anything being lost. Each is a path pattern with its reason;
  * `*` stands for one key or index.
  */
-export const DERIVED = [];
+export const DERIVED = [["repos.*.automations.*.next_ms", "worked out from the schedule in the machine's time zone, not stored"]];
 
 const matches = (pattern, path) => {
   const p = pattern.split(".");

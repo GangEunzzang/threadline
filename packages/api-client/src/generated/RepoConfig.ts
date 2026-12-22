@@ -57,6 +57,11 @@ design_guides?: Array<string>,
  */
 docs_drafts?: boolean | null, 
 /**
+ * Look for clean-ups of the map and docs by itself when they change (one read-only agent run each time). Off unless the team turns it on;
+ * **Tidy** asks for the same run by hand.
+ */
+tidy_auto?: boolean, 
+/**
  * After the agent builds, run the journeys of the screens the feature changed. On unless the team turns it off.
  */
 auto_runs?: boolean | null, 
