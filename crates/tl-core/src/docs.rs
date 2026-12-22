@@ -148,6 +148,9 @@ pub struct DocsView {
     /// Docs with paragraphs pinned to code, or that name code they could be pinned to.
     #[serde(default)]
     pub pins: Vec<crate::doc_pins::DocPins>,
+    /// The wiki: an overview, a tour and a page per area, written from the code's structure.
+    #[serde(default)]
+    pub wiki: Vec<crate::wiki::WikiPageView>,
     /// The code is being read for the reference pages.
     #[serde(default)]
     pub reading_code: bool,

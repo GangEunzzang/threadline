@@ -127,7 +127,7 @@ pub const START: &str = "<!-- threadline:generated:start · edits between these 
 pub const END: &str = "<!-- threadline:generated:end -->";
 
 pub fn is_generated_path(path: &str) -> bool {
-    path.strip_prefix(DIR).is_some_and(|r| r.starts_with('/') && crate::docs::is_markdown(r))
+    path.strip_prefix(DIR).is_some_and(|r| r.starts_with('/') && crate::docs::is_markdown(r)) || crate::wiki::is_wiki_path(path)
 }
 
 /// A page the code can generate.

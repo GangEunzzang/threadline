@@ -386,6 +386,8 @@ export type { PartScore } from "./generated/PartScore";
 export type { Purpose } from "./generated/Purpose";
 export type { ScorePart } from "./generated/ScorePart";
 export type { GeneratedPage } from "./generated/GeneratedPage";
+export type { WikiKind } from "./generated/WikiKind";
+export type { WikiPageView } from "./generated/WikiPageView";
 export type { RefPage } from "./generated/RefPage";
 export type { DocCheckReport } from "./generated/DocCheckReport";
 export type { DocFinding } from "./generated/DocFinding";

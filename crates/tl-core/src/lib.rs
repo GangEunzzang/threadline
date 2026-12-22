@@ -84,6 +84,7 @@ pub mod say;
 pub use say::Say;
 pub mod usage;
 pub mod visual;
+pub mod wiki;
 pub mod orchestration;
 pub mod mailbox;
 pub mod ping;

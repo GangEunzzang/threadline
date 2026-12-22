@@ -410,4 +410,116 @@ export default {
       await t.see(about().getByText("Pinned to code"));
     });
   },
+
+  "An automatic wiki": async (t) => {
+    const tab = () => t.page.getByRole("tab", { name: "Wiki" });
+    const page = (name) => t.page.getByRole("button", { name, exact: true });
+    const wikiFile = (name) => join(t.repo, "threadline/wiki", name);
+    await t.step("Orders API → Docs → Wiki", async () => {
+      await t.open(t.fixture("api"), { name: "docs" });
+      await t.see(tab(), 30_000);
+      await t.tap(tab());
+      await t.see(t.page.getByRole("region", { name: "Start here" }).getByRole("button", { name: /architecture$/ }));
+      await t.see(page("Tour of the code"));
+      await t.see(page("Orders"));
+      await t.see(page("Customers"));
+    });
+    await t.step("The architecture overview", async () => {
+      await t.tap(t.page.getByRole("button", { name: /architecture$/ }));
+      await t.see(t.page.getByRole("heading", { name: "How the areas depend on each other" }));
+      await t.see(t.page.getByRole("img", { name: "Diagram" }).first(), 20_000);
+      await t.see(t.page.getByRole("cell", { name: /FastAPI/ }));
+      await t.see(t.page.getByText("Generated", { exact: true }).first());
+    });
+    await t.step("An area page from the code", async () => {
+      await t.tap(page("Orders"));
+      await t.see(t.page.getByRole("heading", { name: "Entry points" }));
+      await t.see(t.page.getByRole("cell", { name: "POST /orders", exact: true }));
+      await t.see(t.page.getByRole("heading", { name: "Main flow" }));
+      await t.see(t.page.getByRole("heading", { name: "Data it owns" }));
+      await t.see(t.page.getByRole("heading", { name: "How it talks to other areas" }));
+      await t.see(t.page.getByRole("img", { name: "Diagram" }).first(), 20_000);
+      await t.see(t.page.getByRole("link", { name: "tests/orders/test_service.py" }));
+      const broken = (await t.rpc("docs.get", { repo: t.repo })).score.broken.filter((b) => b.doc.startsWith("threadline/wiki/"));
+      if (broken.length) throw new Error(`the wiki links nowhere: ${JSON.stringify(broken)}`);
+    });
+    await t.step("A code link opens the code at its line", async () => {
+      await t.tap(t.page.getByRole("link", { name: /^app\/orders\/router\.py:\d+$/ }).first());
+      await t.see(t.page.getByRole("region", { name: "Source: app/orders/router.py" }));
+      await t.tap(t.page.getByRole("button", { name: "Close the code" }));
+    });
+    await t.step("The tour orders the reading", async () => {
+      await t.tap(page("Tour of the code"));
+      await t.see("Start with the README.");
+      const text = readFileSync(wikiFile("tour.md"), "utf8");
+      if (!/1\. \*\*Start with the README\.\*\*[\s\S]*2\. \*\*See the whole picture\.\*\*[\s\S]*\[Orders\]\(orders\.md\)/.test(text)) throw new Error(`the tour is out of order:\n${text}`);
+    });
+    const prose = "## What it is\n\nOrders keeps the orders customers place and answers questions about them.\n\n## Main flows\n\nListing orders filters the stored orders by status in `app/orders/service.py:12-13`.";
+    await t.step("Draft the text with the agent and review it", async () => {
+      const reply = docsBlock([{ path: "threadline/wiki/orders.md", reason: "What Orders is for and how listing works", content: prose }]);
+      t.scenario([{ mode: "plan", match: "Write the prose of the wiki page", text: reply, result: reply }]);
+      await t.tap(page("Orders"));
+      await t.see(t.page.getByRole("region", { name: "Tables and diagrams only so far" }));
+      await t.tap(t.page.getByRole("button", { name: "Draft the text" }));
+      await t.see(t.page.getByRole("button", { name: /threadline\/wiki\/orders\.md/ }).first(), 30_000);
+      if (readFileSync(wikiFile("orders.md"), "utf8").includes("Orders keeps the orders")) throw new Error("the draft was saved before it was reviewed");
+      const prompt = t.calls("claude").map((c) => c.prompt ?? "").find((p) => p.includes("Write the prose of the wiki page")) ?? "";
+      if (!prompt.includes("POST /orders") || !prompt.includes("path/to/file.ext:first-last")) throw new Error("the agent didn't get the page's structure");
+      await t.tap(t.page.getByRole("button", { name: /threadline\/wiki\/orders\.md/ }).first());
+      await t.see("Orders keeps the orders customers place");
+      await t.tap(t.page.getByRole("button", { name: "Accept", exact: true }));
+      await t.see("Saved to the wiki.");
+      await t.until(() => readFileSync(wikiFile("orders.md"), "utf8").includes("threadline:prose:start"), { what: "the prose in the page" });
+    });
+    await t.step("The code moves: the page follows, the text and hand edits stay", async () => {
+      const file = wikiFile("orders.md");
+      writeFileSync(file, readFileSync(file, "utf8") + "\n## Notes from the team\n\nAsk before changing refunds.\n");
+      const router = join(t.repo, "app/orders/router.py");
+      writeFileSync(router, readFileSync(router, "utf8") + '\n\n@router.delete("/{order_id}", status_code=204)\ndef cancel_order(order_id: int) -> None:\n    """Cancel an open order."""\n');
+      git(t.repo, "commit", "-qam", "Cancel orders");
+      await t.until(() => (t.rpc("docs.get", { repo: t.repo }), readFileSync(file, "utf8").includes("DELETE /orders/{order_id}")), { what: "the page regenerated", timeout: 30_000 });
+      const text = readFileSync(file, "utf8");
+      if (!text.includes("Orders keeps the orders customers place") || !text.includes("Ask before changing refunds.")) throw new Error("regenerating dropped what people wrote");
+      await t.page.reload();
+      await t.tap(tab());
+      await t.tap(page("Orders"));
+      await t.see(t.page.getByRole("cell", { name: "DELETE /orders/{order_id}", exact: true }), 15_000);
+      await t.see("Ask before changing refunds.");
+    });
+    await t.step("Text about code that changed is flagged", async () => {
+      await t.until(() => JSON.parse(readFileSync(join(t.repo, "threadline/docs.json"), "utf8")).docs.some((d) => d.path === "threadline/wiki/orders.md" && d.pins?.length > 0), { what: "the prose pinned to the code it names", timeout: 20_000 });
+      const service = join(t.repo, "app/orders/service.py");
+      writeFileSync(service, readFileSync(service, "utf8").replace("return [o for o in ORDERS if status is None or o.status == status]", "return [o for o in ORDERS if status is None or o.status == status.lower()]"));
+      git(t.repo, "commit", "-qam", "Match the status in any case");
+      await t.page.reload();
+      await t.see(t.page.getByRole("button", { name: "1 paragraph out of date" }), 30_000);
+      await t.tap(tab());
+      await t.tap(t.page.getByRole("button", { name: /^Orders/ }).first());
+      await t.see(t.page.getByRole("region", { name: "The code this paragraph describes changed" }), 20_000);
+    });
+    await t.step("A gap opened from the health view drafts the area's page", async () => {
+      const reply = docsBlock([{ path: "threadline/wiki/health.md", reason: "What Health is for", content: "## What it is\n\nHealth answers whether the service is up." }]);
+      t.scenario([{ mode: "plan", match: "Write the prose of the wiki page", text: reply, result: reply }]);
+      await t.tap(t.page.getByRole("button", { name: /^Docs health \d+ of 100/ }));
+      const row = t.page.getByRole("region", { name: "Gaps" }).getByRole("listitem", { name: /^Health: / });
+      await t.tap(row.getByRole("button", { name: "Draft this" }).first());
+      await t.see(t.page.getByRole("button", { name: /threadline\/wiki\/health\.md/ }).first(), 30_000);
+    });
+    await t.step("A shop with screens and a sparse app get one too", async () => {
+      for (const [name, area] of [["shop", "Shop"], ["pocket", "Missions"]]) {
+        await t.open(t.fixture(name), { name: "docs" });
+        await t.see(tab(), 30_000);
+        await t.tap(tab());
+        await t.tap(page(area));
+        await t.see(t.page.getByRole("heading", { name: "Entry points" }));
+        await t.see(t.page.getByRole("heading", { name: "How it talks to other areas" }));
+      }
+    });
+    await t.step("Dark", async () => {
+      await t.theme("dark");
+      await t.tap(tab());
+      await t.tap(t.page.getByRole("button", { name: /architecture$/ }));
+      await t.see(t.page.getByRole("heading", { name: "Areas", exact: true }));
+    });
+  },
 };

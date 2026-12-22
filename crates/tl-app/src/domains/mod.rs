@@ -538,6 +538,24 @@ impl App {
         self.assembled().map(|f| f.map.clone()).unwrap_or_default()
     }
 
+    /// The domains as read at the current commit: a reading that is due is started, and one going is waited for.
+    pub(crate) fn domains_at_head(&self) -> Option<Arc<Assembled>> {
+        if self.domain_scan().is_none() {
+            self.start_domain_scan(None);
+        } else {
+            self.follow_domains();
+        }
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(90);
+        while self.domains_cache(|c| c.scanning) == Some(true) && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        self.assembled()
+    }
+
+    pub(crate) fn domain_frameworks(&self) -> Vec<String> {
+        self.domain_scan().map(|s| s.frameworks.clone()).unwrap_or_default()
+    }
+
     pub(crate) fn domain_details(&self) -> Option<Arc<Assembled>> {
         self.assembled()
     }

@@ -9,7 +9,8 @@ import { ago } from "../../../shared/time";
 import { useDomain, useDomainActions, useDomains } from "./api";
 import { domainText } from "./domainText";
 import styles from "./Domains.module.css";
-import { EndpointPanel, Source } from "./EndpointPanel";
+import { Source } from "../../../entities/source";
+import { EndpointPanel } from "./EndpointPanel";
 import { coverage } from "./model";
 import { Relations } from "./Relations";
 

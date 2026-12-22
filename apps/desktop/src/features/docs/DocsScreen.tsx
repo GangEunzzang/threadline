@@ -7,6 +7,7 @@ import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { RulesHere } from "../../entities/rule";
+import { Source } from "../../entities/source";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useSetupDialog } from "../../shared/setupDialog";
 import { useDoc, useDocActions, useDocCheck, useDocs, useDocSearch } from "./api";
@@ -17,7 +18,7 @@ import { DocMarkdown, type DocContext } from "./DocMarkdown";
 import { DocsHealth } from "./DocsHealth";
 import { DocsNav, type NavMode } from "./DocsNav";
 import { useKindLabel } from "./kinds";
-import { band, byKind, byPurpose, changeKey, docBody, filterDocs, openChanges, withTitle, type DocFilter } from "./model";
+import { band, byKind, byPurpose, changeKey, docBody, filterDocs, isWikiPath, openChanges, withTitle, type DocFilter } from "./model";
 import { usePurposeLabel } from "./purposes";
 import styles from "./Docs.module.css";
 
@@ -25,6 +26,7 @@ const text: Dict<
   | "docs" | "search" | "searchLabel" | "clear" | "setup" | "reload" | "loadFailed" | "loadFailedTitle" | "pick" | "missing" | "accepted" | "open" | "dismissed" | "undo" | "otherChanges" | "change"
   | "startTitle" | "startHelp" | "startDraft" | "startSetup" | "health" | "total" | "totalOne" | "dupesOne" | "stale" | "unsorted" | "dupes" | "uncovered" | "metaHidden" | "metaShown" | "showAll"
   | "pinsStale" | "pinsStaleOne" | "generatedTag" | "generatedTagHelp" | "score" | "scoreLabel" | "part_coverage" | "part_freshness" | "part_links" | "part_duplicates" | "part_orphans" | "byPurpose"
+  | "wikiSaved" | "wikiTitle" | "wikiBody" | "wikiBodyTour" | "wikiDraft" | "wikiRedraft" | "wikiDrafting" | "byWiki" | "closePeek"
   | "modes" | "byType" | "bySite" | "byFolder" | "staleTitle" | "staleBody" | "staleBodyOne" | "staleBodyLater" | "draftUpdate" | "markReviewed" | "updating" | "stop" | "dupOf" | "openDup" | "inRules" | "andMore" | "sortAgent" | "sorting" | "starterReady" | "starterReadyBody" | "starterReadyBodyOne" | "starterDrafting" | "starterDraftingBody"
 > = {
   en: {
@@ -39,6 +41,7 @@ const text: Dict<
     pick: "Pick a doc on the left.",
     missing: "{path} isn’t in the repository yet.",
     accepted: "Added to {id} · {title}. Ship it from there.",
+    wikiSaved: "Saved to the wiki.",
     open: "Open {id}",
     dismissed: "Dismissed the change to {path}.",
     undo: "Undo",
@@ -75,6 +78,14 @@ const text: Dict<
     byType: "Type",
     bySite: "Site",
     byFolder: "Folders",
+    byWiki: "Wiki",
+    wikiTitle: "Tables and diagrams only so far",
+    wikiBody: "This page is written from the code and kept current. An agent can draft the text above it: what this part is for and how it works. You review the draft before it’s saved.",
+    wikiBodyTour: "This reading path comes from how the areas depend on each other. An agent can draft a short welcome above it. You review the draft before it’s saved.",
+    wikiDraft: "Draft the text",
+    wikiRedraft: "Draft the text again",
+    wikiDrafting: "Drafting the text…",
+    closePeek: "Close the code",
     staleTitle: "May be out of date",
     staleBody: "{files} files it points at changed in {commits} commits since it was last edited.",
     staleBodyOne: "A file it points at changed in {commits} commits since it was last edited.",
@@ -107,6 +118,7 @@ const text: Dict<
     pick: "왼쪽에서 문서를 골라 주세요.",
     missing: "{path} 문서는 아직 저장소에 없어요.",
     accepted: "{id} · {title}에 넣었어요. 거기서 출시해 주세요.",
+    wikiSaved: "위키에 저장했어요.",
     open: "{id} 열기",
     dismissed: "{path} 변경을 닫았어요.",
     undo: "되돌리기",
@@ -143,6 +155,14 @@ const text: Dict<
     byType: "종류",
     bySite: "사이트",
     byFolder: "폴더",
+    byWiki: "위키",
+    wikiTitle: "아직 표와 그림만 있어요",
+    wikiBody: "이 문서는 코드에서 만들고 계속 맞춰요. 에이전트가 그 위에 글을 쓸 수 있어요. 이 부분이 무엇을 하고 어떻게 동작하는지요. 저장하기 전에 확인해요.",
+    wikiBodyTour: "이 읽는 순서는 영역끼리 기대는 관계에서 나와요. 에이전트가 그 위에 짧은 안내를 쓸 수 있어요. 저장하기 전에 확인해요.",
+    wikiDraft: "글 만들기",
+    wikiRedraft: "글 다시 만들기",
+    wikiDrafting: "글을 만드는 중…",
+    closePeek: "코드 닫기",
     staleTitle: "오래됐을 수 있음",
     staleBody: "마지막 수정 뒤 이 문서가 가리키는 파일 {files}개가 커밋 {commits}개에서 바뀌었어요.",
     staleBodyOne: "마지막 수정 뒤 이 문서가 가리키는 파일이 커밋 {commits}개에서 바뀌었어요.",
@@ -275,6 +295,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
   const [picked, setPicked] = useState<string | null>(null);
   const [accepted, setAccepted] = useState<FeatureView | null>(null);
   const [undo, setUndo] = useState<PendingDocChange | null>(null);
+  const [savedWiki, setSavedWiki] = useState(false);
   const [mode, setModeState] = useState<NavMode>(() => (localStorage.getItem(MODE) as NavMode | null) ?? "type");
   const [showMeta, setShowMeta] = useState(() => localStorage.getItem(META) === "1");
   const [filter, setFilter] = useState<DocFilter>("all");
@@ -285,6 +306,8 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
 
   const all = useMemo(() => docs.data?.docs ?? [], [docs.data]);
   const site = docs.data?.site ?? null;
+  const wiki = useMemo(() => docs.data?.wiki ?? [], [docs.data]);
+  const [peek, setPeek] = useState<{ path: string; line: number } | null>(null);
   const health = docs.data?.health;
   const pending = useMemo(() => openChanges(docs.data?.pending ?? []), [docs.data]);
   const drafts = docs.data?.drafts ?? [];
@@ -294,7 +317,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
   const purposes = useMemo(() => byPurpose(visible), [visible]);
   const score = docs.data?.score ?? null;
   const showHealth = view === "health" && !!score;
-  const navMode: NavMode = mode === "site" && !site ? "type" : mode;
+  const navMode: NavMode = (mode === "site" && !site) || (mode === "wiki" && wiki.length === 0) ? "type" : mode;
   const setMode = (m: NavMode) => {
     localStorage.setItem(MODE, m);
     setModeState(m);
@@ -316,6 +339,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
   const entry = all.find((d) => d.path === path) ?? null;
   const title = entry?.title ?? path ?? "";
   const dup = entry?.dup_of ? all.find((d) => d.path === entry.dup_of) : null;
+  const wikiPage = wiki.find((p) => p.path === path) ?? null;
   const updating = drafts.find((d) => d.doc === path && d.state === "drafting") ?? null;
   const docPins = docs.data?.pins.find((p) => p.path === path);
   const staleParagraphs = all.reduce((n, d) => n + d.stale_pins, 0);
@@ -326,6 +350,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
     (next: string, needle?: string) => {
       setMark(needle ? { path: next, query: needle } : null);
       setAnchor(null);
+      setPeek(null);
       setPicked(null);
       if (next !== path || view) go({ name: "docs", path: next });
     },
@@ -351,6 +376,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
         setAnchor(a);
       },
       scrollTo,
+      openFile: (p, line) => setPeek({ path: p, line }),
     }),
     [repo.path, path, open, scrollTo],
   );
@@ -411,8 +437,8 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
       {tidying && <TidyReview repo={repo.path} from="docs" onClose={() => setTidying(false)} />}
     </>
   );
-  const error = actions.pin.error ?? actions.regenerate.error ?? actions.gap.error ?? draft.error ?? stop.error ?? search.error ?? actions.file.error ?? actions.reviewed.error ?? actions.update.error ?? actions.start.error ?? actions.sort.error ?? dismiss.error ?? restore.error;
-  const clearErrors = () => [actions.pin, actions.regenerate, actions.gap, draft, stop, actions.file, actions.reviewed, actions.update, actions.start, actions.sort, dismiss, restore].forEach((m) => m.reset());
+  const error = actions.wikiDraft.error ?? actions.pin.error ?? actions.regenerate.error ?? actions.gap.error ?? draft.error ?? stop.error ?? search.error ?? actions.file.error ?? actions.reviewed.error ?? actions.update.error ?? actions.start.error ?? actions.sort.error ?? dismiss.error ?? restore.error;
+  const clearErrors = () => [actions.wikiDraft, actions.pin, actions.regenerate, actions.gap, draft, stop, actions.file, actions.reviewed, actions.update, actions.start, actions.sort, dismiss, restore].forEach((m) => m.reset());
 
   if (docs.isLoading) {
     return (
@@ -603,7 +629,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
             </div>
             {!query.trim() && (
               <div className={styles.seg} role="tablist" aria-label={t("modes")}>
-                {([["type", t("byType")], ["purpose", t("byPurpose")], ...(site ? [["site", t("bySite")]] : []), ["folders", t("byFolder")]] as [NavMode, string][]).map(([m, l]) => (
+                {([["type", t("byType")], ["purpose", t("byPurpose")], ...(site ? [["site", t("bySite")]] : []), ["folders", t("byFolder")], ...(wiki.length > 0 ? [["wiki", t("byWiki")]] : [])] as [NavMode, string][]).map(([m, l]) => (
                   <button key={m} role="tab" aria-selected={navMode === m} className={styles.segItem} title={m === "site" && site ? `${site.tool} · ${site.config}` : undefined} onClick={() => setMode(m)}>
                     {l}
                   </button>
@@ -622,6 +648,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
               purposeLabel={(k) => purposeLabel(k)}
               purposeHelp={(k) => purposeLabel.help(k)}
               site={site}
+              wiki={wiki}
               docs={visible}
               kindLabel={(k) => kindLabel(k)}
               selected={showHealth ? null : path}
@@ -656,8 +683,8 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
               <article ref={articleRef} className={styles.article} aria-label={title}>
                 {accepted && (
                   <div className={styles.banner} role="status">
-                    <span className={styles.bannerText}>{t("accepted", { id: accepted.id, title: accepted.title })}</span>
-                    <Button onClick={() => go({ name: "feature", id: accepted.id })}>{t("open", { id: accepted.id })}</Button>
+                    <span className={styles.bannerText}>{savedWiki ? t("wikiSaved") : t("accepted", { id: accepted.id, title: accepted.title })}</span>
+                    {!savedWiki && <Button onClick={() => go({ name: "feature", id: accepted.id })}>{t("open", { id: accepted.id })}</Button>}
                     <button className={styles.clear} aria-label={t("clear")} onClick={() => setAccepted(null)}>
                       <Icon name="x" size={12} />
                     </button>
@@ -674,6 +701,11 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
                         {t("generatedTag")}
                       </span>
                     )}
+                    {wikiPage?.has_prose && !wikiPage.drafting && !change && (
+                      <Button kind="ghost" icon={<Icon name="rotate" size={14} />} disabled={actions.wikiDraft.isPending} onClick={() => actions.wikiDraft.mutate(wikiPage.path)}>
+                        {t("wikiRedraft")}
+                      </Button>
+                    )}
                     {entry?.kind === "agent" && (
                       <Button kind="ghost" icon={<Icon name="rules" size={14} />} onClick={() => go({ name: "rules", file: entry.path })}>
                         {t("inRules")}
@@ -682,6 +714,31 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
                   </div>
                 )}
                 {entry && !change && <StaleCard doc={entry} drafting={updating} busy={actions.update.isPending || actions.reviewed.isPending} onUpdate={() => actions.update.mutate(entry.path)} onReviewed={() => actions.reviewed.mutate(entry.path)} onStop={() => updating && stop.mutate(updating.feature)} />}
+                {wikiPage && !wikiPage.by_hand && !change && (!wikiPage.has_prose || wikiPage.drafting) && (
+                  <section className={styles.callout} aria-label={t("wikiTitle")}>
+                    <span className={styles.calloutIcon} aria-hidden>
+                      <Icon name="docs" size={14} />
+                    </span>
+                    <div className={styles.calloutText}>
+                      <span className={styles.calloutTitle}>{t("wikiTitle")}</span>
+                      <span className={styles.calloutBody}>{t(wikiPage.kind === "tour" ? "wikiBodyTour" : "wikiBody")}</span>
+                    </div>
+                    <div className={styles.calloutActions}>
+                      {wikiPage.drafting ? (
+                        <>
+                          <span className={styles.working}>{t("wikiDrafting")}</span>
+                          <Button kind="ghost" onClick={() => updating && stop.mutate(updating.feature)}>
+                            {t("stop")}
+                          </Button>
+                        </>
+                      ) : (
+                        <Button kind="primary" disabled={actions.wikiDraft.isPending} onClick={() => actions.wikiDraft.mutate(wikiPage.path)}>
+                          {t("wikiDraft")}
+                        </Button>
+                      )}
+                    </div>
+                  </section>
+                )}
                 {dup && !change && (
                   <Notice tone="info" action={<Button kind="ghost" onClick={() => open(dup.path)}>{t("openDup")}</Button>}>
                     {t("dupOf", { title: dup.title })}
@@ -708,6 +765,8 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
                     ctx={ctx}
                     onAccepted={(f) => {
                       setAccepted(f);
+                      setSavedWiki(isWikiPath(change.change.path));
+                      void docs.refetch();
                       setUndo(null);
                     }}
                     onDismissed={onDismissed}
@@ -723,6 +782,14 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
                       ))}
                     </div>
                   )
+                )}
+                {peek && (
+                  <div className={styles.peek}>
+                    <button className={styles.peekClose} aria-label={t("closePeek")} onClick={() => setPeek(null)}>
+                      <Icon name="x" size={12} />
+                    </button>
+                    <Source repo={repo.path} path={peek.path} line={peek.line} />
+                  </div>
                 )}
               </article>
               {entry && !change && (

@@ -439,6 +439,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DocsCheck { repo } => json(repos.get(&repo)?.check_docs().map_err(e)?),
         Request::DocsCheckFeature { repo, id } => json(repos.get(&repo)?.check_feature_docs(&id).map_err(e)?),
         Request::DocsRegenerate { repo } => json(repos.get(&repo)?.regenerate_reference().map_err(e)?),
+        Request::DocsWikiDraft { repo, path } => json(repos.get(&repo)?.draft_wiki(&path).map_err(e)?),
         Request::DocsGap { repo, area, need } => json(repos.get(&repo)?.draft_gap(&area, need).map_err(e)?),
         Request::DocsReviewed { repo, path } => json(repos.get(&repo)?.mark_doc_reviewed(&path).map_err(e)?),
         Request::DocsUpdate { repo, path } => json(repos.get(&repo)?.update_doc(&path).map_err(e)?),

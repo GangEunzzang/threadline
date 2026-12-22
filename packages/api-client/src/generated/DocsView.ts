@@ -9,6 +9,7 @@ import type { DocsScore } from "./DocsScore";
 import type { GeneratedPage } from "./GeneratedPage";
 import type { PendingDocChange } from "./PendingDocChange";
 import type { SiteNav } from "./SiteNav";
+import type { WikiPageView } from "./WikiPageView";
 
 export type DocsView = { docs: Array<DocEntry>, pending: Array<PendingDocChange>, drafts: Array<DocDraft>, 
 /**
@@ -35,6 +36,10 @@ generated: Array<GeneratedPage>,
  * Docs with paragraphs pinned to code, or that name code they could be pinned to.
  */
 pins: Array<DocPins>, 
+/**
+ * The wiki: an overview, a tour and a page per area, written from the code's structure.
+ */
+wiki: Array<WikiPageView>, 
 /**
  * The code is being read for the reference pages.
  */

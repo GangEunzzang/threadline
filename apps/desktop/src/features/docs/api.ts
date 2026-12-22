@@ -47,6 +47,10 @@ export function useDocActions(repo: string) {
         put(v);
         void client.invalidateQueries({ queryKey: ["doc", repo] });
       } }),
+    wikiDraft: useMutation({ mutationFn: (path: string) => call("docs.wiki_draft", { repo, path }), onSuccess: (v) => {
+        put(v);
+        void client.invalidateQueries({ queryKey: keys.features(repo) });
+      } }),
     gap: useMutation({ mutationFn: ({ area, need }: { area: string; need: GapKind }) => call("docs.gap", { repo, area, need }), onSuccess: (v) => {
         put(v);
         void client.invalidateQueries({ queryKey: keys.features(repo) });

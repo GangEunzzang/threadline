@@ -1,13 +1,13 @@
-import type { DocDraft, DocEntry, DocHit, DocSource, DocsReady, FeatureId, NavItem, PendingDocChange, SiteNav } from "@threadline/api-client";
+import type { DocDraft, DocEntry, DocHit, DocSource, DocsReady, FeatureId, NavItem, PendingDocChange, SiteNav, WikiPageView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
-import { buildTree, changeKey, draftArea, navPaths, type KindGroup, type PurposeGroup, type TreeNode } from "./model";
+import { buildTree, changeKey, draftArea, isWikiPath, navPaths, wikiGroups, wikiName, type KindGroup, type PurposeGroup, type TreeNode } from "./model";
 import styles from "./Docs.module.css";
 
 const text: Dict<
   | "manual" | "manualLabel" | "draft" | "review" | "from" | "drafting" | "failed" | "stopped" | "nothing" | "stop" | "again" | "noResults" | "results" | "titleMatch" | "newDoc"
-  | "areaDrafting" | "areaFailed" | "updating" | "updateFailed" | "readyDocs" | "readyDocsOne" | "starting" | "startFailed" | "noArea" | "notInSite" | "stale" | "collapse" | "expand" | "nothingFiltered" | "rulesLink"
+  | "areaDrafting" | "areaFailed" | "updating" | "updateFailed" | "readyDocs" | "readyDocsOne" | "starting" | "startFailed" | "noArea" | "notInSite" | "stale" | "collapse" | "expand" | "nothingFiltered" | "rulesLink" | "wikiStart" | "wikiAreas" | "wikiDrafting" | "wikiFailed" | "wikiNoText" | "wikiEmpty"
 > = {
   en: {
     manual: "Draft from a shipped feature",
@@ -40,6 +40,12 @@ const text: Dict<
     collapse: "Collapse {name}",
     expand: "Expand {name}",
     nothingFiltered: "No docs here.",
+    wikiStart: "Start here",
+    wikiAreas: "Areas",
+    wikiDrafting: "Drafting the text of {path}…",
+    wikiFailed: "Couldn’t draft the text of {path}",
+    wikiNoText: "Tables and diagrams only; no text yet",
+    wikiEmpty: "The wiki is written after the code is read. It appears here in a moment.",
   },
   ko: {
     manual: "출시한 기능에서 만들기",
@@ -72,10 +78,16 @@ const text: Dict<
     collapse: "{name} 접기",
     expand: "{name} 펼치기",
     nothingFiltered: "해당 문서 없음",
+    wikiStart: "여기서 시작",
+    wikiAreas: "영역",
+    wikiDrafting: "{path} 글을 만드는 중…",
+    wikiFailed: "{path} 글을 만들지 못했어요",
+    wikiNoText: "표와 그림만 있고 글은 아직 없어요",
+    wikiEmpty: "코드를 읽은 뒤 위키를 써요. 곧 여기에 나와요.",
   },
 };
 
-export type NavMode = "type" | "purpose" | "site" | "folders";
+export type NavMode = "type" | "purpose" | "site" | "folders" | "wiki";
 
 const COLLAPSED = "threadline.docs.collapsed";
 
@@ -194,6 +206,48 @@ function FolderItems({ nodes, depth, selected, onOpen, open }: { nodes: TreeNode
   );
 }
 
+function WikiNav({ wiki, byPath, selected, onOpen, open }: { wiki: WikiPageView[]; byPath: Map<string, DocEntry>; selected: string | null; onOpen: (path: string) => void; open: ReturnType<typeof useCollapsed> }) {
+  const t = useT(text);
+  if (wiki.length === 0) return <p className={styles.muted}>{t("wikiEmpty")}</p>;
+  const row = (p: WikiPageView) => (
+    <li key={p.path}>
+      <button className={`${styles.docItem} ${selected === p.path ? styles.docOn : ""}`} data-depth={0} title={p.has_prose ? p.path : t("wikiNoText")} aria-current={selected === p.path} onClick={() => onOpen(p.path)}>
+        <Icon name={p.kind === "tour" ? "play" : p.kind === "overview" ? "stack" : "docs"} size={14} />
+        <span className={styles.ellipsis}>{p.title}</span>
+        {(byPath.get(p.path)?.stale_pins ?? 0) > 0 && (
+          <span className={styles.staleDot} title={t("stale")}>
+            <span className={styles.srOnly}>{t("stale")}</span>
+          </span>
+        )}
+      </button>
+    </li>
+  );
+  const { start, groups } = wikiGroups(wiki);
+  return (
+    <>
+      <section className={styles.navSection} aria-label={t("wikiStart")}>
+        <h2 className={styles.navTitle}>{t("wikiStart")}</h2>
+        <ul className={styles.tree}>{start.map(row)}</ul>
+      </section>
+      {groups.map((g) => {
+        const label = g.name || t("wikiAreas");
+        const key = `wiki:${g.name}`;
+        const id = `docs-wiki-${g.name || "areas"}`;
+        return (
+          <section key={g.name} className={styles.navSection} aria-label={label}>
+            <GroupHead id={id} label={label} count={g.pages.length} open={open.isOpen(key)} onToggle={() => open.toggle(key)} />
+            {open.isOpen(key) && (
+              <ul className={styles.tree} id={id}>
+                {g.pages.map(row)}
+              </ul>
+            )}
+          </section>
+        );
+      })}
+    </>
+  );
+}
+
 function ManualDraft({ sources, drafts, busy, onDraft }: { sources: DocSource[]; drafts: DocDraft[]; busy: FeatureId | null; onDraft: (id: FeatureId) => void }) {
   const t = useT(text);
   const [picked, setPicked] = useState<FeatureId | null>(null);
@@ -226,6 +280,7 @@ type Props = {
   purposeLabel: (k: PurposeGroup["key"]) => string;
   purposeHelp: (k: PurposeGroup["key"]) => string;
   site: SiteNav | null;
+  wiki: WikiPageView[];
   docs: DocEntry[];
   kindLabel: (k: KindGroup["key"]) => string;
   selected: string | null;
@@ -245,7 +300,7 @@ type Props = {
   onRules: () => void;
 };
 
-export function DocsNav({ mode, groups, purposes, purposeLabel, purposeHelp, site, docs, kindLabel, selected, pending, drafts, sources, known, hits, query, busy, onOpen, onStop, onDraft, onRetry, ready, onReady, onRules }: Props) {
+export function DocsNav({ mode, groups, purposes, purposeLabel, purposeHelp, site, wiki, docs, kindLabel, selected, pending, drafts, sources, known, hits, query, busy, onOpen, onStop, onDraft, onRetry, ready, onReady, onRules }: Props) {
   const t = useT(text);
   const open = useCollapsed();
   const draftLine = (d: DocDraft) => {
@@ -253,6 +308,7 @@ export function DocsNav({ mode, groups, purposes, purposeLabel, purposeHelp, sit
     if (d.doc === "") return d.state === "drafting" ? t("starting") : d.state === "failed" ? t("startFailed") : other;
     const area = draftArea(d.doc);
     if (area) return d.state === "drafting" ? t("areaDrafting", { area }) : d.state === "failed" ? t("areaFailed", { area }) : other;
+    if (d.doc && isWikiPath(d.doc)) return d.state === "drafting" ? t("wikiDrafting", { path: wikiName(d.doc) }) : d.state === "failed" ? t("wikiFailed", { path: wikiName(d.doc) }) : other;
     if (d.doc) return d.state === "drafting" ? t("updating", { path: d.doc }) : d.state === "failed" ? t("updateFailed", { path: d.doc }) : other;
     return d.state === "drafting" ? t("drafting", { id: d.feature }) : d.state === "failed" ? t("failed", { id: d.feature }) : other;
   };
@@ -333,7 +389,8 @@ export function DocsNav({ mode, groups, purposes, purposeLabel, purposeHelp, sit
         </section>
       )}
       <ManualDraft sources={sources} drafts={drafts} busy={busy} onDraft={onDraft} />
-      {docs.length === 0 && <p className={styles.muted}>{t("nothingFiltered")}</p>}
+      {docs.length === 0 && mode !== "wiki" && <p className={styles.muted}>{t("nothingFiltered")}</p>}
+      {mode === "wiki" && <WikiNav wiki={wiki} byPath={byPath} selected={selected} onOpen={(p) => onOpen(p)} open={open} />}
       {mode === "type" &&
         groups.map((g) => {
           const key = `kind:${g.key}`;

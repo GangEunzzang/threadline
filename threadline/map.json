@@ -2445,6 +2445,25 @@
               "pass_when": "The route the paragraph names is suggested as a pin to its handler; after the handler changes only that paragraph is flagged with the code diff, the strip counts it, docs check exits 1 with stale-pin in the terminal and over MCP and lists it in the health view; Draft rewrite starts one round with the old and new code; Still true clears it and the check exits 0; a feature changing the handler shows the stale paragraph in Docs check on its Ship step",
               "watch_out": "Pins live in threadline/docs.json; a paragraph edited after the code changed counts as checked again.",
               "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "An automatic wiki",
+              "steps": [
+                "Orders API → Docs → Wiki",
+                "The architecture overview",
+                "An area page from the code",
+                "A code link opens the code at its line",
+                "The tour orders the reading",
+                "Draft the text with the agent and review it",
+                "The code moves: the page follows, the text and hand edits stay",
+                "Text about code that changed is flagged",
+                "A gap opened from the health view drafts the area's page",
+                "A shop with screens and a sparse app get one too",
+                "Dark"
+              ],
+              "pass_when": "The Wiki tab lists an architecture overview, a tour and a page per domain or map area, each written from the code with Mermaid diagrams; a file link opens the code at its line; Draft the text runs one read-only agent round whose prose is only saved after Accept; a commit regenerates the tables while the prose and hand-written notes stay; prose naming code that changed is flagged as a paragraph out of date; Draft this on a missing overview drafts that area's wiki page",
+              "watch_out": "Pages live in threadline/wiki/ between generated markers; a page without markers is hand-written and left alone. Prose is pinned to the code it names only once the page is in threadline/docs.json",
+              "command": "node apps/desktop/e2e/run.mjs docs"
             }
           ]
         },
@@ -3526,8 +3545,8 @@
               "pass_when": "Each agent's skills are listed; the review shows every file and marks the script, which is copied and never run; a repository with two skills asks which one; the zip holds both skills",
               "watch_out": "The Git address is a local file:// repository; nothing reaches the network",
               "command": "node apps/desktop/e2e/run.mjs settings --journey \"Tools for agents: install and export skills\""
-              },
-              {
+            },
+            {
               "name": "Memory on This Mac with a report to copy",
               "steps": [
                 "Open a terminal on a pocket feature",
