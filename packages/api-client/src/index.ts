@@ -744,3 +744,6 @@ export type { LinearTeam } from "./generated/LinearTeam";
 export type { LinearTemplate } from "./generated/LinearTemplate";
 export type { LinearView } from "./generated/LinearView";
 export type { LinearWorkspace } from "./generated/LinearWorkspace";
+export type { LinearAuto } from "./generated/LinearAuto";
+export type { LinearAutoMove } from "./generated/LinearAutoMove";
+export type { LinearSignal } from "./generated/LinearSignal";

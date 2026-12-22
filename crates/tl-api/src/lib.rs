@@ -709,6 +709,9 @@ pub enum Request {
     /// Sets the teams whose issues the repository shows.
     #[serde(rename = "linear.teams")]
     LinearTeams { repo: String, teams: Vec<String> },
+    /// Switches a team's own status moves for a repository: a pull request opened moves the issue to review, a merge to done. Both are off until set here.
+    #[serde(rename = "linear.auto")]
+    LinearAuto { repo: String, team: String, auto: tl_core::linear::LinearAuto },
     /// One issue as a page, by id or key: description, comments, relations, links and history.
     #[serde(rename = "linear.issue")]
     LinearIssue { id: String },

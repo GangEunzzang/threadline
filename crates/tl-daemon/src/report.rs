@@ -1,6 +1,6 @@
 use crate::repos::Repos;
 use chrono::{Local, NaiveDate, TimeZone};
-use tl_core::report::{Period, Prepared, Report};
+use tl_core::report::{GroupBy, Period, Prepared, Report};
 use tl_core::t;
 
 /// Local midnight at the start of a day written `2026-03-02`.
@@ -30,16 +30,22 @@ impl Repos {
                 app.report_range(Period::Custom { from_ms, to_ms })
             }
         };
-        if !all {
-            return Ok(app.report_over(&[], range));
-        }
-        let mut work = vec![app.report_work()];
-        for info in self.recent().into_iter().filter(|r| r.path != repo && tl_core::remote::split_key(&r.path).is_none()) {
-            if let Ok(other) = self.get(&info.path) {
-                work.push(other.report_work());
+        let mut work = Vec::new();
+        if all {
+            work.push(app.report_work());
+            for info in self.recent().into_iter().filter(|r| r.path != repo && tl_core::remote::split_key(&r.path).is_none()) {
+                if let Ok(other) = self.get(&info.path) {
+                    work.push(other.report_work());
+                }
             }
         }
-        Ok(app.report_over(&work, range))
+        let mut report = app.report_over(&work, range);
+        let template = app.report_settings().template;
+        if matches!(template.group_by, GroupBy::Cycle | GroupBy::Project) {
+            let offset_ms = Local.timestamp_millis_opt(report.from_ms).single().map_or(0, |d| i64::from(d.offset().local_minus_utc()) * 1000);
+            tl_core::report::regroup(&mut report, &template, offset_ms, &self.linear.places());
+        }
+        Ok(report)
     }
 }
 
