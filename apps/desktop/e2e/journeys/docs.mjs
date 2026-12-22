@@ -716,4 +716,197 @@ export default {
       await t.see(t.page.frameLocator('iframe[title="Preview"]').getByRole("heading", { name: "Orders API" }), 20_000);
     });
   },
+  "Edit a doc in place": async (t) => {
+    const GUIDE = [
+      "---",
+      "title: Returns",
+      "---",
+      "",
+      "# Returns   ",
+      "",
+      "A customer can send an order back within *30 days*.",
+      "The refund goes to the card that paid.",
+      "",
+      "* Keep the receipt",
+      "* Pack it again",
+      "",
+      "- [ ] Print the label",
+      "- [x] Book the courier",
+      "",
+      "<!-- threadline:generated:start · edits between these markers are replaced -->",
+      "## Routes",
+      "",
+      "| Method | Path |",
+      "|---|---|",
+      "| POST | /returns |",
+      "<!-- threadline:generated:end -->",
+      "",
+      "Questions go to support.",
+      "",
+    ].join("\n");
+    const SHOTS = process.env.DOCS_SHOTS;
+    const shots = async (name) => {
+      if (!SHOTS) return;
+      mkdirSync(SHOTS, { recursive: true });
+      for (const theme of ["light", "dark"]) {
+        await t.page.evaluate((th) => document.documentElement.setAttribute("data-theme", th), theme);
+        await t.page.waitForTimeout(300); // why: the theme's colour transition has no event to wait for; only runs when DOCS_SHOTS is set
+        await t.page.screenshot({ path: join(SHOTS, `${name}-${theme}.png`) });
+      }
+      await t.page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+    };
+    const file = () => readFileSync(join(t.repo, "docs", "returns.md"), "utf8");
+    /** The lines that differ from the committed file, as git counts them. */
+    const diff = () => git(t.repo, "diff", "--unified=0", "--", "docs/returns.md").split("\n").filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l));
+    const article = t.page.getByRole("article");
+    const editor = article.getByRole("textbox", { name: "Editing Returns" });
+    /** The file has `needle` (or lost it, with `gone`) and the editor says so. */
+    const saved = async (needle, gone = false) => {
+      if (needle) await t.until(() => file().includes(needle) !== gone, { what: `the file to ${gone ? "lose" : "have"} “${needle}”` });
+      await t.see(article.getByRole("status").filter({ hasText: /^Saved$/ }));
+    };
+    const focused = () => t.until(() => editor.evaluate((el) => document.activeElement === el), { what: "the caret to be in the editor" });
+    const mod = process.platform === "darwin" ? "Meta" : "Control";
+    await t.step("Open Returns and click into its text: the editor is there, the caret where the click was", async () => {
+      await t.open(t.fixture("shop", { files: { "docs/returns.md": GUIDE } }), { name: "docs", path: "docs/returns.md" });
+      await t.see(article.getByRole("heading", { name: "Returns", level: 1 }));
+      await shots("edit-before");
+      await t.tap(article.getByText("Questions go to support."));
+      await t.see(editor);
+      await focused();
+      await t.page.keyboard.press("End");
+      await t.page.keyboard.type(" Or ask in chat.");
+      await saved("Or ask in chat.");
+      if (diff().join("\n") !== "-Questions go to support.\n+Questions go to support. Or ask in chat.") throw new Error(`the diff isn't one line:\n${diff().join("\n")}`);
+      if (!file().startsWith("---\ntitle: Returns\n---\n\n# Returns   \n\nA customer can send an order back within *30 days*.\nThe refund goes to the card that paid.\n\n* Keep the receipt\n")) throw new Error("text that wasn't touched changed");
+    });
+    await t.step("“/” opens the blocks; a heading and a to-do come from the menu and from Markdown shortcuts", async () => {
+      await t.page.keyboard.press("Enter");
+      await t.page.keyboard.type("/");
+      const menu = t.page.getByRole("listbox", { name: "Blocks" });
+      for (const name of ["Text", "Heading 1", "To-do list", "Bulleted list", "Numbered list", "Toggle", "Quote", "Callout", "Divider", "Code", "Table", "Image", "Page link"]) await t.see(menu.getByRole("option", { name: new RegExp(`^${name}`) }));
+      await shots("edit-slash");
+      await t.page.keyboard.type("heading 2");
+      await t.until(async () => (await menu.getByRole("option").count()) === 1, { what: "the menu to narrow to one block" });
+      await t.page.keyboard.press("Enter");
+      await t.page.keyboard.type("After the refund");
+      await t.page.keyboard.press("Enter");
+      await t.page.keyboard.type("[] Tell the customer");
+      await t.page.keyboard.press("Enter");
+      await t.page.keyboard.press("Enter");
+      await t.page.keyboard.type("> Patience");
+      await saved("> Patience");
+      const added = diff().filter((l) => l.startsWith("+")).join("\n");
+      if (!added.includes("+## After the refund") || !added.includes("+- [ ] Tell the customer") || !added.includes("+> Patience")) throw new Error(added);
+    });
+    await t.step("Selected text gets a toolbar; ⌘B and the link key work in the editor without opening the palette", async () => {
+      await editor.getByText("Patience", { exact: true }).dblclick();
+      const bar = t.page.getByRole("toolbar", { name: "Formatting" });
+      await t.see(bar);
+      await shots("edit-toolbar");
+      await t.tap(bar.getByRole("button", { name: "Italic" }));
+      await t.page.keyboard.press(`${mod}+b`);
+      await saved("> ***Patience***");
+      await t.page.keyboard.press(`${mod}+k`);
+      const ask = t.page.getByPlaceholder(/Paste a link/);
+      await t.see(ask);
+      if (await t.page.getByRole("dialog").count()) throw new Error("the app's ⌘K palette opened over the editor");
+      await ask.fill("https://example.com/help");
+      await t.page.keyboard.press("Enter");
+      await saved("](https://example.com/help)");
+    });
+    await t.step("A table from the menu grows a row; undo takes it back", async () => {
+      for (let i = 0; i < 3; i++) await t.page.keyboard.press("ArrowDown");
+      await t.page.keyboard.type("/table");
+      await t.page.keyboard.press("Enter");
+      await t.page.keyboard.type("Reason");
+      const tools = t.page.getByRole("toolbar", { name: "Table" });
+      await t.tap(tools.getByRole("button", { name: "Add row" }));
+      const rows = () => file().split("\n").filter((l) => l.startsWith("| ") && !l.includes("Method") && !l.includes("/returns")).length;
+      await t.until(() => rows() === 5, { what: "the table to have a header, a rule and three rows" });
+      await shots("edit-table");
+      await t.page.keyboard.press(`${mod}+z`);
+      await t.until(() => rows() === 4, { what: "undo to take the row back" });
+      await t.tap(tools.getByRole("button", { name: "Delete table" }));
+      await t.until(() => rows() === 0, { what: "the table to go" });
+    });
+    await t.step("A block’s handle turns it into something else, duplicates and deletes it", async () => {
+      const line = editor.getByText("Keep the receipt");
+      await line.hover();
+      const handle = t.page.getByRole("button", { name: "Drag to move, click for more" });
+      await t.tap(handle);
+      const menu = t.page.getByRole("menu");
+      await t.see(menu.getByRole("menuitem", { name: "Duplicate" }));
+      await shots("edit-handle");
+      await t.tap(menu.getByRole("menuitem", { name: "Duplicate" }));
+      await t.until(() => file().split("Keep the receipt").length === 3, { what: "the block to be duplicated" });
+      await editor.getByText("Keep the receipt").nth(1).hover();
+      await t.tap(handle);
+      await t.tap(t.page.getByRole("menu").getByRole("menuitem", { name: "Delete" }));
+      await t.until(() => file().split("Keep the receipt").length === 2, { what: "the copy to be deleted" });
+      if (!file().includes("* Keep the receipt\n* Pack it again\n")) throw new Error("a list that ended as it began was rewritten");
+      await editor.getByText("Or ask in chat.").hover();
+      await t.tap(handle);
+      await t.tap(t.page.getByRole("menu").getByRole("menuitem", { name: "Heading 3" }));
+      await saved("### Questions go to support. Or ask in chat.");
+    });
+    await t.step("The generated section can’t be typed into or deleted, and comes through byte for byte", async () => {
+      await t.see(editor.getByText("Generated · kept current from the code"));
+      await t.page.keyboard.press(`${mod}+a`);
+      await t.page.keyboard.press("Backspace");
+      await t.see(editor.getByRole("cell", { name: "/returns" }));
+      const kept = GUIDE.slice(GUIDE.indexOf("<!-- threadline:generated:start"), GUIDE.indexOf("<!-- threadline:generated:end -->") + 33);
+      if (!file().includes(kept)) throw new Error("the generated section changed");
+    });
+    await t.step("Esc goes back to reading; a to-do ticks without opening the editor", async () => {
+      await t.page.keyboard.press("Escape");
+      await t.until(async () => (await editor.count()) === 0, { what: "the editor to close" });
+      const before = file();
+      await t.tap(article.getByRole("checkbox").first());
+      await t.until(() => file() !== before, { what: "the tick to reach the file" });
+      if (file() !== before.replace("- [ ] Print the label", "- [x] Print the label")) throw new Error("ticking a box changed more than the box");
+      if (await editor.count()) throw new Error("ticking a box opened the editor");
+      await t.page.keyboard.press(`${mod}+k`);
+      await t.see(t.page.getByRole("dialog"));
+      await t.page.keyboard.press("Escape");
+    });
+    await t.step("Edits that never reached the file are offered back", async () => {
+      const text = file().replace("Pack it again", "Pack it again, with the label on top");
+      await t.page.evaluate(([repo, value]) => localStorage.setItem(`threadline.docs.draft:${repo}:docs/returns.md`, JSON.stringify({ text: value, at: Date.now() - 120_000 })), [t.repo, text]);
+      await t.page.reload();
+      await t.see(/Edits to this doc from 2m ago weren’t saved\./);
+      await shots("edit-draft");
+      await t.tap(t.page.getByRole("button", { name: "Restore them" }));
+      await saved("Pack it again, with the label on top");
+    });
+    await t.step("A file changed on disk meanwhile is not overwritten", async () => {
+      await t.tap(editor.getByText("with the label on top"));
+      writeFileSync(join(t.repo, "docs", "returns.md"), `${file()}\nAdded in another editor.\n`);
+      await t.page.keyboard.type("!");
+      await t.see(/The file changed on disk\./);
+      if (!file().endsWith("Added in another editor.\n")) throw new Error("the other editor's line was overwritten");
+      await t.tap(t.page.getByRole("button", { name: "Use the file’s version" }));
+      await t.see(article.getByText("Added in another editor."));
+    });
+  },
+  "Edit a doc on a sparse app": async (t) => {
+    const article = t.page.getByRole("article");
+    await t.step("Open the pocket fixture’s README and type into it", async () => {
+      await t.open(t.fixture("pocket"), { name: "docs", path: "README.md" });
+      const before = readFileSync(join(t.repo, "README.md"), "utf8");
+      await t.tap(article.getByRole("button", { name: "Edit" }));
+      const editor = article.getByRole("textbox", { name: /^Editing / });
+      await t.see(editor);
+      await t.until(() => editor.evaluate((el) => document.activeElement === el), { what: "the caret to be in the editor" });
+      await t.page.keyboard.type("Edited here. ");
+      await t.until(() => readFileSync(join(t.repo, "README.md"), "utf8").includes("Edited here. "), { what: "the edit to reach the file" });
+      await t.see(article.getByRole("status").filter({ hasText: /^Saved$/ }));
+      const after = readFileSync(join(t.repo, "README.md"), "utf8");
+      const [a, b] = [before.split("\n"), after.split("\n")];
+      const changed = a.filter((l, i) => l !== b[i]).length;
+      if (a.length !== b.length || changed !== 1 || !after.includes("Edited here. ")) throw new Error(`${changed} lines changed`);
+      await t.page.keyboard.press("Escape");
+      await t.see(article.getByText(/Edited here\./));
+    });
+  },
 };

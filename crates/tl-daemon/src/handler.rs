@@ -478,6 +478,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         }
         Request::DocsGet { repo } => json(repos.get(&repo)?.docs_view().map_err(e)?),
         Request::DocsRead { repo, path } => json(repos.get(&repo)?.read_doc(&path).map_err(e)?),
+        Request::DocsSave { repo, path, text, base } => json(repos.get(&repo)?.save_doc(&path, &text, base.as_deref()).map_err(e)?),
         Request::DocsImage { repo, path } => json(repos.get(&repo)?.doc_image(&path).map_err(e)?),
         Request::DocsSearch { repo, query } => json(repos.get(&repo)?.search_docs(&query).map_err(e)?),
         Request::DocsFile { repo, path, kind, screen, purpose } => json(repos.get(&repo)?.place_doc(&path, kind, screen, purpose).map_err(e)?),
