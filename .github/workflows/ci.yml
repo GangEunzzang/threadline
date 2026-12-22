@@ -3,7 +3,7 @@ name: CI
 # What runs is decided by scripts/ci-route.mjs from the files a change touches; a path it can't place runs everything.
 # Pull requests run what they touch. main runs everything that changed since it was last green, plus the Linux static builds when Rust changed.
 # Every night, and by hand, everything runs: all journeys, the WebKit journeys, the Mac-only journeys and the Linux static builds.
-# "PR checks passed" is the one check to require: it fails when any job that ran failed or was cancelled.
+# Every job has a time limit, so a hang fails in minutes. "PR checks passed" is the one check to require: it fails when any job that ran failed or was cancelled.
 on:
   pull_request:
     # `closed` only replaces the run in progress (see concurrency): a merged or closed pull request stops using runners, and main checks the merge.
@@ -33,6 +33,7 @@ jobs:
   changes:
     if: github.event.action != 'closed'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       rust: ${{ steps.route.outputs.rust }}
       mac: ${{ steps.route.outputs.mac }}
@@ -71,6 +72,7 @@ jobs:
   guards:
     if: github.event.action != 'closed'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -89,6 +91,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -116,6 +119,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mac == 'true'
     runs-on: macos-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -133,6 +137,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.musl == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       matrix:
         target: [x86_64-unknown-linux-musl, aarch64-unknown-linux-musl]
@@ -156,6 +161,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -172,6 +178,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -188,6 +195,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.e2e == 'true' || needs.changes.outputs.release == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -210,6 +218,7 @@ jobs:
     needs: [changes, e2e-daemon]
     if: needs.changes.outputs.release == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -232,6 +241,7 @@ jobs:
     if: needs.changes.outputs.e2e == 'true'
     name: e2e (${{ matrix.shard }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.e2e_matrix) }}
@@ -254,7 +264,12 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - run: pnpm --filter @threadline/desktop exec playwright install --with-deps --only-shell chromium
+      # The runner image already has what headless Chromium needs; apt is asked only when it doesn't start (apt alone once took six minutes here).
+      - name: Chromium for the journeys
+        run: |
+          pnpm --filter @threadline/desktop exec playwright install --only-shell chromium
+          starts='import("playwright").then(async (p) => { const b = await p.chromium.launch(); await b.close(); })'
+          pnpm --filter @threadline/desktop exec node -e "$starts" || { pnpm --filter @threadline/desktop exec playwright install-deps chromium && pnpm --filter @threadline/desktop exec node -e "$starts"; }
       # The agent browser starts Chromium with its sandbox on, and Ubuntu 24.04 keeps unprivileged user namespaces from programs without an AppArmor profile ("No usable sandbox!").
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: node apps/desktop/e2e/run.mjs --check
@@ -301,7 +316,12 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - run: pnpm --filter @threadline/desktop exec playwright install --with-deps --only-shell chromium
+      # The runner image already has what headless Chromium needs; apt is asked only when it doesn't start (apt alone once took six minutes here).
+      - name: Chromium for the journeys
+        run: |
+          pnpm --filter @threadline/desktop exec playwright install --only-shell chromium
+          starts='import("playwright").then(async (p) => { const b = await p.chromium.launch(); await b.close(); })'
+          pnpm --filter @threadline/desktop exec node -e "$starts" || { pnpm --filter @threadline/desktop exec playwright install-deps chromium && pnpm --filter @threadline/desktop exec node -e "$starts"; }
       - name: Real use on the messy backend, stand-in agent
         run: node apps/desktop/e2e/realuse/realuse.mjs --repo apps/desktop/e2e/fixtures/messy --agent fake --checks "python3 scripts/check.py --strict" --strict --out realuse-out
       - if: always()
@@ -317,6 +337,7 @@ jobs:
     needs: [changes, e2e-daemon]
     if: needs.changes.outputs.webkit != 'none' && needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -360,6 +381,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.nightly == 'true'
     runs-on: macos-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -391,6 +413,7 @@ jobs:
     if: always() && github.event.action != 'closed'
     needs: [changes, guards, rust, rust-macos, linux-daemon, web, docs, e2e-daemon, release-checks, e2e, realuse, e2e-webkit, e2e-mac]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Every job that ran passed
         env:
