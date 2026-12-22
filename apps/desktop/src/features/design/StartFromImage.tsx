@@ -91,6 +91,7 @@ function Dialog({ repo, request, onClose }: { repo: string; request: { image: Im
   const features = useQuery({ queryKey: keys.features(repo), queryFn: () => call("features.list", { repo }) });
   const setup = useQuery({ queryKey: keys.setup(repo), queryFn: () => call("repo.setup", { repo }), staleTime: 60_000 });
   const start = useFromImage(repo);
+  const sets = useQuery({ queryKey: keys.designSets(repo, picked ?? request.feature ?? ""), queryFn: () => call("ds.sets", { repo, feature: (picked ?? request.feature) as FeatureId }), enabled: !!(picked ?? request.feature) && (picked ?? request.feature) !== NEW, staleTime: 15_000 });
   useEffect(() => {
     if (ref.current && !ref.current.open) ref.current.showModal();
   }, []);
@@ -108,6 +109,8 @@ function Dialog({ repo, request, onClose }: { repo: string; request: { image: Im
   const name = (title ?? (image ? imageTitle(image.name, "") : "")).trim();
   const running = !!feature?.last_run?.running;
   const tokens = setup.data?.design.tokens ?? [];
+  const set = toNew ? undefined : sets.data?.sets.find((x) => x.id === (sets.data?.for_feature ?? sets.data?.default));
+  const namedSet = set && ((sets.data?.sets.length ?? 0) > 1 || set.tokens > 0) ? set : undefined;
   const can = !!image && !busy && !gap && !running && (toNew ? name.length > 0 : !!feature) && !(image && "path" in image && stored.isError);
 
   const close = () => ref.current?.close();
@@ -197,7 +200,9 @@ function Dialog({ repo, request, onClose }: { repo: string; request: { image: Im
           </label>
           <textarea id={`${titleId}-note`} className={styles.note} rows={3} value={note} placeholder={t("directionPlaceholder")} onChange={(e) => setNote(e.target.value)} />
           <p className={styles.help}>
-            {tokens.length > 0 ? (
+            {namedSet ? (
+              t("designSet", { name: namedSet.name, n: namedSet.tokens })
+            ) : tokens.length > 0 ? (
               <>
                 {t("tokens")}
                 {tokens.map((tok, i) => (

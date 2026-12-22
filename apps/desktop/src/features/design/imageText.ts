@@ -3,7 +3,7 @@ import type { Dict } from "../../shared/i18n";
 export const imageText: Dict<
   | "dropTitle" | "dropHelp" | "choose" | "replace" | "remove" | "dropHere" | "notImage" | "tooLarge" | "empty" | "unreadable" | "pasted" | "screenshot"
   | "dialogTitle" | "dialogLead" | "forFeature" | "whichFeature" | "newFeature" | "newTitle" | "newTitlePlaceholder" | "newHelp" | "noneReady"
-  | "direction" | "optional" | "directionPlaceholder" | "tokens" | "noTokens" | "rebuild" | "createKeep" | "keepForLater" | "cancel" | "working" | "imageAlt"
+  | "direction" | "optional" | "directionPlaceholder" | "tokens" | "noTokens" | "designSet" | "rebuild" | "createKeep" | "keepForLater" | "cancel" | "working" | "imageAlt"
   | "notInstalledTitle" | "notInstalledBody" | "blindTitle" | "blindBody" | "noneTitle" | "noneBody" | "useAgent" | "usingAgent" | "agentSettings" | "undo"
   | "runningTitle" | "specFirstTitle"
   | "waitingTitle" | "waitingBody" | "waitingSpec" | "goneTitle" | "goneBody"
@@ -36,6 +36,7 @@ export const imageText: Dict<
     optional: "optional",
     directionPlaceholder: "e.g. Keep the layout, but use our table instead of cards.",
     tokens: "Design tokens: ",
+    designSet: "Design set: {name} · {n} tokens",
     noTokens: "No design tokens found. The agent matches your existing screens, then the image.",
     rebuild: "Rebuild as a design",
     createKeep: "Create the feature",
@@ -101,6 +102,7 @@ export const imageText: Dict<
     optional: "선택",
     directionPlaceholder: "예: 배치는 그대로, 카드 대신 우리 표를 써 주세요.",
     tokens: "디자인 토큰: ",
+    designSet: "디자인 세트: {name} · 토큰 {n}개",
     noTokens: "디자인 토큰이 없어요. 에이전트가 기존 화면, 그다음 이미지에 맞춰요.",
     rebuild: "디자인으로 다시 만들기",
     createKeep: "기능 만들기",

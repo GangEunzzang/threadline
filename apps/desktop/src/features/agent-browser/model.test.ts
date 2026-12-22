@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driver, keyInput, pageName, recent, toPage, verb } from "./model";
+import { driver, keyInput, pageName, ratio, recent, toPage, verb } from "./model";
 
 const key = (k: string, m: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }> = {}) => ({ key: k, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...m });
 
@@ -40,5 +40,18 @@ describe("agent browser", () => {
     expect(pageName("", "http://localhost:3000/orders/new")).toBe("new");
     expect(pageName("", "http://localhost:3000/")).toBe("localhost");
     expect(pageName("", "not an address")).toBe("");
+  });
+
+  it("names the new commands in the log and keeps unknown ones generic", () => {
+    const e = (kind: string) => ({ at_ms: 0, by: "agent" as const, kind, target: null, ok: true, detail: null });
+    expect(verb(e("drag"))).toBe("drag");
+    expect(verb(e("profile"))).toBe("profile");
+    expect(verb(e("teleport"))).toBe("other");
+  });
+
+  it("sizes the stage to the emulated device", () => {
+    expect(ratio(null, { width: 1280, height: 800 })).toBeCloseTo(1.6);
+    expect(ratio({ width: 393, height: 852 }, { width: 1280, height: 800 })).toBeCloseTo(393 / 852);
+    expect(ratio({ width: 0, height: 0 }, { width: 0, height: 0 })).toBeCloseTo(1.6);
   });
 });

@@ -28,11 +28,16 @@ export function keyInput(e: { key: string; metaKey: boolean; ctrlKey: boolean; a
   return null;
 }
 
-export type LogVerb =
-  | "open" | "goto" | "back" | "forward" | "reload" | "click" | "hover" | "type" | "fill" | "select" | "press" | "scroll" | "screenshot" | "wait"
-  | "tab_new" | "tab_switch" | "tab_close" | "eval" | "close" | "input" | "take_over" | "hand_back" | "other";
+const KNOWN = [
+  "open", "goto", "back", "forward", "reload", "click", "hover", "type", "fill", "select", "press", "scroll", "screenshot", "wait",
+  "tab_new", "tab_switch", "tab_close", "eval", "close", "input", "take_over", "hand_back",
+  "dblclick", "check", "uncheck", "focus", "clear", "drag", "upload", "download", "highlight", "mouse", "device", "offline", "media",
+  "headers", "credentials", "clipboard", "dialog", "storage", "profile",
+] as const;
 
-const VERBS = new Set<string>(["open", "goto", "back", "forward", "reload", "click", "hover", "type", "fill", "select", "press", "scroll", "screenshot", "wait", "tab_new", "tab_switch", "tab_close", "eval", "close", "input", "take_over", "hand_back"]);
+export type LogVerb = (typeof KNOWN)[number] | "other";
+
+const VERBS = new Set<string>(KNOWN);
 
 export function verb(e: BrowserLogEntry): LogVerb {
   return VERBS.has(e.kind) ? (e.kind as LogVerb) : "other";
@@ -47,6 +52,13 @@ export function clock(ms: number): string {
   const d = new Date(ms);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+/** The picture's width over its height, for the stage; desktop until a frame says otherwise. */
+export function ratio(frame: { width: number; height: number } | null, state: { width: number; height: number }): number {
+  const w = frame?.width || state.width || 1280;
+  const h = frame?.height || state.height || 800;
+  return w > 0 && h > 0 ? w / h : 1.6;
 }
 
 /** What to call a capture of the page: its title, else the last part of its address. */

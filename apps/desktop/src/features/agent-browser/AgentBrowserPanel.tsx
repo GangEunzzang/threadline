@@ -1,13 +1,14 @@
 import type { BrowserFrame, BrowserLogEntry, FeatureView } from "@threadline/api-client";
 import { Button, Icon, StateCard } from "@threadline/ui";
-import { useEffect, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type WheelEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type WheelEvent } from "react";
 import { BlockerCards } from "../../entities/blocker";
 import { useT, type Dict } from "../../shared/i18n";
 import { useImageDesign } from "../../shared/imageDesign";
 import { imageDesignText } from "../../shared/imageDesignText";
 import { Notice } from "../../shared/Notice";
-import { nextFrame, sendInput, useAgentBrowser, useBrowserControl, useBrowserRun } from "./api";
-import { clock, driver, keyInput, pageName, recent, toPage, verb, type LogVerb } from "./model";
+import { nextFrame, sendInput, useAgentBrowser, useBrowserControl, useBrowserRun, usePreviewCookies } from "./api";
+import { clock, driver, keyInput, pageName, ratio, recent, toPage, verb, type LogVerb } from "./model";
+import { DialogCard, Downloads, SetupBar } from "./SetupBar";
 import styles from "./AgentBrowser.module.css";
 
 const text: Dict<
@@ -116,6 +117,25 @@ const verbs: Dict<LogVerb> = {
     input: "Used the page:",
     take_over: "Took over",
     hand_back: "Handed back to agents",
+    dblclick: "Double-clicked",
+    check: "Checked",
+    uncheck: "Unchecked",
+    focus: "Focused",
+    clear: "Cleared",
+    drag: "Dragged",
+    upload: "Uploaded to",
+    download: "Downloaded",
+    highlight: "Highlighted",
+    mouse: "Mouse",
+    device: "Emulated",
+    offline: "Offline:",
+    media: "Set",
+    headers: "Set headers:",
+    credentials: "Set the HTTP sign-in",
+    clipboard: "Used the clipboard",
+    dialog: "Answered",
+    storage: "Used storage:",
+    profile: "Profile:",
     other: "Did",
   },
   ko: {
@@ -141,6 +161,25 @@ const verbs: Dict<LogVerb> = {
     input: "직접 조작:",
     take_over: "넘겨받음",
     hand_back: "에이전트에게 돌려줌",
+    dblclick: "더블클릭",
+    check: "체크",
+    uncheck: "체크 해제",
+    focus: "포커스",
+    clear: "비움",
+    drag: "끌어 놓기",
+    upload: "파일 올림",
+    download: "다운로드",
+    highlight: "강조",
+    mouse: "마우스",
+    device: "기기 흉내",
+    offline: "오프라인:",
+    media: "설정",
+    headers: "헤더 설정:",
+    credentials: "HTTP 로그인 설정",
+    clipboard: "클립보드",
+    dialog: "대화상자 응답",
+    storage: "저장소:",
+    profile: "프로필:",
     other: "실행",
   },
 };
@@ -217,8 +256,11 @@ export function AgentBrowserPanel({ repo, feature, onSetup }: { repo: string; fe
   const state = useAgentBrowser(repo, feature.id);
   const run = useBrowserRun(repo, feature.id);
   const control = useBrowserControl(repo, feature.id);
+  const previewCookies = usePreviewCookies(repo, feature.id);
   const s = state.data;
   const frame = useFrames(repo, feature.id, !!s?.open);
+  const stageRatio = ratio(frame, { width: s?.width ?? 1280, height: s?.height ?? 800 });
+  const stageRef = useCallback((el: HTMLDivElement | null) => el?.style.setProperty("--ratio", String(stageRatio)), [stageRatio]);
   const [draft, setDraft] = useState<string | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
   const st = useT(imageDesignText);
@@ -227,6 +269,15 @@ export function AgentBrowserPanel({ repo, feature, onSetup }: { repo: string; fe
   if (!s) return <div className={styles.panel} />;
   const who = driver(s);
   const busy = run.isPending;
+  const setup = (
+    <SetupBar
+      setup={s.setup}
+      open={s.open}
+      busy={busy}
+      run={(cmd, then) => run.mutate(cmd, { onSuccess: () => then?.() })}
+      onPreviewCookies={(on) => previewCookies.mutate(on)}
+    />
+  );
 
   const input = (i: Parameters<typeof sendInput>[2]) => {
     sendInput(repo, feature.id, i).then(
@@ -337,6 +388,7 @@ export function AgentBrowserPanel({ repo, feature, onSetup }: { repo: string; fe
           <span className={styles.sectionTitle}>{t("openAddress")}</span>
           <AddressForm initial={s.preview_url ?? ""} onOpen={openUrl} busy={busy} label={t("open")} />
         </div>
+        {setup}
         {run.error && <Notice onDismiss={() => run.reset()}>{run.error.message}</Notice>}
         {activity}
       </div>
@@ -398,10 +450,12 @@ export function AgentBrowserPanel({ repo, feature, onSetup }: { repo: string; fe
           ))}
         </div>
       )}
+      {setup}
       {who === "you" && <p className={styles.hint}>{t("youHint")}</p>}
       {run.error && <Notice onDismiss={() => run.reset()}>{run.error.message}</Notice>}
       {inputError && <Notice onDismiss={() => setInputError(null)}>{inputError}</Notice>}
-      <div className={`${styles.stage} ${who === "agent" ? styles.stageAgent : who === "you" ? styles.stageYou : ""}`}>
+      {s.dialog && <DialogCard key={`${s.dialog.kind}-${s.dialog.message}`} dialog={s.dialog} busy={busy} run={(cmd) => run.mutate(cmd)} />}
+      <div ref={stageRef} className={`${styles.stage} ${stageRatio < 1 ? styles.stageTall : ""} ${who === "agent" ? styles.stageAgent : who === "you" ? styles.stageYou : ""}`}>
         {frame ? (
           <img
             className={styles.picture}
@@ -420,6 +474,7 @@ export function AgentBrowserPanel({ repo, feature, onSetup }: { repo: string; fe
           </p>
         )}
       </div>
+      {s.downloads.length > 0 && <Downloads items={s.downloads} />}
       {activity}
     </div>
   );

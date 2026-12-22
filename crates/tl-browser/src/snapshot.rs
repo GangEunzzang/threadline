@@ -50,6 +50,11 @@ impl RefBook {
         n
     }
 
+    /// Gives an element found some other way (by text, label or role) a ref.
+    pub fn remember(&mut self, node: i64, role: &str, name: &str) -> u32 {
+        self.give(node, role, name)
+    }
+
     pub fn get(&self, n: u32) -> Option<&Entry> {
         self.by_ref.get(&n)
     }

@@ -12,6 +12,9 @@ import { AssemblyCaption, AssemblyLayers } from "./assembly/AssemblyStatus";
 import { LiveFrame } from "./assembly/LiveFrame";
 import { completePrefix, isWhole } from "./assembly/partial";
 import { ProgressStores, type ProgressStore } from "./assembly/progress";
+import { looksOf, lookKey, pairsOf, useDesignSets, useSetViews } from "./sets/api";
+import { ownVars, remap, themed, underSet, usedVars, type Look, type Value } from "./sets/remap";
+import sets from "./sets/Sets.module.css";
 import { bestColumns, fit, framePos, numbered, openPins, toFrame, zoomAt, type View } from "./canvasModel";
 import styles from "./Canvas.module.css";
 
@@ -19,7 +22,7 @@ const text: Dict<
   | "canvas" | "zoomIn" | "zoomOut" | "fit" | "zoom" | "addPin" | "pinning" | "pinHint" | "sendPins" | "sendPinsOne" | "openPins" | "openPinsOne"
   | "talk" | "talkTitle" | "open" | "approved" | "revising" | "drafting" | "option" | "history" | "current" | "viewing" | "backToCurrent"
   | "pinPlaceholder" | "save" | "cancel" | "resolve" | "you" | "agent" | "pinsTitle" | "noPins" | "showResolved" | "hideResolved"
-  | "resolved" | "sent" | "pinLabel" | "loading" | "canvasHelp" | "newPin" | "covers" | "selectHint" | "edit" | "editTitle" | "replay" | "replayTitle" | "upNext"
+  | "resolved" | "sent" | "pinLabel" | "loading" | "canvasHelp" | "newPin" | "covers" | "selectHint" | "edit" | "editTitle" | "replay" | "replayTitle" | "upNext" | "showAs" | "asDrawn"
 > = {
   en: {
     canvas: "Design options",
@@ -68,6 +71,8 @@ const text: Dict<
     replay: "Replay",
     replayTitle: "Watch this design come together again",
     upNext: "Up next",
+    showAs: "Show as",
+    asDrawn: "As drawn · {name}",
   },
   ko: {
     canvas: "디자인 시안",
@@ -116,6 +121,8 @@ const text: Dict<
     replay: "다시 보기",
     replayTitle: "이 디자인이 조립되는 과정 다시 보기",
     upNext: "다음 차례",
+    showAs: "보기",
+    asDrawn: "그린 그대로 · {name}",
   },
 };
 
@@ -140,12 +147,14 @@ const setVars = (vars: Record<string, string>) => (el: HTMLElement | null) => {
   if (el) for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
 };
 
-function Page({ repo, feature, path, title }: { repo: string; feature: FeatureView; path: string; title: string }) {
+/** `as` shows the option with another design set's values on its variables. */
+function Page({ repo, feature, path, title, as }: { repo: string; feature: FeatureView; path: string; title: string; as?: { target: Value[]; pairs: Record<string, string> } | null }) {
   const t = useT(text);
   const html = useDesignHtml(repo, feature.id, path, feature.updated_ms);
+  const shown = useMemo(() => (html.data != null && as ? underSet(html.data, remap(usedVars(html.data), ownVars(html.data), as.target, as.pairs).css) : html.data), [html.data, as]);
   if (html.error) return <p className={styles.pageNote}>{html.error.message}</p>;
-  if (html.data == null) return <p className={styles.pageNote}>{t("loading")}</p>;
-  return <iframe className={styles.iframe} srcDoc={html.data} sandbox="" title={title} tabIndex={-1} />;
+  if (shown == null) return <p className={styles.pageNote}>{t("loading")}</p>;
+  return <iframe className={styles.iframe} srcDoc={shown} sandbox="" title={title} tabIndex={-1} data-shown-as={as ? "" : undefined} />;
 }
 
 type Assembly = { round: number; sign: string; watching: string; assembled: string[]; busy: string[] };
@@ -284,6 +293,12 @@ export function Canvas({ repo, feature, round, locked, onOpen, onEdit, onReplay,
     return () => window.clearTimeout(timer);
   }, [stuck]);
   const assembling = busy.length > 0 || round.running;
+  const designSets = useDesignSets(repo, feature.id);
+  const drawn = round.set ?? designSets.data?.for_feature ?? designSets.data?.default ?? null;
+  const looks = useMemo(() => looksOf(designSets.data), [designSets.data]);
+  const [look, setLook] = useState<Look | null>(null);
+  const lookView = useSetViews(repo, look ? [look.set] : [])[look?.set ?? ""];
+  const as = useMemo(() => (look && lookView ? { target: themed(lookView, look.theme), pairs: pairsOf(designSets.data, drawn, look.set) } : null), [look, lookView, designSets.data, drawn]);
   const writing = round.running && build.some((f) => !isWhole(f.html));
   useEffect(() => onAssembling?.(assembling), [assembling]); // eslint-disable-line react-hooks/exhaustive-deps -- tells the panel when the state changes
   useEffect(() => () => onAssembling?.(false), []); // eslint-disable-line react-hooks/exhaustive-deps -- and once more when the canvas goes away
@@ -507,6 +522,18 @@ export function Canvas({ repo, feature, round, locked, onOpen, onEdit, onReplay,
           </span>
         )}
         {!sel && !round.running && variants.length > 0 && <span className={styles.selectHint}>{t("selectHint")}</span>}
+        {!assembling && looks.length > 1 && (
+          <span className={sets.selectLabel}>
+            <span aria-hidden>{t("showAs")}</span>
+            <select className={sets.select} aria-label={t("showAs")} value={look ? lookKey(look) : ""} onChange={(e) => setLook(looks.find((l) => lookKey(l) === e.target.value && !(l.set === drawn && l.theme == null)) ?? null)}>
+              {looks.map((l) => (
+                <option key={lookKey(l)} value={l.set === drawn && l.theme == null ? "" : lookKey(l)}>
+                  {l.set === drawn && l.theme == null ? t("asDrawn", { name: l.label }) : l.label}
+                </option>
+              ))}
+            </select>
+          </span>
+        )}
         <span className={styles.spacer} />
         {toSend.length > 0 && (
           <>
@@ -614,7 +641,7 @@ export function Canvas({ repo, feature, round, locked, onOpen, onEdit, onReplay,
                       onDone={() => setKept((k) => ({ ...k, busy: k.busy.filter((x) => x !== v.key) }))}
                     />
                   ) : (
-                    <Page repo={repo} feature={feature} path={old ? old.variant.path : v.path} title={v.title} />
+                    <Page repo={repo} feature={feature} path={old ? old.variant.path : v.path} title={v.title} as={v.route ? null : as} />
                   )}
                   <div
                     className={styles.hit}

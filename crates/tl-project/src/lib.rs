@@ -38,7 +38,6 @@ impl Default for LocalProject {
     }
 }
 
-const MANAGED_TOKENS: &str = "threadline/design-system/tokens.css";
 
 impl Project for LocalProject {
     fn preview(&self, dir: &Path) -> Option<Preview> {
@@ -46,7 +45,7 @@ impl Project for LocalProject {
     }
 
     fn design_sources(&self, dir: &Path, scope: &ScanScope) -> DesignSources {
-        design_sources_at(dir, scope, &self.records.path(dir, MANAGED_TOKENS))
+        design_sources_at(dir, scope, &design_system::default_tokens_css(self.records.as_ref(), dir))
     }
 
     fn stacks(&self, dir: &Path, scope: &ScanScope) -> tl_core::StackHints {
@@ -157,11 +156,11 @@ pub(crate) fn scan_files(repo: &Path, scope: &ScanScope, depth: usize) -> Vec<Pa
 }
 
 fn defines_tokens(text: &str) -> bool {
-    text.lines().filter(|l| l.trim_start().starts_with("--") && l.contains(':')).count() >= 3
+    text.matches("--").count() >= 3 && design_system::parse_token_blocks(text).len() >= 3
 }
 
 pub fn design_sources(dir: &Path, scope: &ScanScope) -> DesignSources {
-    design_sources_at(dir, scope, &dir.join(MANAGED_TOKENS))
+    design_sources_at(dir, scope, &design_system::default_tokens_css(&tl_core::ports::InRepo, dir))
 }
 
 /// `managed` is the repository's own token file, which may be kept outside it.
@@ -174,6 +173,8 @@ pub fn design_sources_at(dir: &Path, scope: &ScanScope, managed: &Path) -> Desig
         .filter_map(|p| p.strip_prefix(dir).ok().map(|r| r.to_string_lossy().into_owned()))
         .collect();
     tokens.sort();
+    // Sets Threadline keeps are not token files of the code: only the default one is listed, first.
+    tokens.retain(|t| !t.starts_with("threadline/design-sets/") && !t.starts_with("threadline/design-system/"));
     if managed.exists() {
         let shown = managed.strip_prefix(dir).map_or_else(|_| managed.to_string_lossy().into_owned(), |r| r.to_string_lossy().into_owned());
         tokens.retain(|t| *t != shown);

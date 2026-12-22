@@ -17,8 +17,8 @@ function useFeatureMutation<T>(repo: string, id: FeatureId, fn: (arg: T) => Prom
 }
 
 export function useStartDesign(repo: string, id: FeatureId) {
-  return useFeatureMutation(repo, id, ({ brief, references }: { brief: string; references: string[] }) =>
-    call("design.start", { repo, id, brief, allow_commands: true, references }),
+  return useFeatureMutation(repo, id, ({ brief, references, set }: { brief: string; references: string[]; set?: string }) =>
+    call("design.start", { repo, id, brief, allow_commands: true, references, ...(set ? { set } : {}) }),
   );
 }
 

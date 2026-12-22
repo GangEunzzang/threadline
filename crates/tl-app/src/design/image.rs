@@ -57,14 +57,16 @@ impl App {
         let dir = round_dir(&screen, round);
         let note = note.trim().to_string();
         let brief = if note.is_empty() { format!("From {}", image_name(image)) } else { note.clone() };
-        let sent = self.record(id, EventKind::DesignRequested { round, screen, brief: brief.clone(), source: Some(source.clone()) })?;
+        let sets = self.design_sets(None);
+        let set = options.design_set.clone().filter(|s| sets.sets.iter().any(|x| x.id == *s)).unwrap_or_else(|| self.design_set_of(&feature, &sets));
+        let sent = self.record(id, EventKind::DesignRequested { round, screen, brief: brief.clone(), set: Some(set.clone()), source: Some(source.clone()) })?;
         self.record(id, EventKind::MessageSent { text: brief })?;
         let mut options = options;
         if !options.attachments.contains(&source) {
             options.attachments.push(source.clone());
         }
-        let (sources, _) = self.design_context(&feature, &mut options);
-        let text = prompt::from_image(&feature, &dir, &source, &note, &sources);
+        let (sources, _, drawn_with) = self.design_context(&feature, &mut options, &set);
+        let text = prompt::from_image(&feature, &dir, &source, &note, &sources, drawn_with.as_ref());
         let job = DesignJob::Round { round, dir };
         self.follow_build(id, &feature, &job);
         self.launch(id, &feature, sent.seq, text, RunPurpose::Design, Some(job), &options).inspect_err(|_| {

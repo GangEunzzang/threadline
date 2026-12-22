@@ -133,10 +133,15 @@ pub enum EventKind {
         round: u32,
         screen: String,
         brief: String,
+        /// The design set the round is drawn with.
+        #[serde(default)]
+        set: Option<String>,
         /// The image this round rebuilds as an editable design, when it started from one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<String>,
     },
+    /// A person picked the design set this feature designs with.
+    DesignSetPicked { set: String },
     DesignRoundFinished { round: u32, variants: Vec<DesignVariant> },
     DesignApproved { round: u32, key: String },
     DesignSkipped,
