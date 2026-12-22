@@ -120,7 +120,11 @@ macOS asks once to let Threadline control your computer (Privacy & Security → 
 
 **Sessions** in the sidebar lists every Claude Code and Codex chat for this repository and its feature folders, including ones you started in a terminal or your editor. Threadline reads them from `~/.claude/projects` and `~/.codex/sessions`; nothing is copied.
 
-- Search finds words anywhere in the messages. Filter by **In Threadline** or **Started outside**, and by agent.
+- Filter the list by **In Threadline** or **Started outside**, and by agent.
+- Type in the search box to search the full text of every session: what you asked, what the agent said and its tool calls. Results are grouped by session, newest first, with the words marked. Click a line to open the session at that message. Put a phrase in double quotes to match it exactly; file names, issue keys and addresses such as a pull request link work too.
+- **All repositories** searches every repository in the sidebar. **I asked**, **Agent said** and **Tool calls** narrow it to one side of the conversation, and the time menu to the past day, week, month or year.
+- ⌘K finds the same messages: matching sessions show under **Sessions**, and Enter opens one at the message.
+- The search index is a file in Threadline's app data on this Mac. It is filled from the agents' session files as you search; the first search over a long history says how far it is and shows the rest a moment later.
 - Click a session to read it. **Open FEAT-n** goes to the feature it belongs to.
 - **Continue in a new feature** takes a session over: Threadline makes a feature for it and the agent picks the conversation up in the feature's own folder. **Continue in a feature…** does the same in a feature you already have. A Claude Code session goes on in a copy, so the saved one stays as it was; a Codex thread is resumed as it is.
 
@@ -328,6 +332,8 @@ The theme shows right away as a preview, with the contrast of text on panels, se
 
 ## Issues
 
+- Paste a pull request's address, an issue's address (GitHub, Linear or Jira) or an issue key like `ABC-123` into ⌘K or the **New feature** box. If a feature or a collected thread is already tied to it, Threadline shows it and opens it. Otherwise **Start from this pull request** makes a feature whose folder starts on top of the pull request's branch, with the pull request's title, text, open review comments and failing checks as its spec, and **Start from this issue** makes one from the issue.
+- **Links** at the top of a feature lists its issue, its pull request and any address you attach there. Paste an address and press **Add**; hover a row and press × to detach it. Pasting any of those addresses, the issue key or `#12` into ⌘K finds the feature again.
 - **New feature → From an issue** lists open GitHub issues for the repository, or Linear and Jira issues assigned to you. Pick one to start a feature with the issue as its spec. With no tracker connected, the same sign-in rows as Settings → Issues show right there, so one click connects and the issues appear.
 - The pull request links back to the issue: `Closes #12` for GitHub, `Fixes ENG-12` for Linear, the key for Jira. The issue's key also shows at the top of the feature.
 - Connect them in **Settings → Issues** (see [Connecting accounts](#connecting-accounts)). Jira needs a registered app or your site, email and an API token.

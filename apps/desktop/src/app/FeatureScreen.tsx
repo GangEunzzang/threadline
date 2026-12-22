@@ -23,6 +23,7 @@ import { ScreenHeader, screenStyles } from "../shared/ScreenHeader";
 import { useRoute } from "../shared/route";
 import { OpenInButton } from "../features/open-in";
 import { LinkedRepos } from "../features/projects";
+import { LinksMenu } from "../entities/link";
 import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useSetupDialog } from "../shared/setupDialog";
@@ -465,6 +466,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
                 {f.issue.key}
               </Button>
             )}
+            <LinksMenu repo={repo.path} feature={f} />
             {!f.parent && (
               <Button kind="ghost" title={t("workersTitle")} aria-pressed={shown === "workers"} icon={<Icon name="agents" size={14} />} onClick={() => setTool(shown === "workers" ? null : "workers")}>
                 <span className={screenStyles.toolLabel}>{t("workers")}</span>{f.workers.length > 0 && ` · ${f.workers.length}`}
