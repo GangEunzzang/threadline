@@ -2633,6 +2633,24 @@
               "pass_when": "The Wiki tab lists an architecture overview, a tour and a page per domain or map area, each written from the code with Mermaid diagrams; a file link opens the code at its line; Draft the text runs one read-only agent round whose prose is only saved after Accept; a commit regenerates the tables while the prose and hand-written notes stay; prose naming code that changed is flagged as a paragraph out of date; Draft this on a missing overview drafts that area's wiki page",
               "watch_out": "Pages live in threadline/wiki/ between generated markers; a page without markers is hand-written and left alone. Prose is pinned to the code it names only once the page is in threadline/docs.json",
               "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Ask the docs",
+              "steps": [
+                "Orders API → Docs → Ask",
+                "An answer with its sources",
+                "A citation opens the code at its line, or the doc at its heading",
+                "Nothing found is said, not guessed",
+                "Save the answer as a how-to",
+                "⌘K asks too",
+                "threadline docs ask and the ask_docs tool",
+                "Without an agent the passages are the answer",
+                "A sparse app answers from its own docs",
+                "Dark"
+              ],
+              "pass_when": "A question is looked up in the docs, rules, decisions and code on this Mac and the agent answers from the numbered passages only; each [n] opens its doc heading or its code at the line; a question nothing fits, or an answer that cites no passage, shows Not found in the docs or code; Save as a how-to starts a docs draft to review; ⌘K offers Ask the docs for a typed question; threadline docs ask (and threadline ask outside a feature) and the ask_docs tool give the same answer and sources; with no agent installed the ranked passages show with a card to set one up",
+              "watch_out": "Inside a feature, threadline ask still asks the lead; use threadline docs ask there. The index lives in the app data, never in the repository.",
+              "command": "node apps/desktop/e2e/run.mjs docs"
             }
           ]
         },

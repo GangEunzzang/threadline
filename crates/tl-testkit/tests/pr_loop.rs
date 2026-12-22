@@ -46,6 +46,7 @@ fn kit(script: Vec<AgentEvent>) -> Kit {
         redactor: Arc::new(tl_core::Redactor::default()),
         docs: Arc::new(MemoryDocs::default()),
         files: Arc::new(tl_testkit::MemoryFiles::default()),
+        passages: Arc::new(tl_core::ports::NoPassages),
         terminals: Arc::new(tl_testkit::FakeTerminals::default()),
         usage: Arc::new(tl_app::usage::UsageBook::new(Default::default(), Arc::new(FixedClock::default()))),
         providers: Arc::new(Vec::new),

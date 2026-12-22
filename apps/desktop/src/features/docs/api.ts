@@ -68,6 +68,21 @@ export function useDocActions(repo: string) {
   };
 }
 
+/** Asks a question of the docs and code; `ask` holds the question as it stands, asked again every second while the agent answers. */
+export function useAsk(repo: string) {
+  const client = useQueryClient();
+  const start = useMutation({ mutationFn: (question: string) => call("docs.ask", { repo, question }) });
+  const id = start.data?.id ?? null;
+  const asked = useQuery({ queryKey: ["doc-ask", repo, id], queryFn: () => call("docs.asked", { repo, id: id ?? "" }), enabled: !!id, initialData: start.data, refetchInterval: (q) => (q.state.data?.state === "answering" ? 1_000 : false) });
+  const stop = useMutation({ mutationFn: () => call("docs.ask_stop", { repo, id: id ?? "" }), onSuccess: (v) => client.setQueryData(["doc-ask", repo, id], v) });
+  const save = useMutation({ mutationFn: () => call("docs.ask_save", { repo, id: id ?? "" }), onSuccess: (v) => {
+      client.setQueryData(keys.docs(repo), v);
+      void client.invalidateQueries({ queryKey: ["doc-ask", repo, id] });
+      void client.invalidateQueries({ queryKey: keys.features(repo) });
+    } });
+  return { start, ask: start.isPending ? null : (asked.data ?? null), stop, save };
+}
+
 export function useDocCheck(repo: string, enabled: boolean) {
   return useQuery({ queryKey: keys.docCheck(repo), queryFn: () => call("docs.check", { repo }), enabled, staleTime: 10_000 });
 }

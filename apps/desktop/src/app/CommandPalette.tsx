@@ -9,7 +9,7 @@ import { usePendingLink } from "../shared/pendingLink";
 import { useSessionJump } from "../shared/sessionJump";
 import { domainHit, filterCommands, hitTarget, linkRows, mergeResults, score, SESSION_RANK, sessionRow, type Command } from "./palette";
 
-const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "none" | "move" | "open" | "close" | "Features" | "Screens" | "Domains" | "Docs" | "Designs" | "Sessions" | "Links" | "Go to" | "Actions" | "screen" | "doc" | "heading" | "design" | "inDoc" | "domain" | "endpoint" | "table" | "session" | "untitled" | "allSessions" | "allSessionsHint" | "linked" | "collected" | "start" | "startPr" | "startIssue"> = {
+const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "none" | "move" | "open" | "close" | "Features" | "Screens" | "Domains" | "Docs" | "Designs" | "Sessions" | "Links" | "Go to" | "Actions" | "screen" | "doc" | "heading" | "design" | "inDoc" | "domain" | "endpoint" | "table" | "session" | "untitled" | "askDocs" | "askDocsHint" | "allSessions" | "allSessionsHint" | "linked" | "collected" | "start" | "startPr" | "startIssue"> = {
   en: {
     palette: "Command palette",
     placeholder: "Search features, screens, endpoints, docs, sessions, pages and actions…",
@@ -37,6 +37,8 @@ const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "non
     Sessions: "Sessions",
     session: "Session",
     untitled: "Untitled session",
+    askDocs: "Ask the docs: “{query}”",
+    askDocsHint: "An answer from docs and code, with sources",
     allSessions: "Search every agent session for “{query}”",
     allSessionsHint: "Session history",
     Links: "Links",
@@ -70,6 +72,8 @@ const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "non
     Sessions: "세션",
     session: "세션",
     untitled: "제목 없는 세션",
+    askDocs: "문서에 묻기: “{query}”",
+    askDocsHint: "문서와 코드에서 근거와 함께 답해요",
     allSessions: "모든 에이전트 세션에서 “{query}” 찾기",
     allSessionsHint: "세션 기록",
     Links: "링크",
@@ -180,8 +184,12 @@ export function CommandPalette({ commands, only, onClose }: { commands: Command[
   }, [linked.data, pasted, query, go, setLink, t]);
   const results = useMemo(() => {
     const local = only ? commands.filter((c) => c.group === only) : commands;
-    return (query.trim() ? mergeResults(local, [...linkHits, ...hits, ...domainHits, ...sessionHits], query) : filterCommands(local, query)).slice(0, 40);
-  }, [commands, only, query, hits, domainHits, sessionHits, linkHits]);
+    const typed = query.trim();
+    // A question (several words, or ending in a question mark) can be asked of the docs straight from here.
+    const askable = !only && !!repo && !pasted && (typed.endsWith("?") || typed.split(/\s+/).length >= 3);
+    const askHit: Command[] = askable ? [{ id: "ask-docs", label: t("askDocs", { query: typed }), hint: t("askDocsHint"), group: "Docs", rank: typed.endsWith("?") ? 95 : 35, run: () => go({ name: "docs", view: "ask", q: typed }) }] : [];
+    return (typed ? mergeResults(local, [...linkHits, ...askHit, ...hits, ...domainHits, ...sessionHits], query) : filterCommands(local, query)).slice(0, 40);
+  }, [commands, only, query, hits, domainHits, sessionHits, linkHits, repo, pasted, go, t]);
   useEffect(() => {
     ref.current?.showModal();
   }, []);

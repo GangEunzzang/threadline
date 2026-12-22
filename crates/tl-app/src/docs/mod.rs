@@ -1,5 +1,8 @@
+mod ask;
 mod pins;
 mod prompt;
+
+pub(crate) use ask::AskBook;
 mod wiki;
 
 use crate::{App, AppError, AppResult};

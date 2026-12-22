@@ -207,7 +207,7 @@ function RepoScreens({ repo, view }: { repo: RepoInfo; view: View }) {
       {view.name === "ports" && <PortsScreen />}
       {view.name === "map" && <MapScreen repo={repo} />}
       {view.name === "domain" && <DomainScreen key={`${view.domain} ${view.method ?? ""} ${view.path ?? ""}`} repo={repo} id={view.domain} method={view.method} path={view.path} />}
-      {view.name === "docs" && <DocsScreen repo={repo} path={view.path} anchor={view.anchor} view={view.view} />}
+      {view.name === "docs" && <DocsScreen repo={repo} path={view.path} anchor={view.anchor} view={view.view} q={view.q} />}
       {view.name === "rules" && <RulesScreen repo={repo} file={view.file} />}
       {view.name === "decisions" && <DecisionsScreen repo={repo} id={view.id} />}
       {view.name === "releases" && <ReleasesScreen repo={repo} />}

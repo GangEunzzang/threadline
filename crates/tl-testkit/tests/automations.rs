@@ -106,6 +106,7 @@ fn setup(script: Vec<AgentEvent>, checks_ok: bool) -> Setup {
         docs: Arc::new(tl_testkit::MemoryDocs::default()),
         terminals: Arc::new(tl_testkit::FakeTerminals::default()),
         files: Arc::new(tl_testkit::MemoryFiles::default()),
+        passages: Arc::new(tl_core::ports::NoPassages),
     };
     let app = App::new(Path::new("/repo"), ports, Arc::new(|_: &tl_core::Event| {})).expect("app");
     let notices = Arc::new(Mutex::new(Vec::new()));

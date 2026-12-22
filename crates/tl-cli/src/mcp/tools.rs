@@ -325,6 +325,15 @@ pub const TOOLS: &[Tool] = &[
         run: get_context,
     },
     Tool {
+        name: "ask_docs",
+        title: "Ask the docs",
+        description: "Answers a question about the repository from its docs, generated reference, wiki, rules, decisions and code. Passages are found by full-text search on this Mac; Threadline's agent answers from them only and cites each as [n] with file and line, or says it is not found rather than guessing. `passages_only` skips the agent and returns the ranked passages, which is faster when you can read them yourself.",
+        schema: || schema(json!({ "question": { "type": "string" }, "passages_only": { "type": "boolean", "description": "Return the ranked passages without an agent's answer" } }), &["question"]),
+        read_only: true,
+        destructive: false,
+        run: ask_docs,
+    },
+    Tool {
         name: "docs_check",
         title: "Check the docs",
         description: "Checks the repository's docs: paragraphs pinned to code that changed since they were written (with the pin id), broken links and heading anchors, references to files and symbols that no longer exist, and the team's style rules (terms, banned words, heading case). `feature` limits it to what that feature's change touches. Each finding has doc, line, rule, level and message.",
@@ -1880,6 +1889,22 @@ fn get_context(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     let v = s.call(Request::ContextGet { repo, query, budget })?;
     let brief: tl_core::context::Briefing = serde_json::from_value(v.clone()).map_err(|e| Fail::from(e.to_string()))?;
     Ok(Reply::new(tl_core::context::markdown(&brief), v))
+}
+
+fn ask_docs(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let question = need(args, "question")?.to_string();
+    let mut view: tl_core::ask::AskView = parse(s.call(Request::DocsAsk { repo: repo.clone(), question, passages_only: Some(flag(args, "passages_only")) })?)?;
+    let started = std::time::Instant::now();
+    while view.state == tl_core::ask::AskState::Answering {
+        if started.elapsed() > std::time::Duration::from_secs(170) {
+            view = parse(s.call(Request::DocsAskStop { repo: repo.clone(), id: view.id.clone() })?)?;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        view = parse(s.call(Request::DocsAsked { repo: repo.clone(), id: view.id.clone() })?)?;
+    }
+    Ok(Reply::new(tl_core::ask::compact(&view).trim_end().to_string(), serde_json::to_value(&view).unwrap_or_default()))
 }
 
 fn docs_check(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
