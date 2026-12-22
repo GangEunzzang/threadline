@@ -603,3 +603,53 @@ pub fn notion_published(v: &serde_json::Value) -> String {
     }
     out.join("\n")
 }
+
+pub fn confluence_status(v: &serde_json::Value) -> String {
+    let c = &v["connection"];
+    let mut out = vec![match c["state"].as_str() {
+        Some("connected") => format!("Confluence: connected to {}{} · {} spaces", c["site"].as_str().unwrap_or("a site").trim_start_matches("https://"), c["user"].as_str().map(|u| format!(" as {u}")).unwrap_or_default(), c["spaces"].as_u64().unwrap_or(0)),
+        Some("revoked") => "Confluence: the saved token was turned down. Connect again in Settings → Confluence.".to_string(),
+        _ => "Confluence: not connected. Connect it in Settings → Confluence.".to_string(),
+    }];
+    if let Some(sources) = v["sources"].as_array() {
+        let docs = v["docs"].as_array().cloned().unwrap_or_default();
+        out.push(if sources.is_empty() { "Reads nothing yet. Pick spaces or pages in Settings → Confluence.".to_string() } else { format!("Reads {} pages from {} picked spaces and pages:", docs.len(), sources.len()) });
+        for s in sources {
+            let n = docs.iter().filter(|d| d["source"] == s["id"]).count();
+            out.push(format!("  {} ({}) · {n} pages", s["title"].as_str().unwrap_or_default(), s["kind"].as_str().unwrap_or_default()));
+        }
+        for d in &docs {
+            out.push(format!("  {}  v{}  {}", d["path"].as_str().unwrap_or_default(), d["version"].as_u64().unwrap_or(0), d["title"].as_str().unwrap_or_default()));
+        }
+    }
+    if let Some(m) = v["issue"]["message"].as_str().or_else(|| c["issue"]["message"].as_str()) {
+        out.push(format!("Needs you: {m}"));
+    }
+    out.join("\n")
+}
+
+pub fn confluence_found(v: &serde_json::Value) -> String {
+    let mut out = Vec::new();
+    for s in v["spaces"].as_array().into_iter().flatten() {
+        out.push(format!("space  {}  {} ({})", s["id"].as_str().unwrap_or_default(), s["name"].as_str().unwrap_or_default(), s["key"].as_str().unwrap_or_default()));
+    }
+    for p in v["pages"].as_array().into_iter().flatten() {
+        out.push(format!("page   {}  {} · {}  {}", p["id"].as_str().unwrap_or_default(), p["title"].as_str().unwrap_or_default(), p["space"].as_str().unwrap_or_default(), p["url"].as_str().unwrap_or_default()));
+    }
+    if out.is_empty() { "Nothing matches in Confluence.".to_string() } else { out.join("\n") }
+}
+
+pub fn confluence_publish(v: &serde_json::Value) -> String {
+    let (title, place, blocks) = (v["title"].as_str().unwrap_or_default(), v["place"].as_str().unwrap_or_default(), v["blocks"].as_u64().unwrap_or(0));
+    let done = v["done"] == true;
+    let line = match (v["action"].as_str(), done) {
+        (Some("update"), false) => format!("Would save “{title}” over “{place}” as version {} ({blocks} blocks).", v["version"].as_u64().unwrap_or(0)),
+        (Some("update"), true) => format!("Saved “{title}” as version {} of “{place}” ({blocks} blocks).", v["version"].as_u64().unwrap_or(0)),
+        (_, false) => format!("Would create “{title}” under “{place}” ({blocks} blocks)."),
+        (_, true) => format!("Created “{title}” under “{place}” ({blocks} blocks)."),
+    };
+    match v["url"].as_str().filter(|_| done) {
+        Some(url) => format!("{line}\n{url}"),
+        None => line,
+    }
+}

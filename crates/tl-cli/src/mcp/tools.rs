@@ -325,6 +325,51 @@ pub const TOOLS: &[Tool] = &[
         run: get_context,
     },
     Tool {
+        name: "confluence_status",
+        title: "Confluence status",
+        description: "Whether Confluence is connected and to which site, the spaces and pages this repository reads as docs (path, page id, title, version, last editor, labels), when they were last read, and anything that needs the person (a revoked token, a page that is gone, a rate limit).",
+        schema: || schema(json!({}), &[]),
+        read_only: true,
+        destructive: false,
+        run: confluence_status,
+    },
+    Tool {
+        name: "confluence_search",
+        title: "Search Confluence",
+        description: "Spaces this account sees and pages matching `query`: plain words (title or text), or CQL such as `space = ENG and label = runbook`. Returns ids, titles, spaces and links. Read-only.",
+        schema: || schema(json!({ "query": { "type": "string" } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: confluence_search,
+    },
+    Tool {
+        name: "confluence_read",
+        title: "Read a Confluence page",
+        description: "A Confluence page as Markdown with its title, link and version. `target` is the path of a doc read from Confluence (threadline/confluence/…), a page id, a title of a page read here, or a Confluence link. A page already read as a doc is answered from the copy kept here. Read-only.",
+        schema: || schema(json!({ "target": { "type": "string" } }), &["target"]),
+        read_only: true,
+        destructive: false,
+        run: confluence_read,
+    },
+    Tool {
+        name: "confluence_publish",
+        title: "Publish a doc to Confluence",
+        description: "Publishes a repository doc (`path`) to Confluence: as a new page under `parent`, or as the next version of `page` (each a page read here, by doc path, id, link or title). Without `confirm: true` it only returns the plan. A page that moved on in Confluence since it was read is not written over: sync first.",
+        schema: || schema(json!({ "path": { "type": "string" }, "parent": { "type": "string" }, "page": { "type": "string" }, "title": { "type": "string" }, "confirm": { "type": "boolean", "description": "Must be true to write to Confluence. Leave it out to see the plan." } }), &["path"]),
+        read_only: false,
+        destructive: false,
+        run: confluence_publish,
+    },
+    Tool {
+        name: "confluence_comment",
+        title: "Comment on a Confluence page",
+        description: "Without `text`, lists the comments on a page read from Confluence (`target`): those below it and those on a piece of its text, with replies and whether each is resolved. With `text` and `confirm: true`, adds a comment below the page, or a reply when `reply_to` is a comment id. With `resolve` (a comment id on a piece of text) and `confirm: true`, resolves it.",
+        schema: || schema(json!({ "target": { "type": "string" }, "text": { "type": "string" }, "reply_to": { "type": "string" }, "resolve": { "type": "string" }, "confirm": { "type": "boolean", "description": "Must be true to write to Confluence." } }), &["target"]),
+        read_only: false,
+        destructive: false,
+        run: confluence_comment,
+    },
+    Tool {
         name: "notion_status",
         title: "Notion status",
         description: "Whether Notion is connected and to which workspace, the pages this repository reads as docs (with each copy's state: current, changed here, changed in Notion, gone), where each kind of doc is published and whether that kind is switched on, and anything that needs the person (a revoked token, a page that is no longer shared).",
@@ -1935,6 +1980,65 @@ fn get_context(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     let v = s.call(Request::ContextGet { repo, query, budget })?;
     let brief: tl_core::context::Briefing = serde_json::from_value(v.clone()).map_err(|e| Fail::from(e.to_string()))?;
     Ok(Reply::new(tl_core::context::markdown(&brief), v))
+}
+
+fn confluence_status(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let v = match s.repo(args) {
+        Ok(repo) => s.call(Request::ConfluenceGet { repo })?,
+        Err(_) => json!({ "connection": s.call(Request::ConfluenceConnection)? }),
+    };
+    Ok(Reply::new(show::confluence_status(&v), v))
+}
+
+fn confluence_search(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let v = s.call(Request::ConfluenceFind { query: args["query"].as_str().unwrap_or_default().to_string() })?;
+    if let Some(message) = v["issue"]["message"].as_str() {
+        return Err(Fail::from(message.to_string()));
+    }
+    Ok(Reply::new(show::confluence_found(&v), v))
+}
+
+fn confluence_read(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let target = args["target"].as_str().filter(|t| !t.trim().is_empty()).ok_or_else(|| Fail::usage("target is a doc path, a page id or a Confluence link."))?.to_string();
+    let repo = s.repo(args).ok();
+    let v = s.call(Request::ConfluenceRead { repo, target })?;
+    Ok(Reply::new(v["markdown"].as_str().unwrap_or_default().trim_end().to_string(), v))
+}
+
+fn confluence_publish(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let text = |k: &str| args[k].as_str().filter(|t| !t.trim().is_empty()).map(String::from);
+    let path = text("path").ok_or_else(|| Fail::usage("path is the repository doc to publish."))?;
+    let confirm = args["confirm"] == true;
+    let repo = s.repo(args)?;
+    let v = s.call(Request::ConfluencePublish { repo, path, parent: text("parent"), page: text("page"), title: text("title"), confirm })?;
+    let mut out = show::confluence_publish(&v);
+    if !confirm {
+        out.push_str("\n\nNothing was written. Call again with confirm: true to do this.");
+    }
+    Ok(Reply::new(out, v))
+}
+
+fn confluence_comment(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let text = |k: &str| args[k].as_str().filter(|t| !t.trim().is_empty()).map(String::from);
+    let path = text("target").ok_or_else(|| Fail::usage("target is a page read from Confluence: its doc path, id, link or title."))?;
+    let repo = s.repo(args)?;
+    let confirm = args["confirm"] == true;
+    let v = match (text("text"), text("resolve")) {
+        (Some(body), _) => s.call(Request::ConfluenceComment { repo, path, text: body, reply_to: text("reply_to"), confirm })?,
+        (None, Some(id)) => s.call(Request::ConfluenceCommentResolve { repo, path, id, resolved: true, confirm })?,
+        (None, None) => s.call(Request::ConfluenceComments { repo, path })?,
+    };
+    let lines: Vec<String> = v
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|c| {
+            let head = format!("{}{} · {} · {}{}", if c["inline"] == true { "on text " } else { "" }, c["id"].as_str().unwrap_or_default(), c["author"].as_str().unwrap_or_default(), c["text"].as_str().unwrap_or_default().replace('\n', " "), if c["resolved"] == true { " (resolved)" } else { "" });
+            let replies = c["replies"].as_array().cloned().unwrap_or_default().into_iter().map(|r| format!("  ↳ {} · {}", r["author"].as_str().unwrap_or_default(), r["text"].as_str().unwrap_or_default().replace('\n', " ")));
+            std::iter::once(head).chain(replies).collect::<Vec<_>>()
+        })
+        .collect();
+    Ok(Reply::new(if lines.is_empty() { "No comments on this page.".to_string() } else { lines.join("\n") }, v))
 }
 
 fn notion_status(s: &mut Session, args: &Value) -> Result<Reply, Fail> {

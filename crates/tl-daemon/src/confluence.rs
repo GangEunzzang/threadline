@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use tl_app::App;
-use tl_core::confluence::{adf_path, is_confluence_path, ConfluenceChild, ConfluenceConflict, ConfluenceDoc, ConfluenceSaved, ConfluenceFile, ConfluenceFound, ConfluenceIssue, ConfluencePage, ConfluencePlace, ConfluenceRead, ConfluenceState, ConfluenceView};
+use tl_core::confluence::{adf_path, is_confluence_path, ConfluenceChild, ConfluenceComment, ConfluencePublish, ConfluenceReply, ConfluenceConflict, ConfluenceDoc, ConfluenceSaved, ConfluenceFile, ConfluenceFound, ConfluenceIssue, ConfluencePage, ConfluencePlace, ConfluenceRead, ConfluenceState, ConfluenceView};
 use tl_core::notion::NotionCrumb;
 use tl_core::ports::Clock;
 use tl_core::t;
@@ -334,6 +334,130 @@ impl ConfluenceDesk {
 ", text.trim_end(), doc.url, doc.version)).map_err(|e| e.to_string())?;
         app.confluence_changed();
         Ok(to)
+    }
+
+    fn known(&self, app: &App, target: &str) -> Result<ConfluenceDoc, String> {
+        let id = page_id(target);
+        app.confluence_state()
+            .docs
+            .into_values()
+            .find(|d| d.path == target || id.as_deref() == Some(d.page.as_str()) || d.title.eq_ignore_ascii_case(target.trim()))
+            .ok_or_else(|| t!("{target} isn't a page read from Confluence here. Pick it in Settings → Confluence first.", "{target}는 여기로 가져온 Confluence 페이지가 아니에요. 먼저 설정 → Confluence에서 골라 주세요."))
+    }
+
+    /// The comments on a page, newest thread last: those below it and those on a piece of its text, each with its replies.
+    pub fn comments(&self, app: &App, path: &str) -> Result<Vec<ConfluenceComment>, String> {
+        let doc = self.known(app, path)?;
+        let mut state = app.confluence_state();
+        let read = self.link.with(|c| {
+            let mut all = Vec::new();
+            for kind in ["footer", "inline"] {
+                for top in c.comments(&doc.page, kind)? {
+                    let replies = c.replies(top["id"].as_str().unwrap_or_default(), kind)?;
+                    all.push((kind == "inline", top, replies));
+                }
+            }
+            Ok(all)
+        });
+        let all = read.map_err(|f| f.text())?;
+        let author = |v: &serde_json::Value| v["version"]["authorId"].as_str().unwrap_or_default().to_string();
+        let mut unknown: Vec<String> = all.iter().flat_map(|(_, top, replies)| std::iter::once(author(top)).chain(replies.iter().map(author))).filter(|a| !a.is_empty() && !state.people.contains_key(a)).collect();
+        unknown.sort();
+        unknown.dedup();
+        if !unknown.is_empty()
+            && let Ok(found) = self.link.with(|c| c.people(&unknown))
+        {
+            state.people.extend(found);
+            let mut saved = app.confluence_state();
+            saved.people = state.people.clone();
+            let _ = app.set_confluence_state(&saved);
+        }
+        let name = |v: &serde_json::Value| state.people.get(&author(v)).cloned().unwrap_or_default();
+        let text = |v: &serde_json::Value| adf::to_markdown(&adf::of_page(v));
+        let when = |v: &serde_json::Value| v["version"]["createdAt"].as_str().unwrap_or_default().to_string();
+        let mut out: Vec<ConfluenceComment> = all
+            .iter()
+            .map(|(inline, top, replies)| ConfluenceComment {
+                id: top["id"].as_str().unwrap_or_default().to_string(),
+                inline: *inline,
+                author: name(top),
+                created: when(top),
+                text: text(top),
+                quote: top["properties"]["inlineOriginalSelection"].as_str().or_else(|| top["properties"]["inline-original-selection"].as_str()).map(String::from),
+                resolved: matches!(top["resolutionStatus"].as_str(), Some("resolved")),
+                replies: replies.iter().map(|r| ConfluenceReply { id: r["id"].as_str().unwrap_or_default().to_string(), author: name(r), created: when(r), text: text(r) }).collect(),
+            })
+            .collect();
+        out.sort_by(|a, b| a.created.cmp(&b.created));
+        Ok(out)
+    }
+
+    /// Adds a comment below a page, or a reply to one of its comments. Nothing is written without `confirm`.
+    pub fn comment(&self, app: &App, path: &str, text: &str, reply_to: Option<&str>, confirm: bool) -> Result<Vec<ConfluenceComment>, String> {
+        if !confirm {
+            return Err(t!("Commenting in Confluence needs a confirmation.", "Confluence에 댓글을 달려면 확인이 필요해요."));
+        }
+        if text.trim().is_empty() {
+            return Err(t!("Write the comment first.", "먼저 댓글을 써 주세요."));
+        }
+        let doc = self.known(app, path)?;
+        let kind = match reply_to {
+            Some(id) => Some(if self.comments(app, path)?.iter().any(|c| c.id == id && c.inline) { "inline" } else { "footer" }),
+            None => None,
+        };
+        let body = adf::from_markdown(text).1;
+        self.link.with(|c| c.comment(&doc.page, reply_to.zip(kind), &body)).map_err(|f| f.text())?;
+        self.comments(app, path)
+    }
+
+    /// Resolves or reopens a comment on a piece of the page's text. Nothing is written without `confirm`.
+    pub fn resolve_comment(&self, app: &App, path: &str, id: &str, resolved: bool, confirm: bool) -> Result<Vec<ConfluenceComment>, String> {
+        if !confirm {
+            return Err(t!("Resolving a Confluence comment needs a confirmation.", "Confluence 댓글을 해결하려면 확인이 필요해요."));
+        }
+        self.link.with(|c| c.resolve(id, resolved)).map_err(|f| f.text())?;
+        self.comments(app, path)
+    }
+
+    /// Publishes a repository doc to Confluence: as a new page under `parent`, or as the next version of `page`.
+    /// Without `confirm` it only says what it would do.
+    pub fn publish(&self, app: &App, path: &str, parent: Option<&str>, page: Option<&str>, title: Option<&str>, confirm: bool) -> Result<ConfluencePublish, String> {
+        if is_confluence_path(path) {
+            return Err(t!("{path} is a page read from Confluence. Publish a doc of the repository.", "{path}는 Confluence에서 가져온 페이지예요. 저장소의 문서를 게시해 주세요."));
+        }
+        let text = app.confluence_read(path).ok_or_else(|| t!("There is no doc at {path}.", "{path}에 문서가 없어요."))?;
+        let (heading, doc) = adf::from_markdown(&text);
+        let asked = title.is_some_and(|t| !t.trim().is_empty());
+        let title = title.map(str::trim).filter(|t| !t.is_empty()).map(String::from).or(heading).unwrap_or_else(|| path.rsplit('/').next().unwrap_or(path).trim_end_matches(".md").to_string());
+        let blocks = doc["content"].as_array().map(Vec::len).unwrap_or(0) as u32;
+        match (page, parent) {
+            (Some(target), _) => {
+                let known = self.known(app, target)?;
+                // A page keeps its own title unless a new one is asked for.
+                let plan = ConfluencePublish { action: "update".into(), title: if asked { title.clone() } else { known.title.clone() }, place: known.title.clone(), blocks, done: false, url: Some(known.url.clone()), version: Some(known.version + 1) };
+                if !confirm {
+                    return Ok(plan);
+                }
+                let remote = self.link.with(|c| c.page(&known.page)).map_err(|f| f.text())?;
+                let at = remote["version"]["number"].as_u64().unwrap_or(0) as u32;
+                if at != known.version {
+                    return Err(t!("“{}” is at version {at} in Confluence, newer than the version {} read here. Sync, look at what changed, then publish again.", "“{}”은(는) Confluence에서 버전 {at}로, 여기서 읽은 버전 {}보다 새로워요. 동기화해서 바뀐 내용을 확인한 뒤 다시 게시해 주세요.", known.title, known.version));
+                }
+                let saved = self.link.with(|c| c.update_page(&known.page, &plan.title, &doc, at + 1, "").and_then(|_| c.page(&known.page))).map_err(|f| f.text())?;
+                let kept = self.take(app, &saved, &known.source, &known.space)?;
+                Ok(ConfluencePublish { done: true, url: Some(kept.url), version: Some(kept.version), ..plan })
+            }
+            (None, Some(above)) => {
+                let above = self.known(app, above)?;
+                let plan = ConfluencePublish { action: "create".into(), title: title.clone(), place: above.title.clone(), blocks, done: false, url: None, version: None };
+                if !confirm {
+                    return Ok(plan);
+                }
+                let made = self.create(app, &above.page, &title, &doc, true)?;
+                Ok(ConfluencePublish { done: true, url: Some(made.url), version: Some(made.version), ..plan })
+            }
+            (None, None) => Err(t!("Say where it goes: a parent page to create it under, or the page to update.", "어디로 보낼지 알려 주세요: 아래에 만들 상위 페이지 또는 업데이트할 페이지.")),
+        }
     }
 
     /// A page as Markdown: the copy kept here when it was read in, else straight from Confluence.
