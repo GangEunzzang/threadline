@@ -36,7 +36,11 @@ design_to_build: boolean, worktree_kept: boolean, issue: Issue | null,
 /**
  * Addresses attached to the feature, oldest first.
  */
-references: Array<Reference>, criteria: Array<string>, questions: Array<QuestionView>, queued: Array<QueuedMessage>, context: ContextView | null, reviewing: boolean, progress: CriteriaView | null, design: DesignView | null, checks: ChecksView | null, 
+references: Array<Reference>, criteria: Array<string>, questions: Array<QuestionView>, queued: Array<QueuedMessage>, context: ContextView | null, reviewing: boolean, progress: CriteriaView | null, design: DesignView | null, 
+/**
+ * The design set someone picked for this feature; without one it follows its app folder, then the repository's default.
+ */
+design_set: string | null, checks: ChecksView | null, 
 /**
  * Map screens this feature's runs checked, latest run per screen.
  */
