@@ -6,6 +6,8 @@
 //   "tools": [{ "name": "Read", "target": "a.ts" }], "step_ms": 300, "plan_done": ["completed", "in_progress"],
 //   "chunks": { "path": ["first piece", "next piece"] }, "chunk_ms": 120 }] }
 // `chunks` files are written a piece at a time, one file after another, the way a file grows while an agent writes it.
+// With "stream": true the pieces arrive as the input of a Write tool call that is still streaming, and the file is written whole at the end,
+// the way Claude Code does it when it is started with --include-partial-messages.
 // The first rule that matches answers; `once` rules are used up. Every call is appended to `calls.jsonl`.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

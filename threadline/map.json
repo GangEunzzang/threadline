@@ -1017,7 +1017,8 @@
           "files": [
             "apps/desktop/src/features/design/assembly",
             "crates/tl-core/src/timeline.rs",
-            "crates/tl-app/src/design/build.rs"
+            "crates/tl-app/src/design/build.rs",
+            "crates/tl-agents/src/drivers/drafts.rs"
           ],
           "journeys": [
             {
@@ -1031,6 +1032,18 @@
               ],
               "pass_when": "Option A gains layers a few at a time with its styles applied and no markup in its text, the caption counts them, each option has its own layer list, a recording with every moment of the file growing is saved beside each design, and a second round assembles the same way",
               "watch_out": "The stand-in agent writes each file a few hundred characters at a time, cutting tags in half; only whole nodes may reach the page",
+              "command": "node apps/desktop/e2e/run.mjs design-assembly"
+            },
+            {
+              "name": "An option assembles while the agent is still typing it",
+              "steps": [
+                "Open an approved feature (Design tab)",
+                "Draft 3 designs with an agent that streams its Write call",
+                "Watch option A before its file is written",
+                "Wait for the run to end"
+              ],
+              "pass_when": "Layers of option A are on the canvas and still coming while the file does not exist yet, the design run was started with partial messages on, and the recording follows the typing",
+              "watch_out": "Only Claude Code reports a tool call's input while it streams; other agents' options assemble when their file lands",
               "command": "node apps/desktop/e2e/run.mjs design-assembly"
             },
             {
@@ -2092,6 +2105,106 @@
               "command": "node apps/desktop/e2e/run.mjs map"
             }
           ]
+        },
+        {
+          "id": "domains",
+          "name": "Domain map",
+          "route": "map",
+          "files": [
+            "apps/desktop/src/features/feature-map/domains",
+            "apps/desktop/src/features/feature-map/MapHome.tsx",
+            "crates/tl-app/src/domains",
+            "crates/tl-core/src/domains.rs",
+            "crates/tl-project/src/domains",
+            "apps/desktop/e2e/fixtures/ledger"
+          ],
+          "parent": "map",
+          "journeys": [
+            {
+              "name": "A backend gets a domain map",
+              "steps": [
+                "Open the ledger FastAPI fixture",
+                "Sidebar → Map",
+                "Read the Invoices card",
+                "Filter: No docs",
+                "Filter: area Payment",
+                "Read threadline/domains.json from git"
+              ],
+              "pass_when": "The Map shows 8 domains read from the code with 24 endpoints and 6 tables, Invoices has 9 endpoints, 2 tables and 2 docs, the filters narrow the cards, and threadline/domains.json is committed with folders but no endpoint lists.",
+              "watch_out": "The first reading runs in the background; the map shows once it is done. The file holds only names, areas and folders, so it stays small on a large backend.",
+              "command": "node apps/desktop/e2e/run.mjs domains"
+            },
+            {
+              "name": "Open a domain then an endpoint",
+              "steps": [
+                "Open Invoices",
+                "Read endpoints, data, docs, tests, jobs and rules",
+                "Filter endpoints by text and method",
+                "Open POST …/send",
+                "Open its response model"
+              ],
+              "pass_when": "The domain page lists its endpoints with full paths, tables with a relations picture, docs, tests and jobs; the endpoint panel shows the handler's source at its line, its guard, its models with where they are defined and an empty Called by.",
+              "watch_out": "Source is read from the repository's own checkout, not a feature folder.",
+              "command": "node apps/desktop/e2e/run.mjs domains"
+            },
+            {
+              "name": "The domain map follows commits",
+              "steps": [
+                "Commit a new router and entity",
+                "map.follow",
+                "Review the update",
+                "Dismiss it"
+              ],
+              "pass_when": "The map takes in 2 changes naming the commit, lists the new endpoint and table, marks Payments with 2 new, writes the changelog entry, and the marks go when the note is closed.",
+              "watch_out": "Only commits that touch source, build files or API descriptions are read again.",
+              "command": "node apps/desktop/e2e/run.mjs domains"
+            },
+            {
+              "name": "Rename a domain and it stays after reading again",
+              "steps": [
+                "Open Customers",
+                "Rename to Clients and move to Payment",
+                "Back to the Map",
+                "Read the code again"
+              ],
+              "pass_when": "Clients stays under Payment after the code is read again, and threadline/domains.json has it locked.",
+              "watch_out": "A locked domain keeps its folders too, so merges and splits survive.",
+              "command": "node apps/desktop/e2e/run.mjs domains"
+            },
+            {
+              "name": "Accept a tidy proposal for domains",
+              "steps": [
+                "Open the ledger fixture with a scripted agent",
+                "Tidy",
+                "Accept all"
+              ],
+              "pass_when": "Tidy lists the move and the merge with reasons and leaves out the one for a domain that isn't there; accepting merges Payment methods into Payments and moves Customers.",
+              "watch_out": "A clean-up never touches a domain a person locked.",
+              "command": "node apps/desktop/e2e/run.mjs domains"
+            },
+            {
+              "name": "UI repositories keep their screen map",
+              "steps": [
+                "Open shop → Map",
+                "Open pocket → Map"
+              ],
+              "pass_when": "Both show their screens with no Screens/Domains switch, and the reading finds no endpoints or tables.",
+              "watch_out": "JavaScript is only read in packages that depend on a server framework.",
+              "command": "node apps/desktop/e2e/run.mjs domains"
+            },
+            {
+              "name": "A repository with screens and a backend gets both",
+              "steps": [
+                "Open shop with an Express server added",
+                "Sidebar → Map",
+                "Switch to Domains",
+                "Open Orders"
+              ],
+              "pass_when": "The Map shows a Screens/Domains switch, Screens first; Domains lists Orders with its endpoints under /api/orders.",
+              "watch_out": "The switch remembers the last map looked at per repository.",
+              "command": "node apps/desktop/e2e/run.mjs domains"
+            }
+          ]
         }
       ]
     },
@@ -2920,7 +3033,9 @@
             "apps/desktop/src/features/settings/NotificationsSection.tsx",
             "apps/desktop/src/features/settings/Notifications.module.css",
             "apps/desktop/src/app/notify.ts",
-            "apps/desktop/src/app/links.ts"
+            "apps/desktop/src/app/links.ts",
+            "apps/desktop/src/app/tray.ts",
+            "apps/desktop/src/app/useTray.ts"
           ],
           "journeys": [
             {
@@ -3052,6 +3167,18 @@
               "pass_when": "The address is refused with where a Discord webhook address starts, and nothing is saved",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs settings --journey \"A webhook that isn't one is turned down\""
+            },
+            {
+              "name": "Menu bar item: the switch and what the window sends",
+              "steps": [
+                "Open a repository with nothing waiting",
+                "Add a second repository; one feature asks a question and one spec waits",
+                "Settings → Notifications → Pause for 1 hour, then Resume from the menu",
+                "Turn Show in the menu bar off, restart, turn it on in dark"
+              ],
+              "pass_when": "The window sends the menu bar model: no count and \"Nothing is waiting on you\" with nothing waiting; a count of 2 with the question first; no count while paused; nothing to show while the switch is off, also after a restart",
+              "watch_out": "The harness has no app shell, so the real menu bar is never touched: the journey reads the model the window hands to tray_set (lib/shim.js). The shell's side is covered by the tray tests in apps/desktop/src-tauri",
+              "command": "node apps/desktop/e2e/run.mjs settings"
             }
           ]
         },
@@ -3458,6 +3585,19 @@
               "pass_when": "The command lists the two valid proposals with before → after and reasons, MCP refuses to accept without confirm, the rejected one is gone, accepting the rest nests Invest — no records yet under Invest and the list then says Nothing to tidy.",
               "watch_out": "Ids can be shortened to their first 6 characters on the command line.",
               "command": "node apps/desktop/e2e/run.mjs cli"
+            },
+            {
+              "name": "Read a backend's domains from the terminal and over MCP",
+              "steps": [
+                "Open the ledger FastAPI fixture",
+                "threadline domains",
+                "threadline domains show invoices --method post",
+                "threadline endpoint POST <path>",
+                "MCP list_domains, get_domain, find_endpoint"
+              ],
+              "pass_when": "The commands list 8 domains with 24 endpoints, page and filter one domain's endpoints with handler file and line, and find an endpoint by its path whatever its parameters are called; the MCP tools return the same.",
+              "watch_out": "Right after a repository is opened the code is still being read; the commands say so and work a moment later.",
+              "command": "node apps/desktop/e2e/run.mjs cli"
             }
           ]
         },
@@ -3586,6 +3726,18 @@
               ],
               "pass_when": "Results show Screens and Docs groups with type labels; Enter on the screen opens its screen page and the doc opens in Docs",
               "watch_out": "Repository results come from search.all after a short pause; local pages and actions show at once.",
+              "command": "node apps/desktop/e2e/run.mjs palette"
+            },
+            {
+              "name": "Find a domain then an endpoint then a table from ⌘K",
+              "steps": [
+                "Open the ledger FastAPI fixture → Map",
+                "⌘K, type /staff/payments, pick the refund endpoint",
+                "⌘K, type invoic, pick Invoices",
+                "⌘K, type payment_methods, pick the table"
+              ],
+              "pass_when": "The endpoint opens its domain's page with the endpoint panel showing its handler, the domain name opens the domain, and the table name opens the domain that owns it.",
+              "watch_out": "Domain hits are asked from the service once two characters are typed.",
               "command": "node apps/desktop/e2e/run.mjs palette"
             }
           ]

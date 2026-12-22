@@ -92,6 +92,19 @@ pub trait EventStore: Send + Sync {
     fn set_tidy(&self, _state: &crate::tidy::TidyState) -> PortResult<()> {
         Ok(())
     }
+    /// What reading the backend's code last found.
+    fn domain_scan(&self) -> PortResult<Option<crate::domains::DomainScan>> {
+        Ok(None)
+    }
+    fn set_domain_scan(&self, _scan: &crate::domains::DomainScan) -> PortResult<()> {
+        Ok(())
+    }
+    fn domain_living(&self) -> PortResult<crate::domains::DomainLiving> {
+        Ok(Default::default())
+    }
+    fn set_domain_living(&self, _living: &crate::domains::DomainLiving) -> PortResult<()> {
+        Ok(())
+    }
     /// What the person allowed and dismissed on the Rules screen. Private to this machine.
     fn rules_local(&self) -> PortResult<crate::rules::RulesLocal> {
         Ok(Default::default())
@@ -690,6 +703,16 @@ pub struct RunRequest {
     pub remote: Option<crate::cloud::RemoteExec>,
 }
 
+/// Set in a run's environment to ask for files as the agent writes them, before they are on disk, from agents that can report that.
+/// It travels there so a run request keeps the shape every caller builds.
+pub const STREAM_WRITES: &str = "THREADLINE_STREAM_WRITES";
+
+impl RunRequest {
+    pub fn streams_writes(&self) -> bool {
+        self.env.iter().any(|(name, _)| name == STREAM_WRITES)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct ProcessView {
@@ -711,6 +734,17 @@ pub trait FeatureMaps: Send + Sync {
     fn write(&self, repo: &Path, map: &crate::map::FeatureMap) -> PortResult<()>;
     /// A first map from the code: routes and pages become screens, tests become journeys.
     fn draft(&self, repo: &Path, test_command: Option<&str>, scope: &crate::setup::ScanScope) -> crate::map::FeatureMap;
+    /// The domain map of a backend, shared by the team as `threadline/domains.json`.
+    fn read_domains(&self, _repo: &Path) -> PortResult<Option<crate::domains::DomainMap>> {
+        Ok(None)
+    }
+    fn write_domains(&self, _repo: &Path, _map: &crate::domains::DomainMap) -> PortResult<()> {
+        Ok(())
+    }
+    /// Reads the code without running it: endpoints with their full paths, tables, jobs and outside calls.
+    fn scan_domains(&self, _repo: &Path, _scope: &crate::setup::ScanScope) -> crate::domains::DomainScan {
+        crate::domains::DomainScan::default()
+    }
 }
 
 /// Runs of map screens and the evidence their commands wrote, kept in the repository's `.threadline/runs/`.
@@ -970,6 +1004,8 @@ pub enum AgentEvent {
     Limits { windows: Vec<crate::usage::LimitWindow>, hit: bool, resets_ms: Option<i64> },
     /// Tokens this run used.
     Usage(TokenUsage),
+    /// A file the agent is writing, as far as it has come; it is not on disk yet.
+    Draft { path: String, text: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

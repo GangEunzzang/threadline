@@ -161,6 +161,46 @@ export default {
     });
   },
 
+  "Read a backend's domains from the terminal and over MCP": async (t) => {
+    await t.open(t.fixture("ledger"));
+    await t.step("threadline domains lists the domain map", async () => {
+      const v = await t.until(async () => {
+        const got = await json(t, "domains");
+        return got.exists ? got : null;
+      }, { what: "the code to be read", timeout: 30_000 });
+      if (v.endpoints !== 24 || v.tables !== 6 || v.kind !== "backend") throw new Error(JSON.stringify({ endpoints: v.endpoints, tables: v.tables, kind: v.kind }));
+      const out = await tl(t, "domains");
+      for (const line of ["24 endpoints · 6 tables · 3 jobs", "invoices", "9 endpoints · 2 tables · 2 docs"]) if (!out.stdout.includes(line)) throw new Error(`no "${line}" in: ${out.stdout}`);
+    });
+    await t.step("threadline domains show pages and filters endpoints", async () => {
+      const out = await tl(t, "domains", "show", "invoices", "--method", "post");
+      for (const line of ["Invoices (invoices)", "Endpoints 3 of 3", "POST    /api/v1/staff/invoices/{invoice_id}/send  api/invoices/staff.py:35  send_invoice", "invoice_lines (InvoiceLineEntity)", "worker.tasks.invoices_overdue.mark_overdue (cron"]) if (!out.stdout.includes(line)) throw new Error(`no "${line}" in: ${out.stdout}`);
+    });
+    await t.step("threadline endpoint finds one by its path", async () => {
+      const one = await json(t, "endpoint", "POST", "/api/v1/staff/payments/{id}/refund");
+      if (one.endpoint.handler !== "refund_payment" || one.domain !== "payments" || one.models[0]?.file !== "app/payments/scheme.py") throw new Error(JSON.stringify(one).slice(0, 500));
+      const several = await tl(t, "endpoint", "/api/v1/staff/invoices");
+      if (!several.stdout.includes("GET     /api/v1/staff/invoices") || !several.stdout.includes("POST    /api/v1/staff/invoices")) throw new Error(several.stdout);
+    });
+    const c = mcp(BIN, ["mcp"], { THREADLINE_SOCKET: t.client.sock }, t.repo);
+    try {
+      await t.step("list_domains, get_domain and find_endpoint over MCP", async () => {
+        const tools = await handshake(c);
+        for (const name of ["list_domains", "get_domain", "find_endpoint"]) if (!tools.some((x) => x.name === name)) throw new Error(`no ${name} tool`);
+        const all = await c.tool("list_domains", {});
+        if (all.structuredContent.areas.flatMap((a) => a.domains).length !== 8) throw new Error(JSON.stringify(all.structuredContent).slice(0, 300));
+        const found = await c.tool("list_domains", { find: "payment_methods" });
+        if (!found.content[0].text.includes("table   payment_methods")) throw new Error(found.content[0].text);
+        const domain = await c.tool("get_domain", { domain: "payments", find: "webhook" });
+        if (domain.structuredContent.endpoints.matching !== 1 || domain.structuredContent.endpoints.items[0].auth[0] !== "verify_webhook_signature") throw new Error(JSON.stringify(domain.structuredContent.endpoints));
+        const hit = await c.tool("find_endpoint", { path: "/webhooks/card-gateway" });
+        if (hit.structuredContent.endpoint.file !== "api/payments/webhook.py" || !hit.content[0].text.includes("Guarded by: verify_webhook_signature")) throw new Error(hit.content[0].text);
+      });
+    } finally {
+      c.close();
+    }
+  },
+
   "Tidy the map and docs from the terminal and over MCP": async (t) => {
     const items = [
       { op: "nest_screen", screen: "invest-empty", parent: "invest", reason: "The empty state of Invest" },

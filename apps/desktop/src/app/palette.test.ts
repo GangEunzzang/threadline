@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterCommands, hitTarget, mergeResults, score, type Command } from "./palette";
+import { domainHit, filterCommands, hitTarget, mergeResults, score, type Command } from "./palette";
 
 const cmd = (label: string): Command => ({ id: label, label, group: "Actions", run: () => undefined });
 
@@ -27,5 +27,12 @@ describe("mergeResults", () => {
     expect(hitTarget({ ...hit, kind: "heading" })).toEqual({ group: "Docs", to: { name: "docs", path: "docs/a.md", anchor: "install" } });
     expect(hitTarget({ ...hit, kind: "screen", key: "cart" })?.to).toEqual({ name: "screen", screen: "cart" });
     expect(hitTarget({ ...hit, kind: "feature" })).toBeNull();
+  });
+
+  it("opens a domain, and an endpoint inside its domain", () => {
+    const base = { domain: "orders", domain_name: "Orders", file: null, line: 0 };
+    expect(domainHit({ ...base, kind: "domain", label: "Orders", method: null, path: null }, 0)).toEqual({ label: "Orders", hint: "", to: { name: "domain", domain: "orders" }, rank: 88 });
+    expect(domainHit({ ...base, kind: "endpoint", label: "GET /orders/{id}", method: "GET", path: "/orders/{id}" }, 1)).toEqual({ label: "GET /orders/{id}", hint: "Orders", to: { name: "domain", domain: "orders", method: "GET", path: "/orders/{id}" }, rank: 80 });
+    expect(domainHit({ ...base, kind: "table", label: "order_lines", method: null, path: null }, 30).rank).toBe(40);
   });
 });

@@ -338,6 +338,10 @@ impl App {
                     }
                     return;
                 }
+                AgentEvent::Draft { path, text } => {
+                    app.note_draft(&feature_id, &path, &text);
+                    return;
+                }
                 AgentEvent::Session(session_id) => EventKind::AgentSession { run_id: sink_run.clone(), session_id },
                 AgentEvent::Text(text) => {
                     if let Ok(mut last) = last_text.lock() {
@@ -459,6 +463,9 @@ impl App {
         let mut env = self.repo_agent_env(std::path::Path::new(&worktree))?;
         env.extend(self.agent_env(id));
         crate::computer::add_tools(&mut env, &self.inner.ports.agent_env, id, &self.inner.repo);
+        if purpose == RunPurpose::Design {
+            env.push((tl_core::ports::STREAM_WRITES.to_string(), "1".to_string()));
+        }
         let request = RunRequest { cwd: worktree.into(), prompt, resume_session, allow_commands: options.allow_commands && !feature.worker_read_only, read_only, extra_dirs, allowed_tools, model, resume_at, fork_session, home, env, remote };
         if let Ok(mut stopped) = self.inner.stopped.lock() {
             stopped.remove(id);
