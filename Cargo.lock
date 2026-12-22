@@ -4830,6 +4830,7 @@ name = "tl-browser"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "png",
  "serde_json",
  "tl-core",
  "tl-keychain",
