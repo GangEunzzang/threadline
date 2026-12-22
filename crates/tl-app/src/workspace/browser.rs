@@ -37,6 +37,11 @@ impl App {
         Ok(self.inner.ports.browser.import(self.repo(), profile, source, from_profile, domain)?)
     }
 
+    /// The cookies of the profile the preview uses now.
+    pub fn preview_cookies(&self) -> Vec<tl_core::browser::Cookie> {
+        self.inner.ports.browser.cookies(self.repo(), &self.browser().active)
+    }
+
     pub(crate) fn reset_guest(&self) {
         if self.browser().active == GUEST_PROFILE {
             let _ = self.inner.ports.browser.clear(self.repo(), GUEST_PROFILE);

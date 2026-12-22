@@ -605,11 +605,58 @@ pub trait Captures: Send + Sync {
 }
 
 pub trait DesignSystems: Send + Sync {
+    /// The repository's default design set.
     fn read(&self, repo: &Path, scope: &crate::setup::ScanScope) -> crate::design_system::DesignSystemView;
     fn presets(&self) -> Vec<crate::design_system::PresetInfo>;
     fn fork(&self, repo: &Path, preset: &str, name: &str) -> PortResult<()>;
     fn save(&self, repo: &Path, tokens: &[crate::design_system::TokenValue]) -> PortResult<()>;
     fn import(&self, repo: &Path, file: &Path) -> PortResult<()>;
+    /// Every design set of the repository. One that had a single design system before sets has that as its only set.
+    fn sets(&self, repo: &Path, scope: &crate::setup::ScanScope) -> crate::design_system::DesignSetsView {
+        let one = self.read(repo, scope);
+        let info = crate::design_system::SetInfo { id: one.id.clone(), name: one.source.name.clone(), tokens: one.tokens.len() as u32, ..Default::default() };
+        crate::design_system::DesignSetsView { default: one.id, sets: vec![info], ..Default::default() }
+    }
+    /// One set in full, when it exists.
+    fn read_set(&self, repo: &Path, scope: &crate::setup::ScanScope, _set: &str) -> Option<crate::design_system::DesignSystemView> {
+        Some(self.read(repo, scope))
+    }
+    /// Makes a set and returns its id.
+    fn create(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _name: &str, _from: &crate::design_system::SetFrom) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    fn rename(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str, _name: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    fn delete(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    fn set_default(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// The app folder a set belongs to, or none.
+    fn set_app(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str, _app: Option<&str>) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    fn set_notes(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str, _notes: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Saves one set's tokens: its own, or the values that differ in `theme`. An empty theme list removes the theme.
+    fn save_set(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str, _theme: Option<&str>, _tokens: &[crate::design_system::TokenValue]) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Writes a set to `file` as design-tokens JSON.
+    fn export(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str, _file: &Path) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Remembers which token of `to` stands in for `token` of a design drawn with `from`; `None` forgets it.
+    fn map_token(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _from: &str, _to: &str, _token: &str, _target: Option<&str>) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// The token files an agent reads for a set: paths in the repository, or whole paths when the record is kept elsewhere.
+    fn token_files(&self, repo: &Path, scope: &crate::setup::ScanScope, set: &str) -> Vec<String> {
+        self.read_set(repo, scope, set).map(|v| v.files).unwrap_or_default()
+    }
 }
 
 pub trait ConfigFile: Send + Sync {
@@ -876,6 +923,10 @@ pub trait Browser: Send + Sync {
     fn jar(&self, repo: &Path, id: &str) -> Option<Arc<dyn CookieJar>>;
     /// Copies the cookies of `domain` and its subdomains from another browser (one of its profiles) into a profile. Returns how many.
     fn import(&self, repo: &Path, id: &str, source: &str, from_profile: Option<&str>, domain: &str) -> PortResult<u32>;
+    /// The profile's cookies that haven't expired.
+    fn cookies(&self, _repo: &Path, _id: &str) -> Vec<crate::browser::Cookie> {
+        Vec::new()
+    }
 }
 
 /// Environment settings, keychain secrets and the 1Password CLI.

@@ -261,10 +261,13 @@ impl DesignSystems for FakeSystems {
     fn read(&self, _repo: &Path, _scope: &tl_core::ScanScope) -> DesignSystemView {
         let tokens = self.0.lock().map(|t| t.clone()).unwrap_or_default();
         DesignSystemView {
+            id: "test".into(),
             source: SystemSource { managed: !tokens.is_empty(), name: "Test".into(), base: None },
+            themes: Vec::new(),
+            notes: String::new(),
             files: vec!["src/tokens.css".into()],
             components_dir: None,
-            tokens: tokens.into_iter().map(|t| Token { name: t.name, value: t.value, kind: TokenKind::Other, uses: 0, file: String::new() }).collect(),
+            tokens: tokens.into_iter().map(|t| Token { name: t.name, value: t.value, kind: TokenKind::Other, group: tl_core::TokenGroup::Other, uses: 0, file: String::new() }).collect(),
             components: Vec::new(),
             off_system: vec![OffSystem { value: "#222222".into(), file: "src/App.tsx".into(), line: 3, nearest: Some("--ink".into()) }],
         }

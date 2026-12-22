@@ -55,6 +55,69 @@ pub fn tabs(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     send(s, args, cmd)
 }
 
+pub fn check(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let checked = args.get("checked").and_then(Value::as_bool).unwrap_or(true);
+    let mut a = args.clone();
+    if let Some(m) = a.as_object_mut() {
+        m.remove("checked");
+    }
+    run(s, &a, if checked { "check" } else { "uncheck" })
+}
+
+/// One or more emulation commands from one tool call; answers with each one's line.
+pub fn emulate(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let get = |k: &str| args.get(k).filter(|v| !v.is_null());
+    let mut cmds = Vec::new();
+    if ["device", "width", "height", "dpr", "touch", "user_agent"].iter().any(|k| get(k).is_some()) {
+        cmds.push(BrowserCmd::Device {
+            name: get("device").and_then(Value::as_str).map(str::to_string),
+            width: get("width").and_then(Value::as_u64).map(|v| v as u32),
+            height: get("height").and_then(Value::as_u64).map(|v| v as u32),
+            dpr: get("dpr").and_then(Value::as_f64),
+            touch: get("touch").and_then(Value::as_bool),
+            user_agent: get("user_agent").and_then(Value::as_str).map(str::to_string),
+        });
+    }
+    if let Some(on) = get("offline").and_then(Value::as_bool) {
+        cmds.push(BrowserCmd::Offline { on });
+    }
+    if get("color_scheme").is_some() || get("reduced_motion").is_some() {
+        cmds.push(BrowserCmd::Media { color_scheme: get("color_scheme").and_then(Value::as_str).map(str::to_string), reduced_motion: get("reduced_motion").and_then(Value::as_str).map(str::to_string) });
+    }
+    if cmds.is_empty() {
+        cmds.push(BrowserCmd::Device { name: None, width: None, height: None, dpr: None, touch: None, user_agent: None });
+    }
+    let mut lines = Vec::new();
+    let mut data = Vec::new();
+    for c in cmds {
+        let r = send(s, args, c)?;
+        lines.push(r.text);
+        data.push(r.data);
+    }
+    Ok(Reply::new(lines.join("\n"), Value::Array(data)))
+}
+
+pub fn auth(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let clear = args.get("clear").and_then(Value::as_bool).unwrap_or(false);
+    let headers: std::collections::BTreeMap<String, String> = args.get("headers").cloned().map(serde_json::from_value).transpose().map_err(|_| Fail::usage("headers is an object of names to values."))?.unwrap_or_default();
+    let user = args.get("user").and_then(Value::as_str).map(str::to_string);
+    let mut lines = Vec::new();
+    if clear || !headers.is_empty() {
+        lines.push(send(s, args, BrowserCmd::Headers { headers, clear })?.text);
+    }
+    if clear && user.is_none() {
+        lines.push(send(s, args, BrowserCmd::Credentials { user: None, pass: None, clear: true })?.text);
+    }
+    if let Some(user) = user {
+        let pass = args.get("password").and_then(Value::as_str).map(str::to_string);
+        lines.push(send(s, args, BrowserCmd::Credentials { user: Some(user), pass, clear: false })?.text);
+    }
+    if lines.is_empty() {
+        return Err(Fail::usage("Pass headers, a user and password, or clear."));
+    }
+    Ok(Reply::new(lines.join("\n"), Value::Null))
+}
+
 pub fn screenshot(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     let mut reply = run(s, args, "screenshot")?;
     if args.get("inline").and_then(Value::as_bool).unwrap_or(false)
