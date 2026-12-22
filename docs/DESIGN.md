@@ -59,6 +59,8 @@ All values are CSS custom properties on `:root`. Components and screens use toke
 
 `--tl-hover` and `--tl-selected` are mixed from `--tl-ink`, so every theme, including imported ones, gets them for free.
 
+A document's own colours are the one exception to "colour means state": a Notion page's coloured text, backgrounds, callouts and database tags keep the colour their author gave them. They are mixed from the tokens above (`--n-<colour>` and `--n-<colour>-bg` in `DocMarkdown.module.css`), so they follow every theme, and they appear only inside a document.
+
 ### Type
 
 `--tl-font` is Pretendard Variable, bundled with the app (no network). Its Latin glyphs are Inter. `--tl-mono` is JetBrains Mono Variable, also bundled, for code, paths, branches and commands. Numbers are tabular everywhere (set on `body`).

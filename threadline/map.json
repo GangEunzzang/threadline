@@ -2840,11 +2840,12 @@
           "name": "Notion",
           "route": "docs",
           "files": [
+            "apps/desktop/src/features/docs/page",
             "apps/desktop/src/shared/notion",
-            "crates/tl-integrations/src/notion",
-            "crates/tl-daemon/src/notion.rs",
             "crates/tl-app/src/notion.rs",
-            "crates/tl-core/src/notion.rs"
+            "crates/tl-core/src/notion.rs",
+            "crates/tl-daemon/src/notion.rs",
+            "crates/tl-integrations/src/notion"
           ],
           "journeys": [
             {
@@ -2953,6 +2954,30 @@
               ],
               "pass_when": "The plan lists the README and publishing adds it as a row of the database with nothing failed; the command line and the MCP tool update that page in place only when confirmed",
               "watch_out": "A database destination needs its title property's name, read from the data source.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "Read a Notion page as a page",
+              "steps": [
+                "Pick Launch guide; Docs: the Notion tree beside the repository's docs",
+                "Open it: cover, icon, title, callout, to-dos, open the toggle",
+                "Its database: sort by Points, filter, pick a tag, Board",
+                "Open a row; follow the breadcrumbs to the database",
+                "Open the sub-page from its link",
+                "A repository doc with a callout and a toggle"
+              ],
+              "pass_when": "Pages read from Notion sit in one tree under the workspace (pages, sub-pages, databases and their rows) and in no other list; a page shows its cover, icon, title, coloured callout, checked and open to-dos, nested lists, quote, columns, code, table and bookmark card, and a toggle stays closed until opened; the database inside it is a table with its properties as columns that sorts, filters by text and by a picked tag and switches to a board by status; a row opens as a page with its properties and breadcrumbs back; a repository Markdown doc shows alerts as callouts and <details> as a toggle; nothing is written to Notion",
+              "watch_out": "The block tree is cached on this Mac beside the Markdown copy; a page changed here still reads from its Markdown.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "A Notion database on a repository with few docs",
+              "steps": [
+                "Open the pocket fixture and pick only the Release tasks database",
+                "Docs: open the database from the tree, then a row"
+              ],
+              "pass_when": "The database is a top-level entry of the Notion tree and opens as a table with its rows; a row opens as a page with its properties; nothing is written into the repository",
+              "watch_out": "A database picked on its own has no page above it, so its breadcrumb is just the workspace.",
               "command": "node apps/desktop/e2e/run.mjs notion"
             }
           ]

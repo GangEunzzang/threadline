@@ -629,6 +629,12 @@ pub enum Request {
     NotionLink { repo: String, path: String, page: String },
     #[serde(rename = "notion.unlink")]
     NotionUnlink { repo: String, path: String },
+    /// A doc read from Notion as the page it is there: its blocks, icon, cover and the pages above it.
+    #[serde(rename = "notion.page")]
+    NotionPage { repo: String, path: String },
+    /// A database read from Notion as a table, by its data source id.
+    #[serde(rename = "notion.database")]
+    NotionDatabase { repo: String, id: String },
     /// A page as Markdown: a doc read from Notion, a page id or a link.
     #[serde(rename = "notion.read")]
     NotionRead { #[serde(default)] #[ts(optional)] repo: Option<String>, target: String },

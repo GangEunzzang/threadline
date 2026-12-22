@@ -1,9 +1,9 @@
 //! Reading picked pages and databases in as docs, and telling which side changed since.
 
-use super::{md, Client, Fail, Res};
-use serde_json::Value;
+use super::{md, view, Client, Fail, Res};
+use serde_json::{json, Value};
 use std::collections::HashSet;
-use tl_core::notion::{file_name, text_hash, NotionDiff, NotionDoc, NotionKind, NotionResolve, NotionState, NotionSync, DEPTH, DIR, MAX_PAGES};
+use tl_core::notion::{blocks_path, database_path, file_name, text_hash, NotionDbRef, NotionDiff, NotionDoc, NotionKind, NotionResolve, NotionState, NotionSync, DEPTH, DIR, MAX_PAGES};
 use tl_core::t;
 
 /// Notion's `last_edited_time` is cut to the minute, so a page read this soon after an edit is read once more.
@@ -42,11 +42,12 @@ struct Run<'a> {
     head: &'a str,
     now: i64,
     seen: HashSet<String>,
+    seen_dbs: HashSet<String>,
     report: SyncReport,
 }
 
 impl Run<'_> {
-    fn page(&mut self, id: &str, source: &str, depth: u32, known: Option<Value>) -> Res<()> {
+    fn page(&mut self, id: &str, source: &str, depth: u32, known: Option<Value>, parent: Option<&str>) -> Res<()> {
         if self.seen.contains(id) || self.seen.len() >= MAX_PAGES {
             return Ok(());
         }
@@ -61,7 +62,8 @@ impl Run<'_> {
         let edited = page["last_edited_time"].as_str().unwrap_or_default().to_string();
         let old = self.state.docs.get(id).cloned();
         let local = old.as_ref().and_then(|d| self.shelf.read(&d.path));
-        let same = old.as_ref().is_some_and(|d| d.edited == edited && settled(&d.edited, d.synced_ms)) && local.is_some();
+        let kept = old.as_ref().is_some_and(|d| self.shelf.read(&blocks_path(&d.path)).is_some());
+        let same = old.as_ref().is_some_and(|d| d.edited == edited && settled(&d.edited, d.synced_ms)) && local.is_some() && kept;
         let children = match (&old, &local) {
             (Some(d), Some(l)) if same => {
                 let waiting = d.state == NotionSync::ChangedInNotion && self.shelf.read(&theirs_path(&d.path)).is_some();
@@ -75,6 +77,8 @@ impl Run<'_> {
                 if let Some(doc) = self.state.docs.get_mut(id) {
                     doc.state = state;
                     doc.source = source.to_string();
+                    doc.icon = view::icon_of(&page);
+                    doc.parent = parent.map(String::from);
                 }
                 d.children.clone()
             }
@@ -93,7 +97,22 @@ impl Run<'_> {
                 let title = super::page_title(&page);
                 let path = old.as_ref().map(|d| d.path.clone()).unwrap_or_else(|| format!("{DIR}/{}", file_name(&title, id)));
                 let hash = text_hash(&text);
-                let mut doc = NotionDoc { path: path.clone(), page: id.to_string(), title, url: page["url"].as_str().unwrap_or_default().to_string(), source: source.to_string(), edited, synced_ms: self.now, hash: hash.clone(), state: NotionSync::Current, children: children.clone(), head: self.head.to_string() };
+                self.shelf.write(&blocks_path(&path), &json!({ "page": page, "blocks": blocks }).to_string()).map_err(Fail::Other)?;
+                let mut doc = NotionDoc {
+                    path: path.clone(),
+                    page: id.to_string(),
+                    title,
+                    url: page["url"].as_str().unwrap_or_default().to_string(),
+                    source: source.to_string(),
+                    edited,
+                    synced_ms: self.now,
+                    hash: hash.clone(),
+                    state: NotionSync::Current,
+                    children: children.clone(),
+                    head: self.head.to_string(),
+                    icon: view::icon_of(&page),
+                    parent: parent.map(String::from),
+                };
                 let mine = local.as_deref().map(text_hash);
                 match (&old, &mine) {
                     (Some(d), Some(m)) if *m != d.hash && *m != hash => {
@@ -126,8 +145,8 @@ impl Run<'_> {
         }
         for child in children {
             let read = match child.strip_prefix("db:") {
-                Some(db) => self.client.data_source_of(db).and_then(|ds| self.database(&ds, source)),
-                None => self.page(&child, source, depth + 1, None),
+                Some(db) => self.client.data_source_of(db).and_then(|ds| self.database(&ds, source, Some(id))),
+                None => self.page(&child, source, depth + 1, None, Some(id)),
             };
             match read {
                 // A page below that isn't shared, or was deleted, is simply not a doc here.
@@ -138,10 +157,29 @@ impl Run<'_> {
         Ok(())
     }
 
-    fn database(&mut self, data_source: &str, source: &str) -> Res<()> {
-        for row in self.client.rows(data_source, MAX_PAGES)? {
+    /// A database's columns and rows are kept whole, so it reads as a table; each row is a page of its own too.
+    fn database(&mut self, data_source: &str, source: &str, parent: Option<&str>) -> Res<()> {
+        if !self.seen_dbs.insert(data_source.to_string()) {
+            return Ok(());
+        }
+        let schema = self.client.data_source(data_source)?;
+        let rows = self.client.rows(data_source, MAX_PAGES)?;
+        self.shelf.write(&database_path(data_source), &json!({ "source": schema, "rows": rows }).to_string()).map_err(Fail::Other)?;
+        let title = super::plain(&schema["title"]);
+        let entry = NotionDbRef {
+            id: data_source.to_string(),
+            database: schema["parent"]["database_id"].as_str().unwrap_or_default().to_string(),
+            title: if title.trim().is_empty() { t!("Untitled", "제목 없음") } else { title.trim().to_string() },
+            icon: view::icon_of(&schema),
+            source: source.to_string(),
+            parent: parent.map(String::from),
+            rows: rows.len() as u32,
+        };
+        self.state.databases.insert(data_source.to_string(), entry);
+        let above = format!("db:{data_source}");
+        for row in rows {
             let id = row["id"].as_str().unwrap_or_default().to_string();
-            self.page(&id, source, DEPTH, Some(row))?;
+            self.page(&id, source, DEPTH, Some(row), Some(&above))?;
         }
         Ok(())
     }
@@ -152,12 +190,12 @@ impl Run<'_> {
 pub fn sync(client: &Client, state: &mut NotionState, shelf: &dyn Shelf, head: &str, now: i64) -> Res<SyncReport> {
     state.issue = None;
     let sources = state.sources.clone();
-    let mut run = Run { client, state, shelf, head, now, seen: HashSet::new(), report: SyncReport::default() };
+    let mut run = Run { client, state, shelf, head, now, seen: HashSet::new(), seen_dbs: HashSet::new(), report: SyncReport::default() };
     let mut finished: Vec<String> = Vec::new();
     for s in &sources {
         let read = match s.kind {
-            NotionKind::Page => run.page(&s.id, &s.id, 0, None),
-            NotionKind::Database => run.database(&s.id, &s.id),
+            NotionKind::Page => run.page(&s.id, &s.id, 0, None, None),
+            NotionKind::Database => run.database(&s.id, &s.id, None),
         };
         match read {
             Ok(()) => finished.push(s.id.clone()),
@@ -168,7 +206,14 @@ pub fn sync(client: &Client, state: &mut NotionState, shelf: &dyn Shelf, head: &
             Err(e) => return Err(e),
         }
     }
-    let (seen, mut report) = (run.seen, run.report);
+    let (seen, seen_dbs, mut report) = (run.seen, run.seen_dbs, run.report);
+    for (id, db) in state.databases.clone() {
+        let picked = sources.iter().any(|s| s.id == db.source);
+        if !picked || (finished.contains(&db.source) && !seen_dbs.contains(&id)) {
+            shelf.remove(&database_path(&id));
+            state.databases.remove(&id);
+        }
+    }
     for (id, doc) in state.docs.clone() {
         let picked = sources.iter().any(|s| s.id == doc.source);
         if picked && (!finished.contains(&doc.source) || seen.contains(&id)) {
@@ -178,6 +223,7 @@ pub fn sync(client: &Client, state: &mut NotionState, shelf: &dyn Shelf, head: &
         if !picked || untouched {
             shelf.remove(&doc.path);
             shelf.remove(&theirs_path(&doc.path));
+            shelf.remove(&blocks_path(&doc.path));
             state.docs.remove(&id);
             report.removed += 1;
         } else if let Some(d) = state.docs.get_mut(&id) {

@@ -9,9 +9,15 @@ import { highlightCode, type CodePart } from "../../shared/highlight";
 import { resolveLink, uniqueSlugger, type DiffBlock } from "./model";
 import styles from "./DocMarkdown.module.css";
 
-const text: Dict<"added" | "removed" | "notDoc" | "outside" | "noImage" | "copy" | "copied" | "drawing" | "diagram"> = {
-  en: { added: "Added", removed: "Removed", notDoc: "Only Markdown docs open here", outside: "This link points outside the repository", noImage: "Image not found: {path}", copy: "Copy", copied: "Copied", drawing: "Drawing…", diagram: "Diagram" },
-  ko: { added: "추가", removed: "삭제", notDoc: "여기서는 마크다운 문서만 열려요", outside: "저장소 밖을 가리키는 링크예요", noImage: "이미지를 찾지 못했어요: {path}", copy: "복사", copied: "복사함", drawing: "그리는 중…", diagram: "다이어그램" },
+const text: Dict<"added" | "removed" | "notDoc" | "outside" | "noImage" | "copy" | "copied" | "drawing" | "diagram" | "note" | "tip" | "important" | "warning" | "caution"> = {
+  en: {
+    added: "Added", removed: "Removed", notDoc: "Only Markdown docs open here", outside: "This link points outside the repository", noImage: "Image not found: {path}", copy: "Copy", copied: "Copied", drawing: "Drawing…", diagram: "Diagram",
+    note: "Note", tip: "Tip", important: "Important", warning: "Warning", caution: "Caution",
+  },
+  ko: {
+    added: "추가", removed: "삭제", notDoc: "여기서는 마크다운 문서만 열려요", outside: "저장소 밖을 가리키는 링크예요", noImage: "이미지를 찾지 못했어요: {path}", copy: "복사", copied: "복사함", drawing: "그리는 중…", diagram: "다이어그램",
+    note: "참고", tip: "팁", important: "중요", warning: "경고", caution: "주의",
+  },
 };
 
 const METHOD = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|ANY)\s+(\S.*)$/;
@@ -21,7 +27,7 @@ function MethodChip({ method }: { method: string }) {
   return <span className={`${styles.method} ${styles[`method_${method.toLowerCase()}`] ?? ""}`}>{method}</span>;
 }
 
-function CodeBlock({ code, lang }: { code: string; lang?: string }) {
+export function CodeBlock({ code, lang, label }: { code: string; lang?: string; label?: string }) {
   const t = useT(text);
   const [copied, setCopied] = useState(false);
   return (
@@ -29,6 +35,7 @@ function CodeBlock({ code, lang }: { code: string; lang?: string }) {
       <pre className={styles.pre}>
         <Code text={code} lang={lang} />
       </pre>
+      {label && <span className={styles.lang}>{label}</span>}
       <button
         className={styles.copy}
         aria-label={copied ? t("copied") : t("copy")}
@@ -46,7 +53,7 @@ function CodeBlock({ code, lang }: { code: string; lang?: string }) {
   );
 }
 
-function Diagram({ source }: { source: string }) {
+export function Diagram({ source }: { source: string }) {
   const t = useT(text);
   const drawn = useMermaid(source);
   if (drawn && "error" in drawn) return <CodeBlock code={source} lang="mermaid" />;
@@ -205,10 +212,92 @@ function Inline({ tokens, ctx }: { tokens: Token[]; ctx: DocContext }) {
 
 const collapse = (s: string) => s.split(/\s+/).filter(Boolean).join(" ");
 
+/** A block that opens and closes on its first line, the way a Notion toggle does. */
+export function Toggle({ summary, children, open: initially = false }: { summary: ReactNode; children: ReactNode; open?: boolean }) {
+  const [open, setOpen] = useState(initially);
+  return (
+    <div className={styles.toggle} data-open={open}>
+      <button className={styles.toggleHead} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className={styles.toggleMark} aria-hidden>
+          <Icon name="chev" size={12} />
+        </span>
+        <span className={styles.toggleSummary}>{summary}</span>
+      </button>
+      {open && <div className={styles.toggleBody}>{children}</div>}
+    </div>
+  );
+}
+
+export function Callout({ icon, tone, children }: { icon: ReactNode; tone?: string; children: ReactNode }) {
+  return (
+    <div className={`${styles.calloutBox} ${tone ? (styles[`fill_${tone}`] ?? "") : ""}`} role="note">
+      <span className={styles.calloutMark} aria-hidden>
+        {icon}
+      </span>
+      <div className={styles.calloutBody}>{children}</div>
+    </div>
+  );
+}
+
+const ALERTS: Record<string, { icon: string; tone: string }> = { note: { icon: "ℹ️", tone: "blue" }, tip: { icon: "💡", tone: "green" }, important: { icon: "❗", tone: "purple" }, warning: { icon: "⚠️", tone: "yellow" }, caution: { icon: "🚨", tone: "red" } };
+const EMOJI = /^(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)\s+/u;
+
+/** A quote that opens with `[!NOTE]` or an emoji reads as a callout: its icon, its tone and what is left of the quote. */
+function calloutOf(quote: Tokens.Blockquote): { icon: string; tone?: string; label?: keyof typeof ALERTS; source: string } | null {
+  const inner = quote.raw.split("\n").map((l) => l.replace(/^\s*>\s?/, ""));
+  const alert = /^\[!(\w+)\]\s*$/.exec(inner[0] ?? "");
+  const kind = alert?.[1]?.toLowerCase();
+  if (kind && ALERTS[kind]) return { ...ALERTS[kind], label: kind, source: inner.slice(1).join("\n") };
+  const emoji = EMOJI.exec(inner[0] ?? "");
+  if (emoji) return { icon: emoji[1] ?? "", source: [(inner[0] ?? "").slice(emoji[0].length), ...inner.slice(1)].join("\n") };
+  return null;
+}
+
+type Group = { kind: "token"; tok: Token } | { kind: "toggle"; summary: string; open: boolean; inner: Token[] };
+
+/** `<details>` and what it holds, down to its `</details>`, as one toggle; everything else as it came. */
+function grouped(tokens: Token[]): Group[] {
+  const out: Group[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (!tok) continue;
+    const opens = tok.type === "html" && /^\s*<details[\s>]/i.test(tok.raw);
+    if (!opens) {
+      out.push({ kind: "token", tok });
+      continue;
+    }
+    let depth = 0;
+    let end = i;
+    for (let k = i; k < tokens.length; k++) {
+      const raw = tokens[k]?.raw ?? "";
+      if (tokens[k]?.type === "html") depth += (raw.match(/<details[\s>]/gi)?.length ?? 0) - (raw.match(/<\/details>/gi)?.length ?? 0);
+      end = k;
+      if (depth <= 0) break;
+    }
+    const first = tok.raw.replace(/^\s*<details([^>]*)>/i, "");
+    const summary = /<summary>([\s\S]*?)<\/summary>/i.exec(first);
+    const rest = (summary ? first.replace(summary[0], "") : first).replace(/<\/details>\s*$/i, "");
+    const tail = end > i ? (tokens[end]?.raw ?? "").replace(/<\/details>\s*$/i, "") : "";
+    const inner = [...(Lexer.lex(rest.trim()) as Token[]), ...tokens.slice(i + 1, Math.max(i + 1, end)), ...(tail.trim() ? (Lexer.lex(tail.trim()) as Token[]) : [])];
+    out.push({ kind: "toggle", summary: summary ? tagText(summary[1] ?? "") : "", open: /^\s*<details[^>]*\bopen\b/i.test(tok.raw), inner });
+    i = end;
+  }
+  return out;
+}
+
 function Blocks({ tokens, ctx, ids, marks }: { tokens: Token[]; ctx: DocContext; ids: Map<Token, string>; marks?: (raw: string) => ReactNode }) {
+  const t = useT(text);
   return (
     <>
-      {tokens.map((tok, i) => {
+      {grouped(tokens).map((g, i) => {
+        if (g.kind === "toggle") {
+          return (
+            <Toggle key={i} summary={g.summary} open={g.open}>
+              <Blocks tokens={g.inner} ctx={ctx} ids={ids} />
+            </Toggle>
+          );
+        }
+        const tok = g.tok;
         const mark = marks && tok.type !== "space" && tok.type !== "def" ? marks(collapse(tok.raw)) : null;
         if (mark) {
           return (
@@ -245,18 +334,28 @@ function Blocks({ tokens, ctx, ids, marks }: { tokens: Token[]; ctx: DocContext;
             return <p key={i}>{"tokens" in tok && tok.tokens ? <Inline tokens={tok.tokens} ctx={ctx} /> : decodeEntities(tok.text)}</p>;
           case "code": {
             const c = tok as Tokens.Code;
-            return c.lang === "mermaid" ? <Diagram key={i} source={c.text} /> : <CodeBlock key={i} code={c.text} lang={c.lang} />;
+            return c.lang === "mermaid" ? <Diagram key={i} source={c.text} /> : <CodeBlock key={i} code={c.text} lang={c.lang} label={c.lang?.split(/\s/)[0]} />;
           }
           case "hr":
             return <hr key={i} />;
           case "checkbox":
             return <Inline key={i} tokens={[tok]} ctx={ctx} />;
-          case "blockquote":
+          case "blockquote": {
+            const callout = calloutOf(tok as Tokens.Blockquote);
+            if (callout) {
+              return (
+                <Callout key={i} icon={callout.icon} tone={callout.tone}>
+                  {callout.label && <p className={styles.calloutLabel}>{t(callout.label as "note")}</p>}
+                  <Blocks tokens={Lexer.lex(callout.source) as Token[]} ctx={ctx} ids={ids} />
+                </Callout>
+              );
+            }
             return (
               <blockquote key={i}>
                 <Blocks tokens={(tok as Tokens.Blockquote).tokens} ctx={ctx} ids={ids} />
               </blockquote>
             );
+          }
           case "list": {
             const l = tok as Tokens.List;
             const List = l.ordered ? "ol" : "ul";
@@ -341,8 +440,14 @@ function headingIds(parts: { kind: DiffBlock["kind"]; tokens: Token[] }[]): Map<
   return ids;
 }
 
+/** Gives what is inside the colours Notion names (gray, blue, …), mixed from the theme's tokens. */
+export const tintsClass = styles.tints ?? "";
+
+/** The classes a doc's text sits in; `page` reads like a page: a large title, roomy blocks. */
+export const docClass = (variant?: "page") => (variant === "page" ? `${styles.doc} ${styles.page}` : (styles.doc ?? ""));
+
 /** Read-only rendering of a doc. With `diff`, each block is marked kept, added or removed. `marks` adds something after a top-level block, keyed by its Markdown with whitespace collapsed. */
-export function DocMarkdown({ source, diff, ctx, marks }: { source?: string; diff?: DiffBlock[]; ctx: DocContext; marks?: (raw: string) => ReactNode }) {
+export function DocMarkdown({ source, diff, ctx, marks, variant }: { source?: string; diff?: DiffBlock[]; ctx: DocContext; marks?: (raw: string) => ReactNode; variant?: "page" }) {
   const t = useT(text);
   const parts = useMemo(
     () => (diff ?? [{ kind: "same" as const, raw: source ?? "" }]).map((d) => ({ kind: d.kind, tokens: Lexer.lex(d.raw) as Token[] })),
@@ -350,7 +455,7 @@ export function DocMarkdown({ source, diff, ctx, marks }: { source?: string; dif
   );
   const ids = useMemo(() => headingIds(parts), [parts]);
   return (
-    <div className={styles.doc} data-selectable>
+    <div className={docClass(variant)} data-selectable>
       {parts.map((p, i) =>
         p.kind === "same" ? (
           <Blocks key={i} tokens={p.tokens} ctx={ctx} ids={ids} marks={marks} />

@@ -197,6 +197,142 @@ pub struct NotionDoc {
     /// The repository's HEAD when the text was taken, so later code changes can flag it.
     #[serde(default)]
     pub head: String,
+    /// The page's emoji, or the address of its icon picture.
+    #[serde(default)]
+    pub icon: Option<String>,
+    /// What it sits under in Notion: a page id, or `db:` and a data source id.
+    #[serde(default)]
+    pub parent: Option<String>,
+}
+
+/// Where a page's block tree is cached, beside its Markdown.
+pub fn blocks_path(path: &str) -> String {
+    format!("{path}.blocks")
+}
+
+/// Where a database's columns and rows are cached.
+pub fn database_path(data_source: &str) -> String {
+    blocks_path(&format!("db:{data_source}"))
+}
+
+/// A database read from Notion: picked as a source, or found inside a page.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionDbRef {
+    /// Its data source id, which is what its rows are read from.
+    pub id: String,
+    /// The database's own id, which is also the id of its block inside a page.
+    #[serde(default)]
+    pub database: String,
+    pub title: String,
+    #[serde(default)]
+    pub icon: Option<String>,
+    pub source: String,
+    /// The page it sits in, when it isn't a picked source itself.
+    #[serde(default)]
+    pub parent: Option<String>,
+    #[serde(default)]
+    pub rows: u32,
+}
+
+/// One step of the way down to a page: the workspace's pages above it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionCrumb {
+    pub title: String,
+    pub icon: Option<String>,
+    /// The doc to open, for a page.
+    pub path: Option<String>,
+    /// The data source to open, for a database.
+    pub database: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionTag {
+    pub name: String,
+    /// Notion's colour name: `default`, `gray`, `blue`…
+    pub color: String,
+}
+
+/// One property value of a database row, ready to show, sort and filter.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionCell {
+    pub text: String,
+    /// Select, status and multi-select values, people and relations.
+    pub tags: Vec<NotionTag>,
+    pub checked: Option<bool>,
+    pub number: Option<f64>,
+    pub url: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionColumn {
+    pub name: String,
+    /// Notion's property type: `title`, `select`, `number`…
+    pub kind: String,
+    /// The choices of a select, status or multi-select, in Notion's order.
+    pub options: Vec<NotionTag>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionRow {
+    pub page: String,
+    /// The doc this row is kept as here.
+    pub path: Option<String>,
+    pub title: String,
+    pub icon: Option<String>,
+    pub url: String,
+    pub cells: BTreeMap<String, NotionCell>,
+}
+
+/// A database as a table: its properties as columns and its pages as rows.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionDatabase {
+    pub id: String,
+    pub title: String,
+    pub icon: Option<String>,
+    pub url: String,
+    pub columns: Vec<NotionColumn>,
+    pub rows: Vec<NotionRow>,
+    pub crumbs: Vec<NotionCrumb>,
+}
+
+/// A row's property with its name, shown under the page title.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionProp {
+    pub name: String,
+    pub kind: String,
+    pub cell: NotionCell,
+}
+
+/// A page as Notion keeps it: blocks with their types and properties, for a faithful reader.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionPage {
+    pub path: String,
+    pub page: String,
+    pub title: String,
+    pub icon: Option<String>,
+    pub cover: Option<String>,
+    pub url: String,
+    pub edited: String,
+    /// Notion's block objects, each with its children under its type.
+    #[cfg_attr(feature = "ts", ts(type = "unknown[]"))]
+    pub blocks: serde_json::Value,
+    pub crumbs: Vec<NotionCrumb>,
+    pub props: Vec<NotionProp>,
+    /// The doc each sub-page is kept as here, by page id.
+    #[cfg_attr(feature = "ts", ts(type = "Record<string, string>"))]
+    pub pages: BTreeMap<String, String>,
+    /// The data source of each database inside the page, by the database's block id.
+    #[cfg_attr(feature = "ts", ts(type = "Record<string, string>"))]
+    pub databases: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -361,6 +497,7 @@ pub struct NotionView {
     pub waiting: Vec<String>,
     pub publishing: bool,
     pub last_publish: Option<PublishResult>,
+    pub databases: Vec<NotionDbRef>,
 }
 
 /// What a repository remembers about Notion on this Mac.
@@ -386,6 +523,9 @@ pub struct NotionState {
     pub keep_in_sync: bool,
     #[serde(default)]
     pub last_publish: Option<PublishResult>,
+    /// Databases read in, by data source id.
+    #[serde(default)]
+    pub databases: BTreeMap<String, NotionDbRef>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

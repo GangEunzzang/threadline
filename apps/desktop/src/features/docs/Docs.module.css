@@ -260,3 +260,4 @@ li[aria-expanded="false"] > .folder .chev { transform: none; }
 .peekClose { position: absolute; top: 6px; right: 6px; z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: var(--tl-radius-sm); background: none; color: var(--tl-muted); cursor: pointer; }
 .peekClose:hover { background: var(--tl-hover); color: var(--tl-ink); }
 .peekClose:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: -2px; }
+.wideArticle { max-width: none; }

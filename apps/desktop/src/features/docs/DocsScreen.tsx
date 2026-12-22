@@ -21,7 +21,11 @@ import { DocMarkdown, type DocContext } from "./DocMarkdown";
 import { DocsHealth } from "./DocsHealth";
 import { DocsNav, type NavMode } from "./DocsNav";
 import { useKindLabel } from "./kinds";
-import { isNotionDoc, NotionDocCard, NotionPane, useNotion, useNotionAutoSync } from "../../shared/notion";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { isNotionDoc, NotionDocCard, NotionPane, useNotion, useNotionAutoSync, useNotionPage } from "../../shared/notion";
+import { relativeTime } from "../../shared/time";
+import { NotionDatabasePage, NotionPageView } from "./page/NotionPageView";
+import { NotionTree } from "./page/NotionTree";
 import { band, byKind, byPurpose, changeKey, docBody, filterDocs, findHeading, isWikiPath, openChanges, withTitle, type DocFilter } from "./model";
 import { usePurposeLabel } from "./purposes";
 import styles from "./Docs.module.css";
@@ -31,6 +35,7 @@ const text: Dict<
   | "notion" | "startTitle" | "startHelp" | "startDraft" | "startSetup" | "health" | "total" | "totalOne" | "dupesOne" | "stale" | "unsorted" | "dupes" | "uncovered" | "metaHidden" | "metaShown" | "showAll"
   | "pinsStale" | "pinsStaleOne" | "generatedTag" | "generatedTagHelp" | "score" | "scoreLabel" | "part_coverage" | "part_freshness" | "part_links" | "part_duplicates" | "part_orphans" | "byPurpose"
   | "exportSite" | "askDocs" | "wikiSaved" | "wikiTitle" | "wikiBody" | "wikiBodyTour" | "wikiDraft" | "wikiRedraft" | "wikiDrafting" | "byWiki" | "closePeek"
+  | "fromNotion" | "syncedWhen" | "openInNotion" | "notionSection"
   | "modes" | "byType" | "bySite" | "byFolder" | "staleTitle" | "staleBody" | "staleBodyOne" | "staleBodyLater" | "draftUpdate" | "markReviewed" | "updating" | "stop" | "dupOf" | "openDup" | "inRules" | "andMore" | "sortAgent" | "sorting" | "starterReady" | "starterReadyBody" | "starterReadyBodyOne" | "starterDrafting" | "starterDraftingBody"
 > = {
   en: {
@@ -57,6 +62,10 @@ const text: Dict<
     startSetup: "Choose folders",
     health: "Docs health",
     notion: "Notion",
+    fromNotion: "Read from Notion. Edits made there come in with the next sync.",
+    syncedWhen: "Synced {when}",
+    openInNotion: "Open in Notion",
+    notionSection: "Notion pages",
     total: "{n} docs",
     totalOne: "1 doc",
     dupesOne: "1 looks like a duplicate",
@@ -137,6 +146,10 @@ const text: Dict<
     startSetup: "폴더 고르기",
     health: "문서 상태",
     notion: "Notion",
+    fromNotion: "Notion에서 가져왔어요. Notion에서 수정하면 다음 동기화 때 반영돼요.",
+    syncedWhen: "{when} 동기화",
+    openInNotion: "Notion에서 열기",
+    notionSection: "Notion 문서",
     total: "문서 {n}개",
     totalOne: "문서 1개",
     dupesOne: "중복으로 보임 1",
@@ -288,7 +301,7 @@ function StaleCard({ doc, drafting, busy, onUpdate, onReviewed, onStop }: { doc:
   );
 }
 
-export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q }: { repo: RepoInfo; path?: string; anchor?: string; view?: "health" | "ask" | "notion"; q?: string }) {
+export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q, db }: { repo: RepoInfo; path?: string; anchor?: string; view?: "health" | "ask" | "notion"; q?: string; db?: string }) {
   const t = useT(text);
   const kindLabel = useKindLabel();
   const purposeLabel = usePurposeLabel();
@@ -322,14 +335,16 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   const pending = useMemo(() => openChanges(docs.data?.pending ?? []), [docs.data]);
   const drafts = docs.data?.drafts ?? [];
   const known = useMemo(() => new Set(all.map((d) => d.path)), [all]);
-  const visible = useMemo(() => filterDocs(all.filter((d) => showMeta || d.kind !== "meta" || filter !== "all"), filter), [all, showMeta, filter]);
+  const notion = useNotion(repo.path);
+  useNotionAutoSync(repo.path, notion.data);
+  // Pages read from Notion sit in their own tree, the way Notion nests them, so the lists of repository docs leave them out.
+  const inTree = useMemo(() => new Set(filter === "all" ? (notion.data?.docs ?? []).map((d) => d.path) : []), [notion.data, filter]);
+  const visible = useMemo(() => filterDocs(all.filter((d) => (showMeta || d.kind !== "meta" || filter !== "all") && !inTree.has(d.path)), filter), [all, showMeta, filter, inTree]);
   const groups = useMemo(() => byKind(visible, showMeta || filter !== "all"), [visible, showMeta, filter]);
   const purposes = useMemo(() => byPurpose(visible), [visible]);
   const score = docs.data?.score ?? null;
   const showHealth = view === "health" && !!score;
   const showNotion = view === "notion";
-  const notion = useNotion(repo.path);
-  useNotionAutoSync(repo.path, notion.data);
   const navMode: NavMode = (mode === "site" && !site) || (mode === "wiki" && wiki.length === 0) ? "type" : mode;
   const setMode = (m: NavMode) => {
     localStorage.setItem(MODE, m);
@@ -341,7 +356,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   };
 
   const readme = all.find((d) => /^readme\.[a-z]+$/i.test(d.path)) ?? null;
-  const fallback = readme?.path ?? visible[0]?.path ?? pending[0]?.change.path ?? null;
+  const fallback = readme?.path ?? visible[0]?.path ?? pending[0]?.change.path ?? all[0]?.path ?? null;
   const chosen = routePath && (known.has(routePath) || wiki.some((p) => p.path === routePath) || pending.some((p) => p.change.path === routePath)) ? routePath : routePath && docs.isLoading ? routePath : fallback;
   const path = chosen;
   const changes = path ? openChanges(pending, path) : [];
@@ -358,6 +373,12 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   const staleParagraphs = all.reduce((n, d) => n + d.stale_pins, 0);
   const marks = usePinMarks(docPins, actions.pin.isPending, !!updating, (op) => path && actions.pin.mutate({ path, op }));
   const check = useDocCheck(repo.path, view === "health");
+  const notionDoc = notion.data?.docs.find((d) => d.path === path) ?? null;
+  const asPage = !!notionDoc && notionDoc.state === "current" && changes.length === 0;
+  const page = useNotionPage(repo.path, asPage ? path : null, notionDoc ? `${notionDoc.edited}:${notionDoc.synced_ms}` : null);
+  const showDb = !view && db ? (notion.data?.databases.find((d) => d.id === db) ?? null) : null;
+  const workspace = notion.data?.connection.workspace ?? null;
+  const openDatabase = useCallback((id: string) => go({ name: "docs", db: id }), [go]);
 
   const open = useCallback(
     (next: string, needle?: string) => {
@@ -365,9 +386,9 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
       setAnchor(null);
       setPeek(null);
       setPicked(null);
-      if (next !== path || view) go({ name: "docs", path: next });
+      if (next !== path || view || db) go({ name: "docs", path: next });
     },
-    [go, path, view],
+    [go, path, view, db],
   );
 
   const scrollTo = useCallback((id: string) => {
@@ -448,7 +469,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
 
   const header = (
     <>
-      <ScreenHeader crumbs={path && all.length + pending.length > 0 ? [{ label: t("docs"), to: { name: "docs" } }, { label: title }] : [{ label: t("docs") }]} right={
+      <ScreenHeader crumbs={showDb ? [{ label: t("docs"), to: { name: "docs" } }, { label: showDb.title }] : path && all.length + pending.length > 0 ? [{ label: t("docs"), to: { name: "docs" } }, { label: title }] : [{ label: t("docs") }]} right={
           all.length > 0 && (
             <>
               <Button kind="ghost" icon={<Icon name="globe" size={14} />} onClick={() => setExporting(true)}>
@@ -685,7 +706,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               wiki={wiki}
               docs={visible}
               kindLabel={(k) => kindLabel(k)}
-              selected={showHealth || showNotion || view === "ask" ? null : path}
+              selected={showHealth || showNotion || view === "ask" || showDb ? null : path}
               pending={pending}
               drafts={drafts}
               sources={docs.data?.sources ?? []}
@@ -701,6 +722,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               onReady={(id) => go({ name: "feature", id })}
               onRules={() => go({ name: "rules" })}
             />
+            {notion.data && !query.trim() && filter === "all" && <NotionTree view={notion.data} selected={showHealth || showNotion || view === "ask" || showDb ? null : path} database={showDb?.id ?? null} onOpen={(p) => open(p)} onDatabase={openDatabase} />}
           </aside>
           <div ref={paneRef} className={styles.main}>
             {showNotion ? (
@@ -716,6 +738,12 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                 )}
                 <DocsHealth check={check.data ?? null} checking={check.isFetching} score={score} docs={all} drafts={drafts} busy={actions.gap.isPending} onOpen={(p) => open(p)} onDraft={(area, need) => actions.gap.mutate({ area, need })} onStop={(id) => stop.mutate(id)} onTidy={() => setTidying(true)} />
               </>
+            ) : showDb ? (
+              <div className={styles.docGrid}>
+                <article className={`${styles.article} ${styles.wideArticle}`} aria-label={showDb.title}>
+                  <NotionDatabasePage repo={repo.path} id={showDb.id} title={showDb.title} icon={showDb.icon} crumbs={[]} workspace={workspace} open={{ openPath: (p) => open(p), openDatabase }} />
+                </article>
+              </div>
             ) : (
             <div className={styles.docGrid}>
               <article ref={articleRef} className={styles.article} aria-label={title}>
@@ -729,7 +757,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                   </div>
                 )}
                 {error && <Notice onDismiss={clearErrors}>{error.message}</Notice>}
-                {path && (
+                {path && !(asPage && page.data) && (
                   <div className={styles.docMeta}>
                     <code className={styles.docPath}>{path}</code>
                     {entry && <span className={styles.kindTag}>{entry.placed === "guess" ? kindLabel("unsorted") : kindLabel(entry.kind, 1)}</span>}
@@ -752,7 +780,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                     )}
                   </div>
                 )}
-                {path && !change && <NotionDocCard repo={repo.path} view={notion.data} path={path} />}
+                {path && !change && !(asPage && page.data) && <NotionDocCard repo={repo.path} view={notion.data} path={path} />}
                 {entry && !change && <StaleCard doc={entry} drafting={updating} busy={actions.update.isPending || actions.reviewed.isPending} onUpdate={() => actions.update.mutate(entry.path)} onReviewed={() => actions.reviewed.mutate(entry.path)} onStop={() => updating && stop.mutate(updating.feature)} />}
                 {wikiPage && !wikiPage.by_hand && !change && (!wikiPage.has_prose || wikiPage.drafting) && (
                   <section className={styles.callout} aria-label={t("wikiTitle")}>
@@ -811,8 +839,32 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                     }}
                     onDismissed={onDismissed}
                   />
+                ) : asPage && page.data ? (
+                  <NotionPageView
+                    repo={repo.path}
+                    page={page.data}
+                    workspace={workspace}
+                    open={{ openPath: (p) => open(p), openDatabase }}
+                    scrollTo={scrollTo}
+                    right={
+                      notionDoc && (
+                        <>
+                          <span title={t("fromNotion")}>{t("syncedWhen", { when: relativeTime(notionDoc.synced_ms) })}</span>
+                          <Button kind="ghost" onClick={() => void openUrl(notionDoc.url).catch(() => undefined)}>
+                            {t("openInNotion")}
+                          </Button>
+                        </>
+                      )
+                    }
+                  />
+                ) : asPage && page.isLoading ? (
+                  <div aria-busy="true">
+                    {[0, 1, 2, 3].map((i) => (
+                      <span key={i} className={styles.skeletonLine} />
+                    ))}
+                  </div>
                 ) : current !== undefined && current !== null ? (
-                  <DocMarkdown source={withTitle(docBody(current), title)} ctx={ctx} marks={marks} />
+                  <DocMarkdown source={withTitle(docBody(current), title)} ctx={ctx} marks={marks} variant="page" />
                 ) : (
                   exists &&
                   doc.isLoading && (
