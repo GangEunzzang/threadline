@@ -1,0 +1,58 @@
+{
+  "agent": "codex",
+  "version": "0.177.3",
+  "scenario": "run-command",
+  "recorded": "2026-12-22",
+  "command": [
+    "codex",
+    "exec",
+    "--json",
+    "--skip-git-repo-check",
+    "--dangerously-bypass-hook-trust",
+    "-c",
+    "sandbox_mode=\"workspace-write\"",
+    "-c",
+    "approval_policy=\"never\"",
+    "-c",
+    "sandbox_workspace_write.network_access=true",
+    "-"
+  ],
+  "prompt": "Run the shell command `cat notes.txt` exactly once, then reply with only what it printed.",
+  "exit": 0,
+  "files": [
+    "stream.jsonl",
+    "hooks.jsonl",
+    "session.jsonl"
+  ],
+  "expect": {
+    "stream": {
+      "ok": true,
+      "answer": "colour: red",
+      "tools": [
+        [
+          "Bash",
+          "cat notes.txt"
+        ]
+      ],
+      "refused": []
+    },
+    "hooks": {
+      "states": [
+        "working",
+        "done"
+      ],
+      "title": "Run the shell command `cat notes.txt` exactly once, then reply with only what it printed.",
+      "files": []
+    },
+    "session": {
+      "prompts": [
+        "Run the shell command `cat notes.txt` exactly once, then reply with only what it printed."
+      ],
+      "tools": [
+        "Bash cat notes.txt"
+      ],
+      "files": [],
+      "last_reply": "colour: red"
+    }
+  }
+}

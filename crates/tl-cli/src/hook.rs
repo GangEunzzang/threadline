@@ -86,6 +86,9 @@ pub fn outside(agent: &str, input: &str, cwd: Option<&Path>, collected: &[String
     let session = ["session_id", "thread_id", "conversation_id"].iter().find_map(|k| text(k)).filter(|s| !s.is_empty()).unwrap_or_else(|| format!("{}-{day}", at.worktree.to_string_lossy().replace('/', "-")));
     let wrote = v.get("tool_name").and_then(Value::as_str).is_some_and(|t| WRITES.contains(&t));
     let file = ["file_path", "notebook_path"].iter().find_map(|k| v.pointer(&format!("/tool_input/{k}")).and_then(Value::as_str)).filter(|_| wrote);
+    // Codex writes files with a patch, which names them in its own lines.
+    let patched = v.pointer("/tool_input/command").and_then(Value::as_str).filter(|_| v.get("tool_name").and_then(Value::as_str) == Some("apply_patch")).and_then(|p| p.lines().find_map(|l| l.strip_prefix("*** Update File: ").or_else(|| l.strip_prefix("*** Add File: "))));
+    let file = file.or(patched.map(str::trim));
     let message = text("message").or_else(|| v.pointer("/tool_input/description").and_then(Value::as_str).map(str::to_string)).filter(|_| event != "PostToolUse");
     Some(json!({
         "repo": repo,
@@ -212,6 +215,102 @@ mod tests {
         assert!(v["session"].as_str().is_some_and(|s| s.ends_with("-3")), "a session without an id is one per folder and day: {}", v["session"]);
         let read = edit.replace("\"Edit\"", "\"Read\"");
         assert!(outside("codex", &read, Some(&repo), &collected, 1).expect("reported")["file"].is_null());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    struct Recorded {
+        name: String,
+        agent: String,
+        meta: Value,
+        hooks: String,
+    }
+
+    /// Hook calls the real CLIs made, recorded by `scripts/record-transcript.mjs`.
+    fn recorded() -> Vec<Recorded> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tl-testkit/transcripts");
+        let mut out = Vec::new();
+        for agent in ["claude_code", "codex"] {
+            for version in std::fs::read_dir(root.join(agent)).expect("recordings").flatten() {
+                for scenario in std::fs::read_dir(version.path()).into_iter().flatten().flatten() {
+                    let (Ok(meta), Ok(hooks)) = (std::fs::read_to_string(scenario.path().join("meta.json")), std::fs::read_to_string(scenario.path().join("hooks.jsonl"))) else { continue };
+                    let meta: Value = serde_json::from_str(&meta).expect("meta.json");
+                    out.push(Recorded { name: format!("{agent} {} {}", meta["version"].as_str().unwrap_or("?"), meta["scenario"].as_str().unwrap_or("?")), agent: agent.into(), meta, hooks });
+                }
+            }
+        }
+        assert!(out.iter().any(|r| r.agent == "claude_code") && out.iter().any(|r| r.agent == "codex"));
+        out
+    }
+
+    fn texts(v: &Value) -> Vec<String> {
+        v.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect()
+    }
+
+    #[test]
+    fn recorded_hook_calls_become_the_states_the_session_went_through() {
+        use tl_core::term_agent::{hook_outcome, HookCall, HookOutcome, TermAgentState};
+        for r in recorded() {
+            let (mut states, mut title, mut waiting): (Vec<&str>, Option<String>, Option<String>) = (Vec::new(), None, None);
+            for line in r.hooks.lines() {
+                let req = request("p1", &r.agent, line).unwrap_or_else(|| panic!("{}: a hook call isn't read: {line}", r.name));
+                let parsed: tl_api::Request = serde_json::from_value(req).unwrap_or_else(|e| panic!("{}: the service can't read it: {e}", r.name));
+                let tl_api::Request::TermAgentReport { event, prompt, message, kind, .. } = parsed else { panic!("{}: not a report", r.name) };
+                match hook_outcome(&HookCall { event, prompt, message, kind }) {
+                    HookOutcome::Set { state, title: t, detail } => {
+                        let s = match state {
+                            TermAgentState::Working => "working",
+                            TermAgentState::Waiting => "waiting",
+                            TermAgentState::Done => "done",
+                            TermAgentState::Error => "error",
+                        };
+                        if states.last() != Some(&s) {
+                            states.push(s);
+                        }
+                        title = t.or(title);
+                        if state == TermAgentState::Waiting {
+                            waiting = detail;
+                        }
+                    }
+                    HookOutcome::Clear => states.push("gone"),
+                    HookOutcome::Ignore => {}
+                }
+            }
+            let want = &r.meta["expect"]["hooks"];
+            assert_eq!(states, texts(&want["states"]), "{}: the states its hooks report", r.name);
+            let start: String = want["title"].as_str().unwrap_or_default().chars().take(100).collect();
+            assert!(title.as_deref().is_some_and(|t| !start.is_empty() && t.starts_with(&start)), "{}: the title is the prompt: {title:?}", r.name);
+            if let Some(why) = want["waiting_for"].as_str() {
+                assert_eq!(waiting.as_deref(), Some(why), "{}: what it waited for", r.name);
+            }
+        }
+    }
+
+    #[test]
+    fn recorded_hook_calls_from_an_outside_session_are_collected_with_the_files_it_wrote() {
+        let d = std::env::temp_dir().join(format!("tl-hook-recorded-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join(".git")).expect("dir");
+        std::fs::write(d.join(".git/HEAD"), "ref: refs/heads/main\n").expect("write");
+        let here = d.to_string_lossy().into_owned();
+        let collected = vec![here.clone()];
+        for r in recorded() {
+            let (mut sessions, mut prompts, mut files): (Vec<String>, Vec<String>, Vec<String>) = (Vec::new(), Vec::new(), Vec::new());
+            for line in r.hooks.lines() {
+                let Some(v) = outside(&r.agent, &line.replace("/work/repo", &here), None, &collected, 1_000) else { continue };
+                let parsed: tl_api::Request = serde_json::from_value(json!({ "method": "capture.report", "params": v })).unwrap_or_else(|e| panic!("{}: the service can't read it: {e}", r.name));
+                assert!(matches!(parsed, tl_api::Request::CaptureReport { .. }));
+                assert_eq!(v["branch"], "main", "{}", r.name);
+                let text = |k: &str| v[k].as_str().map(|s| s.replace(&here, "/work/repo"));
+                sessions.extend(text("session").filter(|s| !sessions.contains(s)));
+                prompts.extend(text("prompt"));
+                files.extend(text("file").filter(|f| !files.contains(f)));
+            }
+            let want = &r.meta["expect"]["hooks"];
+            assert_eq!(sessions.len(), 1, "{}: one session: {sessions:?}", r.name);
+            assert!(sessions[0].starts_with("00000000-0000-4000-8000-"), "{}: under the id the CLI gave it, not one made up from the folder: {}", r.name, sessions[0]);
+            assert_eq!(prompts, [r.meta["prompt"].as_str().unwrap_or_default()], "{}: what was asked", r.name);
+            assert_eq!(files, texts(&want["files"]), "{}: the files it wrote", r.name);
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 }
