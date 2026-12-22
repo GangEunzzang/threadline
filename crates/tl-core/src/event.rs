@@ -149,6 +149,9 @@ pub enum EventKind {
     /// The feature folder checks out only these folders (git sparse-checkout); empty means everything again.
     PartialCheckout { folders: Vec<String> },
     IssueLinked { issue: crate::issues::Issue },
+    /// An address (a pull request, an issue, any page) was attached to the feature.
+    ReferenceAdded { url: String, title: Option<String> },
+    ReferenceRemoved { url: String },
     /// Another repository of the project joins the feature, with its own folder on the same branch.
     RepoLinked { repo: String, name: String, folder: String, branch: String, base: String },
     RepoUnlinked { repo: String },

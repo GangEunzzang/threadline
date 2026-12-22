@@ -2846,7 +2846,7 @@ impl tl_core::ports::AgentDriver for CodexLike {
             started_ms: 0,
             updated_ms: 0,
         };
-        Some(tl_core::Transcript { summary, turns: vec![tl_core::SessionTurn { role: tl_core::TurnRole::User, text: "Why is stock cached 60 s?".into() }], omitted: 0 })
+        Some(tl_core::Transcript { summary, turns: vec![tl_core::SessionTurn { role: tl_core::TurnRole::User, text: "Why is stock cached 60 s?".into() }], omitted: 0, later: 0 })
     }
 }
 

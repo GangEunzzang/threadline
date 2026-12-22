@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type FeatureId, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon, Kbd } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
+import { LinkStart, pastedLink } from "../../entities/link";
+import { usePendingLink } from "../../shared/pendingLink";
 import { useT, type Dict } from "../../shared/i18n";
 import { isSendKey } from "../../shared/isSendKey";
 import { Notice } from "../../shared/Notice";
@@ -155,8 +157,15 @@ export function NewFeatureScreen({ repo, from: start }: { repo: RepoInfo; from?:
   const selected = copied ? undefined : available.find((tree) => tree.feature === picked) ?? available[0];
   const quick = mode === "quick" || (mode === "worktree" && !!copied);
   const input = useRef<HTMLTextAreaElement>(null);
+  const linked = mode === "write" && !created && pastedLink(text);
 
   useEffect(() => input.current?.focus(), []);
+  const link = usePendingLink((s) => s.link);
+  useEffect(() => {
+    if (!link) return;
+    setText(link);
+    usePendingLink.getState().clear();
+  }, [link, setText]);
 
   const create = useMutation({
     mutationFn: async () => {
@@ -304,12 +313,13 @@ export function NewFeatureScreen({ repo, from: start }: { repo: RepoInfo; from?:
                     <Kbd>⌘</Kbd> <Kbd>Enter</Kbd>
                     {t("toStart")}
                   </span>
-                  <Button kind="primary" icon={<Icon name="send" size={14} />} disabled={!text.trim() || create.isPending || partialEmpty} onClick={submit}>
+                  <Button kind={linked ? "secondary" : "primary"} icon={<Icon name="send" size={14} />} disabled={!text.trim() || create.isPending || partialEmpty} onClick={submit}>
                     {create.isPending ? t("starting") : t(mode === "quick" ? "startTask" : "startSpec")}
                   </Button>
                 </div>
               </div>
             )}
+            {linked && <LinkStart repo={repo.path} link={text} onStarted={clear} />}
             {create.error && <Notice onDismiss={() => create.reset()}>{created ? t("startFailed", { error: create.error.message }) : create.error.message}</Notice>}
             {create.error && created && <Button kind="ghost" onClick={() => go({ name: "feature", id: created })}>{t("existing")}</Button>}
             {(mode === "write" || mode === "issue") && (

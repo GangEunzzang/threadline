@@ -79,6 +79,10 @@ impl AgentDriver for Codex {
         crate::sessions::codex_transcript(id)
     }
 
+    fn transcript_around(&self, id: &str, around: u32) -> Option<tl_core::session::Transcript> {
+        crate::sessions::codex_transcript_around(id, Some(around))
+    }
+
     fn usage(&self, home: Option<&Path>) -> Option<UsageReading> {
         Some(account_usage(&home_dir(home)))
     }
