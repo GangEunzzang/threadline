@@ -640,7 +640,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         }
         Request::AgentBrowserRun { repo, id, cmd, you } => {
             let start = matches!(&cmd, tl_core::agent_browser::BrowserCmd::Open { url: None });
-            let preview = browser_preview(repos, &repo, &id, start)?;
+            let mut preview = browser_preview(repos, &repo, &id, start)?;
+            if repos.browsers.preview_cookies(&repo) {
+                preview.cookies = repos.get(&repo)?.preview_cookies();
+            }
             let by = if you.unwrap_or(false) { tl_core::agent_browser::BrowserActor::You } else { tl_core::agent_browser::BrowserActor::Agent };
             json(repos.browsers.run(&repo, id.as_str(), &cmd, by, &preview)?)
         }
@@ -650,6 +653,11 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             json(())
         }
         Request::AgentBrowserFrame { repo, id, after } => json(repos.browsers.frame(&repo, id.as_str(), after)),
+        Request::AgentBrowserPreviewCookies { repo, id, on } => {
+            repos.browsers.set_preview_cookies(&repo, on)?;
+            let preview = browser_preview(repos, &repo, &id, false)?;
+            json(repos.browsers.state(&repo, id.as_str(), &preview))
+        }
         Request::DeviceGet { repo, id, look } => {
             let dir = repos.get(&repo)?.files_dir(&id).map_err(e)?;
             let mut state = repos.devices.state(&repo, id.as_str(), &dir, look.unwrap_or(false));
@@ -733,7 +741,7 @@ fn browser_preview(repos: &Repos, repo: &str, id: &tl_core::FeatureId, start: bo
         }
     }
     let url = Some(view.url.clone()).filter(|u| !u.trim().is_empty() && view.configured);
-    Ok(tl_browser::Preview { url, running: view.ready, configured: view.configured })
+    Ok(tl_browser::Preview { url, running: view.ready, configured: view.configured, cookies: Vec::new() })
 }
 
 /// Starts a new feature from a branch, a commit, or on top of another feature.

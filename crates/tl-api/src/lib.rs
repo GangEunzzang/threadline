@@ -1102,6 +1102,9 @@ pub enum Request {
     /// The newest picture of the active tab after `after`, or null when there's none newer.
     #[serde(rename = "agent_browser.frame")]
     AgentBrowserFrame { repo: String, id: FeatureId, #[ts(type = "number")] after: u64 },
+    /// The person lets agent browsers in this repository start with the preview's cookies, or stops it. Agents can't.
+    #[serde(rename = "agent_browser.preview_cookies")]
+    AgentBrowserPreviewCookies { repo: String, id: FeatureId, on: bool },
     /// The feature's device (simulator, emulator or Android device) as its pane shows it. Only with `look` are the Mac's tools asked which devices there are.
     #[serde(rename = "device.get")]
     DeviceGet { repo: String, id: FeatureId, #[serde(default)] #[ts(optional)] look: Option<bool> },

@@ -2646,6 +2646,40 @@
               "command": "node apps/desktop/e2e/run.mjs browser"
             },
             {
+              "name": "An agent uses the whole browser toolkit",
+              "steps": [
+                "Pocket fixture: the agent opens a page the journey serves",
+                "find by text, role, placeholder and test id; dblclick; get and is",
+                "check and uncheck, focus, clear, highlight, mouse, scroll into view",
+                "Drag and drop",
+                "Upload two files, download a CSV to a folder; the pane lists it",
+                "Click opens an alert: the reply says so, other actions wait, the pane shows it; OK in the pane",
+                "A prompt answered by the agent",
+                "The page's own clipboard and local storage",
+                "The new tools over MCP",
+                "Activity names each command",
+                "Dark mode"
+              ],
+              "pass_when": "every command answers in a line or two and the page changes as asked; an open dialog blocks other actions until answered from the pane or the CLI; the downloaded file is on disk and listed under Downloads; MCP lists the new browser tools",
+              "watch_out": "The clipboard is the page's own; the Mac's clipboard is never touched. Downloads go to the journey's work folder",
+              "command": "node apps/desktop/e2e/run.mjs browser"
+            },
+            {
+              "name": "Profiles and devices with keychain secrets",
+              "steps": [
+                "Pocket fixture: Browser setup shows the profile picker and the preview-cookies switch before a page is open",
+                "Make an admin profile and switch to it: storage from the default profile isn't there",
+                "Clone and delete a profile; the default can't be deleted",
+                "Headers and HTTP sign-in reach the site but never show in replies or the pane",
+                "Emulate iPhone 16, dark and offline; the pickers follow",
+                "Pick iPad Air and the system colour scheme in the pane",
+                "Dark mode on a phone"
+              ],
+              "pass_when": "profiles keep storage apart; secret values appear only in the page they're sent to; the page sees the emulated width, touch, colour scheme and network state",
+              "watch_out": "Secrets go to Threadline's test secret file in journeys (the daemon runs with a test keychain prefix), never the login keychain",
+              "command": "node apps/desktop/e2e/run.mjs browser"
+            },
+            {
               "name": "No browser to drive",
               "steps": [
                 "THREADLINE_CHROME points at nothing",

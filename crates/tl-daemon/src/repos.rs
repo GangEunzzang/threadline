@@ -177,7 +177,11 @@ impl Repos {
                     let _ = browser_events.send(line);
                 }
             }),
-        ));
+        )
+        .with_redact({
+            let redactor = redactor.clone();
+            Arc::new(move |values: Vec<String>| redactor.add(values))
+        }));
         browsers.keep_tidy();
         let device_events = events.clone();
         let devices = Arc::new(tl_device::Devices::new(

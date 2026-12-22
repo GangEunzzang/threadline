@@ -512,6 +512,7 @@ export type Results = {
   "agent_browser.input": null;
   "agent_browser.control": null;
   "agent_browser.frame": BrowserFrame | null;
+  "agent_browser.preview_cookies": BrowserState;
   "device.get": DeviceState;
   "device.run": DeviceReply;
   "device.input": null;
