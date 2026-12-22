@@ -4,6 +4,7 @@ import { Button, Icon, StatusIcon } from "@threadline/ui";
 import { asksAutoMerge, AutoMergeAsk, CiMark, CiProblemCard, useCiOf, watchedFor } from "../../entities/ci";
 import { GateCard, headline, statusOf } from "../../entities/feature";
 import { collected, isSettled, threadHas, threadMatches, useThreadsOf } from "../../entities/outside";
+import { PortsLink } from "../../entities/ports";
 import { useTermAgents } from "../../entities/term-agent";
 import { agentName } from "../../shared/agentName";
 import { useGuide } from "../../shared/guide";
@@ -348,6 +349,7 @@ export function WorkScreen() {
         right={
           !empty && (
             <span className={styles.headActions}>
+              <PortsLink />
               <Button kind="ghost" icon={<Icon name="docs" size={14} />} onClick={() => go({ name: "report" })}>
                 {t("writeReport")}
               </Button>

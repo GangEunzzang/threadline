@@ -246,6 +246,63 @@ pub fn thread(d: &serde_json::Value) -> String {
     out.join("\n")
 }
 
+fn uptime(s: u64) -> String {
+    match s {
+        0..=59 => format!("{s}s"),
+        60..=3599 => format!("{}m", s / 60),
+        3600..=86_399 => format!("{}h", s / 3600),
+        _ => format!("{}d", s / 86_400),
+    }
+}
+
+/// Listening ports by feature, one line each, then the ports two features want.
+pub fn ports(view: &tl_core::PortsView, none: &str) -> String {
+    use tl_core::{PortClaim, PortStarter};
+    if !view.available {
+        return "Can't list ports: lsof wasn't found on this machine (macOS has it at /usr/sbin/lsof).".into();
+    }
+    let place = |repo: &str, feature: &Option<tl_core::FeatureId>, title: &Option<String>| match feature {
+        Some(f) => format!("{repo} {f} {}", title.as_deref().unwrap_or_default()).trim_end().to_string(),
+        None => repo.to_string(),
+    };
+    let mut out = if view.items.is_empty() { none.to_string() } else { format!("{} open\n", if view.items.len() == 1 { "1 port".to_string() } else { format!("{} ports", view.items.len()) }) };
+    let mut last = String::new();
+    for i in &view.items {
+        let head = place(&i.repo_name, &i.feature, &i.title);
+        if head != last {
+            out.push_str(&format!("{head}\n"));
+            last = head;
+        }
+        let by = match i.started_by {
+            PortStarter::Agent => "agent run",
+            PortStarter::AgentPane => "agent terminal",
+            PortStarter::Terminal => "terminal",
+            PortStarter::Preview => "preview",
+            PortStarter::Command => "command",
+            PortStarter::Journey => "journey run",
+            PortStarter::Folder => "feature folder",
+        };
+        let up = i.uptime_s.map(|s| format!(" · up {}", uptime(s))).unwrap_or_default();
+        out.push_str(&format!("  {:<5} {} · {} · pid {} · {by}{up}\n", i.port, i.url, clip(&i.command, 60), i.pid));
+    }
+    for c in &view.conflicts {
+        let parties: Vec<String> = c
+            .parties
+            .iter()
+            .map(|p| {
+                let how = match p.claim {
+                    PortClaim::Listening => "listening",
+                    PortClaim::Refused => "found it taken",
+                    PortClaim::Preview => "preview set to it",
+                };
+                format!("{} ({how})", place(&p.repo_name, &p.feature, &None))
+            })
+            .collect();
+        out.push_str(&format!("Conflict on {}: {}\n", c.port, parties.join(", ")));
+    }
+    out.trim_end().to_string()
+}
+
 /// The domain map, one domain per line under its area.
 pub fn domains(v: &serde_json::Value) -> String {
     let text = |x: &serde_json::Value| x.as_str().unwrap_or_default().to_string();

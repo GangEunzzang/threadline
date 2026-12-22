@@ -83,7 +83,7 @@ Line height is 1.5 for text and 1 inside controls. Letter spacing is a hair nega
 
 ### Spacing
 
-A 4px grid: `--tl-space-1` 2 · `-2` 4 · `-3` 6 · `-4` 8 · `-5` 12 · `-6` 16 · `-7` 20 · `-8` 24 · `-9` 32 · `-10` 48. Inside a row, 8px between icon and text and 12px between groups. Screen content uses `--tl-page-pad` (28px top, 32px sides, 48px bottom) and is centred at `--tl-page` (1040px) for lists and dashboards (Brief, All work, Done, Features, Map, Releases, Automations, Sessions, Agents, Resources) or `--tl-page-narrow` (760px) for settings, forms and New feature. Sections inside a page are `--tl-space-8` apart. Library screens (Designs, Docs) and the feature screen fill the panel instead.
+A 4px grid: `--tl-space-1` 2 · `-2` 4 · `-3` 6 · `-4` 8 · `-5` 12 · `-6` 16 · `-7` 20 · `-8` 24 · `-9` 32 · `-10` 48. Inside a row, 8px between icon and text and 12px between groups. Screen content uses `--tl-page-pad` (28px top, 32px sides, 48px bottom) and is centred at `--tl-page` (1040px) for lists and dashboards (Brief, All work, Done, Features, Map, Releases, Automations, Sessions, Agents, Resources, Ports) or `--tl-page-narrow` (760px) for settings, forms and New feature. Sections inside a page are `--tl-space-8` apart. Library screens (Designs, Docs) and the feature screen fill the panel instead.
 
 ### Size
 

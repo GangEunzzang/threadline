@@ -167,6 +167,12 @@ pub struct RulesLocal {
     /// Agent-written summaries by path, with the text hash they were written for.
     #[serde(default)]
     pub summaries: BTreeMap<String, (String, String)>,
+    /// Groups of corrections the person dismissed, by id.
+    #[serde(default)]
+    pub corrections_dismissed: Vec<String>,
+    /// Names an agent gave groups of corrections, by id.
+    #[serde(default)]
+    pub correction_names: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -639,6 +645,11 @@ fn read_line(item: &str) -> String {
         out = out.replace(&format!("\u{1}{i}\u{1}"), span);
     }
     out
+}
+
+/// Each instruction a rule file gives, with its line.
+pub fn rule_lines(text: &str) -> Vec<(u32, String)> {
+    statements(text).into_iter().map(|s| (s.line, s.text)).collect()
 }
 
 /// The instructions in a rule file: list items that read as an order, most of them short.

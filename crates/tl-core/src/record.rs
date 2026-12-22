@@ -45,6 +45,17 @@ pub struct RecordView {
     pub suggested: bool,
 }
 
+fn fnv(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3))
+}
+
+/// A folder name for a repository's data on this Mac: its name, then a stable hash of its path.
+pub fn repo_folder(repo: &std::path::Path) -> String {
+    let name: String = repo.file_name().map(|n| n.to_string_lossy().chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')).collect()).unwrap_or_default();
+    let name = if name.is_empty() { "repo".to_string() } else { name };
+    format!("{name}-{:016x}", fnv(&repo.to_string_lossy()))
+}
+
 pub fn is_record_path(rel: &str) -> bool {
     rel == DIR || rel.strip_prefix(DIR).is_some_and(|r| r.starts_with('/'))
 }

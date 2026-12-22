@@ -1,4 +1,4 @@
-import type { ConsentAsk, FeatureView, RepoInfo, RuleFile, RuleFinding, RulePointer, RulesView } from "@threadline/api-client";
+import type { ConsentAsk, EnforceView, FeatureView, RepoInfo, RuleCheck, RuleFile, RuleFinding, RulePointer, RulesView } from "@threadline/api-client";
 import { Button, Icon, StateCard } from "@threadline/ui";
 import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 import { useT } from "../../../shared/i18n";
@@ -8,7 +8,10 @@ import { ScreenHeader } from "../../../shared/ScreenHeader";
 import { ago } from "../../../shared/time";
 import { DocMarkdown, type DocContext } from "../DocMarkdown";
 import { docBody, withTitle } from "../model";
-import { useContextHook, useRuleActions, useRuleText, useRules } from "./api";
+import { suggestCheck, useContextHook, useEnforce, useEnforceActions, useRuleActions, useRuleText, useRules } from "./api";
+import { CheckEditor, CorrectionCard, EnforcedPanel, type EnforceActions, type EnforceRule, type OpenEditor } from "./Enforce";
+import { checkFor, checksFor, draftFor, ordered } from "./enforceModel";
+import { enforceText } from "./enforceText";
 import { appliesTo, fileName, groups, inRepo, needsStarter, pairs, type Group } from "./model";
 import styles from "./Rules.module.css";
 import { text } from "./text";
@@ -32,8 +35,9 @@ function Applies({ file, max }: { file: RuleFile; max?: number }) {
   );
 }
 
-function Row({ file, tag, onOpen }: { file: RuleFile; tag?: string; onOpen: Open }) {
+function Row({ file, tag, enforced = 0, onOpen }: { file: RuleFile; tag?: string; enforced?: number; onOpen: Open }) {
   const t = useT(text);
+  const te = useT(enforceText);
   const lines = file.rules.length > 0 ? file.rules.slice(0, 4).join(" · ") : file.summary;
   return (
     <li>
@@ -42,6 +46,12 @@ function Row({ file, tag, onOpen }: { file: RuleFile; tag?: string; onOpen: Open
           <span className={styles.fileTitle}>
             <span className={styles.ellipsis}>{file.title}</span>
             {tag && <span className={styles.tag}>{tag}</span>}
+            {enforced > 0 && (
+              <span className={styles.tag}>
+                <span className={styles.dotOk} aria-hidden />
+                {te("enforcedCount", { n: enforced })}
+              </span>
+            )}
           </span>
           <code className={styles.filePath}>{file.path}</code>
         </span>
@@ -55,7 +65,7 @@ function Row({ file, tag, onOpen }: { file: RuleFile; tag?: string; onOpen: Open
   );
 }
 
-function GroupSection({ group, onOpen }: { group: Group; onOpen: Open }) {
+function GroupSection({ group, enforce, onOpen }: { group: Group; enforce?: EnforceView; onOpen: Open }) {
   const t = useT(text);
   const [linked, setLinked] = useState(false);
   const layered = group.key === "skills" || group.key === "agents" || group.key === "commands";
@@ -68,7 +78,7 @@ function GroupSection({ group, onOpen }: { group: Group; onOpen: Open }) {
       </header>
       <ul className={styles.rows}>
         {group.files.map((f) => (
-          <Row key={f.path} file={f} tag={layered ? t(f.layer) : undefined} onOpen={onOpen} />
+          <Row key={f.path} file={f} tag={layered ? t(f.layer) : undefined} enforced={checksFor(enforce, f.path).length} onOpen={onOpen} />
         ))}
       </ul>
       {group.linked.length > 0 && (
@@ -82,7 +92,7 @@ function GroupSection({ group, onOpen }: { group: Group; onOpen: Open }) {
           {linked && (
             <ul className={`${styles.rows} ${styles.linkedRows}`}>
               {group.linked.map((f) => (
-                <Row key={f.path} file={f} onOpen={onOpen} />
+                <Row key={f.path} file={f} enforced={checksFor(enforce, f.path).length} onOpen={onOpen} />
               ))}
             </ul>
           )}
@@ -342,9 +352,11 @@ function ContextSetting({ repo, actions }: { repo: string; actions: Actions }) {
   );
 }
 
-function Overview({ repo, view, actions, onOpen }: { repo: RepoInfo; view: RulesView; actions: Actions; onOpen: Open }) {
+function Overview({ repo, view, actions, enforce, enforceActions, onEdit, onEnforce, onOpen }: { repo: RepoInfo; view: RulesView; actions: Actions; enforce?: EnforceView; enforceActions: EnforceActions; onEdit: OpenEditor; onEnforce: EnforceRule; onOpen: Open }) {
   const t = useT(text);
   const go = useRoute((s) => s.go);
+  const corrections = useMemo(() => ordered(enforce?.corrections ?? []), [enforce?.corrections]);
+  const correctionError = enforceActions.accept.error ?? enforceActions.dismiss.error ?? enforceActions.name.error;
   const [settled, setSettled] = useState<FeatureView | null>(null);
   const grouped = useMemo(() => groups(view.files), [view.files]);
   const starter = needsStarter(view);
@@ -354,6 +366,7 @@ function Overview({ repo, view, actions, onOpen }: { repo: RepoInfo; view: Rules
   const banners = (
     <>
       {error && <Notice onDismiss={clear}>{error.message}</Notice>}
+      {correctionError && <Notice onDismiss={() => [enforceActions.accept, enforceActions.dismiss, enforceActions.name].forEach((m) => m.reset())}>{correctionError.message}</Notice>}
       {settled && (
         <Notice tone="info" onDismiss={() => setSettled(null)} action={<Button kind="ghost" onClick={() => go({ name: "feature", id: settled.id })}>{t("openFeature", { id: settled.id })}</Button>}>
           {t("started", { id: settled.id, title: settled.title })}
@@ -366,6 +379,13 @@ function Overview({ repo, view, actions, onOpen }: { repo: RepoInfo; view: Rules
       <div className={styles.emptyPage}>
         <Starter view={view} page primary actions={actions} />
         {banners}
+        {enforce && corrections.length > 0 && (
+          <div className={`${styles.cards} ${styles.emptyExtras}`}>
+            {corrections.map((g) => (
+              <CorrectionCard key={g.id} group={g} view={enforce} actions={enforceActions} onEnforce={onEnforce} />
+            ))}
+          </div>
+        )}
         <div className={styles.emptyExtras}>
           <ContextSetting repo={repo.path} actions={actions} />
         </div>
@@ -375,7 +395,7 @@ function Overview({ repo, view, actions, onOpen }: { repo: RepoInfo; view: Rules
   return (
     <div className={styles.page}>
       {banners}
-      {(view.asks.length > 0 || view.findings.length > 0) && (
+      {(view.asks.length > 0 || view.findings.length > 0 || corrections.length > 0) && (
         <div className={styles.cards}>
           {view.asks.map((a, i) => (
             <AskCard key={a.folder} ask={a} primary={i === 0} actions={actions} />
@@ -383,6 +403,7 @@ function Overview({ repo, view, actions, onOpen }: { repo: RepoInfo; view: Rules
           {view.findings.map((f) => (
             <FindingCard key={f.id} finding={f} actions={actions} onOpen={onOpen} onSettled={setSettled} />
           ))}
+          {enforce && corrections.map((g) => <CorrectionCard key={g.id} group={g} view={enforce} actions={enforceActions} onEnforce={onEnforce} />)}
         </div>
       )}
       {starter && <Starter view={view} page={false} primary={view.asks.length === 0} actions={actions} />}
@@ -394,9 +415,10 @@ function Overview({ repo, view, actions, onOpen }: { repo: RepoInfo; view: Rules
           <span className={styles.colChanged}>{t("colChanged")}</span>
         </div>
         {grouped.map((g) => (
-          <GroupSection key={g.key} group={g} onOpen={onOpen} />
+          <GroupSection key={g.key} group={g} enforce={enforce} onOpen={onOpen} />
         ))}
       </div>
+      {enforce && <EnforcedPanel view={enforce} actions={enforceActions} onEdit={onEdit} />}
       <Outside view={view} actions={actions} />
       <ContextSetting repo={repo.path} actions={actions} />
     </div>
@@ -429,7 +451,29 @@ function PointerLine({ pointer, known, onOpen }: { pointer: RulePointer; known: 
   );
 }
 
-function Detail({ repo, view, file, actions, onOpen }: { repo: RepoInfo; view: RulesView; file: RuleFile; actions: Actions; onOpen: Open }) {
+function KeyRule({ rule, file, enforce, onEnforce }: { rule: string; file: string; enforce?: EnforceView; onEnforce: (rule: string) => void }) {
+  const te = useT(enforceText);
+  const on = checkFor(enforce, file, rule);
+  return (
+    <li className={styles.keyRule}>
+      <span className={styles.keyRuleText}>{rule}</span>
+      {on ? (
+        <span className={styles.enforcedMark}>
+          <span className={styles.dotOk} aria-hidden />
+          {te("enforcedTag")}
+        </span>
+      ) : (
+        enforce && (
+          <button className={styles.enforceLink} aria-label={`${te("enforce")}: ${rule}`} onClick={() => onEnforce(rule)}>
+            {te("enforce")}
+          </button>
+        )
+      )}
+    </li>
+  );
+}
+
+function Detail({ repo, view, file, actions, enforce, onEnforce, onOpen }: { repo: RepoInfo; view: RulesView; file: RuleFile; actions: Actions; enforce?: EnforceView; onEnforce: (rule: string) => void; onOpen: Open }) {
   const t = useT(text);
   const go = useRoute((s) => s.go);
   const body = useRuleText(repo.path, file.path);
@@ -501,7 +545,7 @@ function Detail({ repo, view, file, actions, onOpen }: { repo: RepoInfo; view: R
               <span className={styles.propLabel}>{t("keyRules")}</span>
               <ul className={styles.keyRules}>
                 {file.rules.map((r) => (
-                  <li key={r}>{r}</li>
+                  <KeyRule key={r} rule={r} file={file.path} enforce={file.place === "repo" || file.place === "home" ? enforce : undefined} onEnforce={onEnforce} />
                 ))}
               </ul>
             </div>
@@ -553,7 +597,15 @@ export function RulesScreen({ repo, file }: { repo: RepoInfo; file?: string }) {
   const go = useRoute((s) => s.go);
   const rules = useRules(repo.path);
   const actions = useRuleActions(repo.path);
+  const enforce = useEnforce(repo.path);
+  const enforceActions = useEnforceActions(repo.path);
+  const [editing, setEditing] = useState<RuleCheck | null>(null);
   const open: Open = (path) => go({ name: "rules", file: path });
+  const enforceRule: EnforceRule = (rule, path) => {
+    void suggestCheck(repo.path, rule)
+      .catch(() => null)
+      .then((guess) => setEditing(draftFor(rule, path, guess)));
+  };
   const view = rules.data;
   const current = file ? (view?.files.find((f) => f.path === file) ?? null) : null;
   const header = <ScreenHeader crumbs={file ? [{ label: t("rules"), to: { name: "rules" } }, { label: current?.title ?? fileName(file) }] : [{ label: t("rules") }]} right={view && !file && view.files.length > 0 ? <span className={styles.total}>{view.files.length === 1 ? t("countOne") : t("count", { n: view.files.length })}</span> : undefined} />;
@@ -586,7 +638,7 @@ export function RulesScreen({ repo, file }: { repo: RepoInfo; file?: string }) {
       {header}
       <div className={styles.body}>
         {file && current ? (
-          <Detail repo={repo} view={view} file={current} actions={actions} onOpen={open} />
+          <Detail repo={repo} view={view} file={current} actions={actions} enforce={enforce.data} onEnforce={(rule) => enforceRule(rule, current.path)} onOpen={open} />
         ) : file ? (
           <div className={styles.emptyPage}>
             <StateCard icon="docs" title={t("notRead")} actions={<Button onClick={() => go({ name: "rules" })}>{t("back")}</Button>}>
@@ -594,9 +646,10 @@ export function RulesScreen({ repo, file }: { repo: RepoInfo; file?: string }) {
             </StateCard>
           </div>
         ) : (
-          <Overview repo={repo} view={view} actions={actions} onOpen={open} />
+          <Overview repo={repo} view={view} actions={actions} enforce={enforce.data} enforceActions={enforceActions} onEdit={setEditing} onEnforce={enforceRule} onOpen={open} />
         )}
       </div>
+      {editing && <CheckEditor key={editing.id || editing.rule} initial={editing} actions={enforceActions} onClose={() => setEditing(null)} />}
     </>
   );
 }
