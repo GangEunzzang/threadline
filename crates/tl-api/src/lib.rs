@@ -1240,6 +1240,12 @@ pub enum Request {
     /// Puts every preview and agent terminal idle for a minute or more to sleep now.
     #[serde(rename = "resources.sleep_idle")]
     ResourcesSleepIdle,
+    /// Listening TCP ports of what features run, with the ports two features want. Every repository unless `repo`; one feature with `id`.
+    #[serde(rename = "ports.get")]
+    PortsGet { #[serde(default)] #[ts(optional)] repo: Option<String>, #[serde(default)] #[ts(optional)] id: Option<FeatureId> },
+    /// Stops what listens on a port from `ports.get`: the preview or command that owns it, else the process.
+    #[serde(rename = "ports.stop")]
+    PortsStop { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId>, pid: u32, port: u16 },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

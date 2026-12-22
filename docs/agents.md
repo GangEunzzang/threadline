@@ -72,6 +72,7 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `get_screenshot` | A screenshot from a map run | — |
 | `get_ready_status` | What map runs wait for on this Mac | — |
 | `work_threads` | Work collected outside Threadline (agent sessions in other terminals, commits, pull requests), grouped by issue key, branch or pull request; `find` narrows it to an issue key, a pull request number or address, or text | `threadline threads` / `threads find <key>` |
+| `list_ports` | Listening TCP ports of the servers features run (port, url, command, pid, who started it, uptime) and ports two features want at once; every repository, or `repo`, or one feature with `id` | `threadline ports [FEAT-3]` / `--all` |
 | `find_by_link` | Features and collected threads tied to a pull request or issue address, an issue key or `#12` | `threadline reference find <link>` |
 | `start_from_link` | Start a feature from a pull request address (on top of its branch, its text, review comments and failing checks as the spec) or an issue address or key; returns the feature already tied to it unless `new` | `threadline feature from <link>` |
 | `references` | Addresses attached to a feature | `threadline reference list FEAT-3` |
@@ -399,6 +400,7 @@ arrives as your next message. When you are done, end with a short summary of wha
                                        swipe, type, button, rotate, open, install, launch, screenshot, record, wait
     threadline terminal create FEAT-4  a new shell in the feature's folder (--agent claude|codex, --title); prints its pane
     threadline terminal list FEAT-4    terminals open in the feature's folder
+    threadline ports FEAT-4            servers the feature runs and their ports (no id: the repository; --all: every repository)
     threadline terminal split [pane] [right|down]   split a pane (the focused one by default)
     threadline terminal read <pane>    what a terminal shows (--lines n, --after <end>)
     threadline terminal send <pane> "npm test"       types it and Enter; prints the output's end for wait --after

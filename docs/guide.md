@@ -253,6 +253,19 @@ GitHub and Gitea have been run end to end against real servers. GitLab, Bitbucke
 
 **Hibernate agents and dev servers idle for** 15 min, 30 min (the default), 1 h or **Never**. A preview server hibernates when the feature's preview, chat and terminal haven't been open for that long; an agent terminal (Claude Code or Codex in a pane) when nothing was typed into it or shown by it. A feature whose agent is working never hibernates, and plain shell terminals keep running. A hibernated feature keeps its chat, files and terminal history: opening the preview starts it again, and opening the terminal tab (or **Wake**) starts the agent again with `claude --resume` or `codex resume`, so the conversation goes on where it was. Hibernated parts stay listed, with the agent session each terminal resumes, even after the background service restarts.
 
+
+### Ports
+
+**Ports** in a feature's header lists the servers that feature is running on this Mac: the port, the address it listens on (`*` is every network interface), the command, who started it, its pid and how long it has been up. The count next to **Ports** is how many are open.
+
+- A server belongs to a feature when something Threadline started for it stands above the listening process: a terminal, an agent terminal, the preview, a command, an agent run or a journey run. A server whose starter has ended still counts while it runs in the feature's folder (**Feature folder**). Other programs on the Mac, and the helper ports Claude Code and Codex keep for themselves, are not listed.
+- Hover or focus a row for its actions: open it in the feature's **Browser** pane, open it in your browser, copy the address, or stop it. Stop asks first; it asks the process to quit and ends it after two seconds if it hasn't. Stopping the preview's or a command's port stops that preview or command, so its pane shows it stopped.
+- When two features want the same port and one of them is listening on it, a line with an orange dot names both: the other one also listens on it (on another address), couldn't start because the address was taken, or has a running preview whose address points at the port, so it shows the first feature's app.
+- **N ports open** in the header of Brief and All work, ⌘K **Ports** and ⌘⌥P (which opens the feature's own Ports while you are on one) list every repository's ports by feature.
+- From a terminal or an agent: `threadline ports`, `threadline ports FEAT-3`, `threadline ports --all`, each with `--json`; over MCP, `list_ports`.
+
+Ports are read with `lsof` and `ps` only while a ports view or count is on screen. Repositories on SSH hosts and cloud machines are left out, and so are ports Docker publishes (they belong to Docker, not to the process in the container).
+
 ### Dictation
 
 Hold **⌥Space** (or the microphone button next to **+**) in the message box, talk, and let go: the words go in where the cursor is. A quick tap starts listening and another tap stops it; **Esc** cancels. The bar above the message box shows the words as they come and how long you've talked.
