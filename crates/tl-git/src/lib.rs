@@ -1,3 +1,4 @@
+pub mod rule_hooks;
 use tl_core::t;
 use std::path::Path;
 use std::process::Command;
@@ -254,6 +255,38 @@ impl Vcs for GitCli {
     fn has_uncommitted(&self, repo: &Path) -> PortResult<bool> {
         // Threadline rewrites its docs index as the code moves; that alone doesn't make a checkout dirty.
         Ok(!git(repo, &["status", "--porcelain", "--untracked-files=no", "--", ".", ":(exclude)threadline/docs.json"])?.is_empty())
+    }
+
+    fn rule_changes(&self, dir: &Path, base: &str) -> Vec<tl_core::rule_checks::Changed> {
+        rule_hooks::working(dir, base)
+    }
+
+    fn messages_since(&self, dir: &Path, base: &str) -> Vec<String> {
+        rule_hooks::since(dir, base).1
+    }
+
+    fn rule_hooks(&self, repo: &Path) -> tl_core::rule_checks::HooksView {
+        rule_hooks::status(repo)
+    }
+
+    fn set_rule_hooks(&self, repo: &Path, cli: Option<&str>, on: bool) -> PortResult<tl_core::rule_checks::HooksView> {
+        if on { rule_hooks::install(repo, cli) } else { rule_hooks::remove(repo) }.map_err(PortError::new)
+    }
+
+    fn check_log(&self, repo: &Path) -> Vec<tl_core::rule_checks::CheckEvent> {
+        rule_hooks::read_log(repo)
+    }
+
+    fn log_checks(&self, repo: &Path, events: &[tl_core::rule_checks::CheckEvent]) {
+        rule_hooks::log(repo, events);
+    }
+
+    fn commit_all_with(&self, worktree: &Path, message: &str, env: &[(&str, &str)]) -> PortResult<()> {
+        git(worktree, &["add", "-A"])?;
+        if git(worktree, &["diff", "--cached", "--quiet"]).is_ok() {
+            return Ok(());
+        }
+        git_env(worktree, env, &["commit", "--quiet", "-m", message]).map(|_| ())
     }
 
     fn commit_all(&self, worktree: &Path, message: &str) -> PortResult<()> {

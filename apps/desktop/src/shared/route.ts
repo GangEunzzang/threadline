@@ -1,10 +1,10 @@
 import type { FeatureId, RepoInfo } from "@threadline/api-client";
 import { create } from "zustand";
 
-export type View = { name: "work" } | { name: "done" } | { name: "brief" } | { name: "review" } | { name: "report" } | { name: "features" } | { name: "new"; from?: "issue" } | { name: "feature"; id: FeatureId } | { name: "workers"; id: FeatureId } | { name: "thread"; id: string } | { name: "designs" } | { name: "screen"; screen: string } | { name: "design"; screen: string } | { name: "system" } | { name: "system-start" } | { name: "system-edit" } | { name: "inbox" } | { name: "settings" } | { name: "bots" } | { name: "shortcuts" } | { name: "agents" } | { name: "resources" } | { name: "map" } | { name: "domain"; domain: string; method?: string; path?: string } | { name: "releases" } | { name: "automations" } | { name: "sessions" } | { name: "docs"; path?: string; anchor?: string; view?: "health" } | { name: "rules"; file?: string } | { name: "plugin"; id: string };
+export type View = { name: "work" } | { name: "done" } | { name: "brief" } | { name: "review" } | { name: "report" } | { name: "features" } | { name: "new"; from?: "issue" } | { name: "feature"; id: FeatureId } | { name: "workers"; id: FeatureId } | { name: "thread"; id: string } | { name: "designs" } | { name: "screen"; screen: string } | { name: "design"; screen: string } | { name: "system" } | { name: "system-start" } | { name: "system-edit" } | { name: "inbox" } | { name: "settings" } | { name: "bots" } | { name: "shortcuts" } | { name: "agents" } | { name: "resources" } | { name: "ports" } | { name: "map" } | { name: "domain"; domain: string; method?: string; path?: string } | { name: "releases" } | { name: "automations" } | { name: "sessions" } | { name: "docs"; path?: string; anchor?: string; view?: "health" } | { name: "rules"; file?: string } | { name: "plugin"; id: string };
 
 /** Pages that belong to no repository: the sidebar's repository row stays current but not highlighted on them. */
-export const GLOBAL_VIEWS = new Set<View["name"]>(["work", "done", "brief", "review", "report", "settings", "bots", "shortcuts", "agents", "resources"]);
+export const GLOBAL_VIEWS = new Set<View["name"]>(["work", "done", "brief", "review", "report", "settings", "bots", "shortcuts", "agents", "resources", "ports"]);
 
 type RouteState = {
   repo: RepoInfo | null;

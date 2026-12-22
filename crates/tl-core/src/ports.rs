@@ -144,6 +144,13 @@ pub trait Records: Send + Sync {
     }
     /// The repository's folder moved: its record on this Mac goes with it.
     fn moved(&self, _from: &Path, _to: &Path) {}
+    /// A record file's text, wherever the record is kept.
+    fn read_text(&self, _checkout: &Path, _rel: &str) -> Option<String> {
+        None
+    }
+    fn write_text(&self, _checkout: &Path, _rel: &str, _text: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
 }
 
 /// Records that are always in the repository.
@@ -238,6 +245,31 @@ pub trait Vcs: Send + Sync {
     /// Deletes committed files in a commit of their own. False when there was nothing to commit or no branch to commit on.
     fn remove_committed(&self, _repo: &Path, _paths: &[String], _message: &str) -> PortResult<bool> {
         Err(PortError::new("not supported"))
+    }
+    /// What the folder changes against `base`, uncommitted and untracked files included, for rule checks.
+    fn rule_changes(&self, _dir: &Path, _base: &str) -> Vec<crate::rule_checks::Changed> {
+        Vec::new()
+    }
+    /// Messages of the commits on the folder's branch since `base`.
+    fn messages_since(&self, _dir: &Path, _base: &str) -> Vec<String> {
+        Vec::new()
+    }
+    /// The git hooks that run the rule checks.
+    fn rule_hooks(&self, _repo: &Path) -> crate::rule_checks::HooksView {
+        crate::rule_checks::HooksView::default()
+    }
+    /// Adds the rule checks to the repository's git hooks (calling `cli`), or takes them out.
+    fn set_rule_hooks(&self, _repo: &Path, _cli: Option<&str>, _on: bool) -> PortResult<crate::rule_checks::HooksView> {
+        Err(PortError::new("not supported"))
+    }
+    /// Blocks and overrides the rule checks logged, oldest first.
+    fn check_log(&self, _repo: &Path) -> Vec<crate::rule_checks::CheckEvent> {
+        Vec::new()
+    }
+    fn log_checks(&self, _repo: &Path, _events: &[crate::rule_checks::CheckEvent]) {}
+    /// `commit_all` with extra environment for the commit's hooks.
+    fn commit_all_with(&self, worktree: &Path, message: &str, _env: &[(&str, &str)]) -> PortResult<()> {
+        self.commit_all(worktree, message)
     }
     fn file_diff(&self, worktree: &Path, base: &str, path: &str) -> PortResult<String>;
     fn current_branch(&self, repo: &Path) -> PortResult<String>;
@@ -887,6 +919,10 @@ pub trait Processes: Send + Sync {
     fn service_alive(&self, _pid: u32) -> bool {
         false
     }
+    /// Asks process `pid` to end, and ends it when it hasn't after a moment.
+    fn terminate(&self, _pid: u32) -> PortResult<()> {
+        Err(PortError::new("stopping a process isn't supported here"))
+    }
     fn open_terminal(&self, dir: &Path, command: Option<&str>) -> PortResult<()>;
     /// The apps from `OpenApp::ALL` installed on this Mac.
     fn installed_apps(&self) -> Vec<crate::machine::OpenApp> {
@@ -1266,6 +1302,14 @@ pub trait MachineProbes: Send + Sync {
     /// The Mac is short on memory, so work that can wait should.
     fn strained(&self) -> bool {
         false
+    }
+    /// The process table and every listening TCP socket; `None` when the tool that lists sockets wasn't found.
+    fn listening(&self) -> Option<crate::listening::Reading> {
+        None
+    }
+    /// The working folder of each of these processes that could be read.
+    fn working_dirs(&self, _pids: &[u32]) -> std::collections::HashMap<u32, String> {
+        std::collections::HashMap::new()
     }
 }
 
