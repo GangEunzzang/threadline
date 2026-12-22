@@ -3,9 +3,10 @@ import { call, type TermAgentStatus } from "@threadline/api-client";
 import { keys } from "../../shared/queryKeys";
 import { callsYou, replace } from "./model";
 
-export { callsYou, missingHooks, mostUrgent, ofFeature, rollUp, type RollUp } from "./model";
+export { callsYou, missingHooks, untrustedHooks, mostUrgent, ofFeature, rollUp, type RollUp } from "./model";
 export { TermAgentDot, termAgentText, useTermAgentText } from "./TermAgentDot";
 export { HookConsentDialog, useHookConsent } from "./HookConsent";
+export { useHookTrust } from "./HookTrust";
 
 export function useTermAgents(enabled = true) {
   return useQuery({ queryKey: keys.termAgents, queryFn: () => call("term_agents.list"), enabled, staleTime: Infinity });

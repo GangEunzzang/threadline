@@ -15,4 +15,12 @@ anywhere: boolean,
 /**
  * The settings file the hooks live in.
  */
-config: string, error?: string, };
+config: string, 
+/**
+ * The hooks are in, but the agent won't run them until it is told to trust them (Codex).
+ */
+untrusted: boolean, 
+/**
+ * The hooks are in and work, but a hook Threadline added since isn't.
+ */
+outdated: boolean, error?: string, };

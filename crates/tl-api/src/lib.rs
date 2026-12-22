@@ -1405,6 +1405,9 @@ pub enum Request {
     /// Adds Threadline's hooks to the agents' own hook settings, next to whatever is there. `consent` is the token of the plan the person agreed to.
     #[serde(rename = "agent_hooks.install")]
     AgentHooksInstall { #[serde(default)] #[ts(optional)] agents: Option<Vec<String>>, #[serde(default)] #[ts(optional)] consent: Option<String> },
+    /// Tells Codex to trust Threadline's own hooks, through Codex's own trust record. Only after the person asks for it.
+    #[serde(rename = "agent_hooks.trust")]
+    AgentHooksTrust,
     /// Takes out only Threadline's hooks.
     #[serde(rename = "agent_hooks.uninstall")]
     AgentHooksUninstall { #[serde(default)] #[ts(optional)] agents: Option<Vec<String>> },
@@ -1898,6 +1901,12 @@ pub struct AgentHook {
     pub anywhere: bool,
     /// The settings file the hooks live in.
     pub config: String,
+    /// The hooks are in, but the agent won't run them until it is told to trust them (Codex).
+    #[serde(default)]
+    pub untrusted: bool,
+    /// The hooks are in and work, but a hook Threadline added since isn't.
+    #[serde(default)]
+    pub outdated: bool,
     #[ts(optional)]
     pub error: Option<String>,
 }

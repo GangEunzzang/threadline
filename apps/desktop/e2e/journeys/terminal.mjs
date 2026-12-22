@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { deflateSync, crc32 } from "node:zlib";
@@ -178,6 +178,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 const PAYLOADS = {
   UserPromptSubmit: { prompt: "Add a dark mode toggle to settings" },
+  PermissionRequest: { tool_name: "Bash", tool_input: { command: "git tag v1", description: "Tag the release as v1" } },
   Notification: { message: "Claude needs your permission to use Bash", notification_type: "permission_prompt" },
   PostToolUse: { tool_name: "Bash", tool_input: { command: "ls" } },
   Stop: {},
@@ -300,8 +301,13 @@ export default {
         return list.length > 0 ? list : null;
       }, { what: "a shell pane" });
       await t.until(async () => /[%$#>] *$/m.test((await t.rpc("term.read", { repo: t.repo, pane: pane.id })).text.trimEnd() + " "), { what: "the shell prompt" });
-      await typeInTerminal(t, `node ${stub} UserPromptSubmit PostToolUse Notification`);
-      await t.until(async () => (await agentState(t, f)) === "waiting", { what: "the agent to be waiting", timeout: 20_000 });
+      await typeInTerminal(t, `node ${stub} UserPromptSubmit PostToolUse PermissionRequest`);
+      await t.until(async () => (await agentState(t, f)) === "waiting", { what: "the agent to be waiting as soon as it asks", timeout: 20_000 });
+      const asked = (await t.rpc("term_agents.list"))[0];
+      await typeInTerminal(t, `node ${stub} Notification`);
+      await t.until(async () => (await t.rpc("term.read", { repo: t.repo, pane: pane.id })).text.includes("stub-agent Notification ok"), { what: "the notification Claude Code sends seconds later" });
+      const after = (await t.rpc("term_agents.list"))[0];
+      if (after.at_ms !== asked.at_ms || after.detail !== "Tag the release as v1") throw new Error(`the late notification counted as a second call: ${JSON.stringify([asked, after])}`);
       await t.see(t.page.getByRole("tab").getByText("Waiting for you"));
       const list = await t.rpc("term_agents.list");
       if (list[0]?.title !== "Add a dark mode toggle to settings") throw new Error(`the last prompt wasn't kept: ${JSON.stringify(list[0])}`);
@@ -322,12 +328,12 @@ export default {
     });
     await t.step("All work and the sidebar show it waiting", async () => {
       await t.tap(t.page.getByRole("button", { name: /^All work/ }).first());
-      await t.see(t.page.getByText("Claude needs your permission to use Bash"));
+      await t.see(t.page.getByText("Tag the release as v1"));
       await t.see(t.page.getByRole("button", { name: /1 waiting in terminals/ }));
     });
     await t.step("Dark mode", async () => {
       await t.theme("dark");
-      await t.see(t.page.getByText("Claude needs your permission to use Bash"));
+      await t.see(t.page.getByText("Tag the release as v1"));
       await t.goFeature(f.id);
       await t.tap(t.page.getByRole("button", { name: "Terminal", exact: true }));
       await t.see(t.page.getByRole("tab").getByText("Waiting for you"));
@@ -350,6 +356,88 @@ export default {
       const left = JSON.parse(readFileSync(settingsFile, "utf8"));
       if (JSON.stringify(left) !== JSON.stringify(OTHER_TOOL)) throw new Error(`settings.json isn't back to how it was: ${JSON.stringify(left)}`);
       await t.see(section.getByRole("button", { name: "Turn on" }).first());
+    });
+  },
+  "Codex runs the hooks once you trust them in one click": async (t) => {
+    const codexDir = join(t.home, ".codex");
+    const hooksFile = join(codexDir, "hooks.json");
+    const config = join(codexDir, "config.toml");
+    const waiting = () => t.page.getByText(/Codex has Threadline’s hooks but won’t run them until it trusts them/);
+    const section = () => t.page.getByRole("region", { name: "Agent hooks" });
+    const trusted = () => (existsSync(config) ? [...readFileSync(config, "utf8").matchAll(/^\[hooks\.state\."(.+)"\]$/gm)].map((m) => m[1].slice(hooksFile.length + 1)) : []);
+    const status = async () => (await t.rpc("agent_hooks.status")).agents.find((a) => a.agent === "codex");
+    let installed;
+    let f;
+    await t.step("Codex with another tool's hook, and Threadline's hooks as an earlier version left them", async () => {
+      mkdirSync(codexDir, { recursive: true });
+      const plan = await t.rpc("agent_hooks.plan", { agents: ["codex"] });
+      const hooks = structuredClone(OTHER_TOOL.hooks);
+      for (const h of plan.files[0].hooks) (hooks[h.event] ??= []).push({ hooks: [{ type: "command", command: h.command, timeout: 5 }] });
+      installed = JSON.stringify({ ...OTHER_TOOL, hooks }, null, 2) + "\n";
+      writeFileSync(hooksFile, installed);
+      const now = await status();
+      if (!now.installed || !now.untrusted) throw new Error(`hooks Codex won't run should be known as such: ${JSON.stringify(now)}`);
+      await t.open(t.fixture("pocket"));
+      f = await t.feature(SPEC);
+      await t.goFeature(f.id);
+      await t.tap(t.page.getByRole("button", { name: "Terminal", exact: true }));
+      await t.see(waiting());
+      if (await t.page.getByText(/See when Codex in these terminals/).isVisible()) throw new Error("hooks that are in were offered again instead of the trust step");
+    });
+    await t.step("Trust in Codex", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Trust in Codex" }));
+      await t.until(async () => !(await waiting().isVisible()), { what: "the card to go" });
+      const keys = trusted().sort();
+      if (keys.join() !== "permission_request:0:0,post_tool_use:0:0,stop:1:0,user_prompt_submit:0:0") throw new Error(`Codex was told to trust ${keys.join()}`);
+      if (readFileSync(hooksFile, "utf8") !== installed) throw new Error("trusting changed hooks.json");
+      const asked = t.calls("codex").filter((c) => c.method === "config/batchWrite");
+      if (asked.length !== 1 || asked[0].keys.some((k) => k.endsWith(":stop:0:0"))) throw new Error(`the other tool's hook was trusted on its behalf: ${JSON.stringify(asked)}`);
+      if ((await status()).untrusted) throw new Error("still waiting for trust");
+    });
+    await t.step("Settings says the same, in dark", async () => {
+      rmSync(config, { force: true });
+      await t.theme("dark");
+      await t.nav("Settings");
+      await section().scrollIntoViewIfNeeded();
+      await t.see(section().getByText(/Codex won’t run these until it trusts them, so nothing reports yet.*choose “Trust all and continue”/));
+      if (await section().getByText("On", { exact: true }).isVisible()) throw new Error("hooks Codex won't run are shown as on");
+    });
+    await t.step("When Codex doesn't take it, the card says what to do instead", async () => {
+      writeFileSync(join(t.fakeDir, "codex-refuses-trust"), "");
+      await t.tap(section().getByRole("button", { name: "Trust in Codex" }));
+      await t.see(section().getByText(/Codex still doesn't trust 4 of Threadline's hooks\. Start codex and choose “Trust all and continue”/));
+      await t.see(section().getByRole("button", { name: "Trust in Codex" }));
+      rmSync(join(t.fakeDir, "codex-refuses-trust"));
+    });
+    await t.step("Trust from Settings", async () => {
+      await t.tap(section().getByRole("button", { name: "Trust in Codex" }));
+      await t.see(section().getByText("On", { exact: true }));
+      if (trusted().length !== 4) throw new Error(`trusted: ${trusted().join()}`);
+    });
+    await t.step("Turning the hooks on says Codex is asked to trust them, and asks it", async () => {
+      await t.theme("light");
+      await t.nav("Settings");
+      await section().scrollIntoViewIfNeeded();
+      await t.tap(section().getByRole("button", { name: "Remove" }).last());
+      await t.until(() => !readFileSync(hooksFile, "utf8").includes("THREADLINE_AGENT_HOOK"), { what: "Threadline's hooks to go" });
+      rmSync(config, { force: true });
+      writeFileSync(hooksFile, JSON.stringify({ ...OTHER_TOOL, hooks: { ...OTHER_TOOL.hooks, Stop: [...OTHER_TOOL.hooks.Stop, { hooks: [{ type: "command", command: "echo a-second-tool" }] }] } }, null, 2) + "\n");
+      await t.tap(section().getByRole("button", { name: "Turn on" }).last());
+      await t.see(hooksDialog(t).getByText(/Codex runs a hook only once it trusts it, so Threadline also asks Codex to trust these hooks, and no others/));
+      if (existsSync(config)) throw new Error("Codex was asked before anyone agreed");
+      await agreeToHooks(t);
+      await t.see(section().getByText("On", { exact: true }));
+      const keys = trusted().sort();
+      if (keys.join() !== "permission_request:0:0,post_tool_use:0:0,stop:2:0,user_prompt_submit:0:0") throw new Error(`Codex was told to trust ${keys.join()}`);
+    });
+    await t.step("Korean", async () => {
+      rmSync(config, { force: true });
+      await t.lang("ko");
+      await t.nav("설정");
+      const ko = t.page.getByRole("region", { name: "에이전트 훅" });
+      await ko.scrollIntoViewIfNeeded();
+      await t.see(ko.getByRole("button", { name: "Codex에서 신뢰" }));
+      await t.see(ko.getByText(/Codex가 이 훅을 신뢰하기 전에는 실행하지 않아서/));
     });
   },
   "Split and add a tab": async (t) => {

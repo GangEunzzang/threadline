@@ -35,6 +35,8 @@ impl TermAgents {
         match outcome {
             HookOutcome::Ignore => Ok(None),
             HookOutcome::Clear => Ok(states.remove(pane).map(|_| Change { pane: pane.to_string(), status: None, calls_you: false })),
+            // Claude Code says it again seconds after it asked, in fewer words.
+            HookOutcome::Set { state: TermAgentState::Waiting, .. } if call.event == "Notification" && call.kind.as_deref() == Some("permission_prompt") && states.get(pane).is_some_and(|s| s.state == TermAgentState::Waiting) => Ok(None),
             HookOutcome::Set { state, .. } => {
                 let fresh = || TermAgentStatus { pane: pane.to_string(), repo: repo.clone(), feature: feature.clone(), agent: agent.to_string(), state, title: None, detail: None, at_ms: now_ms };
                 let status = states.entry(pane.to_string()).or_insert_with(fresh);
@@ -101,6 +103,22 @@ mod tests {
         let ended = agents.report("p1", "claude_code", &call("SessionEnd"), 14).expect("reported").expect("a change");
         assert_eq!(ended.status, None);
         assert!(agents.list(&running).is_empty());
+    }
+
+    #[test]
+    fn asking_for_permission_calls_you_once_and_at_once() {
+        let agents = TermAgents::default();
+        agents.own("p1", "/repo", &FeatureId::from_number(3));
+        agents.report("p1", "claude_code", &call("UserPromptSubmit"), 1).expect("reported");
+        let asked = HookCall { message: Some("Tag the commit".into()), ..call("PermissionRequest") };
+        let waiting = agents.report("p1", "claude_code", &asked, 2).expect("reported").expect("a change");
+        assert!(waiting.calls_you, "the moment it asks, not when the notification follows");
+        let late = HookCall { message: Some("Claude needs your permission".into()), kind: Some("permission_prompt".into()), ..call("Notification") };
+        assert_eq!(agents.report("p1", "claude_code", &late, 8).expect("reported"), None, "the notification that follows isn't a second call");
+        let s = agents.list(&["p1".to_string()].into()).remove(0);
+        assert_eq!((s.state, s.detail.as_deref(), s.at_ms), (TermAgentState::Waiting, Some("Tag the commit"), 2));
+        agents.report("p1", "claude_code", &call("PostToolUse"), 9).expect("reported").expect("working again");
+        assert!(agents.report("p1", "claude_code", &late, 10).expect("reported").expect("a change").calls_you, "hooks from before still call on the notification alone");
     }
 
     #[test]

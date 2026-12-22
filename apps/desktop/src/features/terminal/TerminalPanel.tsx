@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureView, type SplitDir, type TermLayout, type TermPane, type TermTab } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { mostUrgent, missingHooks, ofFeature, TermAgentDot, planAgentHooks, useAgentHooks, useHookConsent, useSetAgentHooks, useTermAgents, useTermAgentText } from "../../entities/term-agent";
+import { mostUrgent, missingHooks, untrustedHooks, ofFeature, TermAgentDot, planAgentHooks, useAgentHooks, useHookConsent, useHookTrust, useSetAgentHooks, useTermAgents, useTermAgentText } from "../../entities/term-agent";
 import { Notice } from "../../shared/Notice";
 import { remoteOf } from "../../shared/projects";
 import { keys } from "../../shared/queryKeys";
@@ -19,7 +19,7 @@ const text: Dict<
   | "terminal" | "runsInFolder" | "runsInRepo" | "continue" | "continueTitle" | "openApp" | "openAppTitle" | "continueApp" | "continueAppTitle"
   | "tabs" | "newTab" | "addAgent" | "splitRight" | "splitDown" | "layout" | "closeTab" | "shell" | "chat" | "emptyTitle" | "empty"
   | "newShell" | "loading" | "agentsHere" | "agentsHereOne" | "working" | "idle" | "inPane" | "ended" | "sameFolder" | "resize"
-  | "hooksOffer" | "hooksOn" | "hooksLater" | "hooksWhy"
+  | "hooksOffer" | "hooksOn" | "hooksLater" | "hooksWhy" | "hooksUntrusted"
 > = {
   en: {
     terminal: "Terminal",
@@ -56,6 +56,7 @@ const text: Dict<
     hooksOn: "Turn on",
     hooksLater: "Not now",
     hooksWhy: "The hooks tell Threadline when an agent in these terminals is working, waiting for you or done. This is what goes into its settings:",
+    hooksUntrusted: "{agents} has Threadline’s hooks but won’t run them until it trusts them, so its status doesn’t show here yet.",
   },
   ko: {
     terminal: "터미널",
@@ -92,6 +93,7 @@ const text: Dict<
     hooksOn: "켜기",
     hooksLater: "나중에",
     hooksWhy: "훅은 이 터미널의 에이전트가 작업 중인지, 나를 기다리는지, 끝났는지 알려 줘요. 설정에 들어가는 내용은 이래요.",
+    hooksUntrusted: "{agents}에 Threadline 훅이 있지만 신뢰하기 전에는 실행하지 않아서, 아직 여기에 상태가 보이지 않아요.",
   },
 };
 
@@ -128,7 +130,9 @@ export function TerminalPanel({ repo, feature, onOpenFile, onOpenUrl, onToChat }
   const setHooks = useSetAgentHooks();
   const hookConsent = useHookConsent();
   const [later, setLater] = useState(() => localStorage.getItem(HOOKS_LATER) === "1");
+  const hookTrust = useHookTrust();
   const missing = missingHooks(hooks.data);
+  const untrusted = local ? untrustedHooks(hooks.data) : [];
   const offerHooks = local && !later && missing.length > 0;
   const hooksLater = () => {
     localStorage.setItem(HOOKS_LATER, "1");
@@ -214,6 +218,12 @@ export function TerminalPanel({ repo, feature, onOpenFile, onOpenUrl, onToChat }
       {(openApp.error || save.error) && <Notice onDismiss={() => (openApp.reset(), save.reset())}>{(openApp.error ?? save.error)?.message ?? ""}</Notice>}
       {(setHooks.error ?? hookConsent.error) && <Notice onDismiss={() => (setHooks.reset(), hookConsent.reset())}>{(setHooks.error ?? hookConsent.error)?.message ?? ""}</Notice>}
       {hookConsent.dialog}
+      {hookTrust.error && <Notice onDismiss={hookTrust.reset}>{hookTrust.error.message}</Notice>}
+      {untrusted.length > 0 && (
+        <Notice tone="info" action={hookTrust.button}>
+          {t("hooksUntrusted", { agents: untrusted.join(" · ") })}
+        </Notice>
+      )}
       {offerHooks && (
         <Notice
           tone="info"

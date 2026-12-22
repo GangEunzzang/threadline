@@ -539,7 +539,7 @@ export default {
       await t.tap(sw());
       const dialog = hooksDialog(t);
       await t.see(dialog.getByText(settings));
-      await t.see(dialog.getByText(/Adds 6 hooks, on Notification, PostToolUse, SessionEnd, Stop, StopFailure, UserPromptSubmit\. Nothing else in the file changes/));
+      await t.see(dialog.getByText(/Adds 7 hooks, on Notification, PermissionRequest, PostToolUse, SessionEnd, Stop, StopFailure, UserPromptSubmit\. Nothing else in the file changes/));
       await t.see(dialog.getByText(/agent-hook claude_code/).first());
       await t.see(dialog.getByText(/Nothing is written until you agree/));
       if (readFileSync(settings, "utf8") !== MINE || (await on())) throw new Error("something was written before anyone agreed");
