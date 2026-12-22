@@ -578,6 +578,42 @@ pub enum Request {
     RunStop { repo: String, id: FeatureId },
     #[serde(rename = "run.cancel_resume")]
     RunCancelResume { repo: String, id: FeatureId },
+    /// Whether Confluence is connected, to which site and as whom.
+    #[serde(rename = "confluence.connection")]
+    ConfluenceConnection,
+    /// Connects with a site, the account's email and an API token; they are checked with Confluence and kept in the keychain.
+    #[serde(rename = "confluence.connect")]
+    ConfluenceConnect { site: String, email: String, token: String },
+    /// Saves an OAuth 2.0 (3LO) app's client ID and secret in the keychain, so browser sign-in can start.
+    #[serde(rename = "confluence.register")]
+    ConfluenceRegister { client_id: String, client_secret: String },
+    #[serde(rename = "confluence.signin")]
+    ConfluenceSignin,
+    #[serde(rename = "confluence.signin_status")]
+    ConfluenceSigninStatus { id: String },
+    #[serde(rename = "confluence.signin_cancel")]
+    ConfluenceSigninCancel { id: String },
+    #[serde(rename = "confluence.disconnect")]
+    ConfluenceDisconnect,
+    /// The spaces this account can see and the pages matching what was typed (plain words or CQL).
+    #[serde(rename = "confluence.find")]
+    ConfluenceFind { query: String },
+    #[serde(rename = "confluence.get")]
+    ConfluenceGet { repo: String },
+    /// Picks the spaces and pages this repository reads as docs, then reads them.
+    #[serde(rename = "confluence.sources")]
+    ConfluenceSources { repo: String, sources: Vec<tl_core::confluence::ConfluencePlace> },
+    #[serde(rename = "confluence.sync")]
+    ConfluenceSync { repo: String },
+    /// A doc read from Confluence as the page it is there: its document tree, labels, version and the pages around it.
+    #[serde(rename = "confluence.page")]
+    ConfluencePage { repo: String, path: String },
+    /// An attachment of a page as a `data:` address, by the id the page's document names it by.
+    #[serde(rename = "confluence.file")]
+    ConfluenceFile { repo: String, page: String, id: String },
+    /// A page as Markdown: a doc read from Confluence, a page id or a link.
+    #[serde(rename = "confluence.read")]
+    ConfluenceRead { #[serde(default)] #[ts(optional)] repo: Option<String>, target: String },
     /// Whether Notion is connected, to which workspace, and what the integration can see.
     #[serde(rename = "notion.connection")]
     NotionConnection,

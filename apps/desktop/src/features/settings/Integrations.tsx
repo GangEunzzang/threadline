@@ -2,16 +2,18 @@ import type { RepoInfo } from "@threadline/api-client";
 import { useT, type Dict } from "../../shared/i18n";
 import { useRoute } from "../../shared/route";
 import { TrackerRows } from "../../shared/connect/Trackers";
+import { ConfluenceConnect } from "../../shared/confluence";
 import { NotionConnect } from "../../shared/notion";
 import styles from "./Settings.module.css";
 
-const text: Dict<"issues" | "footer" | "docs" | "docsFooter" | "openDocs"> = {
+const text: Dict<"issues" | "footer" | "docs" | "docsFooter" | "openDocs" | "openConfluence"> = {
   en: {
     issues: "Issues",
     footer: "Start a feature from an issue on New feature. Its pull request links back to the issue.",
     docs: "Docs",
-    docsFooter: "Pick the pages each repository reads, and where its docs are published, on Docs → Notion.",
+    docsFooter: "Pick the pages each repository reads, and where its docs are published, on Docs → Notion and Docs → Confluence.",
     openDocs: "Open Docs → Notion",
+    openConfluence: "Open Docs → Confluence",
   },
   ko: {
     issues: "이슈",
@@ -19,6 +21,7 @@ const text: Dict<"issues" | "footer" | "docs" | "docsFooter" | "openDocs"> = {
     docs: "문서",
     docsFooter: "저장소마다 읽을 문서와 게시할 곳은 문서 → Notion에서 골라요.",
     openDocs: "문서 → Notion 열기",
+    openConfluence: "문서 → Confluence 열기",
   },
 };
 
@@ -39,10 +42,16 @@ export function Integrations({ repo }: { repo: RepoInfo }) {
         <div className={styles.card}>
           <NotionConnect />
         </div>
+        <div className={styles.card}>
+          <ConfluenceConnect />
+        </div>
         <p className={styles.help}>
           {t("docsFooter")}{" "}
           <button className={styles.textLink} onClick={() => go({ name: "docs", view: "notion" })}>
             {t("openDocs")}
+          </button>{" "}
+          <button className={styles.textLink} onClick={() => go({ name: "docs", view: "confluence" })}>
+            {t("openConfluence")}
           </button>
         </p>
       </section>

@@ -42,6 +42,8 @@ pub mod rule_checks;
 pub mod corrections;
 pub mod decisions;
 pub mod notion;
+pub mod confluence;
+pub mod external;
 pub mod context;
 pub mod tidy;
 pub mod search;

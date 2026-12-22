@@ -27,7 +27,7 @@ impl LocalDocs {
 
     /// A doc's file, with `threadline/…` ones looked up where the record is kept.
     fn at(&self, root: &Path, path: &str) -> std::path::PathBuf {
-        if tl_core::notion::is_notion_path(path) {
+        if tl_core::external::is_external_path(path) {
             let kept_here = self.records.private_root(root).join(path);
             if kept_here.is_file() {
                 return kept_here;
@@ -39,11 +39,11 @@ impl LocalDocs {
     /// Notion pages read in as docs. They stay on this Mac unless the person keeps them in the repository.
     fn notion_docs(&self, root: &Path) -> Vec<DocEntry> {
         let mut out: Vec<DocEntry> = Vec::new();
-        for dir in [self.records.private_root(root).join(tl_core::notion::DIR), self.records.path(root, tl_core::notion::DIR)] {
+        for (name, dir) in tl_core::external::DIRS.into_iter().flat_map(|d| [(d, self.records.private_root(root).join(d)), (d, self.records.path(root, d))]) {
             for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
                 let file = entry.path();
-                let rel = format!("{}/{}", tl_core::notion::DIR, entry.file_name().to_string_lossy());
-                if !tl_core::notion::is_notion_path(&rel) || out.iter().any(|d| d.path == rel) {
+                let rel = format!("{name}/{}", entry.file_name().to_string_lossy());
+                if !tl_core::external::is_external_path(&rel) || out.iter().any(|d| d.path == rel) {
                     continue;
                 }
                 let Ok(text) = fs::read_to_string(&file) else { continue };
@@ -60,7 +60,7 @@ impl LocalDocs {
     }
 
     fn kept_here(&self, root: &Path, path: &str) -> bool {
-        tl_core::notion::is_notion_path(path) && !root.join(path).is_file()
+        tl_core::external::is_external_path(path) && !root.join(path).is_file()
     }
 }
 

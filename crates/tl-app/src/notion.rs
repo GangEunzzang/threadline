@@ -106,12 +106,12 @@ impl App {
 
     /// A page read from Notion has no commit of its own, so it is out of date when the code it points at changed after it was read.
     pub(crate) fn flag_notion_docs(&self, docs: &mut [DocEntry], history: &[Commit]) {
-        if !docs.iter().any(|d| notion::is_notion_path(&d.path)) {
+        if !docs.iter().any(|d| tl_core::external::is_external_path(&d.path)) {
             return;
         }
-        let state = self.notion_state();
-        for d in docs.iter_mut().filter(|d| notion::is_notion_path(&d.path)) {
-            let head = state.docs.values().find(|n| n.path == d.path).map(|n| n.head.clone()).unwrap_or_default();
+        let (state, other) = (self.notion_state(), self.confluence_state());
+        for d in docs.iter_mut().filter(|d| tl_core::external::is_external_path(&d.path)) {
+            let head = state.docs.values().find(|n| n.path == d.path).map(|n| n.head.clone()).or_else(|| other.docs.values().find(|n| n.path == d.path).map(|n| n.head.clone())).unwrap_or_default();
             let read_at = (!head.is_empty() && history.iter().any(|c| c.sha.starts_with(&head) || head.starts_with(&c.sha))).then_some(head);
             d.stale = match read_at {
                 Some(sha) => tl_core::doc_index::staleness(&d.path, &d.refs, history, Some(&sha), false),

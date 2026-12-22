@@ -12,10 +12,10 @@ const text: Dict<"notion" | "collapse" | "expand" | "changed" | "pages" | "pages
 
 const OPEN = "threadline.docs.notion.open";
 
-function useOpen() {
+function useOpen(store: string) {
   const [open, setOpen] = useState<Set<string>>(() => {
     try {
-      return new Set(JSON.parse(localStorage.getItem(OPEN) ?? "[]") as string[]);
+      return new Set(JSON.parse(localStorage.getItem(store) ?? "[]") as string[]);
     } catch {
       return new Set();
     }
@@ -24,7 +24,7 @@ function useOpen() {
     const next = new Set(open);
     if (next.has(key)) next.delete(key);
     else next.add(key);
-    localStorage.setItem(OPEN, JSON.stringify([...next]));
+    localStorage.setItem(store, JSON.stringify([...next]));
     setOpen(next);
   };
   return { open, toggle };
@@ -53,7 +53,7 @@ function Nodes({ nodes, depth, selected, database, onOpen, onDatabase, isOpen, t
               ) : (
                 <span className={styles.twistGap} aria-hidden />
               )}
-              <button className={styles.open} aria-current={on} title={n.title} onClick={() => (n.path ? onOpen(n.path) : n.database && onDatabase(n.database))}>
+              <button className={styles.open} aria-current={on} title={n.title} onClick={() => (n.path ? onOpen(n.path) : n.database ? onDatabase(n.database) : toggle(n.key))}>
                 <span className={styles.icon} aria-hidden>
                   <NodeIcon node={n} />
                 </span>
@@ -77,29 +77,34 @@ function Nodes({ nodes, depth, selected, database, onOpen, onDatabase, isOpen, t
   );
 }
 
-/** The workspace's picked pages and databases as Notion nests them: workspace → pages → sub-pages, beside the repository's own docs. */
-export function NotionTree({ view, selected, database, onOpen, onDatabase }: { view: NotionView; selected: string | null; database: string | null; onOpen: (path: string) => void; onDatabase: (id: string) => void }) {
+/** Pages read from another tool as that tool nests them, under the name of the place they come from, beside the repository's own docs. */
+export function PageTree({ label, name, tree, count, store, selected, database, onOpen, onDatabase }: { label: string; name: string; tree: TreeNode[]; count: number; store: string; selected: string | null; database: string | null; onOpen: (path: string) => void; onDatabase: (id: string) => void }) {
   const t = useT(text);
-  const tree = useMemo(() => notionTree(view), [view]);
-  const { open, toggle } = useOpen();
+  const { open, toggle } = useOpen(store);
   // The way down to the open page is always open; anything else opens and closes by hand, top level open to start with.
-  const trail = useMemo(() => new Set(pathTo(tree, (n) => (n.path ? n.path === selected : n.database === database)) ?? []), [tree, selected, database]);
+  const trail = useMemo(() => new Set(pathTo(tree, (n) => (n.path ? n.path === selected : !!n.database && n.database === database)) ?? []), [tree, selected, database]);
   const top = useMemo(() => new Set(tree.map((n) => n.key)), [tree]);
   const isOpen = (key: string) => trail.has(key) || (top.has(key) ? !open.has(key) : open.has(key));
   if (tree.length === 0) return null;
-  const workspace = view.connection.workspace || t("notion");
   return (
-    <section className={styles.section} aria-label={t("notion")}>
+    <section className={styles.section} aria-label={label}>
       <h2 className={styles.head}>
         <span className={styles.avatar} aria-hidden>
-          {[...workspace.trim()][0]?.toUpperCase() ?? "N"}
+          {[...name.trim()][0]?.toUpperCase() ?? "?"}
         </span>
-        <span className={styles.workspace}>{workspace}</span>
-        <span className={styles.count}>{t.plural(view.docs.length, "pagesOne", "pages")}</span>
+        <span className={styles.workspace}>{name}</span>
+        <span className={styles.count}>{t.plural(count, "pagesOne", "pages")}</span>
       </h2>
       <ul className={styles.tree}>
         <Nodes nodes={tree} depth={0} selected={selected} database={database} onOpen={onOpen} onDatabase={onDatabase} isOpen={isOpen} toggle={toggle} />
       </ul>
     </section>
   );
+}
+
+/** The workspace's picked pages and databases as Notion nests them: workspace → pages → sub-pages. */
+export function NotionTree({ view, selected, database, onOpen, onDatabase }: { view: NotionView; selected: string | null; database: string | null; onOpen: (path: string) => void; onDatabase: (id: string) => void }) {
+  const t = useT(text);
+  const tree = useMemo(() => notionTree(view), [view]);
+  return <PageTree label={t("notion")} name={view.connection.workspace || t("notion")} tree={tree} count={view.docs.length} store={OPEN} selected={selected} database={database} onOpen={onOpen} onDatabase={onDatabase} />;
 }

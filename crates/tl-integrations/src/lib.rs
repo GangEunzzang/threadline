@@ -2,6 +2,7 @@
 
 pub mod azure;
 pub mod bitbucket;
+pub mod confluence;
 pub mod connect;
 pub mod gitea;
 pub mod github;

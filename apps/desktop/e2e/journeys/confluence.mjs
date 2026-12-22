@@ -1,0 +1,428 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { a, approve, CLIENT, EMAIL, seed, startConfluence, TOKEN } from "../fakes/confluence.mjs";
+
+const SHOTS = process.env.CONFLUENCE_SHOTS;
+
+/** One stand-in site per journey, so what one journey changes never shows in another. */
+const servers = new Map();
+const serverFor = async (journey) => {
+  if (!servers.has(journey)) servers.set(journey, await startConfluence());
+  return servers.get(journey);
+};
+for (const name of ["Connect Confluence with an API token", "Read a Confluence space as its page tree", "A Confluence page reads like Confluence", "Confluence on a repository with few docs", "Fix what stops Confluence", "Sign in to Confluence with your own OAuth app"]) await serverFor(name);
+
+export const env = ({ journey }) => ({ THREADLINE_CONFLUENCE_BASE: servers.get(journey)?.url ?? "http://127.0.0.1:9", THREADLINE_OAUTH_PORT: "0" });
+
+/** Keeps a picture of the screen in both themes when CONFLUENCE_SHOTS names a folder. */
+async function shots(t, name) {
+  if (!SHOTS) return;
+  mkdirSync(SHOTS, { recursive: true });
+  for (const theme of ["light", "dark"]) {
+    await t.page.evaluate((th) => document.documentElement.setAttribute("data-theme", th), theme);
+    await t.page.waitForTimeout(300); // why: the theme's colour transition has no event to wait for; only runs when CONFLUENCE_SHOTS is set
+    await t.page.screenshot({ path: join(SHOTS, `${name}-${theme}.png`), fullPage: false });
+  }
+  await t.page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+}
+
+const row = (t) => t.page.locator('[data-service="confluence"]').first();
+const view = (t) => t.rpc("confluence.get", { repo: t.repo });
+const synced = (t, before) => t.until(async () => {
+  const v = await view(t);
+  return !v.syncing && v.synced_ms && v.synced_ms !== before && v;
+}, { what: "the sync to end" });
+
+async function openPane(t) {
+  await t.nav("Docs");
+  await t.tap(t.page.getByRole("button", { name: "Confluence", exact: true }));
+  await t.see(t.page.getByRole("heading", { name: "Confluence", exact: true }));
+}
+
+async function connect(t) {
+  const c = await t.rpc("confluence.connect", { site: "acme.atlassian.net", email: EMAIL, token: TOKEN });
+  if (c.state !== "connected") throw new Error(JSON.stringify(c));
+}
+
+async function pick(t, titles) {
+  const before = (await view(t)).synced_ms;
+  await t.tap(t.page.getByRole("button", { name: "Add spaces or pages" }));
+  for (const title of titles) await t.tap(t.page.getByRole("checkbox", { name: new RegExp(`^${title} (Space|Page)`) }));
+  await t.tap(t.page.getByRole("button", { name: titles.length === 1 ? "Add 1" : `Add ${titles.length}` }));
+  return synced(t, before);
+}
+
+const tree = (t) => t.page.getByRole("region", { name: "Confluence", exact: true });
+const leaf = (t, title) => tree(t).getByRole("button", { name: title, exact: true });
+const article = (t) => t.page.locator("[data-confluence-page]");
+
+/** Every file below `dir` whose text holds `needle`. */
+function holding(dir, needle, out = []) {
+  for (const name of existsSync(dir) ? readdirSync(dir) : []) {
+    const file = join(dir, name);
+    const s = statSync(file, { throwIfNoEntry: false });
+    if (s?.isDirectory()) holding(file, needle, out);
+    else if (s?.isFile() && name !== "secrets.json" && s.size < 5_000_000 && readFileSync(file).includes(needle)) out.push(file);
+  }
+  return out;
+}
+
+/** Nothing of a page read from Confluence is in the repository. */
+function leftAlone(t) {
+  if (existsSync(join(t.repo, "threadline", "confluence"))) throw new Error("the pages were written into the repository");
+  const status = execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: t.repo, encoding: "utf8" });
+  if (status.includes("confluence")) throw new Error(`the repository has Confluence files: ${status}`);
+}
+
+export default {
+  "Connect Confluence with an API token": async (t) => {
+    const site = await serverFor(t.name);
+    seed(site);
+    await t.step("Settings has a Confluence row that says it isn’t connected", async () => {
+      await t.open(t.fixture());
+      await t.nav("Settings");
+      await row(t).scrollIntoViewIfNeeded();
+      await t.see(row(t).getByText("Not connected"));
+    });
+    await t.step("Connect opens the guided card: where to make a token, and three fields", async () => {
+      await t.tap(row(t).getByRole("button", { name: "Connect", exact: true }));
+      await t.see(/Create an API token in your Atlassian account/);
+      await t.see(/Confluence Cloud only/);
+      await t.tap(row(t).getByRole("button", { name: "Open Atlassian" }));
+      const opened = await t.page.evaluate(() => window.__tl.opened.at(-1)?.url);
+      if (!opened?.startsWith("https://id.atlassian.com/")) throw new Error(`Open Atlassian went to ${opened}`);
+      if (await row(t).getByRole("button", { name: "Connect", exact: true }).isEnabled()) throw new Error("Connect is on before the fields are filled");
+      await row(t).scrollIntoViewIfNeeded();
+      await shots(t, "connect-card");
+    });
+    await t.step("A wrong token is refused with what to check, and nothing is saved", async () => {
+      await t.page.getByRole("textbox", { name: "Site" }).fill("acme.atlassian.net");
+      await t.page.getByLabel("Email").fill(EMAIL);
+      await t.page.getByLabel("API token").fill("wrong-token");
+      await t.tap(row(t).getByRole("button", { name: "Connect", exact: true }));
+      await t.see(/didn’t accept that email and token|didn't accept that email and token/);
+      if ((await t.rpc("confluence.connection")).state !== "off") throw new Error("a wrong token was saved");
+    });
+    await t.step("The right token connects: site, name, spaces", async () => {
+      await t.page.getByLabel("API token").fill(TOKEN);
+      await t.tap(row(t).getByRole("button", { name: "Connect", exact: true }));
+      await t.see("acme.atlassian.net · Dana Kim · 2 spaces · API token");
+      await row(t).scrollIntoViewIfNeeded();
+      await shots(t, "connected");
+    });
+    await t.step("The token is in the secret store only, and every request went to the stand-in with basic auth", async () => {
+      const kept = [...holding(t.repo, TOKEN), ...holding(join(t.work, "data"), TOKEN), ...holding(t.work, TOKEN).filter((f) => f.endsWith(".log"))];
+      if (kept.length) throw new Error(`the token is in ${kept.join(", ")}`);
+      if (!site.seen.some((r) => r.auth.startsWith("Basic "))) throw new Error("no request carried basic auth");
+      if (site.writes().length) throw new Error(`connecting wrote to Confluence: ${JSON.stringify(site.writes())}`);
+    });
+    await t.step("In Korean and dark it reads the same", async () => {
+      await t.page.evaluate(() => (localStorage.setItem("threadline.lang", "ko"), document.documentElement.setAttribute("data-theme", "dark")));
+      await t.page.reload();
+      await t.nav("설정");
+      await row(t).scrollIntoViewIfNeeded();
+      await t.see("acme.atlassian.net · Dana Kim · 스페이스 2개 · API 토큰");
+      await t.page.evaluate(() => (localStorage.setItem("threadline.lang", "en"), document.documentElement.setAttribute("data-theme", "light")));
+      await t.page.reload();
+    });
+    await t.step("Disconnect removes it", async () => {
+      await t.nav("Settings");
+      await row(t).scrollIntoViewIfNeeded();
+      await t.tap(row(t).getByRole("button", { name: "Disconnect" }));
+      await t.see(row(t).getByText("Not connected"));
+    });
+  },
+
+  "Read a Confluence space as its page tree": async (t) => {
+    const site = await serverFor(t.name);
+    const ids = seed(site);
+    await t.step("Docs → Confluence: pick the Engineering space", async () => {
+      await t.open(t.fixture());
+      await connect(t);
+      await openPane(t);
+      await shots(t, "pane-empty");
+      const v = await pick(t, ["Engineering"]);
+      if (v.docs.length !== 5) throw new Error(`read ${v.docs.length} pages, not 5`);
+      await t.see("Space, every page · 5 pages read");
+      await shots(t, "pane-space");
+    });
+    await t.step("The left nav has the space as Confluence nests it", async () => {
+      await t.see(leaf(t, "Engineering home"));
+      await t.tap(tree(t).getByRole("button", { name: "Expand Engineering home" }));
+      await t.see(leaf(t, "Release plan"));
+      await t.tap(tree(t).getByRole("button", { name: "Expand Runbooks" }));
+      await t.see(leaf(t, "Rollback"));
+      if (await leaf(t, "On-call").count()) throw new Error("a page of a space that wasn't picked is in the tree");
+    });
+    await t.step("Open a page: where it sits, who saved which version, its labels", async () => {
+      await t.tap(leaf(t, "Rollback"));
+      await t.see(article(t).getByRole("heading", { name: "Rollback", level: 1 }));
+      await t.see(article(t).getByRole("navigation").getByRole("button", { name: "Runbooks" }));
+      await t.see(article(t).getByText("Last edited by Dana Kim"));
+      await t.see(article(t).getByText("Version 1"));
+      await t.see(article(t).getByText("runbook", { exact: true }));
+      await t.see(article(t).getByText("Roll back before you debug."));
+      await shots(t, "page-rollback");
+    });
+    await t.step("The breadcrumb and the children macro walk the tree", async () => {
+      await t.tap(article(t).getByRole("navigation").getByRole("button", { name: "Runbooks" }));
+      await t.see(article(t).getByRole("heading", { name: "Runbooks", level: 1 }));
+      await t.tap(article(t).getByRole("button", { name: "Rollback" }));
+      await t.see(article(t).getByRole("heading", { name: "Rollback", level: 1 }));
+    });
+    await t.step("The pages are docs: found by search, never written into the repository", async () => {
+      const docs = await t.rpc("docs.get", { repo: t.repo });
+      const got = docs.docs.filter((d) => d.path.startsWith("threadline/confluence/"));
+      if (got.length !== 5) throw new Error(`${got.length} Confluence docs in the index`);
+      const md = await t.rpc("confluence.read", { repo: t.repo, target: "Order flow" });
+      if (!md.markdown.includes("- [x] Take payment") || md.version !== 1) throw new Error(md.markdown);
+      await t.page.getByRole("searchbox").first().fill("Roll back before you debug");
+      await t.see(t.page.getByRole("button", { name: /Rollback/ }).first());
+      await t.page.getByRole("searchbox").first().fill("");
+      leftAlone(t);
+    });
+    await t.step("A teammate saves a page again: Sync now brings version 2 and its editor", async () => {
+      site.edit(ids.rollback, a.doc(a.panel("warning", [a.p("Roll back first, then page the on-call.")])));
+      await t.tap(t.page.getByRole("button", { name: "Confluence", exact: true }));
+      const before = (await view(t)).synced_ms;
+      const reads = site.seen.length;
+      await t.tap(t.page.getByRole("button", { name: "Sync now" }));
+      await synced(t, before);
+      const bodies = site.seen.slice(reads).filter((r) => /\/api\/v2\/pages\/\d+$/.test(r.path));
+      if (bodies.length !== 1) throw new Error(`${bodies.length} pages were read again, not just the one that changed`);
+      await t.tap(leaf(t, "Rollback"));
+      await t.see(article(t).getByText("Roll back first, then page the on-call."));
+      await t.see(article(t).getByText("Last edited by Lee Park"));
+      await t.see(article(t).getByText("Version 2"));
+    });
+    await t.step("A page deleted in Confluence leaves; nothing was written to Confluence", async () => {
+      site.remove(ids.rollback);
+      const before = (await view(t)).synced_ms;
+      await t.rpc("confluence.sync", { repo: t.repo });
+      const v = await synced(t, before);
+      if (v.docs.length !== 4) throw new Error(`${v.docs.length} pages left`);
+      if (site.writes().length) throw new Error(`reading wrote to Confluence: ${JSON.stringify(site.writes())}`);
+    });
+  },
+
+  "A Confluence page reads like Confluence": async (t) => {
+    const site = await serverFor(t.name);
+    const ids = seed(site);
+    await t.step("Open the release plan", async () => {
+      await t.open(t.fixture());
+      await connect(t);
+      await openPane(t);
+      await pick(t, ["Engineering"]);
+      await t.tap(tree(t).getByRole("button", { name: "Expand Engineering home" }));
+      await t.tap(leaf(t, "Release plan"));
+      await t.see(article(t).getByRole("heading", { name: "Release plan", level: 1 }));
+      await t.see(article(t).getByText("Last edited by Lee Park"));
+      await t.see(article(t).getByText("release", { exact: true }));
+    });
+    await t.step("Contents, dates, mentions, status lozenges, smart links", async () => {
+      const page = article(t);
+      await t.see(page.getByRole("navigation").getByRole("button", { name: "Checklist" }));
+      await t.see(page.getByText("Feb 2, 2026"));
+      await t.see(page.getByText("@Lee Park").first());
+      for (const s of ["In progress", "At risk", "Done"]) await t.see(page.locator('[class*="status"]', { hasText: s }).first());
+      await t.see(page.getByRole("link", { name: "ABC-123" }));
+      await t.see(page.getByRole("button", { name: "ABC-124" }));
+      await shots(t, "page-top");
+    });
+    await t.step("Five panels, each its own kind", async () => {
+      for (const kind of ["info", "note", "success", "warning", "error"]) await t.see(article(t).locator(`[data-panel="${kind}"]`));
+      await t.see(article(t).locator('[data-panel="warning"]').getByText("Freeze starts Friday. Only fixes after that."));
+    });
+    await t.step("Tasks keep their ticks, a decision is a decision, an expand opens", async () => {
+      const page = article(t);
+      const boxes = page.getByRole("checkbox", { name: "Done" });
+      if ((await boxes.count()) !== 3) throw new Error(`${await boxes.count()} task boxes`);
+      if (!(await boxes.nth(0).isChecked()) || (await boxes.nth(2).isChecked())) throw new Error("the ticks are wrong");
+      await t.see(page.getByText("Ship behind a flag, on for 10% first."));
+      if (await page.getByText("Turn the flag off.").count()) throw new Error("the expand is open before it was clicked");
+      await t.tap(page.getByRole("button", { name: "Rollback steps" }));
+      await t.see(page.getByText("Turn the flag off."));
+      await page.getByRole("heading", { name: "Checklist" }).scrollIntoViewIfNeeded();
+      await shots(t, "page-panels-tasks");
+    });
+    await t.step("The table keeps header row and column, merged cells, shading and row numbers", async () => {
+      const table = article(t).getByRole("table");
+      await table.scrollIntoViewIfNeeded();
+      if ((await table.getByRole("columnheader").count()) !== 4) throw new Error("not four column headers");
+      await t.see(table.getByRole("rowheader", { name: "Payments" }));
+      const merged = await table.evaluate((el) => ({ rowspan: el.querySelector('th[rowspan="2"]')?.textContent, colspan: el.querySelector('td[colspan="3"]')?.textContent, shaded: el.querySelectorAll('td[class*="mark_"]').length, numbers: [...el.querySelectorAll('td[class*="rowNumber"]')].map((c) => c.textContent).join("") }));
+      if (merged.rowspan !== "Payments" || !merged.colspan?.includes("Waiting on the provider") || merged.shaded !== 3 || merged.numbers !== "123") throw new Error(JSON.stringify(merged));
+      await shots(t, "page-table");
+    });
+    await t.step("Columns, code, the attached picture and file, and a macro that keeps its place", async () => {
+      const page = article(t);
+      await page.getByRole("heading", { name: "Rollout" }).scrollIntoViewIfNeeded();
+      const cols = await page.locator('[class*="layoutColumn"]').evaluateAll((els) => els.map((e) => [e.dataset.share, Math.round(e.getBoundingClientRect().width)]));
+      if (cols.length !== 2 || cols[0][0] !== "66" || cols[1][0] !== "33" || cols[0][1] <= cols[1][1]) throw new Error(JSON.stringify(cols));
+      await t.see(page.getByText("flag set checkout-v2 --percent 10"));
+      const img = await t.see(page.getByRole("img", { name: "Orders per week" }), 15_000);
+      if (!(await img.evaluate((el) => el.src.startsWith("data:image/png;base64,") && el.naturalWidth === 480))) throw new Error("the attached picture didn't load");
+      await t.see(page.getByRole("button", { name: /rollout-checklist\.pdf/ }));
+      await shots(t, "page-columns-media");
+      const macro = page.locator('[data-macro="roadmap"]');
+      await macro.scrollIntoViewIfNeeded();
+      await t.see(macro.getByText("“Roadmap Planner” macro"));
+      await t.tap(macro.getByRole("button", { name: "Open in Confluence" }));
+      const opened = await t.page.evaluate(() => window.__tl.opened.at(-1)?.url);
+      if (!opened?.includes(`/wiki/spaces/ENG/pages/${ids.plan}/`)) throw new Error(`Open in Confluence went to ${opened}`);
+      await shots(t, "page-bottom");
+    });
+    await t.step("Links to other pages open them here; the contents list scrolls", async () => {
+      const page = article(t);
+      await t.tap(page.getByRole("link", { name: "Order flow" }));
+      await t.see(article(t).getByRole("heading", { name: "Order flow", level: 1 }));
+      await t.see(article(t).getByText("src/lib/total.ts"));
+    });
+    await t.step("In dark and in Korean nothing falls apart", async () => {
+      await t.tap(leaf(t, "Release plan"));
+      await t.page.evaluate(() => (localStorage.setItem("threadline.lang", "ko"), document.documentElement.setAttribute("data-theme", "dark")));
+      await t.page.reload();
+      await t.see(article(t).getByText("Lee Park 님이 마지막으로 수정"));
+      await t.see(article(t).getByText("버전 1"));
+      await t.see(article(t).getByText("2026년 2월 2일"));
+      await t.page.evaluate(() => (localStorage.setItem("threadline.lang", "en"), document.documentElement.setAttribute("data-theme", "light")));
+    });
+  },
+
+  "Confluence on a repository with few docs": async (t) => {
+    const site = await serverFor(t.name);
+    const ids = seed(site);
+    await t.step("A sparse repository: connect from Docs → Confluence", async () => {
+      await t.open(t.fixture("pocket"));
+      await openPane(t);
+      await t.see(row(t).getByText("Not connected"));
+      await shots(t, "pocket-pane-off");
+      await t.tap(row(t).getByRole("button", { name: "Connect", exact: true }));
+      await t.page.getByRole("textbox", { name: "Site" }).fill("https://acme.atlassian.net/wiki/spaces/ENG/overview");
+      await t.page.getByLabel("Email").fill(EMAIL);
+      await t.page.getByLabel("API token").fill(TOKEN);
+      await t.tap(row(t).getByRole("button", { name: "Connect", exact: true }));
+      await t.see("acme.atlassian.net · Dana Kim · 2 spaces · API token");
+    });
+    await t.step("Find one page by a word and read it with the pages below it", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Add spaces or pages" }));
+      await t.page.getByRole("searchbox", { name: "Search spaces and pages" }).fill("Runbooks");
+      await t.tap(t.page.getByRole("checkbox", { name: /^Runbooks Page/ }));
+      await t.tap(t.page.getByRole("button", { name: "Add 1" }));
+      const v = await synced(t, null);
+      if (v.docs.map((d) => d.title).sort().join() !== "Rollback,Runbooks") throw new Error(JSON.stringify(v.docs.map((d) => d.title)));
+      await t.see("Page and the pages below it · 2 pages read");
+    });
+    await t.step("The tree and the page show beside the repository’s one doc", async () => {
+      await t.tap(leaf(t, "Rollback"));
+      await t.see(article(t).getByRole("heading", { name: "Rollback", level: 1 }));
+      await t.see(article(t).getByText("make rollback VERSION=previous"));
+      await shots(t, "pocket-page");
+      leftAlone(t);
+      if (site.writes().length) throw new Error("reading wrote to Confluence");
+      void ids;
+    });
+  },
+
+  "Fix what stops Confluence": async (t) => {
+    const site = await serverFor(t.name);
+    const ids = seed(site);
+    await t.step("Read a space, then Confluence asks to slow down for a minute", async () => {
+      await t.open(t.fixture());
+      await connect(t);
+      await openPane(t);
+      await pick(t, ["Engineering"]);
+      site.state.limit = 1;
+      site.state.retryAfter = 60;
+      const before = (await view(t)).synced_ms;
+      await t.tap(t.page.getByRole("button", { name: "Sync now" }));
+      await t.see("Confluence asked to slow down");
+      await t.see("Try again in 60 seconds. What was read so far is kept.");
+      await shots(t, "slow-down");
+      if ((await view(t)).docs.length !== 5) throw new Error("pages were dropped by a rate limit");
+      void before;
+    });
+    await t.step("Try again reads on", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Try again" }));
+      await t.until(async () => !(await view(t)).issue, { what: "the issue to clear" });
+    });
+    await t.step("A short limit is waited out without a word", async () => {
+      site.state.limit = 2;
+      site.state.retryAfter = 1;
+      const before = (await view(t)).synced_ms;
+      await t.rpc("confluence.sync", { repo: t.repo });
+      const v = await synced(t, before);
+      if (v.issue) throw new Error(JSON.stringify(v.issue));
+    });
+    await t.step("A revoked token: one card, Reconnect opens the form, pages stay", async () => {
+      site.state.revoked = true;
+      await t.tap(t.page.getByRole("button", { name: "Sync now" }));
+      await t.see("Confluence turned the saved token down");
+      await shots(t, "revoked");
+      if ((await view(t)).docs.length !== 5) throw new Error("pages were dropped by a revoked token");
+      site.state.revoked = false;
+      await t.tap(t.page.getByRole("alert").getByRole("button", { name: "Reconnect" }));
+      await t.page.getByLabel("API token").fill(TOKEN);
+      await t.tap(row(t).getByRole("button", { name: "Connect", exact: true }));
+      await t.see("acme.atlassian.net · Dana Kim · 2 spaces · API token");
+    });
+    await t.step("A picked page that is gone is said by name, and the rest stays", async () => {
+      const v = await pick(t, ["On-call"]);
+      if (v.docs.length !== 6) throw new Error(`${v.docs.length} pages after adding one`);
+      site.remove([...site.pages.values()].find((p) => p.title === "On-call").id);
+      const before = v.synced_ms;
+      await t.tap(t.page.getByRole("button", { name: "Sync now" }));
+      await synced(t, before);
+      await t.see("A space or page can’t be read");
+      await t.see(/“On-call” is gone from Confluence/);
+      await shots(t, "gone");
+      if ((await view(t)).docs.filter((d) => d.space === "Engineering").length !== 5) throw new Error("pages were dropped by a missing source");
+      void ids;
+    });
+  },
+
+  "Sign in to Confluence with your own OAuth app": async (t) => {
+    const site = await serverFor(t.name);
+    seed(site);
+    await t.step("The sign-in asks for your own OAuth app, and says why", async () => {
+      await t.open(t.fixture());
+      await t.nav("Settings");
+      await row(t).scrollIntoViewIfNeeded();
+      await t.tap(row(t).getByRole("button", { name: "Connect", exact: true }));
+      await t.tap(row(t).getByRole("button", { name: "Sign in with an OAuth app instead" }));
+      await t.see(/Atlassian’s sign-in needs a client secret, so Threadline ships none/);
+      await t.see(/http:\/\/localhost:\d+\/callback/);
+      if (await row(t).getByRole("button", { name: "Save and sign in" }).isEnabled()) throw new Error("Save is on before an ID and secret");
+      await row(t).scrollIntoViewIfNeeded();
+      await shots(t, "oauth-card");
+    });
+    await t.step("Save the client ID and secret, and the browser opens Atlassian’s sign-in", async () => {
+      await t.page.getByLabel("Client ID").fill(CLIENT.id);
+      await t.page.getByLabel("Secret").fill(CLIENT.secret);
+      await t.tap(row(t).getByRole("button", { name: "Save and sign in" }));
+      await t.see("Finish signing in in your browser, and pick the site to allow.");
+      const url = await t.until(async () => {
+        const u = await t.page.evaluate(() => window.__tl.opened.at(-1)?.url);
+        return u?.includes("/authorize?audience=api.atlassian.com") && u;
+      }, { what: "the sign-in page to open" });
+      if (!url.includes(`client_id=${CLIENT.id}`) || !url.includes("offline_access") || !url.includes("prompt=consent") || url.includes(CLIENT.secret)) throw new Error(`not Atlassian's sign-in: ${url}`);
+      const page = await approve(url);
+      if (!page.includes("Connected")) throw new Error(`the browser page said: ${page.slice(0, 200)}`);
+    });
+    await t.step("Approving connects the site through the gateway", async () => {
+      await t.see("acme.atlassian.net · Dana Kim · 2 spaces · Browser sign-in", 15_000);
+      const exchange = site.seen.find((r) => r.path === "/oauth/token");
+      if (exchange?.body.client_secret !== CLIENT.secret || exchange.body.grant_type !== "authorization_code") throw new Error("the code wasn't exchanged with the app's own secret");
+      if (!site.seen.some((r) => r.path === "/wiki/api/v2/spaces" && r.auth === "Bearer e2e-access")) throw new Error("spaces weren't read with the access token");
+      const kept = [...holding(t.repo, CLIENT.secret), ...holding(join(t.work, "data"), CLIENT.secret)];
+      if (kept.length) throw new Error(`the client secret is in ${kept.join(", ")}`);
+    });
+    await t.step("Disconnect removes the token and the app’s secret", async () => {
+      await row(t).scrollIntoViewIfNeeded();
+      await t.tap(row(t).getByRole("button", { name: "Disconnect" }));
+      await t.see(row(t).getByText("Not connected"));
+      if ((await t.rpc("confluence.connection")).browser_ready) throw new Error("the client secret outlived Disconnect");
+    });
+  },
+};

@@ -437,6 +437,29 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DsFix { repo } => json(repos.get(&repo)?.fix_off_system().map_err(e)?),
         Request::RunStop { repo, id } => json(repos.get(&repo)?.stop_run(&id).map_err(e)?),
         Request::RunCancelResume { repo, id } => json(repos.get(&repo)?.cancel_resume(&id).map_err(e)?),
+        Request::ConfluenceConnection => json(repos.confluence.link.connection()),
+        Request::ConfluenceConnect { site, email, token } => json(repos.confluence.link.connect_token(&site, &email, &token)?),
+        Request::ConfluenceRegister { client_id, client_secret } => json(repos.confluence.link.register(&client_id, &client_secret)?),
+        Request::ConfluenceSignin => json(repos.confluence.link.start()?),
+        Request::ConfluenceSigninStatus { id } => json(repos.confluence.link.status(&id)),
+        Request::ConfluenceSigninCancel { id } => {
+            repos.confluence.link.cancel(&id);
+            json(())
+        }
+        Request::ConfluenceDisconnect => json(repos.confluence.link.disconnect()?),
+        Request::ConfluenceFind { query } => json(repos.confluence.find(&query)),
+        Request::ConfluenceGet { repo } => json(repos.confluence.view(&repos.get(&repo)?)),
+        Request::ConfluenceSources { repo, sources } => json(repos.confluence.set_sources(&repos.get(&repo)?, sources)?),
+        Request::ConfluenceSync { repo } => json(repos.confluence.sync(&repos.get(&repo)?)?),
+        Request::ConfluencePage { repo, path } => json(repos.confluence.page(&repos.get(&repo)?, &path)?),
+        Request::ConfluenceFile { repo, page, id } => json(repos.confluence.file(&repos.get(&repo)?, &page, &id)?),
+        Request::ConfluenceRead { repo, target } => {
+            let app = match repo {
+                Some(r) => Some(repos.get(&r)?),
+                None => None,
+            };
+            json(repos.confluence.read(app.as_ref(), &target)?)
+        }
         Request::NotionConnection => json(repos.notion.link.connection()),
         Request::NotionConnect { token } => json(repos.notion.link.connect_token(&token)?),
         Request::NotionRegister { client_id, client_secret } => json(repos.notion.link.register(&client_id, &client_secret)?),
