@@ -1,7 +1,9 @@
 import { git } from "../lib/repo.mjs";
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { promisify } from "node:util";
 
 const PR_URL = "https://github.com/acme/shop/pull/12";
 const ISSUE_URL = "https://github.com/acme/shop/issues/9";
@@ -31,7 +33,78 @@ async function paste(t, text) {
   await palette(t).getByRole("combobox").fill(text);
 }
 
+const PARTIAL = "Check out only some folders of a big repository";
+const BIN = process.env.THREADLINE_CLI_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(import.meta.dirname, "..", "..", "..", "..", "target"), "debug", "threadline");
+
+export const env = ({ journey }) => (journey === PARTIAL ? { THREADLINE_LARGE_REPO_FILES: "3" } : {});
+
 export default {
+  [PARTIAL]: async (t) => {
+    const repo = t.fixture("pocket", { files: { "web/index.html": "<h1>Pocket</h1>\n", "web/app.js": "console.log(1);\n", "docs/notes.md": "# Notes\n" } });
+    let feature;
+    const only = t.page.getByRole("checkbox", { name: /Check out only some folders/ });
+    const folders = t.page.getByRole("list", { name: "Folders to check out" });
+    await t.step("New feature offers a partial checkout with the app folder ticked", async () => {
+      await t.open(repo, { name: "new" });
+      await t.page.getByRole("textbox", { name: "Describe the feature", exact: true }).fill("Show the balance on the home screen");
+      await t.see(only);
+      await t.tap(only);
+      await t.see(folders.getByRole("checkbox", { name: /mobile/ }));
+      assert.equal(await folders.getByRole("checkbox", { name: /mobile/ }).isChecked(), true);
+      assert.equal(await folders.getByRole("checkbox", { name: /web/ }).isChecked(), false);
+      await t.see(t.page.getByText(/Files at the top of the repository always come along/));
+    });
+    await t.step("Nothing ticked can't start", async () => {
+      await folders.getByRole("checkbox", { name: /mobile/ }).uncheck();
+      await t.see(t.page.getByText("Pick at least one folder."));
+      assert.equal(await t.page.getByRole("button", { name: "Start spec" }).isDisabled(), true);
+      await folders.getByRole("checkbox", { name: /mobile/ }).check();
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.page.getByRole("textbox", { name: "Describe the feature", exact: true }).fill("Show the balance on the home screen");
+      if (!(await only.isChecked())) await t.tap(only);
+      await t.see(folders);
+    });
+    await t.step("Back to light", async () => {
+      await t.theme("light");
+      await t.page.getByRole("textbox", { name: "Describe the feature", exact: true }).fill("Show the balance on the home screen");
+      if (!(await only.isChecked())) await t.tap(only);
+      await t.see(folders.getByRole("checkbox", { name: /mobile/ }));
+    });
+    await t.step("The feature folder has only mobile and Threadline's record", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Start spec" }));
+      await t.until(async () => (await t.rpc("feature.get", { repo: t.repo, id: "FEAT-1" })).partial_checkout?.length === 2, { what: "the partial checkout to be recorded" });
+      await t.idle("FEAT-1");
+      t.scenario([{ mode: "edit", edits: { "mobile/Balance.tsx": "export const Balance = () => null;\n" }, text: "Added the balance." }]);
+      await t.rpc("spec.approve", { repo: t.repo, id: "FEAT-1" });
+      await t.rpc("message.send", { repo: t.repo, id: "FEAT-1", text: "Build it", agent: null, allow_commands: null, attachments: [] });
+      feature = await t.idle("FEAT-1");
+      const tree = feature.last_run.worktree;
+      assert.deepEqual(feature.partial_checkout, ["mobile", "threadline"]);
+      assert.ok(existsSync(join(tree, "mobile", "Balance.tsx")), "the agent's file");
+      assert.ok(existsSync(join(tree, "README.md")), "top-level files");
+      assert.ok(!existsSync(join(tree, "web")) && !existsSync(join(tree, "docs")), "left-out folders");
+      assert.ok(existsSync(join(repo, "web", "index.html")), "the main checkout keeps everything");
+    });
+    await t.step("Build → Commit says what it checks out", async () => {
+      await t.goFeature("FEAT-1");
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }).first());
+      await t.tap(t.page.getByRole("tab", { name: /^Commit/ }));
+      await t.see(t.page.getByText("mobile, threadline"));
+    });
+    await t.step("Check out everything", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Check out everything" }));
+      await t.until(() => existsSync(join(feature.last_run.worktree, "web", "index.html")), { what: "web to be checked out" });
+      await t.until(async () => (await t.page.getByText("mobile, threadline").count()) === 0, { what: "the note to go" });
+    });
+    await t.step("threadline feature new --only", async () => {
+      const r = await promisify(execFile)(BIN, ["feature", "new", "Export the budget", "--only", "web"], { cwd: repo, env: { ...process.env, THREADLINE_SOCKET: t.client.sock } });
+      if (!r.stdout.includes("Checks out only threadline, web")) throw new Error(r.stdout);
+    });
+  },
+
+
   "Start from a pull request link": async (t) => {
     const repo = t.fixture();
     linkedHost(t, repo);

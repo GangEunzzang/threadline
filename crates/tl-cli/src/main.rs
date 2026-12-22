@@ -449,7 +449,8 @@ fn feature_new(ctx: &mut Ctx) -> Result<Out, Fail> {
         return Err(Fail::usage("Describe the feature: threadline feature new \"<description>\""));
     }
     let from = ctx.args.value("from").map(str::to_string);
-    let mut f: FeatureView = parse(ctx.call(Request::FeatureCreate { repo: repo.clone(), description, from, on: None })?)?;
+    let only = ctx.args.value("only").map(|list| list.split(',').map(|f| f.trim().to_string()).filter(|f| !f.is_empty()).collect::<Vec<_>>());
+    let mut f: FeatureView = parse(ctx.call(Request::FeatureCreate { repo: repo.clone(), description, from, on: None, only })?)?;
     if prompt.is_some() || ctx.args.flag("approve") {
         f = parse(ctx.call(Request::SpecApprove { repo: repo.clone(), id: f.id.clone() })?)?;
     }
@@ -457,6 +458,9 @@ fn feature_new(ctx: &mut Ctx) -> Result<Out, Fail> {
         f = parse(ctx.call(Request::MessageSend { repo, id: f.id.clone(), text, agent, allow_commands: None, attachments: Vec::new(), target: None, model: None })?)?;
     }
     let mut text = format!("✓ {} · {}", f.id, f.title);
+    if !f.partial_checkout.is_empty() {
+        text.push_str(&format!("\n  Checks out only {}", f.partial_checkout.join(", ")));
+    }
     if f.last_run.is_some() {
         text.push_str(&format!("\n  {}", show::agent_line(&f)));
     } else if !f.spec_approved {

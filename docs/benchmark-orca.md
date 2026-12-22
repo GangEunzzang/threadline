@@ -42,6 +42,7 @@ Feature IDs point to [features.md](features.md).
 | Hibernate idle agents and wake them for the next message | APP-23 (covered; agent terminals and previews sleep after 15 min, 30 min or 1 h and resume their session when opened or sent text) |
 | A prompt-cache countdown on a Claude session, so you send before it lapses | APP-33 (covered) |
 | Memory diagnostics: Threadline's own processes, terminals and agents with their memory, and a report to copy | APP-34 (covered) |
+| Check out only some folders of a big monorepo in a new worktree (sparse checkout) | WS-23 (covered) |
 | Search the full text of every agent session, across repositories, from the app and the CLI | APP-30 (covered; also over MCP, and it opens the hit at the message) |
 | Start a workspace from a pull request or issue address, and attach references (URLs, issue keys) to find work by | INT-9, INT-10 (covered) |
 | Hand a session to another agent (or a fresh one) in the same worktree with a written handoff note, also when an agent hits its limit | BD-12 (covered) |

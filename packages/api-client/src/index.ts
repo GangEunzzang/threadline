@@ -594,3 +594,5 @@ export type { Service } from "./generated/Service";
 export type { SignInStarted } from "./generated/SignInStarted";
 export type { SignInStatus } from "./generated/SignInStatus";
 export type { SignInWay } from "./generated/SignInWay";
+export type { RepoLayout } from "./generated/RepoLayout";
+export type { FolderCount } from "./generated/FolderCount";

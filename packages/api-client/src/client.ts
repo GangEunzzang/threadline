@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { RepoLayout } from "./generated/RepoLayout";
 import type { DaemonEvent } from "./generated/DaemonEvent";
 import type { RecordView } from "./generated/RecordView";
 import type { CaptureView } from "./generated/CaptureView";
@@ -188,6 +189,8 @@ export type Results = {
   "feature.get": FeatureView;
   "feature.thread": Event[];
   "feature.create": FeatureView;
+  "repo.layout": RepoLayout;
+  "feature.partial_checkout": FeatureView;
   "spec.edit": FeatureView;
   "spec.approve": FeatureView;
   "spec.review": FeatureView;

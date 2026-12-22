@@ -382,6 +382,9 @@ pub struct FeatureView {
     pub worker_input_from: Option<FeatureId>,
     #[serde(default)]
     pub worker_input: Option<crate::orchestration::WorkerSnapshot>,
+    /// The only folders the feature folder checks out; empty when it has everything.
+    #[serde(default)]
+    pub partial_checkout: Vec<String>,
     #[serde(default)]
     pub worker_output: Option<crate::orchestration::WorkerSnapshot>,
     /// Worker features started for this one's work, oldest first.
@@ -435,6 +438,7 @@ impl FeatureView {
         let mut worker_read_only = false;
         let mut worker_input_from = None;
         let mut worker_input = None;
+        let mut partial_checkout: Vec<String> = Vec::new();
         let mut worker_output = None;
         let mut file_rewinds = std::collections::HashSet::new();
         let mut workers: Vec<FeatureId> = Vec::new();
@@ -757,6 +761,7 @@ impl FeatureView {
                     worker_input_from = input_from.clone();
                 }
                 EventKind::WorkerOutputSaved { snapshot } => worker_output = Some(snapshot.clone()),
+                EventKind::PartialCheckout { folders } => partial_checkout = folders.clone(),
                 EventKind::WorkerInputPinned { snapshot } => {
                     worker_input.get_or_insert_with(|| snapshot.clone());
                 }
@@ -1012,6 +1017,7 @@ impl FeatureView {
             worker_read_only,
             worker_input_from,
             worker_input,
+            partial_checkout,
             worker_output,
             workers,
             waiting_for,
