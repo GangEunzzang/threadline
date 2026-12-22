@@ -251,7 +251,7 @@ export default {
 
   "The command starts the background service when none runs": async (t) => {
     const dir = join(t.work, "cli-own");
-    const env = { ...process.env, THREADLINE_DATA_DIR: dir, HOME: join(t.work, "home"), THREADLINE_PATH_READY: "1", THREADLINE_KEYCHAIN: "dev.threadline.e2e" };
+    const env = { ...process.env, THREADLINE_DATA_DIR: dir, HOME: t.home, THREADLINE_PATH_READY: "1", THREADLINE_KEYCHAIN: "dev.threadline.e2e" };
     delete env.THREADLINE_SOCKET;
     const run = (...args) => new Promise((resolve) => execFile(BIN, args, { env, timeout: 30_000 }, (err, stdout, stderr) => resolve({ err, stdout, stderr })));
     await t.step("threadline daemon status with nothing running", async () => {
