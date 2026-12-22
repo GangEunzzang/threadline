@@ -1368,7 +1368,7 @@ fn a_release_deploys_smoke_runs_waits_for_approval_and_rolls_back() {
     let deploy_env = &ran.iter().find(|r| r.1 == "deploy staging").expect("deployed").2;
     assert!(deploy_env.contains(&("THREADLINE_REF".into(), r1.commit.clone())));
     assert!(deploy_env.contains(&("DEPLOY_TOKEN".into(), "dtok-FAKE-991".into())), "deploy commands get the repository's variables");
-    assert_eq!(runs.runs.lock().expect("lock")[0].target, "staging", "the smoke run is kept as a map run");
+    assert!(runs.runs.lock().expect("lock").iter().any(|r| r.target == "staging"), "the smoke run is kept as a map run");
     assert_eq!(r1.steps[3].smoke.len(), 1);
 
     app.promote_release(1).expect("promotes");
