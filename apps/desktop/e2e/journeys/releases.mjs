@@ -53,7 +53,7 @@ export default {
       await env.getByLabel("Name").fill("production");
       await env.getByLabel("Kind").selectOption("production");
       await env.getByLabel("Deploy command").fill("echo deployed to production");
-      await t.tap(t.page.getByRole("button", { name: "Save and close" }));
+      await t.tap(t.page.getByRole("button", { name: "Close", exact: true }));
       await t.until(async () => (await t.rpc("repo.setup", { repo: t.repo })).config.deploy?.environments.length === 2, { what: "the environments to be saved" });
     });
     await t.step("Both are listed on Releases", async () => {

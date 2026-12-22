@@ -75,6 +75,7 @@ export type { ModelRef } from "./generated/ModelRef";
 export type { Relation } from "./generated/Relation";
 export type { RelationKind } from "./generated/RelationKind";
 export type { RepoKind } from "./generated/RepoKind";
+export type { TouchedDomain } from "./generated/TouchedDomain";
 export type { SourceExcerpt } from "./generated/SourceExcerpt";
 export type { SpecState } from "./generated/SpecState";
 export type { Table } from "./generated/Table";

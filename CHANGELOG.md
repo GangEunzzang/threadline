@@ -176,6 +176,10 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- Repository setup saves as you change it, so **Close** no longer drops edits: the top bar says **Saving…**, **Saved** or **Not saved** with the reason, Close saves what is still waiting, and a change that can't be saved asks before it is dropped. Closing a first setup keeps what Threadline found, so a repository counts as set up (and its docs and reference pages start) without pressing **Start my own feature**; the start buttons only start a feature. The note at the bottom says where changes go instead of claiming they are saved.
+- Setup's count is the checks on screen (“6 of 6 ready” next to six checks) instead of a fixed five.
+- A repository with backend code and no screens no longer gets the rows only apps with screens need in Setup, skips the Design step when the approved spec names no screens, and shows **Code this changed** (the domains its files belong to, with the endpoints in them) in Build and Review where it said there was no map. Setup, Design and these panels ask the domain map's one reading of the repository.
+- **Keep on this Mac** says what it does: tracked files aren't changed and nothing is committed, and feature folders go under `.threadline/`, listed in `.git/info/exclude`.
 - A map update no longer leaves `threadline/docs.json` changed and uncommitted on main when the docs index is kept in git: the map's changelog is a doc, so the index takes it in before the “Update the map” commit and goes in that commit.
 - After switching language, stage notes and other text the service writes no longer stay in the old language for up to 30 seconds when they were still loading as the switch landed.
 - Brief, Done and the other lists no longer miss something that finished while they were loading for the first time (a build that failed right after the app opened could stay out of **What changed** for 30 seconds): a first load that an event overtakes is loaded once more when it lands.
