@@ -120,6 +120,10 @@ export async function startNotion() {
       state.retryAfter = retryAfter;
     },
     revoke: (on = true) => (state.revoked = on),
+    /** The integration loses (or gets back) the capabilities to change content. */
+    readOnly: (on = true) => (state.readOnly = on),
+    /** Requests fail as if the network were down. */
+    offline: (on = true) => (state.offline = on),
     children: (pid) => (kids.get(pid) ?? []).map((k) => blocks.get(k)),
     /** A page's text, block by block, with the block type in front. */
     text(pid) {
@@ -179,6 +183,8 @@ export async function startNotion() {
         return send(200, { access_token: TOKEN, token_type: "bearer", refresh_token: "nrt_e2e", bot_id: "bot-1", workspace_id: "ws-1", workspace_name: state.workspace, workspace_icon: null, owner: { type: "user" }, duplicated_template_id: null });
       }
       if (state.revoked || auth !== `Bearer ${TOKEN}`) return fail(401, "unauthorized", "API token is invalid.");
+      if (state.offline) return req.socket.destroy();
+      if (state.readOnly && req.method !== "GET" && path !== "search" && !path.endsWith("/query")) return fail(403, "restricted_resource", "Insufficient permissions for this endpoint.");
       if (state.limit > 0) {
         state.limit -= 1;
         return fail(429, "rate_limited", "You have been rate limited. Please try again in a few minutes.", { "Retry-After": String(state.retryAfter) });
@@ -232,6 +238,15 @@ export async function startNotion() {
           }
           touch(parts[1]);
           return send(200, { object: "list", results: made, has_more: false, next_cursor: null });
+        }
+        if (parts[0] === "blocks" && parts.length === 2 && req.method === "PATCH") {
+          const blk = blocks.get(parts[1]);
+          if (!blk) return missing(parts[1]);
+          if (!body[blk.type]) return fail(400, "validation_error", "body failed validation: a block's type can't be changed");
+          state.minute += 1;
+          for (const [k, v] of Object.entries(body[blk.type])) blk[blk.type][k] = k === "rich_text" || k === "caption" ? fill(v) : k === "cells" ? v.map(fill) : v;
+          touch(parts[1]);
+          return send(200, blk);
         }
         if (parts[0] === "blocks" && parts.length === 2 && req.method === "DELETE") {
           const blk = blocks.get(parts[1]);

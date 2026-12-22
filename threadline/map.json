@@ -3006,6 +3006,30 @@
               "pass_when": "The database is a top-level entry of the Notion tree and opens as a table with its rows; a row opens as a page with its properties; nothing is written into the repository",
               "watch_out": "A database picked on its own has no page above it, so its breadcrumb is just the workspace.",
               "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "Edit a Notion page in place",
+              "steps": [
+                "Open Launch guide and tick a to-do while reading",
+                "Click into the text and type",
+                "Enter, type a new block, then type in it again",
+                "Notion rate-limits, then is unreachable: type, wait, Try again",
+                "The integration is read-only: type, fix, Try again",
+                "A teammate rewrites the page; type; See the difference; Keep mine"
+              ],
+              "pass_when": "A tick while reading and typing in one paragraph each send exactly one update of that block to Notion and nothing else; a new block is appended after its neighbour once, and typing in it again updates that same block; an edit made while Notion rate-limits gets through, and one made while Notion is unreachable waits with Waiting to sync to Notion and goes with Try again; with a read-only integration a card says which capabilities to tick and the edit goes once they are; when a teammate edited the page meanwhile nothing is overwritten, Changed in Notion shows both versions, and Keep mine sends mine while the sub-page stays",
+              "watch_out": "Notion can't move a block or add one before the first, so those are written again with what follows. Sub-pages and databases are never removed with the text around them.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "Edit a Notion row on a repository with few docs",
+              "steps": [
+                "Open the pocket fixture, pick the Release tasks database, open a row",
+                "Click into its text and type"
+              ],
+              "pass_when": "The row's page opens in the editor at the click, the edit reaches Notion as an update of that one block, the status says Synced to Notion · just now, and nothing is written into the repository",
+              "watch_out": "A row's properties are shown above the text and are not edited here.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
             }
           ]
         },

@@ -5,6 +5,7 @@ pub mod md;
 pub mod publish;
 pub mod sync;
 pub mod view;
+pub mod write;
 
 #[cfg(test)]
 pub(crate) mod fake;
@@ -35,6 +36,8 @@ pub enum Fail {
     /// Not found or not allowed: the page isn't shared with the integration.
     NotShared(String),
     RateLimited(u32),
+    /// The integration may read but wasn't given the capability to change content.
+    ReadOnly,
     Other(String),
 }
 
@@ -46,6 +49,7 @@ impl Fail {
             Fail::Unauthorized => NotionIssue { kind: NotionProblem::Revoked, message: t!("Notion no longer accepts the saved token.", "Notion이 저장된 토큰을 더 이상 받지 않아요."), retry_after: None, about },
             Fail::NotShared(m) => NotionIssue { kind: NotionProblem::NotShared, message: m.clone(), retry_after: None, about },
             Fail::RateLimited(s) => NotionIssue { kind: NotionProblem::RateLimited, message: t!("Notion asked to slow down. Try again in {s} seconds.", "Notion이 요청을 줄여 달라고 했어요. {s}초 뒤에 다시 시도해 주세요."), retry_after: Some(*s), about },
+            Fail::ReadOnly => NotionIssue { kind: NotionProblem::ReadOnly, message: t!("The Notion integration can read pages but not change them.", "Notion 통합이 문서를 읽을 수는 있지만 바꿀 수는 없어요."), retry_after: None, about },
             Fail::Other(m) => NotionIssue { kind: NotionProblem::Other, message: m.clone(), retry_after: None, about },
         }
     }
@@ -100,6 +104,7 @@ impl Client {
             match resp.status {
                 200..300 => return Ok(resp.body),
                 401 => return Err(Fail::Unauthorized),
+                403 if resp.body["code"] == "restricted_resource" && method != "GET" => return Err(Fail::ReadOnly),
                 403 | 404 => return Err(Fail::NotShared(message)),
                 429 | 529 => {
                     let wait = resp.body["retry_after"].as_u64().unwrap_or(1).max(1);
@@ -225,6 +230,11 @@ impl Client {
         }
         let v = self.call("PATCH", &format!("/v1/blocks/{parent}/children"), Some(body))?;
         Ok(v["results"].as_array().into_iter().flatten().filter_map(|b| b["id"].as_str().map(String::from)).collect())
+    }
+
+    /// Changes one block in place; `body` holds the block's type with its new fields.
+    pub fn update_block(&self, id: &str, body: Value) -> Res<Value> {
+        self.call("PATCH", &format!("/v1/blocks/{id}"), Some(body))
     }
 
     pub fn delete_block(&self, id: &str) -> Res<()> {

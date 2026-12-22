@@ -22,6 +22,8 @@ export type PageContext = {
   openPath: (path: string) => void;
   openDatabase: (id: string) => void;
   scrollTo: (id: string) => void;
+  /** Ticks or clears a to-do; without it the boxes only show. */
+  check?: (block: string, checked: boolean) => void;
 };
 
 function open(ctx: PageContext, href: string) {
@@ -301,7 +303,7 @@ export function NotionBlocks({ blocks, ctx, heads }: { blocks: Block[]; ctx: Pag
                 <li key={item.id ?? j} className={tone} data-checked={run.type === "to_do" ? !!v.checked : undefined}>
                   {run.type === "to_do" ? (
                     <label className={styles.todo}>
-                      <input type="checkbox" className={styles.todoBox} checked={!!v.checked} readOnly disabled />
+                      <input type="checkbox" className={styles.todoBox} checked={!!v.checked} readOnly={!ctx.check} disabled={!ctx.check || !item.id} onChange={(e) => item.id && ctx.check?.(item.id, e.target.checked)} />
                       <span className={styles.todoText}>
                         <RichText rich={v.rich_text} ctx={ctx} />
                       </span>

@@ -383,6 +383,16 @@ impl App {
         Ok(DocSaved { saved: true, hash: content_hash(text), theirs: None })
     }
 
+    /// Takes a doc's file out of the working tree. Git still has it when it was committed.
+    pub fn remove_doc(&self, path: &str) -> AppResult<()> {
+        if self.inner.ports.docs.read(self.repo(), path)?.is_none() || tl_core::notion::is_notion_path(path) || path.split('/').any(|p| p == "..") {
+            return Err(AppError::Rejected(t!("{path} isn't a doc in the repository.", "{path}는 저장소의 문서가 아니에요.")));
+        }
+        std::fs::remove_file(self.repo().join(path)).map_err(|e| AppError::Rejected(e.to_string()))?;
+        self.forget_doc_index();
+        Ok(())
+    }
+
     pub fn doc_image(&self, path: &str) -> AppResult<String> {
         Ok(self.inner.ports.docs.image(self.repo(), path)?)
     }

@@ -3,4 +3,4 @@
 /**
  * Why Notion couldn't be used, as the card that offers the fix.
  */
-export type NotionProblem = "not_connected" | "revoked" | "not_shared" | "rate_limited" | "other";
+export type NotionProblem = "not_connected" | "revoked" | "not_shared" | "rate_limited" | "read_only" | "other";

@@ -23,4 +23,8 @@ in_repo: boolean, kinds: Array<NotionKindView>, published: Array<NotionPublished
 /**
  * Published pages whose doc changed wait here for one click instead of being written silently.
  */
-keep_in_sync: boolean, waiting: Array<string>, publishing: boolean, last_publish: PublishResult | null, databases: Array<NotionDbRef>, };
+keep_in_sync: boolean, waiting: Array<string>, publishing: boolean, last_publish: PublishResult | null, databases: Array<NotionDbRef>, 
+/**
+ * Edits made here are being sent to Notion right now.
+ */
+pushing: boolean, };

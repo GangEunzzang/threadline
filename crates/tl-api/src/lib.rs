@@ -635,6 +635,15 @@ pub enum Request {
     /// A database read from Notion as a table, by its data source id.
     #[serde(rename = "notion.database")]
     NotionDatabase { repo: String, id: String },
+    /// Keeps a page read from Notion as it was just edited here and sends only the changed blocks to Notion in the background.
+    #[serde(rename = "notion.save_page")]
+    NotionSavePage { repo: String, path: String, #[ts(type = "unknown[]")] blocks: serde_json::Value },
+    /// Sends edits that still wait to Notion now.
+    #[serde(rename = "notion.push")]
+    NotionPush { repo: String },
+    /// Makes a page in Notion under a page or database, with Markdown as its content, and reads it in as a doc.
+    #[serde(rename = "notion.create_page")]
+    NotionCreatePage { repo: String, parent: tl_core::notion::NotionPlace, title: String, #[serde(default)] #[ts(optional)] markdown: Option<String> },
     /// A page as Markdown: a doc read from Notion, a page id or a link.
     #[serde(rename = "notion.read")]
     NotionRead { #[serde(default)] #[ts(optional)] repo: Option<String>, target: String },
@@ -645,6 +654,9 @@ pub enum Request {
     /// Saves a doc edited by hand. `base` is the hash of the text the edit started from; a file that changed since is not overwritten.
     #[serde(rename = "docs.save")]
     DocsSave { repo: String, path: String, text: String, #[serde(default)] #[ts(optional)] base: Option<String> },
+    /// Removes a doc's file from the working tree, after it moved somewhere else.
+    #[serde(rename = "docs.remove")]
+    DocsRemove { repo: String, path: String },
     #[serde(rename = "docs.image")]
     DocsImage { repo: String, path: String },
     #[serde(rename = "docs.search")]

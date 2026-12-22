@@ -22,6 +22,8 @@ pub struct World {
     pub limit_next: u32,
     pub retry_after: u64,
     pub revoked: bool,
+    /// The integration lacks the capabilities to change content.
+    pub read_only: bool,
     /// A refresh token the sign-in endpoint takes once, bringing a revoked token back.
     pub refresh: Option<String>,
     pub page_size: usize,
@@ -227,6 +229,9 @@ impl Http for FakeNotion {
             r.body["retry_after"] = w.retry_after.into();
             return Ok(r);
         }
+        if w.read_only && req.method != "GET" && path != "search" && !path.ends_with("/query") {
+            return Ok(fail(403, "restricted_resource", "Insufficient permissions for this endpoint."));
+        }
         let size = if w.page_size == 0 { 100 } else { w.page_size };
         let param = |k: &str| query.split('&').find_map(|p| p.strip_prefix(&format!("{k}=")).map(String::from));
         let body = req.body.clone().unwrap_or(Value::Null);
@@ -307,6 +312,24 @@ impl Http for FakeNotion {
                 }
                 w.touch(id);
                 Response { status: 200, body: json!({ "object": "list", "results": made, "has_more": false, "next_cursor": null }) }
+            }
+            ("PATCH", ["blocks", id]) => {
+                let Some(kind) = w.blocks.get(*id).and_then(|b| b["type"].as_str().map(String::from)) else { return Ok(missing(id)) };
+                if body[kind.as_str()].is_null() {
+                    return Ok(fail(400, "validation_error", "a block's type can't be changed"));
+                }
+                w.tick();
+                let block = w.blocks.get_mut(*id).expect("block");
+                for (k, v) in body[kind.as_str()].as_object().into_iter().flatten() {
+                    block[kind.as_str()][k] = match k.as_str() {
+                        "rich_text" | "caption" => filled(v),
+                        "cells" => Value::Array(v.as_array().into_iter().flatten().map(filled).collect()),
+                        _ => v.clone(),
+                    };
+                }
+                let out = block.clone();
+                w.touch(id);
+                Response { status: 200, body: out }
             }
             ("DELETE", ["blocks", id]) => {
                 let Some(parent) = w.blocks.get(*id).and_then(|b| b["parent"].as_str().map(String::from)) else { return Ok(missing(id)) };

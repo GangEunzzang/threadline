@@ -80,3 +80,6 @@
 .statusSpacer { flex: 1; }
 .statusHint { color: var(--tl-muted); }
 @media (prefers-reduced-motion: reduce) { .toggleSummary::before { transition: none; } }
+.notionDoc h1 { font-size: var(--tl-size-display); margin: 1.4em 0 4px; }
+.notionDoc h2 { font-size: calc(var(--tl-size-title) + 1px); margin: 1.1em 0 4px; }
+.notionDoc h3 { font-size: calc(var(--tl-size-doc) + 2px); margin: 1em 0 2px; }

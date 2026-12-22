@@ -2,7 +2,7 @@ use super::auth::Notion;
 use super::fake::{FakeNotion, TOKEN};
 use super::publish::{self, LocalDoc};
 use super::sync::{self, Shelf};
-use super::{md, view, Client, Fail};
+use super::{md, view, write, Client, Fail};
 use crate::connect::tools::{MemoryVault, Vault};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -531,4 +531,111 @@ fn a_browser_sign_in_that_ran_out_is_renewed_once() {
     assert_eq!(notion.connection().state, NotionLink::Revoked);
     let token_only = Notion::new(fake.clone(), Arc::new(MemoryVault::default()), "http://notion.test", 0);
     assert!(!token_only.renew(), "a pasted token has nothing to renew with");
+}
+
+/// What the editor sends back: Notion's blocks as it read them, with `edit` applied.
+fn edited(client: &Client, page: &str, edit: impl FnOnce(&mut Vec<Value>)) -> (Vec<Value>, Vec<Value>) {
+    let base = client.tree(page).expect("tree");
+    let mut mine = base.clone();
+    edit(&mut mine);
+    (base, mine)
+}
+
+fn writes(fake: &FakeNotion, from: usize) -> Vec<String> {
+    let w = fake.0.lock().expect("w");
+    w.log[from..].iter().filter(|l| !l.starts_with("GET")).map(|l| l.split_once(' ').map(|(m, p)| format!("{m} {}", if p.ends_with("/children") { "children" } else { "block" })).unwrap_or_default()).collect()
+}
+
+fn paragraph(text: &str) -> Value {
+    json!({ "type": "paragraph", "paragraph": { "rich_text": [{ "type": "text", "text": { "content": text } }] } })
+}
+
+const PAGE: &str = "One\n\nTwo\n\n- [ ] box\n\n<details>\n<summary>More</summary>\n\nInside\n\n</details>\n\nFive\n";
+
+#[test]
+fn an_edit_sends_only_the_blocks_that_changed() {
+    let (fake, client) = setup();
+    let page = fake.0.lock().expect("w").add_page("Notes", json!({ "type": "workspace", "workspace": true }), PAGE);
+    let sub = fake.0.lock().expect("w").add_page("Sub", json!({ "type": "page_id", "page_id": page }), "");
+    let run = |edit: &dyn Fn(&mut Vec<Value>)| {
+        let (base, mine) = edited(&client, &page, |m| edit(m));
+        let from = fake.0.lock().expect("w").log.len();
+        let ops = write::plan(&page, &base, &mine);
+        let (done, names) = write::apply(&client, &ops).expect("apply");
+        (writes(&fake, from), done, names)
+    };
+    let text = |fake: &FakeNotion| fake.0.lock().expect("w").markdown(&page);
+
+    let (sent, done, _) = run(&|m| m[1]["paragraph"]["rich_text"] = json!([{ "type": "text", "text": { "content": "Two, edited" } }]));
+    assert_eq!((sent, done.updated), (vec!["PATCH block".to_string()], 1), "one changed paragraph is one request");
+    assert!(text(&fake).contains("One\n\nTwo, edited\n\n- [ ] box"));
+
+    let (sent, _, _) = run(&|m| m[2]["to_do"]["checked"] = true.into());
+    assert_eq!(sent, ["PATCH block"]);
+    assert!(text(&fake).contains("- [x] box"));
+
+    let (sent, _, _) = run(&|m| m[3]["toggle"]["children"][0]["paragraph"]["rich_text"] = json!([{ "type": "text", "text": { "content": "Inside, edited" } }]));
+    assert_eq!(sent, ["PATCH block"], "a block inside a toggle is updated where it is");
+    assert!(text(&fake).contains("Inside, edited"));
+
+    let (sent, done, names) = run(&|m| {
+        let mut new = paragraph("Between");
+        new["id"] = "new:1".into();
+        m.insert(2, new);
+    });
+    assert_eq!((sent, done.appended), (vec!["PATCH children".to_string()], 1));
+    assert!(text(&fake).contains("Two, edited\n\nBetween\n\n- [x] box"), "{}", text(&fake));
+    assert_eq!(names[0].0, "new:1");
+
+    let (sent, done, _) = run(&|m| {
+        m.remove(2);
+    });
+    assert_eq!((sent, done.deleted), (vec!["DELETE block".to_string()], 1));
+
+    let (sent, _, _) = run(&|m| {
+        let five = m.remove(4);
+        m.insert(1, five);
+    });
+    assert_eq!(sent, ["DELETE block", "PATCH children"], "Notion can't move a block, so a moved one is removed and added where it went");
+    assert!(text(&fake).starts_with("One\n\nFive\n\nTwo, edited"), "{}", text(&fake));
+
+    let (sent, _, _) = run(&|m| m.clear());
+    assert!(sent.iter().all(|s| s == "DELETE block") && sent.len() == 5, "{sent:?}");
+    assert!(fake.0.lock().expect("w").pages.contains_key(&sub) && client.tree(&page).expect("tree").iter().any(|b| b["type"] == "child_page"), "a sub-page is never removed with the text around it");
+
+    let (base, _) = edited(&client, &page, |_| {});
+    assert!(write::plan(&page, &base, &base).is_empty(), "nothing changed, nothing sent");
+}
+
+#[test]
+fn signatures_ignore_how_text_is_cut_and_ids_made_here_get_notions() {
+    let a = json!({ "type": "paragraph", "paragraph": { "rich_text": [{ "type": "text", "plain_text": "ab", "text": { "content": "ab" }, "annotations": { "bold": false, "color": "default" }, "href": null }] } });
+    let b = json!({ "type": "paragraph", "paragraph": { "rich_text": [{ "type": "text", "text": { "content": "a" } }, { "type": "text", "text": { "content": "b" } }] } });
+    let bold = json!({ "type": "paragraph", "paragraph": { "rich_text": [{ "type": "text", "text": { "content": "ab" }, "annotations": { "bold": true } }] } });
+    assert_eq!(write::sig(&a), write::sig(&b));
+    assert_ne!(write::sig(&a), write::sig(&bold));
+    assert_ne!(write::sig(&a), write::sig(&json!({ "type": "quote", "quote": { "rich_text": a["paragraph"]["rich_text"].clone() } })));
+
+    let (fake, client) = setup();
+    let page = fake.0.lock().expect("w").add_page("Notes", json!({ "type": "workspace", "workspace": true }), "One\n");
+    let base = client.tree(&page).expect("tree");
+    let mut first = paragraph("Lead");
+    first["id"] = "new:lead".into();
+    let mine = vec![first, base[0].clone()];
+    let (_, made) = write::apply(&client, &write::plan(&page, &base, &mine)).expect("apply");
+    let now = client.tree(&page).expect("tree");
+    assert_eq!(md::to_markdown(&now), "Lead\n\nOne\n", "a block that has to lead is written with what follows it");
+    let mut names: BTreeMap<String, String> = made.into_iter().collect();
+    write::learn(&mine, &now, &mut names);
+    assert_eq!(names["new:lead"], now[0]["id"].as_str().expect("id"));
+    let again = write::renamed(&mine, &names);
+    assert!(write::plan(&page, &now, &again).is_empty(), "the same edit sent again changes nothing once its blocks are known");
+    names.insert("new:gone".into(), "no-such-block".into());
+    write::prune(&mut names, &now);
+    assert!(!names.contains_key("new:gone"));
+    assert_eq!(write::tree_sig(&now), write::tree_sig(&client.tree(&page).expect("tree")));
+
+    fake.0.lock().expect("w").read_only = true;
+    let edit = vec![now[0].clone(), paragraph("More")];
+    assert_eq!(write::apply(&client, &write::plan(&page, &now[..1], &edit)).expect_err("read only"), Fail::ReadOnly);
 }

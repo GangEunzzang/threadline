@@ -1,4 +1,4 @@
-import type { DocDraft, DocEntry, FeatureView, PendingDocChange, RepoInfo } from "@threadline/api-client";
+import type { DocDraft, DocEntry, FeatureView, NotionView, PendingDocChange, RepoInfo } from "@threadline/api-client";
 import { Button, Icon, StateCard } from "@threadline/ui";
 import { call } from "@threadline/api-client";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -23,14 +23,18 @@ import { DocsHealth } from "./DocsHealth";
 import { DocsNav, type NavMode } from "./DocsNav";
 import { useKindLabel } from "./kinds";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { isNotionDoc, NotionDocCard, NotionPane, useNotion, useNotionAutoSync, useNotionPage } from "../../shared/notion";
-import { relativeTime } from "../../shared/time";
+import { useQueryClient } from "@tanstack/react-query";
+import { isNotionDoc, NotionDocCard, NotionIssueCard, notionKeys, NotionPane, useNotion, useNotionActions, useNotionAutoSync, useNotionPage } from "../../shared/notion";
+import { isRecent, relativeTime } from "../../shared/time";
 import { NotionDatabasePage, NotionPageView } from "./page/NotionPageView";
 import { NotionTree } from "./page/NotionTree";
 import { clearDraft, contentHash, readDraft } from "./editor/drafts";
 import { toggleTask } from "./editor/markdown";
+import { withChecked } from "./editor/notionDoc";
+import type { Block } from "./page/notion";
 
 const DocEditor = lazy(() => import("./editor/DocEditor"));
+const NotionEditor = lazy(() => import("./editor/NotionEditor"));
 import { band, byKind, byPurpose, changeKey, docBody, filterDocs, findHeading, isWikiPath, openChanges, withTitle, type DocFilter } from "./model";
 import { usePurposeLabel } from "./purposes";
 import styles from "./Docs.module.css";
@@ -40,6 +44,7 @@ const text: Dict<
   | "notion" | "startTitle" | "startHelp" | "startDraft" | "startSetup" | "health" | "total" | "totalOne" | "dupesOne" | "stale" | "unsorted" | "dupes" | "uncovered" | "metaHidden" | "metaShown" | "showAll"
   | "pinsStale" | "pinsStaleOne" | "generatedTag" | "generatedTagHelp" | "score" | "scoreLabel" | "part_coverage" | "part_freshness" | "part_links" | "part_duplicates" | "part_orphans" | "byPurpose"
   | "exportSite" | "askDocs" | "wikiSaved" | "wikiTitle" | "wikiBody" | "wikiBodyTour" | "wikiDraft" | "wikiRedraft" | "wikiDrafting" | "byWiki" | "closePeek"
+  | "notionSyncing" | "notionSynced" | "notionWaiting" | "notionEdited" | "justNow" | "tryAgain" | "done"
   | "edit" | "draftFound" | "draftRestore" | "draftDiscard" | "taskFailed"
   | "fromNotion" | "syncedWhen" | "openInNotion" | "notionSection"
   | "modes" | "byType" | "bySite" | "byFolder" | "staleTitle" | "staleBody" | "staleBodyOne" | "staleBodyLater" | "draftUpdate" | "markReviewed" | "updating" | "stop" | "dupOf" | "openDup" | "inRules" | "andMore" | "sortAgent" | "sorting" | "starterReady" | "starterReadyBody" | "starterReadyBodyOne" | "starterDrafting" | "starterDraftingBody"
@@ -72,6 +77,13 @@ const text: Dict<
     syncedWhen: "Synced {when}",
     openInNotion: "Open in Notion",
     notionSection: "Notion pages",
+    notionSyncing: "Syncing to Notion…",
+    notionSynced: "Synced to Notion · {when}",
+    notionWaiting: "Waiting to sync to Notion",
+    notionEdited: "Edited",
+    justNow: "just now",
+    tryAgain: "Try again",
+    done: "Done",
     edit: "Edit",
     draftFound: "Edits to this doc from {when} ago weren’t saved.",
     draftRestore: "Restore them",
@@ -161,6 +173,13 @@ const text: Dict<
     syncedWhen: "{when} 동기화",
     openInNotion: "Notion에서 열기",
     notionSection: "Notion 문서",
+    notionSyncing: "Notion에 동기화 중…",
+    notionSynced: "Notion에 동기화됨 · {when}",
+    notionWaiting: "Notion 동기화 대기 중",
+    notionEdited: "수정됨",
+    justNow: "방금",
+    tryAgain: "다시 시도",
+    done: "완료",
     edit: "편집",
     draftFound: "{when} 전에 이 문서를 수정한 내용이 저장되지 않았어요.",
     draftRestore: "되살리기",
@@ -390,8 +409,27 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   const marks = usePinMarks(docPins, actions.pin.isPending, !!updating, (op) => path && actions.pin.mutate({ path, op }));
   const check = useDocCheck(repo.path, view === "health");
   const notionDoc = notion.data?.docs.find((d) => d.path === path) ?? null;
-  const asPage = !!notionDoc && notionDoc.state === "current" && changes.length === 0;
-  const page = useNotionPage(repo.path, asPage ? path : null, notionDoc ? `${notionDoc.edited}:${notionDoc.synced_ms}` : null);
+  const asPage = !!notionDoc && changes.length === 0;
+  const pageVersion = notionDoc ? `${notionDoc.edited}:${notionDoc.synced_ms}:${notionDoc.pending_ms ?? ""}` : null;
+  const page = useNotionPage(repo.path, asPage ? path : null, pageVersion);
+  const notionPage = page.data;
+  const client = useQueryClient();
+  const notionActions = useNotionActions(repo.path);
+  const [typing, setTyping] = useState(false);
+  const sentToNotion = useCallback((v: NotionView | undefined) => v && client.setQueryData(notionKeys.view(repo.path), v), [client, repo.path]);
+  const notionEditable = !!notionDoc && !!page.data && notionDoc.state !== "changed_in_notion" && notionDoc.state !== "gone";
+  // A page sent to Notion is waiting only while its edits are; a copy changed some other way still asks to be published.
+  const waiting = !!notionDoc && notionDoc.pending_ms != null;
+  const checkTodo = useCallback(
+    (block: string, checked: boolean) => {
+      const now = page.data;
+      if (!now || !path) return;
+      const blocks = withChecked(now.blocks as Block[], block, checked);
+      client.setQueryData([...notionKeys.page(repo.path, path), pageVersion], { ...now, blocks });
+      void call("notion.save_page", { repo: repo.path, path, blocks }).then(sentToNotion, () => void page.refetch());
+    },
+    [client, page, path, pageVersion, repo.path, sentToNotion],
+  );
   const showDb = !view && db ? (notion.data?.databases.find((d) => d.id === db) ?? null) : null;
   const workspace = notion.data?.connection.workspace ?? null;
   const openDatabase = useCallback((id: string) => go({ name: "docs", db: id }), [go]);
@@ -438,6 +476,14 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
         setTaskNote(true);
       },
     );
+  };
+  const notionPages = useMemo(() => (notion.data?.docs ?? []).filter((d) => d.path !== path).map((d) => ({ path: d.url, title: d.title })), [notion.data, path]);
+  const startNotionEdit = (e: React.MouseEvent) => {
+    if (!notionEditable || !path || editing?.path === path) return;
+    const el = e.target instanceof Element ? e.target : null;
+    if (!el || el.closest("a, button, input, select, textarea, summary, section, [role='button'], [role='img']")) return;
+    if (window.getSelection()?.isCollapsed === false) return;
+    setEditing({ path, at: { x: e.clientX, y: e.clientY } });
   };
   const startEdit = (e: React.MouseEvent) => {
     if (!editable || !path || isEditing) return;
@@ -854,7 +900,10 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                     )}
                   </div>
                 )}
-                {path && !change && !(asPage && page.data) && <NotionDocCard repo={repo.path} view={notion.data} path={path} />}
+                {path && !change && !(asPage && page.data && (notionDoc?.state === "current" || waiting) && notionDoc?.state !== "changed_in_notion") && <NotionDocCard repo={repo.path} view={notion.data} path={path} />}
+                {asPage && waiting && notion.data?.issue?.kind === "read_only" && (
+                  <NotionIssueCard issue={notion.data.issue} integration={notion.data.connection.integration} busy={notion.data.pushing || notionActions.push.isPending} onConnect={() => go({ name: "docs", path: path ?? undefined, view: "notion" })} onRetry={() => notionActions.push.mutate()} />
+                )}
                 {entry && !change && <StaleCard doc={entry} drafting={updating} busy={actions.update.isPending || actions.reviewed.isPending} onUpdate={() => actions.update.mutate(entry.path)} onReviewed={() => actions.reviewed.mutate(entry.path)} onStop={() => updating && stop.mutate(updating.feature)} />}
                 {wikiPage && !wikiPage.by_hand && !change && (!wikiPage.has_prose || wikiPage.drafting) && (
                   <section className={styles.callout} aria-label={t("wikiTitle")}>
@@ -937,20 +986,52 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                     }}
                     onDismissed={onDismissed}
                   />
-                ) : asPage && page.data ? (
+                ) : asPage && notionPage ? (
                   <NotionPageView
                     repo={repo.path}
-                    page={page.data}
+                    page={notionPage}
                     workspace={workspace}
                     open={{ openPath: (p) => open(p), openDatabase }}
                     scrollTo={scrollTo}
+                    check={notionEditable ? checkTodo : undefined}
+                    onBodyClick={notionEditable ? startNotionEdit : undefined}
+                    body={
+                      notionEditable && editing?.path === path
+                        ? (pageCtx) => (
+                            <Suspense fallback={null}>
+                              <NotionEditor key={path} repo={repo.path} page={notionPage} ctx={pageCtx} pages={notionPages} at={editing.at} onSent={sentToNotion} onEdited={setTyping} onDone={() => (setEditing(null), setTyping(false))} />
+                            </Suspense>
+                          )
+                        : undefined
+                    }
                     right={
                       notionDoc && (
                         <>
-                          <span title={t("fromNotion")}>{t("syncedWhen", { when: relativeTime(notionDoc.synced_ms) })}</span>
-                          <Button kind="ghost" onClick={() => void openUrl(notionDoc.url).catch(() => undefined)}>
-                            {t("openInNotion")}
-                          </Button>
+                          <span role="status" title={notionDoc.push_note ?? t("fromNotion")}>
+                            {typing
+                              ? t("notionEdited")
+                              : waiting && notionDoc.state !== "changed_in_notion"
+                                ? notion.data?.pushing || !notionDoc.push_note
+                                  ? t("notionSyncing")
+                                  : t("notionWaiting")
+                                : notionDoc.pushed_ms
+                                  ? t("notionSynced", { when: isRecent(notionDoc.pushed_ms) ? t("justNow") : relativeTime(notionDoc.pushed_ms) })
+                                  : t("syncedWhen", { when: relativeTime(notionDoc.synced_ms) })}
+                          </span>
+                          {waiting && !notion.data?.pushing && notionDoc.push_note && notionDoc.state !== "changed_in_notion" && (
+                            <Button kind="ghost" disabled={notionActions.push.isPending} onClick={() => notionActions.push.mutate()}>
+                              {t("tryAgain")}
+                            </Button>
+                          )}
+                          {editing?.path === path ? (
+                            <Button kind="ghost" onClick={() => (setEditing(null), setTyping(false))}>
+                              {t("done")}
+                            </Button>
+                          ) : (
+                            <Button kind="ghost" onClick={() => void openUrl(notionDoc.url).catch(() => undefined)}>
+                              {t("openInNotion")}
+                            </Button>
+                          )}
                         </>
                       )
                     }

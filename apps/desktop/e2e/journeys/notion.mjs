@@ -12,7 +12,7 @@ const serverFor = async (journey) => {
   if (!servers.has(journey)) servers.set(journey, await startNotion());
   return servers.get(journey);
 };
-for (const name of ["Connect Notion with a token", "Read Notion pages as docs", "Notion on a repository with few docs", "Fix what stops Notion", "Sign in to Notion with a public integration", "Publish docs to Notion with a preview", "A page changed in Notion", "Publish from a repository with few docs", "Read a Notion page as a page", "A Notion database on a repository with few docs"]) await serverFor(name);
+for (const name of ["Connect Notion with a token", "Read Notion pages as docs", "Notion on a repository with few docs", "Fix what stops Notion", "Sign in to Notion with a public integration", "Publish docs to Notion with a preview", "A page changed in Notion", "Publish from a repository with few docs", "Read a Notion page as a page", "A Notion database on a repository with few docs", "Edit a Notion page in place", "Edit a Notion row on a repository with few docs"]) await serverFor(name);
 
 export const env = ({ journey }) => ({ THREADLINE_NOTION_BASE: servers.get(journey)?.url ?? "http://127.0.0.1:9", THREADLINE_OAUTH_PORT: "0" });
 
@@ -29,6 +29,11 @@ async function shots(t, name) {
 }
 
 const row = (t) => t.page.locator('[data-service="notion"]').first();
+/** Puts the caret at the end of a block's text: a click at its last line's right edge, the same on every platform. */
+async function caretAtEnd(locator) {
+  const box = await locator.boundingBox();
+  await locator.click({ position: { x: box.width - 2, y: box.height - 6 } });
+}
 const view = (t) => t.rpc("notion.get", { repo: t.repo });
 /** The first read has ended. */
 const synced = (t) => t.until(async () => {
@@ -824,6 +829,137 @@ export default {
     });
     await t.step("Nothing was written into the repository", async () => {
       leftAlone(t, "Smoke test checkout");
+    });
+  },
+  "Edit a Notion page in place": async (t) => {
+    const notion = await serverFor(t.name);
+    const ids = seedPages(notion);
+    const main = t.page.getByRole("article");
+    const editor = main.getByRole("textbox", { name: "Editing Launch guide" });
+    const status = main.getByRole("status");
+    const blocks = () => notion.children(ids.guide);
+    const idOf = (start) => blocks().find((x) => (x[x.type].rich_text ?? []).map((r) => r.plain_text).join("").startsWith(start))?.id;
+    /** What was written to Notion since `from`, as `METHOD path`. */
+    const sent = (from) => notion.writes().slice(from).map((r) => `${r.method} ${r.path}`);
+    const inNotion = () => t.see(status.filter({ hasText: /^Synced to Notion · just now$/ }), 20_000);
+    const focused = () => t.until(() => editor.evaluate((el) => document.activeElement === el), { what: "the caret to be in the editor" });
+    await t.step("Open the Launch guide; ticking a to-do while reading updates that one block in Notion", async () => {
+      await t.open(t.fixture());
+      await connect(t);
+      await t.rpc("notion.sources", { repo: t.repo, sources: [{ id: ids.guide, kind: "page", title: "Launch guide", url: "" }] });
+      await synced(t);
+      await t.open(t.repo, { name: "docs", path: (await view(t)).docs.find((d) => d.title === "Launch guide").path });
+      await t.see(main.getByRole("heading", { name: "Launch guide", level: 1 }));
+      const from = notion.writes().length;
+      const box = idOf("Read the runbook");
+      await t.tap(main.getByRole("checkbox").nth(1));
+      await inNotion();
+      if (sent(from).join() !== `PATCH blocks/${box}`) throw new Error(`a tick sent ${sent(from).join(", ")}`);
+      if (!notion.children(ids.guide).find((x) => x.id === box).to_do.checked) throw new Error("the box isn't ticked in Notion");
+    });
+    await t.step("Click into the text and type: only the block that changed is sent", async () => {
+      const para = idOf("Releases go out on");
+      const from = notion.writes().length;
+      await t.tap(main.getByText("Fix it on the branch", { exact: false }).or(main.getByText("Slow is smooth, smooth is fast.")).first());
+      await t.see(editor);
+      await focused();
+      await shots(t, "edit-page");
+      await caretAtEnd(editor.locator("p", { hasText: "Releases go out on" }));
+      await t.page.keyboard.type(" Ask in the channel first.");
+      await t.until(() => notion.text(ids.guide).some((l) => l.includes("Ask in the channel first.")), { what: "the edit to reach Notion" });
+      await inNotion();
+      const writes = sent(from);
+      if (!writes.length || writes.some((w) => w !== `PATCH blocks/${para}`)) throw new Error(`typing in one paragraph sent ${writes.join(", ")}`);
+      if (!notion.text(ids.guide).some((l) => l.endsWith("release notes. Ask in the channel first."))) throw new Error(notion.text(ids.guide).join("\n"));
+      const body = JSON.parse(notion.writes().at(-1).body);
+      if (!body.paragraph || body.paragraph.children) throw new Error(JSON.stringify(body).slice(0, 300));
+      if (!notion.text(ids.guide).includes("callout: Read this before the first release.")) throw new Error("a block that wasn't touched changed");
+    });
+    await t.step("A new block is added after its neighbour, and typing in it again updates that block", async () => {
+      const para = idOf("Releases go out on");
+      const from = notion.writes().length;
+      await t.page.keyboard.press("Enter");
+      await t.page.keyboard.type("Hotfixes skip the queue.");
+      await t.until(() => notion.text(ids.guide).includes("paragraph: Hotfixes skip the queue."), { what: "the new block to reach Notion" });
+      await inNotion();
+      const added = notion.writes().slice(from).filter((r) => r.path === `blocks/${ids.guide}/children`);
+      if (added.length !== 1 || JSON.parse(added[0].body).after !== para) throw new Error(`the new block was sent as ${sent(from).join(", ")}`);
+      const made = idOf("Hotfixes skip the queue.");
+      const again = notion.writes().length;
+      await t.page.keyboard.type(" Always.");
+      await t.until(() => notion.text(ids.guide).includes("paragraph: Hotfixes skip the queue. Always."), { what: "the second edit to reach Notion" });
+      if (sent(again).some((w) => w !== `PATCH blocks/${made}`)) throw new Error(`editing the new block again sent ${sent(again).join(", ")}`);
+      if (notion.text(ids.guide).filter((l) => l.includes("Hotfixes skip the queue.")).length !== 1) throw new Error("the new block is in Notion twice");
+    });
+    await t.step("Notion asks to slow down, then can’t be reached: the edit waits and goes when it can", async () => {
+      notion.limit(2, 1);
+      await t.page.keyboard.type(" Really.");
+      await t.until(() => notion.text(ids.guide).some((l) => l.endsWith("Always. Really.")), { what: "the edit to get through a rate limit" });
+      await inNotion();
+      notion.offline();
+      await t.page.keyboard.type(" Offline now.");
+      await t.see(status.filter({ hasText: /^Waiting to sync to Notion$/ }), 30_000);
+      await shots(t, "edit-waiting");
+      if (notion.text(ids.guide).some((l) => l.includes("Offline now."))) throw new Error("the edit reached Notion while it was unreachable");
+      notion.offline(false);
+      await t.tap(main.getByRole("button", { name: "Try again" }));
+      await t.until(() => notion.text(ids.guide).some((l) => l.includes("Offline now.")), { what: "the waiting edit to reach Notion" });
+      await inNotion();
+      await shots(t, "edit-synced");
+    });
+    await t.step("An integration that may only read gets a card that says how to fix it", async () => {
+      notion.readOnly();
+      await caretAtEnd(editor.locator("p", { hasText: "Hotfixes skip the queue." }));
+      await t.page.keyboard.type(" No rights.");
+      await t.see("Notion lets Threadline docs read, but not edit");
+      await shots(t, "edit-read-only");
+      notion.readOnly(false);
+      await t.tap(main.getByRole("button", { name: "Try again" }).first());
+      await t.until(() => notion.text(ids.guide).some((l) => l.includes("No rights.")), { what: "the edit to reach Notion once editing is allowed" });
+      await inNotion();
+      await t.tap(main.getByRole("button", { name: "Done", exact: true }).first());
+      await t.until(async () => (await editor.count()) === 0, { what: "the editor to close" });
+    });
+    await t.step("A teammate edits the page in Notion meanwhile: both versions wait for a choice", async () => {
+      notion.edit(ids.guide, [b.p("Rewritten by a teammate.")]);
+      await t.tap(main.getByText("Hotfixes skip the queue.", { exact: false }));
+      await t.see(editor);
+      await focused();
+      await caretAtEnd(editor.locator("p", { hasText: "Hotfixes skip the queue." }));
+      await t.page.keyboard.type(" Mine: kept.");
+      await t.see("Changed in Notion", 20_000);
+      if (!notion.text(ids.guide).includes("paragraph: Rewritten by a teammate.") || notion.text(ids.guide).some((l) => l.includes("Mine: "))) throw new Error("the teammate's version was overwritten");
+      await t.tap(main.getByRole("button", { name: "See the difference" }));
+      await t.see(t.page.getByLabel("In Notion", { exact: true }).getByText("Rewritten by a teammate."));
+      await shots(t, "edit-conflict");
+      await t.tap(t.page.getByRole("button", { name: "Keep mine" }));
+      await t.until(() => notion.text(ids.guide).some((l) => l.includes("Mine: ")), { what: "my version to go to Notion", timeout: 20_000 });
+      if (notion.text(ids.guide).includes("paragraph: Rewritten by a teammate.")) throw new Error("Keep mine left the teammate's text");
+      if (!notion.pages.has(ids.rollback)) throw new Error("the sub-page was removed");
+    });
+  },
+  "Edit a Notion row on a repository with few docs": async (t) => {
+    const notion = await serverFor(t.name);
+    const ids = seedPages(notion);
+    const main = t.page.getByRole("article");
+    await t.step("Pick the database on the pocket fixture, open a row and type", async () => {
+      await t.open(t.fixture("pocket"));
+      await connect(t);
+      await t.rpc("notion.sources", { repo: t.repo, sources: [{ id: ids.tasks, kind: "database", title: "Release tasks", url: "" }] });
+      await synced(t);
+      await t.open(t.repo, { name: "docs", path: (await view(t)).docs.find((d) => d.title === "Tag v1.4.0").path });
+      await t.tap(main.getByText("Run the tag script from main."));
+      const editor = main.getByRole("textbox", { name: "Editing Tag v1.4.0" });
+      await t.until(() => editor.evaluate((el) => document.activeElement === el), { what: "the caret to be in the editor" });
+      await caretAtEnd(editor.locator("p", { hasText: "Run the tag script from main." }));
+      await t.page.keyboard.type(" Then tell the team.");
+      await t.until(() => notion.text(ids.rows.tag).some((l) => l.includes("Then tell the team.")), { what: "the edit to reach Notion" });
+      await t.see(main.getByRole("status").filter({ hasText: /^Synced to Notion · just now$/ }), 20_000);
+      const writes = notion.writes().map((r) => `${r.method} ${r.path}`);
+      if (writes.length < 1 || writes.some((w) => !/^PATCH blocks\/[^/]+$/.test(w))) throw new Error(writes.join(", "));
+    });
+    await t.step("Nothing was written into the repository", async () => {
+      leftAlone(t, "Tag v1.4.0");
     });
   },
 };

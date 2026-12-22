@@ -46,3 +46,8 @@ export function ago(ms: number, now = Date.now()): string {
   if (r === t("now")) return t("justNow");
   return /^\d/.test(r) ? t("ago", { r }) : r;
 }
+
+/** Whether `ms` was less than `within` milliseconds ago. */
+export function isRecent(ms: number, within = 60_000, now = Date.now()): boolean {
+  return now - ms < within;
+}
