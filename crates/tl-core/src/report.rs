@@ -39,7 +39,21 @@ pub enum GroupBy {
     Area,
     /// Under the day it landed or last moved.
     Day,
+    /// Under the issue's cycle in the tracker.
+    Cycle,
+    /// Under the issue's project in the tracker.
+    Project,
 }
+
+/// Where an issue sits in its tracker, by name.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct IssuePlace {
+    pub cycle: Option<String>,
+    pub project: Option<String>,
+}
+
+/// Issue key in capitals → its place, for the groupings that need the tracker.
+pub type Places = std::collections::BTreeMap<String, IssuePlace>;
 
 /// How a repository's report reads. Empty headings use the app's own words.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -637,8 +651,8 @@ pub fn build(input: &Inputs<'_>) -> Report {
         empty,
         generated_ms: input.now_ms,
     };
-    report.markdown = render(&report, input.template, input.offset_ms, true);
-    report.text = render(&report, input.template, input.offset_ms, false);
+    report.markdown = render(&report, input.template, input.offset_ms, true, &Places::new());
+    report.text = render(&report, input.template, input.offset_ms, false, &Places::new());
     report
 }
 
@@ -682,11 +696,15 @@ fn numbers_line(n: &ReportNumbers) -> String {
     parts.join(" · ")
 }
 
-fn group_label(item: &ReportItem, by: GroupBy, many_repos: bool, offset_ms: i64) -> Option<String> {
+fn group_label(item: &ReportItem, by: GroupBy, many_repos: bool, offset_ms: i64, places: &Places) -> Option<String> {
+    let place = || places.get(&item.key.to_uppercase());
     let own = match by {
         GroupBy::Issue => None,
         GroupBy::Area => Some(item.areas.first().cloned().unwrap_or_else(|| crate::t!("Other", "기타"))),
         GroupBy::Day => Some(day_label(item.at_ms, offset_ms, true)),
+        GroupBy::Cycle if !places.is_empty() => Some(place().and_then(|p| p.cycle.clone()).unwrap_or_else(|| crate::t!("No cycle", "사이클 없음"))),
+        GroupBy::Project if !places.is_empty() => Some(place().and_then(|p| p.project.clone()).unwrap_or_else(|| crate::t!("No project", "프로젝트 없음"))),
+        GroupBy::Cycle | GroupBy::Project => None,
     };
     match (many_repos, own) {
         (true, Some(o)) => Some(format!("{} · {o}", item.repo)),
@@ -695,7 +713,13 @@ fn group_label(item: &ReportItem, by: GroupBy, many_repos: bool, offset_ms: i64)
     }
 }
 
-fn render(r: &Report, template: &ReportTemplate, offset_ms: i64, md: bool) -> String {
+/// Writes the report's text again with the tracker's cycles and projects known, for the groupings that need them.
+pub fn regroup(report: &mut Report, template: &ReportTemplate, offset_ms: i64, places: &Places) {
+    report.markdown = render(report, template, offset_ms, true, places);
+    report.text = render(report, template, offset_ms, false, places);
+}
+
+fn render(r: &Report, template: &ReportTemplate, offset_ms: i64, md: bool, places: &Places) -> String {
     let (done, doing, next) = headings(template);
     let many = r.repos.len() > 1;
     let mut out = String::new();
@@ -722,7 +746,7 @@ fn render(r: &Report, template: &ReportTemplate, offset_ms: i64, md: bool) -> St
         h2(out, heading);
         let mut groups: Vec<(Option<String>, Vec<&ReportItem>)> = Vec::new();
         for item in items {
-            let label = group_label(item, template.group_by, many, offset_ms);
+            let label = group_label(item, template.group_by, many, offset_ms, places);
             match groups.iter_mut().find(|(l, _)| *l == label) {
                 Some((_, list)) => list.push(item),
                 None => groups.push((label, vec![item])),
@@ -907,6 +931,20 @@ mod tests {
             let ko = week(&[orders()], &ReportTemplate::default());
             assert!(ko.markdown.starts_with("# 작업 보고 · 12월 7일 – 12월 11일") && ko.markdown.contains("## 한 일") && ko.markdown.contains("## 할 일") && ko.markdown.contains("(병합됨)"), "{}", ko.markdown);
         });
+    }
+
+    #[test]
+    fn a_report_groups_by_the_trackers_cycle_or_project_when_they_are_known() {
+        let places: Places = [("ENG-41".to_string(), IssuePlace { cycle: Some("Cycle 12".into()), project: Some("Exports".into()) })].into();
+        let by_cycle = ReportTemplate { group_by: GroupBy::Cycle, ..Default::default() };
+        let mut r = week(&[orders()], &by_cycle);
+        assert!(!r.markdown.contains("###"), "{}", r.markdown);
+        regroup(&mut r, &by_cycle, 0, &places);
+        assert!(r.markdown.contains("### Cycle 12\n\n- **ENG-41 Bulk export of orders**") && r.markdown.contains("### No cycle\n\n- **Straight on main**"), "{}", r.markdown);
+        assert!(r.text.contains("Cycle 12\n- ENG-41 Bulk export of orders"), "{}", r.text);
+        let by_project = ReportTemplate { group_by: GroupBy::Project, ..Default::default() };
+        regroup(&mut r, &by_project, 0, &places);
+        assert!(r.markdown.contains("### Exports\n\n- **ENG-41 Bulk export of orders**") && r.markdown.contains("### No project\n\n"), "{}", r.markdown);
     }
 
     #[test]

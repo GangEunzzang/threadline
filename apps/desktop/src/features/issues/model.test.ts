@@ -27,6 +27,8 @@ function view(issues: LinearIssue[]): LinearView {
     syncing: false,
     problem: null,
     github: false,
+    auto: {},
+    moves: [],
   };
 }
 

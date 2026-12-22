@@ -10,6 +10,7 @@ import { ScreenHeader } from "../../shared/ScreenHeader";
 import { ago } from "../../shared/time";
 import { usePopover } from "../../shared/usePopover";
 import { useIssueEdit, useLinear } from "./api";
+import { AutoSheet } from "./AutoSheet";
 import { ConnectCard, TeamsCard } from "./ConnectCard";
 import { CreateIssue, type Start } from "./CreateIssue";
 import { EditFailure } from "./EditFailure";
@@ -271,6 +272,7 @@ export function IssuesScreen({ repo, id, parts }: { repo: RepoInfo; id?: string;
   const [creating, setCreating] = useState<Start | true | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [editTeams, setEditTeams] = useState(false);
+  const [autoOpen, setAutoOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [slowSeen, setSlow] = useState(false);
   const search = useRef<HTMLInputElement>(null);
@@ -299,7 +301,7 @@ export function IssuesScreen({ repo, id, parts }: { repo: RepoInfo; id?: string;
     return () => clearTimeout(timer);
   }, [waiting]);
 
-  const overlayOpen = !!picker || !!filterPicker || !!creating || editTeams || !!id;
+  const overlayOpen = !!picker || !!filterPicker || !!creating || editTeams || autoOpen || !!id;
   useEffect(() => {
     if (!ready || overlayOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -558,6 +560,17 @@ export function IssuesScreen({ repo, id, parts }: { repo: RepoInfo; id?: string;
                     className={styles.menuItem}
                     onClick={() => {
                       setMenuOpen(false);
+                      setAutoOpen(true);
+                    }}
+                  >
+                    {t("automation")}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={styles.menuItem}
+                    onClick={() => {
+                      setMenuOpen(false);
                       void openUrl(`https://linear.app/${view.workspace?.url_key ?? ""}`);
                     }}
                   >
@@ -685,6 +698,7 @@ export function IssuesScreen({ repo, id, parts }: { repo: RepoInfo; id?: string;
           }}
         />
       )}
+      {autoOpen && <AutoSheet repo={repo.path} view={view} onChange={set} onClose={() => setAutoOpen(false)} />}
       <EditFailure />
     </>
   );

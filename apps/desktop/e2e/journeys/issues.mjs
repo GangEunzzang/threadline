@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { KEY, seed, startLinear } from "../fakes/linear.mjs";
 import { collectWithHooks, outsideHistory } from "../lib/outside.mjs";
@@ -7,8 +7,8 @@ const SHOTS = process.env.LINEAR_SHOTS;
 
 /** One stand-in workspace per journey, so what one journey writes never shows in another. */
 const servers = new Map();
-const NAMES = ["Connect Linear from the Issues screen", "Work through issues with the keyboard", "Move issues on the board", "Edit an issue like a document", "Create an issue from a template", "An issue and its work in Threadline", "Start work from an issue"];
-for (const name of NAMES) servers.set(name, await startLinear(name === "An issue and its work in Threadline" ? seed({ key: "ENG", startAt: 41 }) : seed()));
+const NAMES = ["Connect Linear from the Issues screen", "Work through issues with the keyboard", "Move issues on the board", "Edit an issue like a document", "Create an issue from a template", "An issue and its work in Threadline", "Start work from an issue", "Status moves only when turned on"];
+for (const name of NAMES) servers.set(name, await startLinear(name === "An issue and its work in Threadline" ? seed({ key: "ENG", startAt: 41 }) : name === "Status moves only when turned on" ? seed({ key: "ENG", startAt: 41, github: true }) : seed()));
 
 const dirs = new Map();
 export const env = ({ journey, dataDir }) => (dirs.set(journey, dataDir), { THREADLINE_LINEAR_API: servers.get(journey)?.url ?? "http://127.0.0.1:9/graphql", THREADLINE_KEYCHAIN: `dev.threadline.e2e.issues-${NAMES.indexOf(journey)}` });
@@ -490,6 +490,106 @@ export default {
       await t.see(page.getByRole("region", { name: "In Threadline", exact: true }).locator("[data-feature]"));
       await t.see(page.getByRole("button", { name: "Open feature" }));
       if (await page.getByRole("button", { name: "Start work" }).count()) throw new Error("Start work is offered twice for one issue");
+    });
+  },
+
+  "Status moves only when turned on": async (t) => {
+    const linear = servers.get(t.name);
+    const page = t.page;
+    const sync = () => t.rpc("linear.sync", { repo: t.repo, force: true });
+    const moves = () => linear.asked("IssueUpdate").length;
+    /** Rewrites the stand-in GitHub's pull requests and has Threadline read them again. */
+    const pulls = async (change, seen) => {
+      const file = join(t.fakeDir, "gh.json");
+      const script = JSON.parse(readFileSync(file, "utf8"));
+      const list = script.replies.find((r) => r.args === "pr list --state all");
+      list.stdout = JSON.stringify(change(JSON.parse(list.stdout)));
+      writeFileSync(file, JSON.stringify(script, null, 2));
+      await t.rpc("capture.collect", { repo: t.repo });
+      await t.until(async () => seen((await t.rpc("threads.list", { repo: t.repo })).find((th) => th.issue_key === "ENG-43")), { timeout: 30_000, what: "the pull request to be read" });
+    };
+    await t.step("A backend with open and merged pull requests; Linear connected; nothing moves by itself", async () => {
+      const repo = t.fixture("api");
+      outsideHistory(t, repo);
+      await t.open(repo, { name: "issues" });
+      await collectWithHooks(t, { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 });
+      await t.until(async () => {
+        const v = await t.rpc("capture.get", { repo: t.repo });
+        return !v.collecting && v.collected_ms;
+      }, { timeout: 30_000, what: "history and pull requests to be read" });
+      await t.rpc("linear.connect", { repo: t.repo, key: KEY });
+      await t.until(async () => (await view(t)).teams.length === 2, { what: "the teams" });
+      await t.rpc("linear.teams", { repo: t.repo, teams: ["t1"] });
+      await read(t);
+      await sync();
+      await read(t);
+      if (moves()) throw new Error("an issue was moved with nothing turned on");
+      await page.reload();
+      await t.see(page.getByRole("tab", { name: "My issues" }));
+    });
+    await t.step("⋯ → Automation…: both moves are off, and Linear's own GitHub integration is pointed out", async () => {
+      await t.tap(page.getByRole("button", { name: "More" }));
+      await t.tap(page.getByRole("menuitem", { name: "Automation…" }));
+      const dialog = page.getByRole("dialog", { name: "Status moves Threadline makes by itself" });
+      await t.see(dialog.getByText("Linear's own GitHub integration is connected to this workspace and may already move issues on pull requests."));
+      const open = dialog.getByRole("checkbox", { name: "When a pull request opens for an issue, move it to In Review" });
+      const merge = dialog.getByRole("checkbox", { name: "When its pull requests have merged, move it to Done" });
+      if ((await open.isChecked()) || (await merge.isChecked())) throw new Error("a move is on before the person turned it on");
+      await t.see(dialog.getByText("Threadline has not moved any issue yet."));
+      await shots(t, "issues-automation");
+    });
+    await t.step("Turn both on: issues whose pull requests are already open or merged stay where they are", async () => {
+      const dialog = page.getByRole("dialog", { name: "Status moves Threadline makes by itself" });
+      await t.tap(dialog.getByRole("checkbox", { name: /When a pull request opens/ }));
+      await t.tap(dialog.getByRole("checkbox", { name: /When its pull requests have merged/ }));
+      await t.until(async () => {
+        const auto = (await view(t)).auto.t1;
+        return auto?.on_pr_open && auto?.on_merge;
+      }, { what: "both moves to be on" });
+      await sync();
+      await sync();
+      if (moves()) throw new Error("turning the moves on moved an issue whose pull request was already there");
+      await t.tap(dialog.getByRole("button", { name: "Close" }));
+      await t.tap(page.getByRole("tab", { name: "All issues" }));
+    });
+    await t.step("A pull request opens for ENG-43: it moves to In Review, once", async () => {
+      await pulls((list) => [...list, { number: 15, title: "Retry failed exports automatically (ENG-43)", url: "https://github.com/acme/orders-api/pull/15", state: "OPEN", isDraft: false, body: "", headRefName: "mina/eng-43-auto-retry", createdAt: new Date().toISOString(), mergedAt: null, closedAt: null, updatedAt: new Date().toISOString() }], (th) => th?.prs.some((p) => p.number === 15 && p.state === "open"));
+      await sync();
+      await t.until(() => linear.issue("ENG-43").state.id === "s-review", { what: "ENG-43 to be In Review" });
+      await sync();
+      if (moves() !== 1) throw new Error(`Linear was changed ${moves()} times`);
+      await t.see(page.getByRole("region", { name: "In Review", exact: true }).locator('[data-issue="ENG-43"]'), 20_000);
+    });
+    await t.step("A teammate moves it back to Todo: Threadline leaves it there", async () => {
+      linear.teammate("ENG-43", { stateId: "s-todo" });
+      await sync();
+      await t.until(async () => (await view(t)).issues.find((i) => i.key === "ENG-43")?.state === "s-todo", { what: "the teammate's move to be read" });
+      await sync();
+      if (linear.issue("ENG-43").state.id !== "s-todo" || moves() !== 1) throw new Error("Threadline moved the issue again after a person moved it back");
+    });
+    await t.step("The pull request merges: ENG-43 moves to Done, and the sheet says what was moved and why", async () => {
+      await pulls((list) => list.map((p) => (p.number === 15 ? { ...p, state: "MERGED", mergedAt: new Date().toISOString() } : p)), (th) => th?.prs.some((p) => p.number === 15 && p.state === "merged"));
+      await sync();
+      await t.until(() => linear.issue("ENG-43").state.id === "s-done", { what: "ENG-43 to be Done" });
+      if (moves() !== 2) throw new Error(`Linear was changed ${moves()} times`);
+      await t.tap(page.getByRole("button", { name: "More" }));
+      await t.tap(page.getByRole("menuitem", { name: "Automation…" }));
+      const recent = page.getByRole("region", { name: "Recent moves" });
+      await t.see(recent.getByText("ENG-43 → Done"));
+      await t.see(recent.getByText("pull requests merged"));
+      await t.see(recent.getByText("ENG-43 → In Review"));
+      await shots(t, "issues-automation-moves");
+      await page.keyboard.press("Escape");
+    });
+    await t.step("The report groups the week's work by Linear's cycle", async () => {
+      const settings = await t.rpc("report.settings", { repo: t.repo });
+      await t.rpc("report.set", { repo: t.repo, settings: { ...settings, template: { ...settings.template, group_by: "cycle" } } });
+      const day = (ms) => {
+        const d = new Date(ms);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      };
+      const report = await t.rpc("report.get", { repo: t.repo, from: day(Date.now() - 2 * 86400e3), to: day(Date.now()) });
+      if (!/### Cycle 12\n\n- \*\*ENG-41 /.test(report.markdown) || !report.markdown.includes("### No cycle")) throw new Error(report.markdown);
     });
   },
 };
