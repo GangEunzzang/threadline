@@ -589,6 +589,22 @@
               "pass_when": "The empty list offers start from an issue, not a sample project, and New feature opens on From an issue; You decide on the steps is muted",
               "watch_out": "The sample project stays on the welcome screen",
               "command": "node apps/desktop/e2e/run.mjs features"
+            },
+            {
+              "name": "Check out only some folders of a big repository",
+              "steps": [
+                "Pocket with extra web and docs folders, treated as big",
+                "New feature: tick Check out only some folders; mobile (the app folder) is ticked",
+                "Untick everything: Start spec is disabled",
+                "Dark mode, back to light",
+                "Start spec, approve, build: the folder has mobile, threadline and the top-level files only",
+                "Build → Commit: Checks out mobile, threadline",
+                "Check out everything",
+                "threadline feature new --only web"
+              ],
+              "pass_when": "the choice is offered only for a big repository, the feature folder is a sparse checkout of the picked folders while the main checkout keeps everything, Check out everything brings the rest back, and the CLI takes --only",
+              "watch_out": "THREADLINE_LARGE_REPO_FILES lowers the size from which it is offered (20,000 tracked files by default)",
+              "command": "node apps/desktop/e2e/run.mjs features"
             }
           ]
         }
@@ -2522,6 +2538,46 @@
               "pass_when": "Both nested files show under Team scoped to mobile/, and the session-start switch is off",
               "watch_out": "A nested CLAUDE.md applies to its folder, not everywhere.",
               "command": "node apps/desktop/e2e/run.mjs rules"
+            }
+          ]
+        },
+        {
+          "id": "decisions",
+          "name": "Decisions",
+          "route": "decisions",
+          "files": [
+            "apps/desktop/src/features/decisions",
+            "apps/desktop/src/entities/decision",
+            "crates/tl-app/src/decisions",
+            "crates/tl-core/src/decisions.rs"
+          ],
+          "journeys": [
+            {
+              "name": "Decisions caught in work become records",
+              "steps": [
+                "A repository with adr-tools records (doc/adr, .adr-dir) and a collected Claude Code session that says “Let's go with a retry table for failed exports”",
+                "Sidebar → Decisions",
+                "Dark mode",
+                "Open the session's thread from the proposal",
+                "Review",
+                "Replaces → 2. Retry failed exports in process, then Keep as a decision",
+                "Filter Superseded, search “retry table” and open the record",
+                "threadline context \"retry table\"",
+                "Dark mode"
+              ],
+              "pass_when": "The proposal quotes the sentence with the question before it; the thread lists it under Decisions caught here; keeping it writes doc/adr/0003-… in adr-tools style with Supersedes, and marks 0002 Superseded by 0003; the timeline filters and finds it; the briefing lists it under Decisions",
+              "watch_out": "Nothing is written until Keep; dismissing hides a proposal on this Mac only. Decisions are caught by phrases, without an agent.",
+              "command": "node apps/desktop/e2e/run.mjs decisions"
+            },
+            {
+              "name": "Decisions on a sparse repository",
+              "steps": [
+                "Decisions on the Expo app with no records and no sessions",
+                "Dark mode"
+              ],
+              "pass_when": "The empty state says how decisions arrive, in light and dark",
+              "watch_out": "No folder is created until the first decision is kept.",
+              "command": "node apps/desktop/e2e/run.mjs decisions"
             }
           ]
         }

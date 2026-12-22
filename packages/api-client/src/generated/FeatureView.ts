@@ -77,7 +77,11 @@ automation: string | null,
 /**
  * The feature this one works for, when it was started as a worker.
  */
-parent: FeatureId | null, worker_read_only: boolean, worker_input_from: FeatureId | null, worker_input: WorkerSnapshot | null, worker_output: WorkerSnapshot | null, 
+parent: FeatureId | null, worker_read_only: boolean, worker_input_from: FeatureId | null, worker_input: WorkerSnapshot | null, 
+/**
+ * The only folders the feature folder checks out; empty when it has everything.
+ */
+partial_checkout: Array<string>, worker_output: WorkerSnapshot | null, 
 /**
  * Worker features started for this one's work, oldest first.
  */

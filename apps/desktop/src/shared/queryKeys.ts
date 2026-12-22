@@ -14,6 +14,7 @@ export const keys = {
   rulesHere: (repo: string, where: string) => ["rules-here", repo, where] as const,
   contextHook: (repo: string) => ["context-hook", repo] as const,
   enforce: (repo: string) => ["enforce", repo] as const,
+  decisions: (repo: string) => ["decisions", repo] as const,
   workFinished: (repo: string) => ["work-finished", repo] as const,
   runs: (repo: string, feature?: string) => (feature ? (["runs", repo, feature] as const) : (["runs", repo] as const)),
   feature: (repo: string, id: string) => ["feature", repo, id] as const,

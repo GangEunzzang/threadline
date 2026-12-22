@@ -50,7 +50,26 @@ pub enum Request {
     #[serde(rename = "feature.thread")]
     FeatureThread { repo: String, id: FeatureId },
     #[serde(rename = "feature.create")]
-    FeatureCreate { repo: String, description: String, #[serde(default)] #[ts(optional)] from: Option<String>, #[serde(default)] #[ts(optional)] on: Option<FeatureId> },
+    FeatureCreate {
+        repo: String,
+        description: String,
+        #[serde(default)]
+        #[ts(optional)]
+        from: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        on: Option<FeatureId>,
+        /// Check out only these folders in the feature's folder (git sparse-checkout).
+        #[serde(default)]
+        #[ts(optional)]
+        only: Option<Vec<String>>,
+    },
+    /// The repository's tracked folders, and whether it's big enough to offer a partial checkout.
+    #[serde(rename = "repo.layout")]
+    RepoLayout { repo: String },
+    /// Checks out only `folders` in the feature's folder; empty checks out everything again.
+    #[serde(rename = "feature.partial_checkout")]
+    FeaturePartialCheckout { repo: String, id: FeatureId, folders: Vec<String> },
     #[serde(rename = "spec.edit")]
     SpecEdit { repo: String, id: FeatureId, body: String },
     #[serde(rename = "spec.review")]
@@ -685,6 +704,16 @@ pub enum Request {
     /// Asks the agent to name the rule a group of corrections amounts to.
     #[serde(rename = "rules.correction.name")]
     RulesCorrectionName { repo: String, id: String },
+    /// Decision records with their status, and decisions caught in sessions, spec answers and pull requests waiting to be written.
+    #[serde(rename = "decisions.get")]
+    DecisionsGet { repo: String },
+    /// Writes a proposal, as edited, as a decision record in the repository's style.
+    #[serde(rename = "decisions.accept")]
+    DecisionsAccept { repo: String, draft: tl_core::decisions::DecisionDraft },
+    #[serde(rename = "decisions.dismiss")]
+    DecisionsDismiss { repo: String, id: String },
+    #[serde(rename = "decisions.status")]
+    DecisionsStatus { repo: String, path: String, status: tl_core::decisions::DecisionStatus },
     #[serde(rename = "context.get")]
     ContextGet { repo: String, #[serde(default)] query: String, #[serde(default)] #[ts(optional)] budget: Option<u32> },
     /// The few lines an agent gets when a session starts in the repository; null unless the repository turned it on.
