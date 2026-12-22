@@ -432,6 +432,9 @@ fn js(s: &str) -> String {
     serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into())
 }
 
+/// How long one ask for a picture may take before the next one tries again.
+const FIRST_PICTURE: Duration = Duration::from_secs(5);
+
 impl Browser {
     pub fn launch(engine: Engine, profile: &Path, secrets: Secrets, on_change: OnChange) -> Result<Self, String> {
         let process = engine::launch(&engine, profile, WIDTH, HEIGHT)?;
@@ -607,8 +610,10 @@ impl Browser {
                 // A page that is still loading can refuse the first still, and one that never repaints sends no frame: ask again until there is a picture.
                 let blank = st.frame.is_none();
                 drop(st);
-                if blank {
-                    let _ = self.refresh_frame();
+                if blank
+                    && let Err(e) = self.refresh_frame()
+                {
+                    eprintln!("threadline-daemon: no first browser picture yet: {e}");
                 }
                 return;
             }
@@ -617,9 +622,19 @@ impl Browser {
         if let Some(old) = old {
             let _ = self.cdp.call(Some(&old), "Page.stopScreencast", json!({}));
         }
-        let _ = self.cdp.call(Some(&session), "Page.startScreencast", json!({ "format": "jpeg", "quality": 70, "maxWidth": 1600, "maxHeight": 1600, "everyNthFrame": 1 }));
-        if lock(&self.state).frame.is_none() {
-            let _ = self.refresh_frame();
+        if let Err(e) = self.cdp.call_for(Some(&session), "Page.startScreencast", json!({ "format": "jpeg", "quality": 70, "maxWidth": 1600, "maxHeight": 1600, "everyNthFrame": 1 }), FIRST_PICTURE) {
+            // Not casting after all: the next ask starts it again.
+            eprintln!("threadline-daemon: browser pictures did not start: {e}");
+            let mut st = lock(&self.state);
+            if st.casting.as_deref() == Some(session.as_str()) {
+                st.casting = None;
+            }
+            return;
+        }
+        if lock(&self.state).frame.is_none()
+            && let Err(e) = self.refresh_frame()
+        {
+            eprintln!("threadline-daemon: no first browser picture yet: {e}");
         }
     }
 
@@ -636,7 +651,9 @@ impl Browser {
 
     /// A still picture, for when the page hasn't painted since the pane opened.
     fn refresh_frame(&self) -> Result<(), String> {
-        let shot = self.call("Page.captureScreenshot", json!({ "format": "jpeg", "quality": 70 }))?;
+        // The pane asks again several times a second, so a still that doesn't come is given up on soon, not after the usual half minute.
+        let session = self.session()?;
+        let shot = self.cdp.call_for(Some(&session), "Page.captureScreenshot", json!({ "format": "jpeg", "quality": 70 }), FIRST_PICTURE)?;
         let mut st = lock(&self.state);
         st.seq += 1;
         let seq = st.seq;
