@@ -6,6 +6,7 @@ import { macCalls, pretendAndroid } from "../lib/mac.mjs";
 import { snap } from "../lib/showcase.mjs";
 
 const ANDROID = "Get an Android emulator ready for map runs";
+const BACKEND = "Set up a repository with only backend code";
 
 // The Android journey runs on a pretend Mac with a pretend SDK (fakes/mac): nothing is downloaded and no emulator starts.
 export const env = ({ fakeDir, journey }) => (journey === ANDROID ? pretendAndroid({ fakeDir, tools: ["brew"], state: { android: "off", android_boot_ms: 1500 } }) : { GH_CONFIG_DIR: join(fakeDir, "gh") });
@@ -61,7 +62,7 @@ export default {
     });
     await t.step("Keep the record on this Mac", async () => {
       await t.tap(t.page.getByRole("button", { name: "Keep on this Mac" }));
-      await t.see(/Nothing is written into this repository/);
+      await t.see(/doesn’t change this repository’s tracked files/);
       record = await t.rpc("record.get", { repo: t.repo });
       if (record.mode !== "private") throw new Error(`mode is ${record.mode}`);
       await t.see(record.private_dir);
@@ -103,8 +104,8 @@ export default {
       await t.theme("dark");
       await t.nav("Repository setup");
       await t.see(t.page.getByRole("button", { name: "Move into the repository" }));
-      await t.see(/Nothing is written into this repository/);
-      await t.see("Saved on this Mac only.");
+      await t.see(/doesn’t change this repository’s tracked files/);
+      await t.see("Changes save as you make them, on this Mac only.");
     });
     await t.step("In Korean", async () => {
       await t.lang("ko");
@@ -134,7 +135,7 @@ export default {
     });
     await t.step("Changes are saved here, not in the repository", async () => {
       await t.page.getByLabel("Checks command").fill("npm test -- --here");
-      await t.tap(t.page.getByRole("button", { name: "Save and close" }));
+      await t.tap(t.page.getByRole("button", { name: "Close", exact: true }));
       await t.until(() => JSON.parse(readFileSync(join(record.private_dir, "config.json"), "utf8")).checks === "npm test -- --here", { what: "the saved checks command" });
       if (config(repo).checks === "npm test -- --here") throw new Error("the repository's copy changed");
       clean(repo);
@@ -150,7 +151,7 @@ export default {
       git(repo, "commit", "-q", "-am", "Use the new checks command");
       await t.tap(here());
       await t.tap(t.page.getByRole("button", { name: "Remove them in a commit" }));
-      await t.see(/Nothing is written into this repository/);
+      await t.see(/doesn’t change this repository’s tracked files/);
       await t.until(() => git(repo, "log", "-1", "--format=%s") === "Remove Threadline's record from the repository", { what: "the removal commit" });
       if (existsSync(join(repo, "threadline"))) throw new Error("threadline/ is still in the repository");
       clean(repo);
@@ -185,7 +186,7 @@ export default {
     });
     await t.step("Turn feature docs off and save", async () => {
       await t.tap(t.page.getByRole("switch", { name: "Write feature docs" }));
-      await t.tap(t.page.getByRole("button", { name: "Save and close" }));
+      await t.tap(t.page.getByRole("button", { name: "Close", exact: true }));
       await t.until(() => config(repo).no_feature_docs === true && config(repo).manual_map === undefined && config(repo).auto_runs == null, { what: "the saved settings" });
     });
     await t.step("Turn screen checks after builds off and save", async () => {
@@ -193,7 +194,7 @@ export default {
       const auto = t.page.getByRole("switch", { name: "Run screen checks after each build" });
       await t.tap(auto);
       if ((await auto.getAttribute("aria-checked")) !== "false") throw new Error("the switch didn't turn off");
-      await t.tap(t.page.getByRole("button", { name: "Save and close" }));
+      await t.tap(t.page.getByRole("button", { name: "Close", exact: true }));
       await t.until(() => config(repo).auto_runs === false, { what: "auto-runs saved off" });
     });
     await t.step("Korean and dark", async () => {
@@ -212,7 +213,7 @@ export default {
     });
     await t.step("Change the checks command", async () => {
       await t.page.getByLabel("Checks command").fill("npm test -- --quiet");
-      await t.tap(t.page.getByRole("button", { name: "Save and close" }));
+      await t.tap(t.page.getByRole("button", { name: "Close", exact: true }));
       await t.see(t.page.getByRole("button", { name: "Features", exact: true }).first());
       await t.until(() => config(repo).checks === "npm test -- --quiet", { what: "the saved checks command" });
     });
@@ -225,7 +226,144 @@ export default {
       await t.lang("ko");
       await t.nav("저장소 설정");
       await t.see(t.page.getByLabel("점검 명령"));
-      await t.see("저장하고 닫기");
+      await t.see("바꾸는 대로");
+    });
+  },
+  "Close keeps what you changed": async (t) => {
+    const repo = t.fixture("shop", { drop: ["threadline/config.json"] });
+    await t.step("Open a repository with no setup", async () => {
+      await t.open(repo);
+      await t.see("Almost ready. Here’s what Threadline found.", 20_000);
+    });
+    await t.step("Change the checks command and it saves by itself", async () => {
+      await t.page.getByLabel("Checks command").fill("npm test -- --quiet");
+      await t.see(t.page.getByRole("status").getByText("Saved", { exact: true }), 10_000);
+      await t.until(() => existsSync(join(repo, "threadline", "config.json")) && config(repo).checks === "npm test -- --quiet", { what: "the checks command in threadline/config.json" });
+      await t.see("Almost ready. Here’s what Threadline found.");
+    });
+    await t.step("Type and close right away", async () => {
+      await t.page.getByLabel("Checks command").fill("npm test -- --bail");
+      await t.tap(t.page.getByRole("button", { name: "Close", exact: true }));
+      await t.see(t.page.getByRole("button", { name: "Features", exact: true }).first());
+      await t.until(() => config(repo).checks === "npm test -- --bail", { what: "the last edit in threadline/config.json" });
+      if (!(await t.rpc("repo.setup", { repo: t.repo })).configured) throw new Error("the repository still counts as not set up");
+    });
+    await t.step("Open it again and the edit is there", async () => {
+      await t.nav("Repository setup");
+      const shown = await t.page.getByLabel("Checks command").inputValue();
+      if (shown !== "npm test -- --bail") throw new Error(`checks command is "${shown}"`);
+      await t.see("Repository setup");
+    });
+    await t.step("A change that can't be saved says so and asks before closing", async () => {
+      await t.page.getByLabel("Folder the app lives in").fill("no-such-folder");
+      await t.see(t.page.getByRole("status").getByText(/Not saved/), 10_000);
+      await t.tap(t.page.getByRole("button", { name: "Close", exact: true }));
+      await t.see(t.page.getByRole("dialog", { name: "Close without saving?" }));
+    });
+    await t.step("Go back, fix it and close", async () => {
+      await t.tap(t.page.getByRole("dialog", { name: "Close without saving?" }).getByRole("button", { name: "Cancel" }));
+      await t.page.getByLabel("Folder the app lives in").fill("");
+      await t.see(t.page.getByRole("status").getByText("Saved", { exact: true }), 10_000);
+      await t.tap(t.page.getByRole("button", { name: "Close", exact: true }));
+      await t.see(t.page.getByRole("button", { name: "Features", exact: true }).first());
+      if (config(repo).app) throw new Error(`a folder that isn't there was saved: ${config(repo).app}`);
+    });
+    await t.step("Saved shows in dark too", async () => {
+      await t.theme("dark");
+      await t.nav("Repository setup");
+      await t.page.getByLabel("Checks command").fill("npm test");
+      await t.see(t.page.getByRole("status").getByText("Saved", { exact: true }), 10_000);
+    });
+    await t.step("Closing an untouched first setup keeps what was found", async () => {
+      await t.theme("light");
+      const fresh = t.fixture("shop", { drop: ["threadline/config.json"] });
+      await t.open(fresh);
+      await t.see("Almost ready. Here’s what Threadline found.", 20_000);
+      await t.see(t.page.getByLabel("Checks command"));
+      await t.tap(t.page.getByRole("button", { name: "Close", exact: true }));
+      await t.until(() => existsSync(join(fresh, "threadline", "config.json")), { what: "threadline/config.json" });
+      if (!config(fresh).checks?.includes("npm test")) throw new Error(`saved: ${JSON.stringify(config(fresh))}`);
+    });
+  },
+  "Keep on this Mac then Close": async (t) => {
+    const repo = t.fixture("pocket", { drop: ["threadline"] });
+    git(repo, "remote", "add", "origin", "git@github.com:acme-corp/pocket.git");
+    signedInAs(t, "mina");
+    await t.step("Closing before choosing writes nothing into someone else's repository", async () => {
+      await t.open(repo);
+      await t.see(/This repository belongs to acme-corp/, 20_000);
+      await t.tap(t.page.getByRole("button", { name: "Close", exact: true }));
+      await t.see(t.page.getByRole("button", { name: "Features", exact: true }).first());
+      if (existsSync(join(repo, "threadline"))) throw new Error("threadline/ was written into the repository");
+      if ((await t.rpc("repo.setup", { repo: t.repo })).configured) throw new Error("it counts as set up before the record's place was chosen");
+    });
+    await t.step("Keep on this Mac and close", async () => {
+      await t.nav("Repository setup");
+      await t.tap(t.page.getByRole("button", { name: "Keep on this Mac" }));
+      await t.see(/doesn’t change this repository’s tracked files/);
+      await t.see("Changes save as you make them, on this Mac only.");
+      await t.tap(t.page.getByRole("button", { name: "Close", exact: true }));
+      await t.see(t.page.getByRole("button", { name: "Features", exact: true }).first());
+    });
+    await t.step("The repository is set up, with nothing written into it", async () => {
+      const record = await t.rpc("record.get", { repo: t.repo });
+      await t.until(() => existsSync(join(record.private_dir, "config.json")), { what: "config.json on this Mac" });
+      if (!(await t.rpc("repo.setup", { repo: t.repo })).configured) throw new Error("the repository still counts as not set up");
+      if (existsSync(join(repo, "threadline"))) throw new Error("threadline/ was written into the repository");
+      clean(repo);
+    });
+  },
+  [BACKEND]: async (t) => {
+    const repo = t.fixture("api", { drop: ["threadline/config.json"] });
+    const marks = (label) => t.page.getByRole("list", { name: "What Threadline found" }).getByLabel(label, { exact: true }).count();
+    await t.step("Open a repository with only backend code", async () => {
+      await t.open(repo);
+      await t.see("Almost ready. Here’s what Threadline found.", 20_000);
+      await t.see(t.page.getByLabel("Checks command"));
+    });
+    await t.step("Setup leaves out what only apps with screens need", async () => {
+      await t.until(async () => (await t.page.getByText("Device for map runs").count()) === 0, { what: "the screen-only rows to go" });
+      for (const gone of ["App preview", "Journey command", "Design rules", "Design system", "Screen checks after each build", "Fix broken journeys on their own", "Computer use"]) {
+        if (await t.page.getByText(gone, { exact: true }).count()) throw new Error(`"${gone}" is shown for a repository with no screens`);
+      }
+      for (const kept of ["Checks", "Feature folders", "Docs", "Commits", "Environments"]) await t.see(t.page.getByText(kept, { exact: true }).first());
+    });
+    await t.step("The ready count is the checks on screen", async () => {
+      const [ready, fix] = [await marks("Ready"), await marks("Needs attention")];
+      await t.see(t.page.getByText(`${ready} of ${ready + fix} ready`, { exact: true }));
+      await t.tap(t.page.getByRole("button", { name: "Close", exact: true }));
+    });
+    let f;
+    await t.step("Approving a spec with no screens goes straight to build", async () => {
+      f = await t.feature("Split the orders router\n\n## Screens\n- None\n\n## Done when\n- The order routes answer as before", { approve: false, build: false });
+      await t.goFeature(f.id);
+      await t.tap(t.page.getByRole("button", { name: "Approve spec" }));
+      await t.until(async () => (await t.rpc("feature.get", { repo: t.repo, id: f.id })).stages[1].status === "skipped", { what: "the Design step to be skipped" });
+      if (await t.page.getByRole("button", { name: "Skip design" }).count()) throw new Error("it still asks to skip design");
+    });
+    await t.step("The build shows the domains it changed, not a missing screen map", async () => {
+      t.scenario([{ mode: "edit", edits: { "app/orders/router.py": "from fastapi import APIRouter\n\nrouter = APIRouter()\n\n\n@router.get(\"\")\ndef list_orders() -> list[dict]:\n    return []\n", "app/orders/export.py": "ROWS = 500\n" }, text: "Split the router." }]);
+      await t.rpc("message.send", { repo: t.repo, id: f.id, text: "Build it", agent: null, allow_commands: null, attachments: [] });
+      await t.idle(f.id);
+      await t.goFeature(f.id);
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      const panel = t.page.getByRole("region", { name: "Code this changed" });
+      await t.see(panel.getByText("Orders", { exact: true }), 15_000);
+      await t.see(panel.getByText(/2 files/));
+      if (await t.page.getByText(/There’s no map/).count()) throw new Error("it still says there's no map");
+      await panel.scrollIntoViewIfNeeded();
+    });
+    await t.step("The same in dark", async () => {
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      const panel = t.page.getByRole("region", { name: "Code this changed" });
+      await t.see(panel.getByText("Orders", { exact: true }), 15_000);
+      await panel.scrollIntoViewIfNeeded();
+    });
+    await t.step("Setup in dark", async () => {
+      await t.nav("Repository setup");
+      await t.see(t.page.getByLabel("Checks command"));
+      if (await t.page.getByText("Device for map runs").count()) throw new Error("the device row is back");
     });
   },
   [ANDROID]: async (t) => {
@@ -282,7 +420,7 @@ export default {
       });
     });
     await t.step("Save: the repository's map runs on Android", async () => {
-      await t.tap(t.page.getByRole("button", { name: "Save and close" }));
+      await t.tap(t.page.getByRole("button", { name: "Close", exact: true }));
       await t.until(() => config(repo).platform === "android", { what: "platform android in threadline/config.json" });
     });
     await t.step("Dark and Korean", async () => {

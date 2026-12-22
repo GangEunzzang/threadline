@@ -334,6 +334,15 @@ pub const TOOLS: &[Tool] = &[
         run: ask_docs,
     },
     Tool {
+        name: "release_notes",
+        title: "Draft release notes",
+        description: "Drafts release notes from what shipped since the last tag (or `since`): shipped features, collected work that landed and other commits, grouped as Added, Changed and Fixed in the style the repository's CHANGELOG.md already uses. `write` puts them under Unreleased in CHANGELOG.md; without it nothing is written, so a person can review the draft first.",
+        schema: || schema(json!({ "since": { "type": "string", "description": "A tag or commit to start after; the newest tag when left out" }, "write": { "type": "boolean" } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: release_notes,
+    },
+    Tool {
         name: "docs_check",
         title: "Check the docs",
         description: "Checks the repository's docs: paragraphs pinned to code that changed since they were written (with the pin id), broken links and heading anchors, references to files and symbols that no longer exist, and the team's style rules (terms, banned words, heading case). `feature` limits it to what that feature's change touches. Each finding has doc, line, rule, level and message.",
@@ -1889,6 +1898,18 @@ fn get_context(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     let v = s.call(Request::ContextGet { repo, query, budget })?;
     let brief: tl_core::context::Briefing = serde_json::from_value(v.clone()).map_err(|e| Fail::from(e.to_string()))?;
     Ok(Reply::new(tl_core::context::markdown(&brief), v))
+}
+
+fn release_notes(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let v = s.call(Request::ReleaseNotes { repo: repo.clone(), since: text(args, "since").map(str::to_string) })?;
+    let draft: tl_core::release_notes::NotesDraft = parse(v.clone())?;
+    let mut said = tl_core::release_notes::compact(&draft).trim_end().to_string();
+    if flag(args, "write") && !draft.items.is_empty() {
+        s.call(Request::ReleaseNotesWrite { repo, notes: draft.text.clone() })?;
+        said.push_str(&format!("\n\nWritten to {}.", draft.path));
+    }
+    Ok(Reply::new(said, v))
 }
 
 fn ask_docs(s: &mut Session, args: &Value) -> Result<Reply, Fail> {

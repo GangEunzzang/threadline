@@ -1,6 +1,7 @@
 name: Release
 
-# Run by hand: Actions → Release → Run workflow. Builds the macOS app and drafts a GitHub release with signed update files.
+# Run by hand: Actions → Release → Run workflow. Builds the macOS app, runs the release gate on the built bundles, and only then drafts a GitHub release with signed update files.
+# The gate (scripts/release-gate.mjs, scripts/upgrade-check.mjs; docs/releasing.md → Release gate) fails the run before any draft exists.
 # Publishing the draft runs update-manifests.yml, which is what installed apps check.
 # Signing and notarization happen only when the Apple secrets below are set; otherwise the app is unsigned.
 # Notarization uses an App Store Connect API key (APPLE_API_KEY, APPLE_API_ISSUER, APPLE_API_KEY_P8) or an Apple ID (APPLE_ID, APPLE_PASSWORD).
@@ -18,6 +19,10 @@ on:
 
 permissions:
   contents: write
+
+env:
+  # Compiled into the service and the command as the version they report (tl_core::VERSION).
+  THREADLINE_VERSION: ${{ inputs.version }}
 
 jobs:
   # The service the app installs on Linux SSH hosts; static musl builds ship inside the macOS app next to its own daemon.
@@ -131,6 +136,7 @@ jobs:
           sign dev.threadline.cli target/release/threadline
           sign dev.threadline.voice --entitlements "$ent" target/release/threadline-voice
           codesign --verify --strict target/release/threadline-daemon target/release/threadline target/release/threadline-voice
+      # Builds, signs and notarizes the bundles and the update files. Without a tag it uploads nothing: the draft job does that once the gate has passed.
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -138,10 +144,117 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: apps/desktop
+          args: --target ${{ matrix.target }} --config '{"build":{"beforeBuildCommand":"pnpm --filter @threadline/mobile build && pnpm build"},"bundle":{"createUpdaterArtifacts":true,"macOS":{"files":{"Resources/linux/threadline-daemon-linux-x86_64":"../../../target/linux/threadline-daemon-linux-x86_64","Resources/linux/threadline-daemon-linux-aarch64":"../../../target/linux/threadline-daemon-linux-aarch64","Resources/linux/threadline-linux-x86_64":"../../../target/linux/threadline-linux-x86_64","Resources/linux/threadline-linux-aarch64":"../../../target/linux/threadline-linux-aarch64"}}}}'
+      - name: Chromium for the gate's UI journeys
+        if: matrix.target == 'aarch64-apple-darwin'
+        run: pnpm --filter @threadline/desktop exec playwright install --only-shell chromium
+      # Apple silicon: the bundle's layout and signature, its service and command, and the golden UI journeys against that service.
+      # Intel: layout and signature, and the service and command under Rosetta when the runner has it; no UI journeys.
+      - name: Release gate on the built bundle
+        env:
+          E2E_OUT: ${{ github.workspace }}/gate-out
+        run: |
+          app="target/${{ matrix.target }}/release/bundle/macos/Threadline.app"
+          arch=$([ "${{ matrix.target }}" = x86_64-apple-darwin ] && echo x86_64 || echo aarch64)
+          flags=()
+          if [ -n "${APPLE_CERTIFICATE:-}" ]; then flags+=(--require-signed); fi
+          if [ -n "${APPLE_CERTIFICATE:-}" ] && { [ -n "${APPLE_API_KEY_PATH:-}" ] || [ -n "${APPLE_ID:-}" ]; }; then flags+=(--require-notarized); fi
+          if [ "$arch" = x86_64 ]; then flags+=(--skip-ui); fi
+          node scripts/release-gate.mjs --app "$app" --version "${{ inputs.version }}" --arch "$arch" "${flags[@]}"
+      # A data folder written by the release people have now, and the committed copy of what v0.1.1 wrote, both opened by this build.
+      - name: Upgrade from the previous release keeps everything
+        if: matrix.target == 'aarch64-apple-darwin'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          new="$PWD/target/${{ matrix.target }}/release/bundle/macos/Threadline.app/Contents/MacOS/threadline-daemon"
+          node scripts/upgrade-check.mjs --fixture --new "$new"
+          prev=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)
+          if [ -z "$prev" ] || [ "$prev" = "v${{ inputs.version }}" ]; then
+            echo "No earlier published release to upgrade from."
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/prev"
+          gh release download "$prev" --repo "$GITHUB_REPOSITORY" --pattern '*_aarch64.app.tar.gz' --dir "$RUNNER_TEMP/prev"
+          tar -xzf "$RUNNER_TEMP"/prev/*_aarch64.app.tar.gz -C "$RUNNER_TEMP/prev"
+          echo "Upgrading from $prev"
+          node scripts/upgrade-check.mjs --old "$RUNNER_TEMP/prev/Threadline.app/Contents/MacOS/threadline-daemon" --new "$new"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-evidence-${{ matrix.target }}
+          path: gate-out
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Pack what the draft will carry
+        run: |
+          cd "target/${{ matrix.target }}/release/bundle"
+          files=(dmg/*.dmg macos/Threadline.app.tar.gz)
+          if [ -f macos/Threadline.app.tar.gz.sig ]; then files+=(macos/Threadline.app.tar.gz.sig); fi
+          tar -cf "$RUNNER_TEMP/bundle.tar" "${files[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle-${{ matrix.target }}
+          path: ${{ runner.temp }}/bundle.tar
+          retention-days: 7
+          if-no-files-found: error
+
+  # Runs only when every bundle passed the gate. The bundles are the ones gated above, byte for byte: `tauriScript: echo` makes the action
+  # skip its build and upload what is already in target/, with the same names, signatures and latest.json it has always produced.
+  draft:
+    needs: macos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set the version
+        run: |
+          sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"${{ inputs.version }}\"/" apps/desktop/src-tauri/tauri.conf.json
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bundle-*
+          path: bundles
+      - name: Put the gated bundles where they were built
+        run: |
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            mkdir -p "target/$target/release/bundle"
+            tar -xf "bundles/bundle-$target/bundle.tar" -C "target/$target/release/bundle"
+            ls -l "target/$target/release/bundle"/*
+          done
+      - name: Draft the release with the Apple silicon build
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: apps/desktop
+          tauriScript: echo
           tagName: v${{ inputs.version }}
           releaseName: Threadline ${{ inputs.version }}
           releaseBody: See CHANGELOG.md for what changed.
           releaseDraft: true
           prerelease: ${{ inputs.channel == 'beta' }}
-          includeUpdaterJson: true
-          args: --target ${{ matrix.target }} --config '{"build":{"beforeBuildCommand":"pnpm --filter @threadline/mobile build && pnpm build"},"bundle":{"createUpdaterArtifacts":true,"macOS":{"files":{"Resources/linux/threadline-daemon-linux-x86_64":"../../../target/linux/threadline-daemon-linux-x86_64","Resources/linux/threadline-daemon-linux-aarch64":"../../../target/linux/threadline-daemon-linux-aarch64","Resources/linux/threadline-linux-x86_64":"../../../target/linux/threadline-linux-x86_64","Resources/linux/threadline-linux-aarch64":"../../../target/linux/threadline-linux-aarch64"}}}}'
+          uploadUpdaterJson: true
+          args: --target aarch64-apple-darwin
+      - name: Add the Intel build
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: apps/desktop
+          tauriScript: echo
+          tagName: v${{ inputs.version }}
+          releaseName: Threadline ${{ inputs.version }}
+          releaseBody: See CHANGELOG.md for what changed.
+          releaseDraft: true
+          prerelease: ${{ inputs.channel == 'beta' }}
+          uploadUpdaterJson: true
+          args: --target x86_64-apple-darwin
+      - name: The draft carries both builds and the update file
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v="${{ inputs.version }}"
+          names=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"v$v\" and .draft) | .assets[].name")
+          echo "$names"
+          for want in "Threadline_${v}_aarch64.dmg" "Threadline_${v}_x64.dmg" "Threadline_${v}_aarch64.app.tar.gz" "Threadline_${v}_x64.app.tar.gz" "Threadline_${v}_aarch64.app.tar.gz.sig" "Threadline_${v}_x64.app.tar.gz.sig" latest.json; do
+            echo "$names" | grep -qx "$want" || { echo "The draft is missing $want" >&2; exit 1; }
+          done

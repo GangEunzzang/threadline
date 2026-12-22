@@ -203,6 +203,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["report", ..] => &["all", "plain", "mark"],
         ["docs", "check", ..] => &["strict"],
         ["ask", ..] | ["docs", "ask", ..] => &["passages"],
+        ["release-notes", ..] => &["write"],
         ["orchestration", ..] => &["peek"],
         _ => &[],
     };
@@ -361,6 +362,27 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             Ok(Out::new(v, tl_core::context::markdown(&brief).trim_end().to_string()))
         }
         ["docs", "ask", words @ ..] => ask_docs(ctx, &words.join(" ")),
+        ["docs", "export", dir] => {
+            let tool = ctx.args.value("tool").unwrap_or("starlight");
+            let tool = tl_core::doc_site::SiteTool::parse(tool).ok_or_else(|| Fail::usage(format!("{tool} isn't a docs-site tool.")).with_fix("Use --tool starlight, docusaurus or mkdocs."))?;
+            let repo = ctx.repo()?;
+            let dir = std::path::absolute(dir).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| dir.to_string());
+            let v = ctx.call(Request::DocsSiteExport { repo, tool, dir })?;
+            let done: tl_core::doc_site::SiteExported = parse(v.clone())?;
+            Ok(Out::new(v, format!("Wrote {} pages ({} files, {} KB) for {} to {}
+Nothing was deployed. To see it:
+{}", done.pages, done.files, done.bytes.div_ceil(1024), done.tool.label(), done.dir, done.commands.iter().map(|c| format!("  {c}")).collect::<Vec<_>>().join("\n"))))
+        }
+        ["release-notes"] => {
+            let repo = ctx.repo()?;
+            let v = ctx.call(Request::ReleaseNotes { repo: repo.clone(), since: ctx.args.value("since").map(str::to_string) })?;
+            let draft: tl_core::release_notes::NotesDraft = parse(v.clone())?;
+            if ctx.args.flag("write") && !draft.items.is_empty() {
+                ctx.call(Request::ReleaseNotesWrite { repo, notes: draft.text.clone() })?;
+                return Ok(Out::new(v, format!("{}\nWritten to {}. Review and commit it.", tl_core::release_notes::compact(&draft).trim_end(), draft.path)));
+            }
+            Ok(Out::new(v, tl_core::release_notes::compact(&draft).trim_end().to_string()))
+        }
         ["docs", "check", rest @ ..] => {
             let repo = ctx.repo()?;
             let v = match rest.first() {

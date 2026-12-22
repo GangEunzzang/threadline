@@ -17,6 +17,7 @@ import { DocsCheckCard } from "../../entities/docs-check";
 import { ImpactCard } from "../../entities/api-links";
 import { HOST_LABEL } from "../../shared/hosts";
 import { ServiceConnect, useConnections } from "../../shared/connect/Connect";
+import { useRecordOnMac } from "../../shared/recordPlace";
 import styles from "./Ship.module.css";
 
 const text: Dict<
@@ -26,6 +27,7 @@ const text: Dict<
   | "openPrAction" | "updateBody" | "openBody" | "stillWorking" | "nothingYet" | "screensWarn"
   | "mergedOnGithub" | "mergedAt" | "prClosed" | "closedBody" | "asDraft" | "prOpenTitle"
   | "confirmTitle" | "confirmBody" | "noOrigin" | "signInFirst" | "publish" | "publishing" | "publishHelp" | "orAdd" | "remoteUrl" | "addRemote" | "adding" | "shipAnyway"
+  | "publishTitle" | "publishAction" | "publishAccount" | "publishAccountCli" | "publishRepo" | "publishVisibility" | "publishPrivate" | "publishPushes" | "publishBody" | "publishRecordHere" | "publishFold"
 > = {
   en: {
     shipAnyway: "Ship anyway (logged)",
@@ -75,6 +77,17 @@ const text: Dict<
     publish: "Publish to GitHub",
     publishing: "Publishing…",
     publishHelp: "Makes a private repository named {name} with the GitHub CLI and pushes {target}.",
+    publishTitle: "Publish {name} to GitHub?",
+    publishAction: "Publish privately",
+    publishAccount: "Account",
+    publishAccountCli: "The account the GitHub CLI is signed in to",
+    publishRepo: "Repository",
+    publishVisibility: "Visibility",
+    publishPrivate: "Private",
+    publishPushes: "Pushes",
+    publishBody: "This makes a new repository on GitHub and sets it as origin here. The code on {target} leaves this Mac.",
+    publishRecordHere: "The Threadline record stays on this Mac and isn’t pushed.",
+    publishFold: "Put this repository on GitHub or add a remote",
     orAdd: "Or add one you already have",
     remoteUrl: "Repository address",
     addRemote: "Add remote",
@@ -128,6 +141,17 @@ const text: Dict<
     publish: "GitHub에 올리기",
     publishing: "올리는 중…",
     publishHelp: "GitHub CLI로 비공개 저장소 {name}을(를) 만들고 {target} 푸시",
+    publishTitle: "{name}을(를) GitHub에 올릴까요?",
+    publishAction: "비공개로 올리기",
+    publishAccount: "계정",
+    publishAccountCli: "GitHub CLI에 로그인된 계정",
+    publishRepo: "저장소",
+    publishVisibility: "공개 범위",
+    publishPrivate: "비공개",
+    publishPushes: "푸시",
+    publishBody: "GitHub에 새 저장소를 만들고 여기의 origin으로 설정해요. {target}의 코드가 이 Mac 밖으로 나가요.",
+    publishRecordHere: "Threadline 기록은 이 Mac에 남고 푸시되지 않아요.",
+    publishFold: "이 저장소를 GitHub에 올리거나 원격 추가",
     orAdd: "이미 있는 저장소 연결",
     remoteUrl: "저장소 주소",
     addRemote: "원격 추가",
@@ -240,23 +264,29 @@ function NoOrigin({ repo, target }: { repo: string; target: string }) {
   const t = useT(text);
   const client = useQueryClient();
   const [url, setUrl] = useState("");
+  const [asking, setAsking] = useState(false);
   const add = useMutation({
     mutationFn: (address?: string) => call("repo.add_origin", { repo, url: address }),
-    onSettled: () => void client.invalidateQueries({ queryKey: ["ship-options", repo] }),
+    onSettled: () => {
+      setAsking(false);
+      void client.invalidateQueries({ queryKey: ["ship-options", repo] });
+    },
   });
   const connections = useConnections();
-  const signedOut = connections.data?.find((c) => c.service === "github")?.state !== "connected";
+  const github = connections.data?.find((c) => c.service === "github");
+  const signedOut = github?.state !== "connected";
+  const recordHere = useRecordOnMac(repo);
   const { reset } = add;
   useEffect(() => {
     if (!signedOut) reset();
   }, [signedOut, reset]);
   const name = repo.split("/").filter(Boolean).pop() ?? "";
+  const login = github?.account?.login;
   const busy = add.isPending;
-  return (
-    <div className={styles.origin}>
-      <p className={styles.blocked}>{t("noOrigin")}</p>
+  const ways = (
+    <>
       <div className={styles.originRow}>
-        <Button icon={<Icon name="release" size={13} />} disabled={busy} onClick={() => add.mutate(undefined)}>
+        <Button icon={<Icon name="release" size={13} />} disabled={busy} onClick={() => (signedOut ? add.mutate(undefined) : setAsking(true))}>
           {busy && add.variables === undefined ? t("publishing") : t("publish")}
         </Button>
         <span className={styles.help}>{t("publishHelp", { name, target })}</span>
@@ -282,6 +312,43 @@ function NoOrigin({ repo, target }: { repo: string; target: string }) {
       ) : (
         <Notice onDismiss={() => add.reset()}>{add.error.message}</Notice>
       ))}
+    </>
+  );
+  return (
+    <div className={styles.origin}>
+      <p className={styles.blocked}>{t("noOrigin")}</p>
+      {recordHere ? (
+        <details className={styles.originFold}>
+          <summary>{t("publishFold")}</summary>
+          <div className={styles.origin}>{ways}</div>
+        </details>
+      ) : (
+        ways
+      )}
+      {asking && (
+        <ConfirmDialog title={t("publishTitle", { name })} action={t("publishAction")} busy={busy} onConfirm={() => add.mutate(undefined)} onClose={() => setAsking(false)}>
+          <dl className={styles.publishFacts}>
+            <div>
+              <dt>{t("publishAccount")}</dt>
+              <dd>{login ? `@${login}` : t("publishAccountCli")}</dd>
+            </div>
+            <div>
+              <dt>{t("publishRepo")}</dt>
+              <dd className={styles.mono}>{login ? `${login}/${name}` : name}</dd>
+            </div>
+            <div>
+              <dt>{t("publishVisibility")}</dt>
+              <dd>{t("publishPrivate")}</dd>
+            </div>
+            <div>
+              <dt>{t("publishPushes")}</dt>
+              <dd className={styles.mono}>{target}</dd>
+            </div>
+          </dl>
+          <p>{t("publishBody", { target })}</p>
+          {recordHere && <p>{t("publishRecordHere")}</p>}
+        </ConfirmDialog>
+      )}
     </div>
   );
 }
