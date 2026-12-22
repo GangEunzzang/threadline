@@ -15,6 +15,8 @@ struct HookAgent {
     config: fn(&Path) -> PathBuf,
     home: fn(&Path) -> PathBuf,
     events: &'static [&'static str],
+    /// Events hooked since the first release. Hooks without them still count as on, and are offered an update.
+    later: &'static [&'static str],
     /// Claude Code can run a hook without waiting for it.
     detached: bool,
 }
@@ -34,9 +36,10 @@ const AGENTS: &[HookAgent] = &[
         config: |h| claude_dir(h).join("settings.json"),
         home: claude_dir,
         events: &["UserPromptSubmit", "PostToolUse", "Notification", "Stop", "StopFailure", "SessionEnd"],
+        later: &["PermissionRequest"],
         detached: true,
     },
-    HookAgent { id: "codex", name: "Codex", config: |h| codex_dir(h).join("hooks.json"), home: codex_dir, events: &["UserPromptSubmit", "PostToolUse", "PermissionRequest", "Stop"], detached: false },
+    HookAgent { id: "codex", name: "Codex", config: |h| codex_dir(h).join("hooks.json"), home: codex_dir, events: &["UserPromptSubmit", "PostToolUse", "PermissionRequest", "Stop"], later: &[], detached: false },
 ];
 
 /// Inside a Threadline terminal the variable names the tool; elsewhere `bin` is called, which only reports for repositories that are collected.
@@ -70,14 +73,30 @@ pub fn status() -> AgentHooks {
 fn view(a: &HookAgent, home: &Path) -> AgentHook {
     let config = (a.config)(home);
     let bin = crate::cli::bundled();
-    let (installed, anywhere, error) = match read(&config) {
-        Ok(text) => match (installed(&text, a, None), installed(&text, a, bin.as_deref().map(Some))) {
-            (Ok(i), Ok(w)) => (i, w && bin.is_some(), None),
-            (Err(e), _) | (_, Err(e)) => (false, false, Some(unreadable(&config, &e))),
+    let text = read(&config);
+    let (installed, anywhere, outdated, error) = match &text {
+        Ok(text) => match (installed(text, a, a.events, None), installed(text, a, a.events, bin.as_deref().map(Some)), installed(text, a, a.later, None)) {
+            (Ok(i), Ok(w), Ok(all)) => (i, w && bin.is_some(), i && !all && bin.is_some(), None),
+            (Err(e), ..) | (_, Err(e), _) | (.., Err(e)) => (false, false, false, Some(unreadable(&config, &e))),
         },
-        Err(e) => (false, false, Some(e)),
+        Err(e) => (false, false, false, Some(e.clone())),
     };
-    AgentHook { agent: a.id.into(), name: a.name.into(), found: (a.home)(home).is_dir() || config.is_file(), installed, anywhere, config: config.to_string_lossy().into_owned(), error }
+    let untrusted = a.id == "codex" && error.is_none() && text.is_ok_and(|text| crate::codex_trust::untrusted(&(a.home)(home), &config, &text));
+    AgentHook { agent: a.id.into(), name: a.name.into(), found: (a.home)(home).is_dir() || config.is_file(), installed, anywhere, config: config.to_string_lossy().into_owned(), untrusted, outdated, error }
+}
+
+/// Tells Codex to trust Threadline's own hooks. Codex runs a hook only once its trust is on record, and asks about it only in its full-screen terminal.
+pub fn trust() -> Result<AgentHooks, String> {
+    let home = home().ok_or("HOME isn't set.")?;
+    crate::codex_trust::trust(&codex_dir(&home), &codex_dir(&home).join("hooks.json"))?;
+    Ok(status())
+}
+
+/// After the person agreed to hooks they were shown, which says Codex is told to trust them. A failure shows as hooks that wait for trust.
+pub(crate) fn trust_agreed(consent: Option<&str>) {
+    if consent.is_some() && home().is_some_and(|h| codex_dir(&h).join("hooks.json").is_file()) {
+        let _ = trust();
+    }
 }
 
 fn chosen(agents: Option<&[String]>) -> Result<Vec<&'static HookAgent>, String> {
@@ -118,6 +137,7 @@ pub fn asks(data_dir: &Path, agents: Option<&[String]>) -> Result<bool, String> 
 
 pub fn install(data_dir: &Path, agents: Option<&[String]>, consent: Option<&str>) -> Result<AgentHooks, String> {
     hook_consent::apply(data_dir, changes(agents)?, consent)?;
+    trust_agreed(consent);
     Ok(status())
 }
 
@@ -165,12 +185,17 @@ pub(crate) fn write(path: &Path, before: &str, after: &str) -> Result<(), String
     })
 }
 
+/// A hook command Threadline wrote: the status hooks or the session-start pointer.
+pub(crate) fn is_threadline(command: &str) -> bool {
+    command.contains(ENV) || command.contains(crate::context_hook::MARK) && command.contains("threadline")
+}
+
 fn is_ours(hook: &Value) -> bool {
     hook.get("command").and_then(Value::as_str).is_some_and(|c| c.contains(ENV))
 }
 
-/// Whether every event has one of Threadline's hooks; with `exact`, whether it is the one that calls that tool (or needs a Threadline terminal, for `Some(None)`).
-fn installed(text: &str, a: &HookAgent, exact: Option<Option<&Path>>) -> Result<bool, String> {
+/// Whether every one of `events` has one of Threadline's hooks; with `exact`, whether it is the one that calls that tool (or needs a Threadline terminal, for `Some(None)`).
+fn installed(text: &str, a: &HookAgent, events: &[&str], exact: Option<Option<&Path>>) -> Result<bool, String> {
     if text.trim().is_empty() {
         return Ok(false);
     }
@@ -180,7 +205,7 @@ fn installed(text: &str, a: &HookAgent, exact: Option<Option<&Path>>) -> Result<
         Some(want) => h.get("command").and_then(Value::as_str) == Some(want.as_str()),
         None => is_ours(h) && h.get("command").and_then(Value::as_str).is_some_and(|c| c.contains(&format!("agent-hook {}", a.id))),
     };
-    Ok(a.events.iter().all(|event| {
+    Ok(events.iter().all(|event| {
         top.get("hooks").and_then(|h| h.get(*event)).and_then(Value::as_array).is_some_and(|groups| groups.iter().any(|g| g.get("hooks").and_then(Value::as_array).is_some_and(|hs| hs.iter().any(&ours))))
     }))
 }
@@ -224,7 +249,8 @@ fn without_ours(groups: &[Box<RawValue>]) -> Result<Option<Vec<Node>>, String> {
 /// Puts this agent's hooks in, calling `bin`, or takes them out (`None`); every other key, event and hook keeps its text.
 fn set(text: &str, a: &HookAgent, bin: Option<&Path>) -> Result<String, String> {
     let on = bin.is_some();
-    if on && installed(text, a, Some(bin)).unwrap_or(false) {
+    let wanted = || a.events.iter().chain(a.later).copied();
+    if on && installed(text, a, &wanted().collect::<Vec<_>>(), Some(bin)).unwrap_or(false) {
         return Ok(text.to_string());
     }
     let top: Raw = if text.trim().is_empty() { Raw::new() } else { serde_json::from_str(text).map_err(|e| e.to_string())? };
@@ -242,13 +268,13 @@ fn set(text: &str, a: &HookAgent, bin: Option<&Path>) -> Result<String, String> 
                 changed = true;
                 kept
             }
-            None if on && a.events.contains(&event.as_str()) => groups.into_iter().map(Node::Raw).collect(),
+            None if on && wanted().any(|e| e == event) => groups.into_iter().map(Node::Raw).collect(),
             None => {
                 inner.insert(event, Node::Raw(raw));
                 continue;
             }
         };
-        if on && a.events.contains(&event.as_str()) {
+        if on && wanted().any(|e| e == event) {
             kept.push(Node::New(group(a, bin)));
             changed = true;
         }
@@ -257,8 +283,8 @@ fn set(text: &str, a: &HookAgent, bin: Option<&Path>) -> Result<String, String> 
         }
     }
     if on {
-        for event in a.events {
-            if !inner.contains_key(*event) {
+        for event in wanted() {
+            if !inner.contains_key(event) {
                 inner.insert(event.to_string(), Node::List(vec![Node::New(group(a, bin))]));
                 changed = true;
             }
@@ -312,7 +338,7 @@ mod tests {
     #[test]
     fn install_keeps_other_tools_hooks_and_is_idempotent() {
         let once = set(OTHERS, claude(), bin()).expect("installs");
-        assert!(installed(&once, claude(), None).expect("reads"));
+        assert!(installed(&once, claude(), claude().events, None).expect("reads"));
         assert!(once.contains("claude-hook.sh") && once.contains("my-guard"), "{once}");
         assert!(once.contains(r#"{ "matcher": "Bash", "hooks": [ { "type": "command", "command": "my-guard" } ] }"#), "untouched events keep their text: {once}");
         let v: Value = serde_json::from_str(&once).expect("json");
@@ -332,7 +358,7 @@ mod tests {
         assert_eq!(a, b, "{off}");
         assert!(!off.contains(ENV));
         assert_eq!(set(OTHERS, claude(), None).expect("nothing to remove"), OTHERS);
-        assert!(!installed(&off, claude(), None).expect("reads"));
+        assert!(!installed(&off, claude(), claude().events, None).expect("reads"));
     }
 
     #[test]
@@ -351,7 +377,7 @@ mod tests {
         assert!(v["hooks"]["Stop"][0]["hooks"][0].get("async").is_none());
         assert_eq!(set(&on, codex(), None).expect("removes"), "");
         let empty = "{\"hooks\": {}}\n";
-        assert!(installed(&set(empty, codex(), bin()).expect("installs"), codex(), None).expect("reads"));
+        assert!(installed(&set(empty, codex(), bin()).expect("installs"), codex(), codex().events, None).expect("reads"));
     }
 
     #[test]
@@ -372,14 +398,37 @@ mod tests {
     #[test]
     fn hooks_from_before_are_replaced_by_ones_that_reach_outside_sessions() {
         let old = set(OTHERS, claude(), bin()).expect("installs").replace(&command("claude_code", bin()).replace('"', "\\\""), &command("claude_code", None).replace('"', "\\\""));
-        assert!(installed(&old, claude(), None).expect("reads"), "still counts as on for Threadline's own terminals");
-        assert!(!installed(&old, claude(), Some(bin())).expect("reads"));
+        assert!(installed(&old, claude(), claude().events, None).expect("reads"), "still counts as on for Threadline's own terminals");
+        assert!(!installed(&old, claude(), claude().events, Some(bin())).expect("reads"));
         let new = set(&old, claude(), bin()).expect("upgrades");
-        assert!(installed(&new, claude(), Some(bin())).expect("reads"));
+        assert!(installed(&new, claude(), claude().events, Some(bin())).expect("reads"));
         let v: Value = serde_json::from_str(&new).expect("json");
         assert_eq!(v["hooks"]["Stop"].as_array().map(Vec::len), Some(2), "one of ours next to Orca's, not two");
         assert!(new.contains(&format!("${{{ENV}:-{BIN}}}")) && new.contains("claude-hook.sh"));
         assert_eq!(command("codex", Some(Path::new("/a\"b/threadline"))), command("codex", None), "a path the shell could misread isn't written");
+    }
+
+    #[test]
+    fn hooks_from_before_an_event_was_added_stay_on_and_get_it_on_the_next_install() {
+        let now = set("", claude(), bin()).expect("installs");
+        let mut v: Value = serde_json::from_str(&now).expect("json");
+        assert!(v["hooks"]["PermissionRequest"][0]["hooks"][0]["command"].as_str().is_some_and(|c| c.contains("agent-hook claude_code")), "asked for permission is known as soon as Claude Code asks");
+        v["hooks"].as_object_mut().expect("hooks").remove("PermissionRequest");
+        let old = serde_json::to_string_pretty(&v).expect("json");
+        assert!(installed(&old, claude(), claude().events, Some(bin())).expect("reads"), "the hooks of an older Threadline still work");
+        assert!(!installed(&old, claude(), claude().later, None).expect("reads"), "and are known to miss one");
+        let new = set(&old, claude(), bin()).expect("updates");
+        let v: Value = serde_json::from_str(&new).expect("json");
+        assert_eq!(v["hooks"]["PermissionRequest"].as_array().map(Vec::len), Some(1));
+        assert_eq!(v["hooks"]["Stop"].as_array().map(Vec::len), Some(1), "the ones already there aren't doubled");
+        assert_eq!(set(&new, claude(), bin()).expect("again"), new);
+    }
+
+    #[test]
+    fn threadlines_own_commands_are_told_from_others() {
+        assert!(is_threadline(&command("codex", bin())) && is_threadline(&command("codex", None)));
+        assert!(is_threadline("[ ! -x '/a/threadline' ] || THREADLINE_DATA_DIR='/d' '/a/threadline' context-hook codex 2>/dev/null || true"));
+        assert!(!is_threadline("echo mine") && !is_threadline("/bin/sh \"$HOME/.orca/agent-hooks/codex-hook.sh\""));
     }
 
     /// Events no recording under `crates/tl-testkit/transcripts` holds yet; take one out when a recording gets it.
@@ -396,7 +445,7 @@ mod tests {
                     sent.extend(hooks.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter_map(|v| v["hook_event_name"].as_str().map(str::to_string)));
                 }
             }
-            for event in a.events {
+            for event in a.events.iter().chain(a.later) {
                 let waived = UNRECORDED.contains(&(a.id, event));
                 assert!(sent.contains(*event) || waived, "{} never sent `{event}` in any recording: a renamed event would leave the terminal status stuck", a.name);
                 assert!(!(sent.contains(*event) && waived), "{} `{event}` is recorded now; take it off UNRECORDED", a.name);

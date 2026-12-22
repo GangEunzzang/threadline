@@ -3653,15 +3653,30 @@
                 "Open a feature's Terminal with ~/.claude present",
                 "Turn on (the offer above the tabs)",
                 "New terminal",
-                "Run a stand-in agent that fires its hooks: a prompt, then a permission request",
+                "Run a stand-in agent that fires its hooks: a prompt, a permission request, then the notification Claude Code sends seconds after it",
                 "Split right: the status shows on the agent's pane only, then close the new pane",
                 "All work",
                 "Dark mode",
                 "Run the stand-in's Stop hook",
                 "Settings → Agent hooks → Remove"
               ],
-              "pass_when": "settings.json keeps the other tool's hook; the tab says Waiting for you, then Done; in a split the status sits on the pane the agent runs in; All work shows the permission request and the sidebar says 1 waiting in terminals; Remove leaves settings.json as it was",
+              "pass_when": "settings.json keeps the other tool's hook; the tab says Waiting for you as soon as the agent asks and the notification that follows is not a second call, then Done; in a split the status sits on the pane the agent runs in; All work shows the permission request and the sidebar says 1 waiting in terminals; Remove leaves settings.json as it was",
               "watch_out": "Hooks reach the service only from panes Threadline opened (THREADLINE_PANE); the stand-in reads hooks from CLAUDE_CONFIG_DIR, which the harness points into its temp home",
+              "command": "node apps/desktop/e2e/run.mjs terminal"
+            },
+            {
+              "name": "Codex runs the hooks once you trust them in one click",
+              "steps": [
+                "~/.codex with another tool's hook and Threadline's hooks, and no trust on record in config.toml",
+                "Open a feature's Terminal: the card above the tabs",
+                "Trust in Codex",
+                "Settings → Agent hooks, dark, with the trust record gone again",
+                "Trust in Codex while Codex doesn't take it, then again",
+                "Remove, then Turn on: the dialog says Codex is asked to trust the hooks",
+                "Korean"
+              ],
+              "pass_when": "The card shows instead of an On badge; one click has Codex record Threadline's four hooks as trusted and never the other tool's; hooks.json is byte for byte the same; a Codex that doesn't take it leaves the card with what to do in Codex itself; agreeing to new hooks trusts them in the same step",
+              "watch_out": "Trust lives in Codex's config.toml under hooks.state, keyed by file, event and position, with a hash only Codex computes; Threadline asks `codex app-server` (hooks/list, config/batchWrite) and asks again only when hooks.json or config.toml changes",
               "command": "node apps/desktop/e2e/run.mjs terminal"
             },
             {

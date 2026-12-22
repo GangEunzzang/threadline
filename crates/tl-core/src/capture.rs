@@ -415,6 +415,9 @@ pub struct CaptureAgent {
     /// The agent is on this Mac.
     pub found: bool,
     pub ready: bool,
+    /// Its hook is in, but the agent won't run it until it is told to trust it.
+    #[serde(default)]
+    pub untrusted: bool,
 }
 
 /// Capture for one repository as Settings shows it.

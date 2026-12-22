@@ -30,8 +30,13 @@ export function rollUp(list: TermAgentStatus[] | undefined): RollUp {
   return out;
 }
 
-/** Agents found on this Mac whose hooks aren't in yet; empty when there's nothing to offer. */
+/** Agents found on this Mac whose hooks aren't in yet, or miss one added since; empty when there's nothing to offer. */
 export function missingHooks(v: AgentHooks | undefined): string[] {
   if (!v?.ready) return [];
-  return v.agents.filter((a) => a.found && !a.installed && !a.error).map((a) => a.name);
+  return v.agents.filter((a) => a.found && (!a.installed || a.outdated) && !a.error).map((a) => a.name);
+}
+
+/** Agents that have Threadline's hooks but won't run them until they're told to trust them. */
+export function untrustedHooks(v: AgentHooks | undefined): string[] {
+  return (v?.agents ?? []).filter((a) => a.untrusted && !a.error).map((a) => a.name);
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentHooks, TermAgentStatus } from "@threadline/api-client";
-import { callsYou, missingHooks, mostUrgent, ofFeature, replace, rollUp } from "./model";
+import { callsYou, missingHooks, untrustedHooks, mostUrgent, ofFeature, replace, rollUp } from "./model";
 
 const s = (pane: string, state: TermAgentStatus["state"], extra: Partial<TermAgentStatus> = {}): TermAgentStatus => ({
   pane,
@@ -38,11 +38,26 @@ describe("terminal agents", () => {
     const v: AgentHooks = {
       ready: true,
       agents: [
-        { agent: "claude_code", name: "Claude Code", found: true, installed: false, anywhere: false, config: "" },
-        { agent: "codex", name: "Codex", found: false, installed: false, anywhere: false, config: "" },
+        { agent: "claude_code", name: "Claude Code", found: true, installed: false, anywhere: false, untrusted: false, outdated: false, config: "" },
+        { agent: "codex", name: "Codex", found: false, installed: false, anywhere: false, untrusted: false, outdated: false, config: "" },
       ],
     };
     expect(missingHooks(v)).toEqual(["Claude Code"]);
     expect(missingHooks({ ...v, ready: false })).toEqual([]);
+  });
+
+  it("offers an update for hooks that miss a newer one, and a trust step for hooks the agent won't run", () => {
+    const on = { found: true, installed: true, anywhere: true, config: "" };
+    const v: AgentHooks = {
+      ready: true,
+      agents: [
+        { agent: "claude_code", name: "Claude Code", ...on, untrusted: false, outdated: true },
+        { agent: "codex", name: "Codex", ...on, untrusted: true, outdated: false },
+      ],
+    };
+    expect(missingHooks(v)).toEqual(["Claude Code"]);
+    expect(untrustedHooks(v)).toEqual(["Codex"]);
+    expect(untrustedHooks({ ...v, agents: v.agents.map((a) => ({ ...a, untrusted: false })) })).toEqual([]);
+    expect(untrustedHooks(undefined)).toEqual([]);
   });
 });

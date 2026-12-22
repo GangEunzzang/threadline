@@ -10,7 +10,7 @@ use tl_core::t;
 /// The file `threadline context-hook` reads to learn which repositories asked for the pointer, without waking the service.
 pub const LIST: &str = "context-hook.json";
 const EVENT: &str = "SessionStart";
-const MARK: &str = " context-hook ";
+pub(crate) const MARK: &str = " context-hook ";
 
 struct Target {
     id: &'static str,
@@ -158,7 +158,7 @@ pub fn status(data_dir: &Path, repo: &str) -> ContextHook {
                     (Ok(_), None) => (false, None),
                     (Err(e), _) => (false, Some(e)),
                 };
-                AgentHook { agent: a.id.into(), name: a.name.into(), found: (a.home)(&home).is_dir() || config.is_file(), installed, anywhere: true, config: config.to_string_lossy().into_owned(), error }
+                AgentHook { agent: a.id.into(), name: a.name.into(), found: (a.home)(&home).is_dir() || config.is_file(), installed, anywhere: true, config: config.to_string_lossy().into_owned(), untrusted: false, outdated: false, error }
             })
             .collect(),
         None => Vec::new(),
@@ -206,6 +206,7 @@ pub fn set(data_dir: &Path, repo: &str, on: bool, consent: Option<&str>) -> Resu
     let repos = with(data_dir, repo, on);
     hook_consent::apply(data_dir, changes(data_dir, &repos)?, consent)?;
     save(data_dir, &repos)?;
+    crate::agent_hooks::trust_agreed(consent);
     Ok(status(data_dir, repo))
 }
 

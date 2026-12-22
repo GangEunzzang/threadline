@@ -68,7 +68,7 @@ impl Repos {
 
     pub fn capture_view(&self, repo: &str) -> Result<CaptureView, String> {
         let hooks = crate::agent_hooks::status();
-        let agents = hooks.agents.into_iter().map(|a| CaptureAgent { agent: a.agent, name: a.name, found: a.found, ready: a.anywhere }).collect();
+        let agents = hooks.agents.into_iter().map(|a| CaptureAgent { agent: a.agent, name: a.name, found: a.found, ready: a.anywhere && !a.untrusted, untrusted: a.anywhere && a.untrusted }).collect();
         Ok(self.get(repo)?.capture_view(agents))
     }
 

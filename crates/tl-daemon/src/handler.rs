@@ -966,6 +966,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::AgentHooksStatus => json(crate::agent_hooks::status()),
         Request::AgentHooksPlan { agents } => json(crate::agent_hooks::plan(&repos.data_dir, agents.as_deref())?),
         Request::AgentHooksInstall { agents, consent } => json(crate::agent_hooks::install(&repos.data_dir, agents.as_deref(), consent.as_deref())?),
+        Request::AgentHooksTrust => json(crate::agent_hooks::trust()?),
         Request::AgentHooksUninstall { agents } => json(crate::agent_hooks::uninstall(agents.as_deref())?),
     }
 }
