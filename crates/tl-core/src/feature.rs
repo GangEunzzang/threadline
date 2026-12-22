@@ -340,6 +340,8 @@ pub struct FeatureView {
     pub questions: Vec<QuestionView>,
     pub queued: Vec<QueuedMessage>,
     pub context: Option<crate::model::ContextView>,
+    /// Claude's prompt cache after the latest run; sending before it lapses reuses it.
+    pub prompt_cache: Option<crate::model::PromptCacheView>,
     pub reviewing: bool,
     pub progress: Option<CriteriaView>,
     pub design: Option<DesignView>,
@@ -406,6 +408,8 @@ impl FeatureView {
         let mut questions: Vec<QuestionView> = Vec::new();
         let mut queued: Vec<QueuedMessage> = Vec::new();
         let mut context: Option<crate::model::ContextView> = None;
+        let mut prompt_cache: Option<crate::model::PromptCacheView> = None;
+        let mut cache_ttl: Option<u32> = None;
         let mut progress: Option<CriteriaView> = None;
         let mut worktree_kept = false;
         let mut issue = None;
@@ -484,6 +488,14 @@ impl FeatureView {
                     if let Some(r) = last_run.as_mut() {
                         r.model = Some(model.clone());
                     }
+                }
+                EventKind::PromptCacheTtl { ttl_s, .. } => cache_ttl = Some(*ttl_s),
+                EventKind::SessionCleared => prompt_cache = None,
+                EventKind::AgentUsage { .. } => {
+                    prompt_cache = last_run
+                        .as_ref()
+                        .filter(|r| r.agent == "claude_code")
+                        .map(|_| crate::model::PromptCacheView { at_ms: e.at_ms, ttl_s: cache_ttl.unwrap_or(crate::model::PROMPT_CACHE_TTL_S) });
                 }
                 EventKind::AgentContext { used, window, model, .. } => {
                     let same_model = context.as_ref().is_some_and(|c| c.model == *model);
@@ -872,7 +884,6 @@ impl FeatureView {
                 }
                 EventKind::AgentText { .. }
                 | EventKind::AgentTool { .. }
-                | EventKind::AgentUsage { .. }
                 | EventKind::SpecSuggestions { .. }
                 | EventKind::Released { .. }
                 | EventKind::DocsDraftStarted { .. }
@@ -898,7 +909,6 @@ impl FeatureView {
                 | EventKind::Forked { .. }
                 | EventKind::ForkedFrom { .. }
                 | EventKind::SessionAdopted { .. }
-                | EventKind::SessionCleared
                 | EventKind::Compacted { .. }
                 | EventKind::TaskStarted { .. }
                 | EventKind::TaskStep { .. }
@@ -938,6 +948,7 @@ impl FeatureView {
             .find(|s| !matches!(s.status, StageStatus::Done | StageStatus::Skipped))
             .map(|s| s.note.clone())
             .unwrap_or_default();
+        let prompt_cache = prompt_cache.filter(|_| last_run.as_ref().is_some_and(|r| r.agent == "claude_code"));
 
         Some(Self {
             id: id.clone(),
@@ -959,6 +970,7 @@ impl FeatureView {
             questions,
             queued,
             context,
+            prompt_cache,
             progress,
             design,
             checks,

@@ -37,6 +37,9 @@ Feature IDs point to [features.md](features.md).
 | Checks of every open pull request on its row, with the failing job's log cut down and sent to the session | SH-10 |
 | GitHub: start a feature from an issue, link PRs and checks | INT-1 |
 | Run the same task on several agents or models in their own worktrees, compare them side by side and keep the best | BD-11 (covered) |
+| Hibernate idle agents and wake them for the next message | APP-23 (covered; agent terminals and previews sleep after 15 min, 30 min or 1 h and resume their session when opened or sent text) |
+| A prompt-cache countdown on a Claude session, so you send before it lapses | APP-33 (covered) |
+| Memory diagnostics: Threadline's own processes, terminals and agents with their memory, and a report to copy | APP-34 (covered) |
 | Hand a session to another agent (or a fresh one) in the same worktree with a written handoff note, also when an agent hits its limit | BD-12 (covered) |
 
 ## Take for operations before the first public release
@@ -58,7 +61,6 @@ Feature IDs point to [features.md](features.md).
 - Linear and Jira issues (INT-2).
 - Multiple accounts per agent, with one-click switching.
 - One shared MCP server list for every agent.
-- Hibernating idle agents.
 - Agents keep running in a background process while the app is closed.
 - Design Mode in the preview (WK-4).
 - SSH and remote machines.

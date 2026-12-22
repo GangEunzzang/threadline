@@ -39,6 +39,8 @@ function seedRun(repo, { id, at, passed, videos }) {
   return dir;
 }
 
+export const macOnly = ["Memory on This Mac with a report to copy"];
+
 export default {
   "Usage per repository and week": async (t) => {
     await t.step("Two repositories: three runs in the pocket app, none in the shop", async () => {
@@ -390,6 +392,44 @@ export default {
       const h = section(t, "알림 받을 때");
       await h.scrollIntoViewIfNeeded();
       await t.see(h);
+    });
+  },
+  "Memory on This Mac with a report to copy": async (t) => {
+    const region = () => t.page.getByRole("region", { name: "Memory" });
+    await t.step("A pocket feature with a terminal open", async () => {
+      await t.open(t.fixture("pocket"));
+      const f = await t.feature("Show the balance on the home screen");
+      await t.goFeature(f.id);
+      await t.tap(t.page.getByRole("button", { name: "Terminal", exact: true }));
+      const newShell = t.page.getByRole("button", { name: "New terminal", exact: true });
+      await newShell.or(t.page.locator(".xterm")).first().waitFor();
+      if (await newShell.count()) await t.tap(newShell.first());
+      await t.see(t.page.locator(".xterm"));
+    });
+    await t.step("Settings → This Mac → Memory", async () => {
+      await t.nav("Settings");
+      await region().scrollIntoViewIfNeeded();
+      await t.see(region().getByText("Background service"));
+      await t.see(t.page.getByText(/^Threadline uses \d+(\.\d)? (KB|MB|GB) in all/));
+      await t.until(async () => (await region().getByText("Terminal", { exact: true }).count()) > 0, { what: "the terminal to be measured", timeout: 40_000 });
+      await t.see(region().getByText("No agent is running."));
+    });
+    await t.step("Copy report", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Copy report" }));
+      await t.see(t.page.getByRole("button", { name: "Copied" }));
+      const report = await t.page.evaluate(() => window.__tl.copied);
+      for (const want of ["Threadline memory report", "Threadline in all:", "Background service (threadline-daemon", "Terminals\n", "Terminal · FEAT-1"]) if (!report?.includes(want)) throw new Error(`the report has no "${want}":\n${report}`);
+      if (report.includes("Show the balance") || report.includes(t.repo)) throw new Error(`the report names the feature or the folder:\n${report}`);
+    });
+    await t.step("Put idle agents to sleep after 15 minutes", async () => {
+      const group = t.page.getByRole("radiogroup", { name: "Put idle agents to sleep" });
+      await t.tap(group.getByRole("radio", { name: "15 min" }));
+      await t.until(async () => (await t.rpc("machine.get")).prefs.sleep_after_min === 15, { what: "the setting to save" });
+    });
+    await t.step("Memory in dark", async () => {
+      await t.theme("dark");
+      await region().scrollIntoViewIfNeeded();
+      await t.see(region().getByText("Background service"));
     });
   },
 

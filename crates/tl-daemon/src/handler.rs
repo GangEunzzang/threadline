@@ -513,6 +513,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ResourcesGet { full } => json(repos.monitor.view(repos, full.unwrap_or(false))),
         Request::ResourcesStop { repo, id } => json(repos.get(&repo)?.stop_resource(&id).map_err(e)?),
         Request::ResourcesWake { repo, id } => json(repos.get(&repo)?.wake(&id).map_err(e)?),
+        Request::MemoryGet => json(repos.monitor.memory(repos)),
         Request::ResourcesSleepIdle => json(repos.apps().iter().map(|a| a.sleep_idle(60_000)).sum::<usize>()),
         Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
         Request::CrashDelete { id } => json(crate::crashes::delete(&repos.data_dir, &id)?),

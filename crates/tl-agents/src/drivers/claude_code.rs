@@ -226,6 +226,19 @@ fn model_args(choice: &ModelChoice) -> Vec<String> {
     args
 }
 
+/// One hour when the run wrote to the hour-long cache, five minutes when it wrote only to the short one.
+fn cache_ttl(usage: &Value) -> Option<u32> {
+    let c = usage.get("cache_creation")?;
+    let n = |k: &str| c.get(k).and_then(Value::as_u64).unwrap_or(0);
+    if n("ephemeral_1h_input_tokens") > 0 {
+        Some(3600)
+    } else if n("ephemeral_5m_input_tokens") > 0 {
+        Some(300)
+    } else {
+        None
+    }
+}
+
 /// Context use from the main conversation's replies; subagents keep their own context.
 #[derive(Default)]
 struct Context {
@@ -457,6 +470,9 @@ pub fn parse_line(line: &str) -> Vec<AgentEvent> {
             if let Some(u) = v.get("usage").filter(|u| u.is_object()) {
                 let n = |k: &str| u.get(k).and_then(Value::as_u64).unwrap_or(0);
                 let cached = n("cache_read_input_tokens");
+                if let Some(ttl) = cache_ttl(u) {
+                    events.push(AgentEvent::CacheTtl(ttl));
+                }
                 events.push(AgentEvent::Usage(TokenUsage { input_tokens: n("input_tokens") + n("cache_creation_input_tokens") + cached, cached_input_tokens: cached, output_tokens: n("output_tokens") }));
             }
             events.push(AgentEvent::Finished {
@@ -931,6 +947,10 @@ mod tests {
         assert!(matches!(parse_line(result)[0], AgentEvent::Finished { ok: true, duration_ms: 1200, .. }));
         let used = r#"{"type":"result","is_error":false,"result":"ok","usage":{"input_tokens":10,"cache_creation_input_tokens":200,"cache_read_input_tokens":3000,"output_tokens":45}}"#;
         assert_eq!(parse_line(used)[0], AgentEvent::Usage(TokenUsage { input_tokens: 3210, cached_input_tokens: 3000, output_tokens: 45 }));
+        let hour = r#"{"type":"result","is_error":false,"result":"ok","usage":{"input_tokens":1,"cache_creation_input_tokens":900,"cache_read_input_tokens":0,"output_tokens":2,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":900}}}"#;
+        assert_eq!(parse_line(hour)[0], AgentEvent::CacheTtl(3600));
+        let short = r#"{"type":"result","is_error":false,"result":"ok","usage":{"input_tokens":1,"cache_creation":{"ephemeral_5m_input_tokens":40,"ephemeral_1h_input_tokens":0}}}"#;
+        assert_eq!(parse_line(short)[0], AgentEvent::CacheTtl(300));
         assert!(parse_line("not json").is_empty());
         let plan = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"TodoWrite","input":{"todos":[{"content":"Add delete button","status":"completed"},{"content":"Update count","status":"in_progress"},{"content":"Test it","status":"pending"}]}}]}}"#;
         assert_eq!(parse_line(plan), vec![AgentEvent::Tool { name: "TodoWrite".into(), target: "[x] Add delete button\n[~] Update count\n[ ] Test it".into() }]);

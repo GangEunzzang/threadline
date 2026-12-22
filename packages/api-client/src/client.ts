@@ -145,6 +145,7 @@ import type { CommitStatus } from "./generated/CommitStatus";
 import type { FileChange } from "./generated/FileChange";
 import type { ReviewPoint } from "./generated/ReviewPoint";
 import type { ResourcesView } from "./generated/ResourcesView";
+import type { MemoryView } from "./generated/MemoryView";
 
 export type Results = {
   "daemon.info": DaemonInfo;
@@ -521,6 +522,7 @@ export type Results = {
   "resources.stop": null;
   "resources.wake": null;
   "resources.sleep_idle": number;
+  "memory.get": MemoryView;
   "session.rewind_preview": RewindPreview;
   "session.rewind": FeatureView;
   "session.undo_rewind": FeatureView;

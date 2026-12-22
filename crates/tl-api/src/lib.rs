@@ -1165,6 +1165,9 @@ pub enum Request {
     /// Puts every preview and agent terminal idle for a minute or more to sleep now.
     #[serde(rename = "resources.sleep_idle")]
     ResourcesSleepIdle,
+    /// Threadline's own programs and what it runs, with their memory and a text report (Settings → This Mac → Memory).
+    #[serde(rename = "memory.get")]
+    MemoryGet,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

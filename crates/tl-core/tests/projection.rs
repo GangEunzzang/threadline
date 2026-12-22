@@ -231,3 +231,22 @@ fn a_new_agent_session_starts_an_empty_context() {
     let f = FeatureView::project(&FeatureId::from_number(1), &events).expect("projects");
     assert!(f.last_run.and_then(|r| r.model).is_some_and(|m| m.fast));
 }
+
+#[test]
+fn claude_runs_leave_a_prompt_cache_that_starts_at_the_last_request() {
+    let run = RunId::new(&FeatureId::from_number(1), 3);
+    let usage = |seq| ev(seq, EventKind::AgentUsage { run_id: run.clone(), input_tokens: 100, cached_input_tokens: 90, output_tokens: 5 });
+    let mut events = built(&[("a.rs", 1)]);
+    events.push(usage(6));
+    let f = project(&events);
+    assert_eq!(f.prompt_cache, Some(tl_core::model::PromptCacheView { at_ms: 6000, ttl_s: 300 }));
+    events.push(ev(7, EventKind::PromptCacheTtl { run_id: run.clone(), ttl_s: 3600 }));
+    events.push(usage(8));
+    assert_eq!(project(&events).prompt_cache, Some(tl_core::model::PromptCacheView { at_ms: 8000, ttl_s: 3600 }));
+    events.push(ev(9, EventKind::SessionCleared));
+    assert_eq!(project(&events).prompt_cache, None, "a fresh session has nothing cached");
+    let codex = RunId::new(&FeatureId::from_number(1), 10);
+    events.push(ev(10, EventKind::RunStarted { run_id: codex.clone(), agent: "codex".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into(), purpose: RunPurpose::Build }));
+    events.push(ev(11, EventKind::AgentUsage { run_id: codex, input_tokens: 1, cached_input_tokens: 0, output_tokens: 1 }));
+    assert_eq!(project(&events).prompt_cache, None, "only Claude's cache is timed");
+}
