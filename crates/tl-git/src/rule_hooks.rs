@@ -87,7 +87,8 @@ fn abs(repo: &Path, p: &str) -> PathBuf {
 
 /// Where the hooks Threadline edits live, and which tool owns them.
 pub fn hooks_dir(repo: &Path) -> (PathBuf, HookManager) {
-    let custom = git(repo, &["config", "--get", "core.hooksPath"]).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let own = common_dir(repo).map(|c| c.join("hooks"));
+    let custom = git(repo, &["config", "--get", "core.hooksPath"]).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).filter(|c| Some(abs(repo, c)) != own);
     if let Some(c) = custom {
         let dir = abs(repo, &c);
         let parts: Vec<String> = dir.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
@@ -257,6 +258,8 @@ mod tests {
         run(&["init", "-q", "-b", "main"]);
         run(&["config", "user.email", "e2e@threadline.invalid"]);
         run(&["config", "user.name", "Threadline"]);
+        let hooks = dir.join(".git").join("hooks");
+        run(&["config", "core.hooksPath", &hooks.to_string_lossy()]);
         dir
     }
 
