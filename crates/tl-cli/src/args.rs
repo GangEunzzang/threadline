@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 const VALUED: &[&str] = &[
     "options", "duration", "seconds", "hold", "budget", "idle", "repo", "from", "parent", "agent", "prompt", "title", "until", "timeout", "command", "lines", "text", "after", "input-from", "map", "agents", "keep", "to", "note",
-    "note-file", "feature", "selector", "gone", "url", "method", "find", "offset",
+    "note-file", "feature", "selector", "gone", "url", "method", "find", "offset", "name", "width", "height", "dpr", "ua", "color-scheme", "reduced-motion", "x", "y", "dx", "dy",
 ];
 
 #[derive(Debug, Default)]

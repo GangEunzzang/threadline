@@ -12,6 +12,8 @@ import { Canvas } from "./Canvas";
 import { Compare } from "./Compare";
 import { DesignEditor } from "./editor";
 import { References } from "./References";
+import { useDesignSets, usePickSet } from "./sets/api";
+import sets from "./sets/Sets.module.css";
 import styles from "./Design.module.css";
 import { DesignFrame } from "./DesignFrame";
 
@@ -21,6 +23,7 @@ const text: Dict<
   | "noDesigns" | "approveSpecFirst" | "skipped" | "rounds"
   | "isApproved" | "buildFollows" | "tellAgent" | "allOptions" | "approveThis" | "ownDesign" | "askedFor" | "saved" | "committed" | "notCommitted" | "tip"
   | "designAgain" | "designAgainHint" | "uiKit" | "rules" | "board" | "canvas" | "view" | "wider" | "narrower" | "edit" | "editTitle" | "notInCode" | "notInCodeOne" | "reviewEdits"
+  | "designSet" | "designSetHint" | "drawnWith" | "nextRoundSet"
 > = {
   en: {
     stepRead: "Read design system",
@@ -70,6 +73,10 @@ const text: Dict<
     notInCode: "{n} hand edits are not in code yet.",
     notInCodeOne: "{n} hand edit is not in code yet.",
     reviewEdits: "Review and send",
+    designSet: "Design set",
+    designSetHint: "The design system the options are drawn with. A feature starts with the set of the app folder it works in, or the repository's default.",
+    drawnWith: "Drawn with {name}.",
+    nextRoundSet: "Design set for the next round",
   },
   ko: {
     stepRead: "디자인 시스템 읽기",
@@ -119,6 +126,10 @@ const text: Dict<
     notInCode: "직접 고친 {n}개가 아직 코드에 없어요.",
     notInCodeOne: "직접 고친 {n}개가 아직 코드에 없어요.",
     reviewEdits: "확인하고 보내기",
+    designSet: "디자인 세트",
+    designSetHint: "시안을 그릴 디자인 시스템. 기능이 고치는 앱 폴더의 세트, 없으면 저장소 기본 세트로 시작해요.",
+    drawnWith: "{name} 세트로 그림.",
+    nextRoundSet: "다음 회차의 디자인 세트",
   },
 };
 
@@ -157,6 +168,9 @@ function Start({ repo, feature }: { repo: string; feature: FeatureView }) {
   const importDesign = useImportDesign(repo, feature.id);
   const setup = useQuery({ queryKey: keys.setup(repo), queryFn: () => call("repo.setup", { repo }), staleTime: 60_000 });
   const tokens = setup.data?.design.tokens ?? [];
+  const designSets = useDesignSets(repo, feature.id);
+  const pickSet = usePickSet(repo, feature.id);
+  const set = designSets.data?.for_feature ?? undefined;
   return (
     <div className={styles.start}>
       <h2 className={styles.startTitle}>{t("startTitle")}</h2>
@@ -202,9 +216,21 @@ function Start({ repo, feature }: { repo: string; feature: FeatureView }) {
         onChange={(e) => setBrief(e.target.value)}
         placeholder={t("briefPlaceholder")}
       />
+      {(designSets.data?.sets.length ?? 0) > 1 && (
+        <span className={sets.selectLabel} title={t("designSetHint")}>
+          <span aria-hidden>{t("designSet")}</span>
+          <select className={sets.select} aria-label={t("designSet")} value={set ?? ""} disabled={pickSet.isPending} onChange={(e) => pickSet.mutate(e.target.value)}>
+            {designSets.data?.sets.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </span>
+      )}
       <References repo={repo} feature={feature} value={references} onChange={setReferences} />
       <div className={styles.startActions}>
-        <Button kind="primary" icon={<Icon name="agents" size={14} />} disabled={start.isPending} onClick={() => start.mutate({ brief, references })}>
+        <Button kind="primary" icon={<Icon name="agents" size={14} />} disabled={start.isPending || pickSet.isPending} onClick={() => start.mutate({ brief, references, set })}>
           {t("draft3")}
         </Button>
         <Button disabled={importDesign.isPending} onClick={() => importDesign.mutate(undefined)}>
@@ -230,6 +256,9 @@ export function DesignPanel({ repo, feature, wide, onWide, onEditing }: { repo: 
   const [view, setView] = useState<"board" | "canvas">("board");
   const [editing, setEditing] = useState<Editing | null>(null);
   const [assembling, setAssembling] = useState(false);
+  const designSets = useDesignSets(repo, feature.id);
+  const pickSet = usePickSet(repo, feature.id);
+  const setName = (id: string | null | undefined) => designSets.data?.sets.find((s) => s.id === id)?.name;
   const wasWide = useRef(false);
   useEffect(() => () => onEditing?.(false), []); // eslint-disable-line react-hooks/exhaustive-deps -- tells the screen once, when the panel goes away
   const edit = (round: number, v: DesignVariant, replay = false) => {
@@ -316,6 +345,15 @@ export function DesignPanel({ repo, feature, wide, onWide, onEditing }: { repo: 
             {wide ? t("narrower") : t("wider")}
           </Button>
         )}
+        {!locked && (designSets.data?.sets.length ?? 0) > 1 && (
+          <select className={sets.select} aria-label={t("nextRoundSet")} title={t("nextRoundSet")} value={designSets.data?.for_feature ?? ""} disabled={pickSet.isPending || !!current?.running} onChange={(e) => pickSet.mutate(e.target.value)}>
+            {designSets.data?.sets.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        )}
         {rounds.length > 1 && (
           <span className={styles.versions} role="group" aria-label={t("rounds")}>
             {rounds.map((r) => (
@@ -386,7 +424,12 @@ export function DesignPanel({ repo, feature, wide, onWide, onEditing }: { repo: 
           )
         ))
       )}
-      {current?.brief && !open && <p className={styles.brief2}>{current.brief.startsWith("Imported ") ? t("ownDesign") : t("askedFor", { brief: current.brief })}</p>}
+      {current && !open && (current.brief || ((designSets.data?.sets.length ?? 0) > 1 && setName(current.set))) && (
+        <p className={styles.brief2}>
+          {current.brief ? (current.brief.startsWith("Imported ") ? t("ownDesign") : t("askedFor", { brief: current.brief })) : ""}
+          {(designSets.data?.sets.length ?? 0) > 1 && setName(current.set) ? ` ${t("drawnWith", { name: setName(current.set)! })}` : ""}
+        </p>
+      )}
       {(approve.error ?? skip.error) && <Notice onDismiss={() => (approve.reset(), skip.reset())}>{(approve.error ?? skip.error)?.message ?? ""}</Notice>}
 
       <footer className={styles.footer}>

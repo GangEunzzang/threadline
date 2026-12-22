@@ -29,13 +29,15 @@ impl App {
             .and_then(|d| d.rounds.iter().rev().find(|r| !r.variants.is_empty()))
             .map(|r| round_dir(&screen, r.round));
         let brief = brief.trim().to_string();
-        let sent = self.record(id, EventKind::DesignRequested { round, screen, brief: brief.clone() })?;
+        let sets = self.design_sets(None);
+        let set = options.design_set.clone().filter(|s| sets.sets.iter().any(|x| x.id == *s)).unwrap_or_else(|| self.design_set_of(&feature, &sets));
+        let sent = self.record(id, EventKind::DesignRequested { round, screen, brief: brief.clone(), set: Some(set.clone()) })?;
         if !brief.is_empty() {
             self.record(id, EventKind::MessageSent { text: brief.clone() })?;
         }
         let mut options = options;
-        let (sources, live) = self.design_context(&feature, &mut options);
-        let text = prompt::design(&feature, &dir, previous.as_deref(), &brief, &sources, &options.attachments, live);
+        let (sources, live, drawn_with) = self.design_context(&feature, &mut options, &set);
+        let text = prompt::design(&feature, &dir, previous.as_deref(), &brief, &sources, &options.attachments, live, drawn_with.as_ref());
         let job = DesignJob::Round { round, dir };
         self.follow_build(id, &feature, &job);
         self.launch(id, &feature, sent.seq, text, RunPurpose::Design, Some(job), &options).inspect_err(|_| {
@@ -50,9 +52,20 @@ impl App {
         }
     }
 
-    pub(crate) fn design_context(&self, feature: &FeatureView, options: &mut SendOptions) -> (tl_core::DesignSources, bool) {
+    /// What the agent reads before it draws: the token files of the design set in use, the rule documents, and the set itself in words.
+    pub(crate) fn design_context(&self, feature: &FeatureView, options: &mut SendOptions, set: &str) -> (tl_core::DesignSources, bool, Option<prompt::DrawnWith>) {
         let worktree_hint = feature.last_run.as_ref().map(|r| r.worktree.clone());
-        let mut sources = self.inner.ports.project.design_sources(worktree_hint.as_deref().map(Path::new).unwrap_or(&self.inner.repo), &self.scan_scope());
+        let scope = self.scan_scope();
+        let mut sources = self.inner.ports.project.design_sources(worktree_hint.as_deref().map(Path::new).unwrap_or(&self.inner.repo), &scope);
+        let sets = self.design_sets(None);
+        let drawn_with = sets.sets.iter().find(|s| s.id == set).filter(|s| s.tokens > 0 || sets.sets.len() > 1).map(|info| {
+            let files = self.inner.ports.systems.token_files(&self.inner.repo, &scope, set);
+            if set != sets.default || !files.is_empty() {
+                sources.tokens = files;
+            }
+            let notes = self.inner.ports.systems.read_set(&self.inner.repo, &scope, set).map(|v| v.notes).unwrap_or_default();
+            prompt::DrawnWith { name: info.name.clone(), notes, variables: info.tokens > 0, alone: sets.sets.len() == 1 }
+        });
         for token in sources.tokens.iter().filter(|t| Path::new(t).is_absolute()) {
             if !options.attachments.contains(token) {
                 options.attachments.push(token.clone());
@@ -72,7 +85,7 @@ impl App {
                 options.attachments.push(full);
             }
         }
-        (sources, live)
+        (sources, live, drawn_with)
     }
 
     /// Opens the design step again after it was skipped or approved, even once building has started.
@@ -96,7 +109,7 @@ impl App {
         let dir = round_dir(&screen, round);
         let (_, worktree, _, _) = self.ensure_worktree_for(id, &feature)?;
         let variant = self.inner.ports.designs.import_image(Path::new(&worktree), &dir, "A", Path::new(image))?;
-        self.record(id, EventKind::DesignRequested { round, screen, brief: format!("Imported {}", variant.title) })?;
+        self.record(id, EventKind::DesignRequested { round, screen, brief: format!("Imported {}", variant.title), set: None })?;
         self.record(id, EventKind::DesignRoundFinished { round, variants: vec![variant] })?;
         self.load(id)
     }

@@ -36,8 +36,37 @@ pub fn carried(feature: &FeatureView, folder: &str, message: &str) -> String {
     )
 }
 
+/// The design set a round is drawn with. `variables` is false for a set with no tokens yet, `alone` when the repository has no other set.
+pub struct DrawnWith {
+    pub name: String,
+    pub notes: String,
+    pub variables: bool,
+    pub alone: bool,
+}
+
+fn set_lines(set: Option<&DrawnWith>, drawn: bool) -> Vec<String> {
+    let Some(set) = set else { return Vec::new() };
+    let mut lines = vec![if set.alone {
+        format!("Design system: {}.", set.name)
+    } else {
+        format!("Design set: {}. This repository has more than one design system; use this one and no other.", set.name)
+    }];
+    if set.variables && drawn {
+        lines.push(
+            "Declare the set's tokens once, in `:root` in the option's <style>, with their exact names and values, and write `var(--name)` wherever a token covers the value. \
+             Don't hard-code a colour, size, radius or shadow that a token covers: the same option is shown under other design sets by swapping those variables."
+                .to_string(),
+        );
+    }
+    if !set.notes.trim().is_empty() {
+        lines.push(format!("Notes on this set's components:\n{}", set.notes.trim()));
+    }
+    lines
+}
+
 /// `live` means the app has a preview: options are built as real pages and screenshotted, not drawn.
-pub fn design(feature: &FeatureView, dir: &str, previous: Option<&str>, brief: &str, sources: &DesignSources, references: &[String], live: bool) -> String {
+#[allow(clippy::too_many_arguments)]
+pub fn design(feature: &FeatureView, dir: &str, previous: Option<&str>, brief: &str, sources: &DesignSources, references: &[String], live: bool, set: Option<&DrawnWith>) -> String {
     let mut lines = vec![
         "These options must look like they already belong in this app. Before drawing anything:".to_string(),
         "1. Find the 2-3 existing screens closest to this feature (same kind of user, same area of the navigation) and read their source, plus the layout around them (sidebar, header, page title, content width).".to_string(),
@@ -55,6 +84,7 @@ pub fn design(feature: &FeatureView, dir: &str, previous: Option<&str>, brief: &
             sources.libraries.join(", ")
         ));
     }
+    lines.extend(set_lines(set, !live));
     lines.extend(sources.tokens.iter().map(|t| format!("Design tokens: {t} (use the exact values)")));
     if let Some(c) = &sources.components {
         lines.push(format!("App components: {c}"));
@@ -119,12 +149,19 @@ pub fn design(feature: &FeatureView, dir: &str, previous: Option<&str>, brief: &
 }
 
 /// One option changes; the others and the app's own screens stay as they are.
-pub fn revision(feature: &FeatureView, variant: &DesignVariant, new_path: &str, brief: &str, sources: &DesignSources) -> String {
-    let rules = if sources.guides.is_empty() {
+pub fn revision(feature: &FeatureView, variant: &DesignVariant, new_path: &str, brief: &str, sources: &DesignSources, set: Option<&DrawnWith>) -> String {
+    let mut rules = if sources.guides.is_empty() {
         String::new()
     } else {
         format!("Design rules to keep following:\n{}\n\n", sources.guides.iter().map(|g| format!("- {g}")).collect::<Vec<_>>().join("\n"))
     };
+    let with = set_lines(set, variant.route.is_none());
+    if !with.is_empty() {
+        rules.push_str(&with.join("\n"));
+        rules.push('\n');
+        rules.extend(sources.tokens.iter().map(|t| format!("Design tokens: {t} (use the exact values)\n")));
+        rules.push('\n');
+    }
     let how = match &variant.route {
         Some(route) => format!(
             "Option {key} is a real, temporary page of this app at {route}, built from: {files}.\n\
@@ -296,6 +333,23 @@ pub fn handoff(feature: &FeatureView, events: &[tl_core::Event]) -> String {
 #[cfg(test)]
 mod tests {
     use super::handoff;
+    use super::{set_lines, DrawnWith};
+
+    #[test]
+    fn a_round_is_told_its_design_set_and_to_draw_with_variables() {
+        let set = DrawnWith { name: "Mobile".into(), notes: "  Buttons are 44px tall.\n".into(), variables: true, alone: false };
+        let drawn = set_lines(Some(&set), true).join("\n");
+        assert!(drawn.starts_with("Design set: Mobile."));
+        assert!(drawn.contains("write `var(--name)` wherever a token covers the value"));
+        assert!(drawn.ends_with("Notes on this set's components:\nButtons are 44px tall."));
+        let real_pages = set_lines(Some(&set), false).join("\n");
+        assert!(!real_pages.contains("var(--name)"), "real pages use the app's own code, not variables written by hand");
+        let empty = DrawnWith { name: "Blank".into(), notes: String::new(), variables: false, alone: false };
+        assert_eq!(set_lines(Some(&empty), true).len(), 1);
+        let only = DrawnWith { name: "Acme".into(), notes: String::new(), variables: true, alone: true };
+        assert!(set_lines(Some(&only), true)[0] == "Design system: Acme.", "a repository with one system is not told about others");
+        assert!(set_lines(None, true).is_empty());
+    }
     use tl_core::{Event, EventKind, FeatureId, FileChange, RunId, RunPurpose};
 
     #[test]

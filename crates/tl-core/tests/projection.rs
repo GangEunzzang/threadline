@@ -122,7 +122,7 @@ fn design_is_offered_then_picked_or_skipped() {
     assert_eq!(f.stages[1].status, StageStatus::NeedsYou);
     assert_eq!(f.stages[2].note, "Waiting for design");
 
-    events.push(ev(3, EventKind::DesignRequested { round: 1, screen: "todo-list".into(), brief: String::new() }));
+    events.push(ev(3, EventKind::DesignRequested { round: 1, screen: "todo-list".into(), brief: String::new(), set: None }));
     events.push(ev(4, EventKind::RunStarted { run_id: run.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into(), purpose: RunPurpose::Design }));
     let f = project(&events);
     assert_eq!(f.stages[1].status, StageStatus::Active);
@@ -158,7 +158,7 @@ fn library_groups_design_rounds_by_screen_and_tracks_status() {
     let mut events = vec![
         created(),
         ev(2, EventKind::SpecApproved),
-        ev(3, EventKind::DesignRequested { round: 1, screen: "cart".into(), brief: String::new() }),
+        ev(3, EventKind::DesignRequested { round: 1, screen: "cart".into(), brief: String::new(), set: None }),
         ev(4, EventKind::RunStarted { run_id: run.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into(), purpose: RunPurpose::Design }),
         ev(5, EventKind::DesignRoundFinished { round: 1, variants: vec![variant("A"), variant("B")] }),
         ev(6, EventKind::RunFinished { run_id: run, ok: true, summary: None, duration_ms: 1, cost_usd: None }),

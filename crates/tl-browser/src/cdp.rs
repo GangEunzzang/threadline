@@ -12,6 +12,9 @@ use tungstenite::Message;
 
 type Waiter = Sender<Result<Value, String>>;
 
+/// What `call_unless` answers when it stopped waiting.
+pub const STOPPED: &str = "stopped waiting";
+
 struct Shared {
     out: Mutex<Sender<String>>,
     pending: Mutex<HashMap<u64, Waiter>>,
@@ -113,6 +116,11 @@ impl Cdp {
     }
 
     pub fn call_for(&self, session: Option<&str>, method: &str, params: Value, wait: Duration) -> Result<Value, String> {
+        self.call_unless(session, method, params, wait, &|| false)
+    }
+
+    /// Like `call_for`, but gives up early with [`STOPPED`] once `stop` says so, such as when the page opened a dialog.
+    pub fn call_unless(&self, session: Option<&str>, method: &str, params: Value, wait: Duration, stop: &dyn Fn() -> bool) -> Result<Value, String> {
         if !self.alive() {
             return Err("The browser closed.".into());
         }
@@ -124,13 +132,19 @@ impl Cdp {
             msg["sessionId"] = json!(s);
         }
         self.shared.out.lock().map_err(|e| e.to_string())?.send(msg.to_string()).map_err(|_| "The browser closed.".to_string())?;
-        match rx.recv_timeout(wait) {
-            Ok(r) => r,
-            Err(_) => {
+        let started = std::time::Instant::now();
+        loop {
+            match rx.recv_timeout(Duration::from_millis(50)) {
+                Ok(r) => return r,
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Err("The browser closed.".into()),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            }
+            let stopped = stop();
+            if stopped || started.elapsed() > wait {
                 if let Ok(mut p) = self.shared.pending.lock() {
                     p.remove(&id);
                 }
-                Err(format!("The browser didn't answer {method} in {} s.", wait.as_secs()))
+                return Err(if stopped { STOPPED.to_string() } else { format!("The browser didn't answer {method} in {} s.", wait.as_secs()) });
             }
         }
     }
