@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { approve, b, CLIENT, seed, startNotion, TOKEN } from "../fakes/notion.mjs";
 
@@ -11,7 +11,7 @@ const serverFor = async (journey) => {
   if (!servers.has(journey)) servers.set(journey, await startNotion());
   return servers.get(journey);
 };
-for (const name of ["Connect Notion with a token", "Read Notion pages as docs", "Notion on a repository with few docs", "Fix what stops Notion", "Sign in to Notion with a public integration"]) await serverFor(name);
+for (const name of ["Connect Notion with a token", "Read Notion pages as docs", "Notion on a repository with few docs", "Fix what stops Notion", "Sign in to Notion with a public integration", "Publish docs to Notion with a preview", "A page changed in Notion", "Publish from a repository with few docs"]) await serverFor(name);
 
 export const env = ({ journey }) => ({ THREADLINE_NOTION_BASE: servers.get(journey)?.url ?? "http://127.0.0.1:9", THREADLINE_OAUTH_PORT: "0" });
 
@@ -47,6 +47,22 @@ async function pick(t, titles) {
   for (const title of titles) await t.tap(t.page.getByRole("checkbox", { name: new RegExp(`^${title}`) }));
   await t.tap(t.page.getByRole("button", { name: titles.length === 1 ? "Add 1" : `Add ${titles.length}` }));
 }
+
+const published = (t) => t.until(async () => !(await view(t)).publishing && (await view(t)), { what: "the publish to end" });
+const kindRow = (t, kind) => t.page.locator(`[data-kind="${kind}"]`);
+
+/** Switches a kind on and sends it to the page or database named. */
+async function sendKind(t, kind, label, place) {
+  await t.tap(kindRow(t, kind).getByRole("switch", { name: `Publish ${label}` }));
+  await t.tap(t.page.getByRole("radio", { name: new RegExp(`^${place}`) }));
+  await t.tap(t.page.getByRole("button", { name: "Choose", exact: true }));
+  await t.see(kindRow(t, kind).getByText(new RegExp(`→ ${place}$`)));
+}
+
+const commit = (t, message, what = "src") => {
+  execFileSync("git", ["add", what], { cwd: t.repo });
+  execFileSync("git", ["commit", "-q", "-m", message], { cwd: t.repo });
+};
 
 /** Every file below `dir` whose text holds `needle`. */
 function holding(dir, needle, out = []) {
@@ -372,6 +388,253 @@ export default {
       await t.tap(row(t).getByRole("button", { name: "Disconnect" }));
       await t.see(row(t).getByText("Not connected"));
       if ((await t.rpc("notion.connection")).browser_ready) throw new Error("the client secret outlived Disconnect");
+    });
+  },
+
+  "Publish docs to Notion with a preview": async (t) => {
+    const notion = await serverFor(t.name);
+    const ids = seed(notion);
+    const before = { handbook: notion.text(ids.handbook).join("\n"), checklist: notion.text(ids.checklist).join("\n") };
+    await t.step("Every kind is off; switching Docs on asks where they go", async () => {
+      await t.open(t.fixture());
+      await connect(t);
+      await openPane(t);
+      for (const k of ["docs", "reference", "decisions", "reports", "wiki"]) await t.see(kindRow(t, k).getByText(/^Off ·/));
+      if (await t.page.getByRole("button", { name: "Review and publish" }).isEnabled()) throw new Error("Review is on with every kind off");
+      await kindRow(t, "docs").scrollIntoViewIfNeeded();
+      await shots(t, "publish-off");
+      await sendKind(t, "docs", "Docs", "Engineering docs");
+      await sendKind(t, "reference", "Generated reference", "Engineering docs");
+    });
+    await t.step("Review and publish shows the plan and writes nothing", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Review and publish" }));
+      await t.see(t.page.getByRole("heading", { name: "Publish to Notion" }).last());
+      const row = t.page.locator('tr[data-path="docs/checkout.md"]');
+      await t.see(row.getByText("Create"));
+      await t.see(row.getByText("Engineering docs"));
+      await t.see(t.page.locator('tr[data-path="threadline/reference/environment.md"]').getByText("Create"));
+      await t.see(/to create/);
+      await t.see(/requests to Notion, paced to its rate limit/);
+      await shots(t, "publish-preview");
+      if (notion.writes().length) throw new Error(`the preview wrote to Notion: ${JSON.stringify(notion.writes())}`);
+      await t.tap(t.page.getByRole("button", { name: "Cancel" }));
+      if (notion.writes().length) throw new Error("cancelling wrote to Notion");
+    });
+    await t.step("Agents can’t publish without a confirmation, and see the same plan", async () => {
+      const refused = await t.client.send("notion.publish", { repo: t.repo, paths: ["docs/checkout.md"], confirm: false });
+      if (refused.ok || !String(refused.result).includes("confirmation")) throw new Error(JSON.stringify(refused));
+      const plan = await t.rpc("notion.plan", { repo: t.repo });
+      if (plan.creates < 2 || plan.updates !== 0 || !plan.items.every((i) => i.blocks > 0 && i.place === "Engineering docs")) throw new Error(JSON.stringify(plan));
+      const off = await t.rpc("notion.plan", { repo: t.repo, paths: ["threadline/wiki/index.md"] });
+      if (off.items.length) throw new Error("a kind that is off was planned");
+      if (notion.writes().length) throw new Error("planning wrote to Notion");
+    });
+    let page;
+    await t.step("Confirming creates the pages under the destination, with the docs’ content", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Review and publish" }));
+      await t.tap(t.page.getByRole("button", { name: /^Publish \d+ pages$/ }));
+      const v = await published(t);
+      page = v.published.find((p) => p.path === "docs/checkout.md");
+      if (!page || page.state !== "current") throw new Error(JSON.stringify(v.published));
+      if (notion.pages.get(page.page).parent.page_id !== ids.shared) throw new Error("the page isn't under the destination");
+      const text = notion.text(page.page).join("\n");
+      if (notion.titleOf(page.page) !== "Checkout" || !text.includes("paragraph:") || text.includes("heading_1: Checkout")) throw new Error(text);
+      const reference = v.published.find((p) => p.path === "threadline/reference/environment.md");
+      if (!notion.text(reference.page).some((l) => l.startsWith("table"))) throw new Error(notion.text(reference.page).join("\n"));
+      await t.see(/Last publish now: \d+ created, 0 updated\./);
+      await t.see(kindRow(t, "docs").getByText(/in Notion → Engineering docs$/));
+      await shots(t, "publish-done");
+    });
+    await t.step("Pages Threadline didn’t create are untouched", async () => {
+      if (notion.text(ids.handbook).join("\n") !== before.handbook || notion.text(ids.checklist).join("\n") !== before.checklist) throw new Error("a teammate's page changed");
+      const strangers = notion.writes().filter((r) => r.path.includes(ids.handbook) || r.path.includes(ids.checklist) || r.path.includes(ids.restart));
+      if (strangers.length) throw new Error(JSON.stringify(strangers));
+    });
+    await t.step("Publishing again has nothing to do", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Review and publish" }));
+      await t.see("Everything is already in Notion as it is here.");
+      if (await t.page.getByRole("button", { name: /^Publish \d+ pages?$/ }).isEnabled()) throw new Error("Publish is on with nothing to send");
+      await t.tap(t.page.getByRole("button", { name: "Cancel" }));
+    });
+    await t.step("A changed doc is updated in place: same page, the blocks around the change kept", async () => {
+      const ids0 = notion.children(page.page).map((blk) => blk.id);
+      const file = join(t.repo, "docs", "checkout.md");
+      writeFileSync(file, `${readFileSync(file, "utf8").trimEnd()}\n\n## Refunds\n\nRefunds go back to the card within a week.\n`);
+      const row = t.page.locator('[data-doc="docs/checkout.md"]');
+      await t.until(async () => (await view(t)).published.find((p) => p.path === "docs/checkout.md").state === "changed_here", { what: "the doc to show as changed" });
+      await t.page.reload();
+      await openPane(t);
+      await t.see(row.getByText("Changed here since it was published"));
+      await row.scrollIntoViewIfNeeded();
+      await shots(t, "publish-changed-here");
+      await t.tap(row.getByRole("button", { name: "Publish update" }));
+      await t.see(t.page.locator('tr[data-path="docs/checkout.md"]').getByText("Update"));
+      await shots(t, "publish-update-preview");
+      const deletes = notion.seen.filter((r) => r.method === "DELETE").length;
+      await t.tap(t.page.getByRole("button", { name: "Publish 1 page" }));
+      const v = await published(t);
+      const now = v.published.find((p) => p.path === "docs/checkout.md");
+      if (now.page !== page.page) throw new Error("the update made a new page instead of editing the old one");
+      const ids1 = notion.children(page.page).map((blk) => blk.id);
+      if (ids1.length !== ids0.length + 2 || ids0.some((id, i) => ids1[i] !== id)) throw new Error(`blocks were replaced: ${ids0.join()} → ${ids1.join()}`);
+      if (notion.seen.filter((r) => r.method === "DELETE").length !== deletes) throw new Error("an unchanged block was deleted");
+      if (!notion.text(page.page).join("\n").includes("Refunds go back to the card within a week.")) throw new Error(notion.text(page.page).join("\n"));
+    });
+    await t.step("Keep published pages in sync queues the next change for one click", async () => {
+      await t.tap(t.page.getByRole("switch", { name: "Keep published pages in sync" }));
+      await t.see("When a published doc changes, its update waits here for one click.");
+      const file = join(t.repo, "docs", "checkout.md");
+      writeFileSync(file, readFileSync(file, "utf8").replace("within a week", "within three days"));
+      const writes = notion.writes().length;
+      await t.until(async () => (await view(t)).waiting.length === 1, { what: "the update to queue" });
+      await t.page.reload();
+      await openPane(t);
+      await t.see(t.page.getByRole("heading", { name: "1 update is waiting" }));
+      if (notion.writes().length !== writes) throw new Error("the change was written without asking");
+      await shots(t, "publish-waiting");
+      await t.tap(t.page.getByRole("button", { name: "Review updates" }));
+      await t.tap(t.page.getByRole("button", { name: "Publish 1 page" }));
+      await published(t);
+      if (!notion.text(page.page).join("\n").includes("within three days")) throw new Error("the queued update didn't go out");
+      if ((await view(t)).waiting.length) throw new Error("the queue didn't clear");
+    });
+    await t.step("An existing page is only used when linked by hand", async () => {
+      const mine = notion.page("Old checkout notes", [b.p("To be replaced.")]);
+      await t.rpc("notion.unlink", { repo: t.repo, path: "docs/checkout.md" });
+      await t.page.reload();
+      await openPane(t);
+      await t.tap(t.page.getByRole("button", { name: "Review and publish" }));
+      const row = t.page.locator('tr[data-path="docs/checkout.md"]');
+      await t.see(row.getByText("Create"));
+      await t.tap(row.getByRole("button", { name: "Use an existing page" }));
+      await t.tap(t.page.getByRole("radio", { name: /^Old checkout notes/ }));
+      await t.tap(t.page.getByRole("button", { name: "Choose", exact: true }));
+      await t.see(row.getByText("Update"));
+      await t.see(row.getByText("Linked by you. Its content becomes this doc."));
+      await t.tap(t.page.getByRole("button", { name: "Publish 1 page" }));
+      await published(t);
+      if (!notion.text(mine).join("\n").includes("within three days") || notion.titleOf(mine) !== "Checkout") throw new Error(notion.text(mine).join("\n"));
+    });
+    await t.step("The doc itself says it is in Notion", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Notion", exact: true }));
+      await t.tap(t.page.getByRole("button", { name: /^Checkout/ }).first());
+      await t.see("In Notion");
+      await t.see(/Published now\. The page there matches this doc\./);
+      await shots(t, "publish-doc");
+    });
+  },
+
+  "A page changed in Notion": async (t) => {
+    const notion = await serverFor(t.name);
+    const ids = seed(notion, { file: "src/cart.js" });
+    let checklist;
+    await t.step("A page read in and changed here, then edited by a teammate: it waits for a choice", async () => {
+      await t.open(t.fixture());
+      await connect(t);
+      await t.rpc("notion.settings", { repo: t.repo, in_repo: true });
+      await t.rpc("notion.sources", { repo: t.repo, sources: [{ id: ids.handbook, kind: "page", title: "Team handbook", url: "" }] });
+      const v = await synced(t);
+      checklist = v.docs.find((d) => d.title === "Release checklist");
+      const file = join(t.repo, checklist.path);
+      writeFileSync(file, readFileSync(file, "utf8").replace("2. Ship it", "2. Ship it on Tuesday"));
+      notion.edit(ids.checklist, [b.ol("Tag the release"), b.ol("Ship it"), b.ol("Tell the team")]);
+      await openPane(t);
+      await t.tap(t.page.getByRole("button", { name: "Sync now" }));
+      await synced(t);
+      const row = t.page.locator(`[data-doc="${checklist.path}"]`);
+      await t.see(row.getByText("Changed in Notion"));
+      if (!readFileSync(file, "utf8").includes("Ship it on Tuesday")) throw new Error("the copy here was replaced without asking");
+      await row.scrollIntoViewIfNeeded();
+      await shots(t, "conflict-row");
+    });
+    await t.step("See the difference shows both sides; Open in Notion goes to the page", async () => {
+      await t.tap(t.page.locator(`[data-doc="${checklist.path}"]`).getByRole("button", { name: "See the difference" }));
+      await t.see(t.page.getByRole("heading", { name: "“Release checklist” changed in Notion" }));
+      const mine = t.page.getByLabel("Here", { exact: true });
+      const theirs = t.page.getByLabel("In Notion", { exact: true });
+      await t.see(mine.locator('[data-kind="gone"]', { hasText: "2. Ship it on Tuesday" }));
+      await t.see(theirs.locator('[data-kind="new"]', { hasText: "3. Tell the team" }));
+      await shots(t, "conflict-diff");
+      await t.tap(t.page.getByRole("dialog").getByRole("button", { name: "Open in Notion" }));
+      const opened = await t.page.evaluate(() => window.__tl.opened.at(-1)?.url);
+      if (opened !== notion.pages.get(ids.checklist).url) throw new Error(`opened ${opened}`);
+    });
+    await t.step("Take their version replaces the copy here", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Take their version" }));
+      await t.until(async () => (await view(t)).docs.find((d) => d.path === checklist.path).state === "current", { what: "the choice to settle" });
+      const text = readFileSync(join(t.repo, checklist.path), "utf8");
+      if (!text.includes("3. Tell the team") || text.includes("Tuesday")) throw new Error(text);
+    });
+    let page;
+    await t.step("A published page a teammate edits is flagged too", async () => {
+      await t.rpc("notion.kind", { repo: t.repo, kind: "docs", on: true, place: { id: ids.shared, kind: "page", title: "Engineering docs", url: "" } });
+      await t.rpc("notion.publish", { repo: t.repo, paths: ["docs/checkout.md"], confirm: true, wait: true });
+      page = (await view(t)).published.find((p) => p.path === "docs/checkout.md");
+      notion.edit(page.page, [b.p("A teammate rewrote this in Notion.")]);
+      await t.page.reload();
+      await openPane(t);
+      await t.tap(t.page.getByRole("button", { name: "Sync now" }));
+      await synced(t);
+      await t.see(t.page.locator('[data-doc="docs/checkout.md"]').getByText("Changed in Notion"));
+      await t.tap(t.page.getByRole("button", { name: "Notion", exact: true }));
+      await t.tap(t.page.getByRole("button", { name: /^Checkout/ }).first());
+      await t.see("Someone edited the page in Notion and this copy differs. Compare them and pick one.");
+      await shots(t, "conflict-doc");
+    });
+    await t.step("Keep mine leaves Notion alone until the update is published", async () => {
+      await t.tap(t.page.getByRole("button", { name: "See the difference" }));
+      await t.see(t.page.getByLabel("In Notion", { exact: true }).locator('[data-kind="new"]', { hasText: "A teammate rewrote this in Notion." }));
+      const writes = notion.writes().length;
+      await t.tap(t.page.getByRole("button", { name: "Keep mine" }));
+      await t.see("In Notion · changed here since");
+      if (notion.writes().length !== writes) throw new Error("Keep mine wrote to Notion");
+      if (!notion.text(page.page).join("\n").includes("A teammate rewrote this")) throw new Error("the teammate's page changed early");
+      await t.tap(t.page.getByRole("button", { name: "Publish update" }));
+      await t.see(t.page.locator('tr[data-path="docs/checkout.md"]').getByText("Update"));
+      await t.tap(t.page.getByRole("button", { name: "Publish 1 page" }));
+      await published(t);
+      if (notion.text(page.page).join("\n").includes("A teammate rewrote this")) throw new Error("the page wasn't brought back to the doc");
+      await t.see(/Published now\. The page there matches this doc\./);
+    });
+    await t.step("Code the page points at changes: the page is flagged like a local doc, with Draft update", async () => {
+      const big = Array.from({ length: 40 }, (_, i) => `export const step${i} = ${i};`).join("\n");
+      writeFileSync(join(t.repo, "src", "cart.js"), `${readFileSync(join(t.repo, "src", "cart.js"), "utf8")}\n${big}\n`);
+      commit(t, "Rework the cart");
+      const handbook = await t.until(async () => {
+        const docs = await t.rpc("docs.get", { repo: t.repo });
+        const d = docs.docs.find((x) => x.title === "Team handbook");
+        return d?.stale && d;
+      }, { what: "the handbook to be flagged", timeout: 30_000 });
+      if (!handbook.stale.files.includes("src/cart.js")) throw new Error(JSON.stringify(handbook.stale));
+      await t.page.reload();
+      await t.nav("Docs");
+      await t.tap(t.page.getByRole("button", { name: /Team handbook/ }).first());
+      await t.see(t.page.getByRole("button", { name: "Draft update" }));
+      await t.see("From Notion");
+      await shots(t, "stale-notion-doc");
+    });
+  },
+
+  "Publish from a repository with few docs": async (t) => {
+    const notion = await serverFor(t.name);
+    const ids = seed(notion);
+    await t.step("A sparse repository: send Docs to a database", async () => {
+      await t.open(t.fixture("pocket"));
+      await connect(t);
+      await openPane(t);
+      await sendKind(t, "docs", "Docs", "Decision log");
+      await kindRow(t, "docs").scrollIntoViewIfNeeded();
+      await shots(t, "pocket-publish");
+    });
+    await t.step("The plan lists its few docs; publishing adds them as rows", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Review and publish" }));
+      await t.see(t.page.locator('tr[data-path="README.md"]').getByText("Create"));
+      await shots(t, "pocket-preview");
+      await t.tap(t.page.getByRole("button", { name: /^Publish \d+ pages?$/ }));
+      const v = await published(t);
+      const readme = v.published.find((p) => p.path === "README.md");
+      if (notion.pages.get(readme.page).parent.data_source_id !== ids.decisions) throw new Error("not a row of the database");
+      if (v.last_publish.failed.length) throw new Error(JSON.stringify(v.last_publish));
     });
   },
 };

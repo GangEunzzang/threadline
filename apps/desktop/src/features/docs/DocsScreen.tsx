@@ -328,7 +328,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   const score = docs.data?.score ?? null;
   const showHealth = view === "health" && !!score;
   const showNotion = view === "notion";
-  const notion = useNotion(repo.path, showNotion || all.some((d) => isNotionDoc(d.path)));
+  const notion = useNotion(repo.path);
   const navMode: NavMode = (mode === "site" && !site) || (mode === "wiki" && wiki.length === 0) ? "type" : mode;
   const setMode = (m: NavMode) => {
     localStorage.setItem(MODE, m);
@@ -751,7 +751,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                     )}
                   </div>
                 )}
-                {path && !change && <NotionDocCard view={notion.data} path={path} />}
+                {path && !change && <NotionDocCard repo={repo.path} view={notion.data} path={path} />}
                 {entry && !change && <StaleCard doc={entry} drafting={updating} busy={actions.update.isPending || actions.reviewed.isPending} onUpdate={() => actions.update.mutate(entry.path)} onReviewed={() => actions.reviewed.mutate(entry.path)} onStop={() => updating && stop.mutate(updating.feature)} />}
                 {wikiPage && !wikiPage.by_hand && !change && (!wikiPage.has_prose || wikiPage.drafting) && (
                   <section className={styles.callout} aria-label={t("wikiTitle")}>

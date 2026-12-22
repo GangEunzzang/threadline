@@ -104,7 +104,7 @@ impl NotionDesk {
             })
             .collect();
         let published: Vec<_> = state.published.values().cloned().collect();
-        let waiting = if state.keep_in_sync { published.iter().filter(|p| p.state == NotionSync::ChangedHere && !p.hash.is_empty()).map(|p| p.path.clone()).collect() } else { Vec::new() };
+        let waiting = if state.keep_in_sync { published.iter().filter(|p| p.state == NotionSync::ChangedHere && p.published_ms > 0).map(|p| p.path.clone()).collect() } else { Vec::new() };
         NotionView {
             connection: self.link.connection(),
             sources: state.sources,
