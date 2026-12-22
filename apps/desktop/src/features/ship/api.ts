@@ -14,7 +14,7 @@ export function useShipOptions(repo: string, id: FeatureId, version: number, ena
 export function useShip(repo: string, id: FeatureId) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ method, text, draft }: { method: ShipMethod; text?: PrDraft; draft?: boolean }) => call("ship.run", { repo, id, method, text: text ?? null, draft }),
+    mutationFn: ({ method, text, draft, allow }: { method: ShipMethod; text?: PrDraft; draft?: boolean; allow?: string[] }) => call("ship.run", { repo, id, method, text: text ?? null, draft, allow_rules: allow }),
     onSuccess: (view) => client.setQueryData(keys.feature(repo, id), view),
   });
 }

@@ -13,6 +13,7 @@ struct Parts {
     processes: Arc<FakeProcesses>,
     terminals: Arc<FakeTerminals>,
     agent: Arc<HeldAgent>,
+    probes: Arc<tl_testkit::FakeProbes>,
 }
 
 fn parts() -> Parts {
@@ -26,6 +27,7 @@ fn parts_on(store: Arc<SqliteEventStore>, terminals: Arc<FakeTerminals>) -> Part
 
 fn parts_at(repo: &Path, store: Arc<SqliteEventStore>, terminals: Arc<FakeTerminals>) -> Parts {
     let processes = Arc::new(FakeProcesses::default());
+    let probes = Arc::new(tl_testkit::FakeProbes::default());
     let agent = Arc::new(HeldAgent::new(true));
     let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![agent.clone()];
     let clock: Arc<dyn tl_core::ports::Clock> = Arc::new(FixedClock::default());
@@ -35,7 +37,7 @@ fn parts_at(repo: &Path, store: Arc<SqliteEventStore>, terminals: Arc<FakeTermin
         capture: Arc::new(tl_testkit::MemoryCapture::default()),
         providers: Arc::new(Vec::new),
         computer: Arc::new(tl_testkit::MemoryComputerPrefs::default()),
-        probes: Arc::new(tl_testkit::FakeProbes::default()),
+        probes: probes.clone(),
         agent_env: Vec::new(),
         store,
         specs: Arc::new(MemorySpecs::default()),
@@ -64,7 +66,7 @@ fn parts_at(repo: &Path, store: Arc<SqliteEventStore>, terminals: Arc<FakeTermin
         terminals: terminals.clone(),
     };
     let app = App::new(repo, ports, Arc::new(|_: &tl_core::Event| {})).expect("app");
-    Parts { app, processes, terminals, agent }
+    Parts { app, processes, terminals, agent, probes }
 }
 
 fn layout(panes: Vec<TermPane>) -> TermLayout {
@@ -108,6 +110,22 @@ fn idle_previews_and_agent_terminals_sleep_and_wake_where_they_left_off() {
     assert!(p.app.asleep_parts().is_empty());
     assert!(!p.app.preview(&f.id).expect("preview").asleep);
     assert_eq!(p.processes.started.lock().expect("lock").iter().filter(|s| s.2 == "npm run dev").count(), 1);
+}
+
+#[test]
+fn a_message_to_a_sleeping_agent_terminal_wakes_it_and_arrives() {
+    let p = parts();
+    let f = p.app.create_feature("Saved carts").expect("creates");
+    let claude = TermPane::new("p-claude", PaneKind::Agent { agent: "claude_code".into(), session: Some("77ab".into()), started: true });
+    p.app.save_term_layout(&f.id, layout(vec![claude])).expect("saves");
+    p.app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("opens");
+    *p.terminals.idle_ms.lock().expect("lock") = 2 * HOUR;
+    assert_eq!(p.app.sleep_idle(1), 1);
+
+    p.app.write_pane("p-claude", "Run the tests again\r").expect("the message wakes it");
+    assert!(p.app.asleep_parts().is_empty());
+    assert_eq!(p.terminals.opened.lock().expect("lock").last().and_then(|o| o.2.clone()).as_deref(), Some("claude --resume 77ab"));
+    assert_eq!(p.terminals.written.lock().expect("lock").last().map(|w| w.1.clone()), Some(b"Run the tests again\r".to_vec()));
 }
 
 #[test]
@@ -180,4 +198,43 @@ fn a_folder_made_before_the_first_run_is_listed_with_its_size_and_can_be_removed
     assert!(list[0].exists && !list[0].running);
     p.app.remove_worktree(&f.id).expect("removes");
     let _ = std::fs::remove_dir_all(&repo);
+}
+
+#[test]
+fn ports_are_listed_by_feature_with_the_port_two_features_want_and_stop_goes_through_the_owner() {
+    use tl_core::listening::{PortClaim, PortStarter, Proc, Reading, Socket};
+    let p = parts();
+    let own = 10;
+    let apps = [p.app.clone()];
+    assert!(!tl_app::resources::ports_view(&apps, own).available, "without lsof nothing can be listed");
+
+    let one = p.app.create_feature("Cart count").expect("creates");
+    let two = p.app.create_feature("Dark mode").expect("creates");
+    p.app.start_preview(&one.id).expect("starts");
+    p.app.start_preview(&two.id).expect("starts");
+    let key = |id: &tl_core::FeatureId| format!("/repo#{id}#Preview");
+    p.processes.finished.lock().expect("lock").push((key(&two.id), 1));
+    p.processes.outputs.lock().expect("lock").push((key(&two.id), "Error: listen EADDRINUSE: address already in use :::9\n".into()));
+    let proc = |pid, ppid, command: &str| Proc { pid, ppid, uptime_s: 5, command: command.into() };
+    let sock = |pid, port| Socket { pid, process: "node".into(), host: "*".into(), port };
+    *p.probes.listening.lock().expect("lock") = Some(Reading {
+        procs: vec![proc(own, 1, "threadline-daemon"), proc(1000, own, "sh -c npm run dev"), proc(2000, 1000, "node server.mjs"), proc(3000, 1, "node /elsewhere/server.js"), proc(4000, 1, "python3 -m http.server 8000")],
+        sockets: vec![sock(2000, 9), sock(3000, 5000), sock(4000, 8000)],
+    });
+    p.probes.dirs.lock().expect("lock").insert(3000, "/elsewhere".into());
+
+    let view = tl_app::resources::ports_view(&apps, own);
+    assert!(view.available);
+    let rows: Vec<_> = view.items.iter().map(|i| (i.port, i.pid, i.feature.clone(), i.started_by, i.starter.as_str(), i.title.as_deref())).collect();
+    assert_eq!(rows, vec![(9, 2000, Some(one.id.clone()), PortStarter::Preview, "npm run dev", Some(one.title.as_str()))], "another program's port is not listed");
+    let conflict = &view.conflicts[0];
+    assert_eq!(conflict.port, 9);
+    assert_eq!(conflict.parties.iter().map(|x| (x.feature.clone(), x.claim)).collect::<Vec<_>>(), vec![(Some(one.id.clone()), PortClaim::Listening), (Some(two.id.clone()), PortClaim::Refused)]);
+    assert_eq!(view.clone().only(Some("/repo"), Some(&two.id)).conflicts.len(), 1);
+
+    assert!(tl_app::resources::stop_port(&apps, own, "/repo", Some(&one.id), 2000, 8).is_err(), "a port that isn't listed is never stopped");
+    assert!(tl_app::resources::stop_port(&apps, own, "/repo", Some(&one.id), 4000, 8000).is_err(), "nor another program's process");
+    tl_app::resources::stop_port(&apps, own, "/repo", Some(&one.id), 2000, 9).expect("stops");
+    assert!(p.app.process(&one.id, tl_core::workspace::ProcessKind::Preview).is_none(), "the preview itself was stopped, so its pane says so");
+    assert!(p.processes.terminated.lock().expect("lock").is_empty());
 }

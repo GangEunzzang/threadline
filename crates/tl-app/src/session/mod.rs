@@ -30,11 +30,13 @@ pub struct SendOptions {
     pub fresh: bool,
     /// The message is a written handoff, so no summary of the thread goes before it.
     pub handoff: bool,
+    /// The design set a design round is drawn with; none uses the feature's.
+    pub design_set: Option<String>,
 }
 
 impl Default for SendOptions {
     fn default() -> Self {
-        Self { agent: None, allow_commands: true, attachments: Vec::new(), target: None, model: None, account: None, fresh: false, handoff: false }
+        Self { agent: None, allow_commands: true, attachments: Vec::new(), target: None, model: None, account: None, fresh: false, handoff: false, design_set: None }
     }
 }
 
@@ -164,7 +166,7 @@ impl App {
             let attachments: Vec<String> = queued.iter().flat_map(|q| q.attachments.iter().cloned()).collect();
             let target = queued.iter().rev().find_map(|q| q.target.clone());
             let model = queued.iter().rev().find_map(|q| q.model.clone());
-            let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands: last.allow_commands, attachments, target, model, account: None, fresh: false, handoff: false };
+            let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands: last.allow_commands, attachments, target, model, account: None, fresh: false, handoff: false, design_set: None };
             self.send_message(id, &text, options).map(|_| ()).inspect_err(|_| {
                 for q in &queued {
                     let _ = self.record(
@@ -363,6 +365,7 @@ impl App {
                     cached_input_tokens: u.cached_input_tokens,
                     output_tokens: u.output_tokens,
                 },
+                AgentEvent::CacheTtl(ttl_s) => EventKind::PromptCacheTtl { run_id: sink_run.clone(), ttl_s },
                 AgentEvent::Asked(question) => EventKind::AgentAsked { run_id: sink_run.clone(), question },
                 AgentEvent::Refused { name, target, rule } => EventKind::ToolRefused { run_id: sink_run.clone(), tool: name, target, rule },
                 AgentEvent::Finished { ok, summary, duration_ms, cost_usd } => {

@@ -1,16 +1,19 @@
 //! One headless browser for one feature: its tabs, what they logged, and the commands agents send it.
 
-use crate::cdp::{Cdp, Poster};
+mod more;
+
+use crate::cdp::{Cdp, Poster, STOPPED};
 use crate::engine::{self, Engine, Process};
 use crate::keys;
 use crate::snapshot::{self, RefBook};
 use base64::Engine as _;
 use serde_json::{json, Value};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
-use tl_core::agent_browser::{parse_ref, BrowserCmd, BrowserFrame, BrowserInput, BrowserReply, BrowserTab};
+use tl_core::agent_browser::{parse_ref, BrowserCmd, BrowserDialog, BrowserDownload, BrowserFrame, BrowserInput, BrowserReply, BrowserTab};
+use tl_core::app_notes::{NoteAnchor, NoteBox, NotePin};
 
 pub const WIDTH: u32 = 1280;
 pub const HEIGHT: u32 = 800;
@@ -44,6 +47,34 @@ struct Tab {
     loads: u64,
 }
 
+/// What every tab is set up with: the device, the network and the page's own clipboard.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Emulation {
+    pub device: String,
+    pub width: u32,
+    pub height: u32,
+    pub dpr: f64,
+    pub mobile: bool,
+    pub touch: bool,
+    pub user_agent: Option<String>,
+    pub offline: bool,
+    pub color_scheme: Option<String>,
+    pub reduced_motion: Option<String>,
+}
+
+impl Default for Emulation {
+    fn default() -> Self {
+        Self { device: "desktop".into(), width: WIDTH, height: HEIGHT, dpr: 1.0, mobile: false, touch: false, user_agent: None, offline: false, color_scheme: None, reduced_motion: None }
+    }
+}
+
+/// Headers and HTTP sign-in from the keychain, applied to every tab.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Secrets {
+    pub headers: BTreeMap<String, String>,
+    pub auth: Option<(String, String)>,
+}
+
 #[derive(Default)]
 struct State {
     tabs: Vec<Tab>,
@@ -51,6 +82,17 @@ struct State {
     frame: Option<BrowserFrame>,
     seq: u64,
     casting: Option<String>,
+    emu: Emulation,
+    secrets: Secrets,
+    default_ua: String,
+    auth_tries: HashMap<String, u32>,
+    dialog: Option<(String, BrowserDialog)>,
+    downloads: Vec<(String, BrowserDownload)>,
+    download_dir: PathBuf,
+    chooser: Option<i64>,
+    drag: Option<Value>,
+    held: bool,
+    clipboard: String,
 }
 
 impl State {
@@ -104,13 +146,10 @@ fn handle_event(state: &Mutex<State>, on_change: &OnChange, poster: &Poster, ses
                 let target = info["targetId"].as_str().unwrap_or_default().to_string();
                 let sid = p["sessionId"].as_str().unwrap_or_default().to_string();
                 if info["type"] == "page" && !st.tabs.iter().any(|t| t.target == target) {
-                    for (m, params) in [
-                        ("Page.enable", json!({})),
-                        ("Runtime.enable", json!({})),
-                        ("Network.enable", json!({})),
-                        ("Log.enable", json!({})),
-                        ("Emulation.setDeviceMetricsOverride", json!({ "width": WIDTH, "height": HEIGHT, "deviceScaleFactor": 1, "mobile": false })),
-                    ] {
+                    for (m, params) in [("Page.enable", json!({})), ("Runtime.enable", json!({})), ("Network.enable", json!({})), ("Log.enable", json!({}))] {
+                        poster.post(Some(&sid), m, params);
+                    }
+                    for (m, params) in tab_setup(&st) {
                         poster.post(Some(&sid), m, params);
                     }
                     st.tabs.push(Tab { target, session: sid, title: info["title"].as_str().unwrap_or_default().into(), url: info["url"].as_str().unwrap_or_default().into(), ..Tab::default() });
@@ -215,6 +254,81 @@ fn handle_event(state: &Mutex<State>, on_change: &OnChange, poster: &Poster, ses
                     }
                 }
             }
+            "Page.javascriptDialogOpening" => {
+                if let Some(s) = session {
+                    let dialog = BrowserDialog {
+                        kind: p["type"].as_str().unwrap_or("alert").into(),
+                        message: p["message"].as_str().unwrap_or_default().into(),
+                        default_prompt: p["defaultPrompt"].as_str().filter(|d| !d.is_empty()).map(str::to_string),
+                    };
+                    st.dialog = Some((s.to_string(), dialog));
+                    changed = true;
+                }
+            }
+            "Page.javascriptDialogClosed" => {
+                if st.dialog.take().is_some() {
+                    changed = true;
+                }
+            }
+            "Page.fileChooserOpened" => {
+                st.chooser = p["backendNodeId"].as_i64();
+            }
+            "Input.dragIntercepted" => {
+                st.drag = Some(p["data"].clone());
+            }
+            "Browser.downloadWillBegin" | "Page.downloadWillBegin" => {
+                let guid = p["guid"].as_str().unwrap_or_default().to_string();
+                if !st.downloads.iter().any(|(g, _)| *g == guid) {
+                    let name = p["suggestedFilename"].as_str().unwrap_or("download").to_string();
+                    let path = st.download_dir.join(&name).display().to_string();
+                    if st.downloads.len() >= 50 {
+                        st.downloads.remove(0);
+                    }
+                    st.downloads.push((guid, BrowserDownload { name, path, state: "inProgress".into() }));
+                    changed = true;
+                }
+            }
+            "Browser.downloadProgress" | "Page.downloadProgress" => {
+                let state = p["state"].as_str().unwrap_or("inProgress").to_string();
+                if let Some((_, d)) = st.downloads.iter_mut().find(|(g, _)| Some(g.as_str()) == p["guid"].as_str())
+                    && d.state != state
+                {
+                    if let Some(file) = p["filePath"].as_str() {
+                        d.path = file.to_string();
+                    }
+                    d.state = state;
+                    changed = true;
+                }
+            }
+            "Fetch.requestPaused" => {
+                poster.post(session, "Fetch.continueRequest", json!({ "requestId": p["requestId"] }));
+            }
+            "Fetch.authRequired" => {
+                let id = p["requestId"].as_str().unwrap_or_default().to_string();
+                let tries = {
+                    let t = st.auth_tries.entry(id).or_insert(0);
+                    *t += 1;
+                    *t
+                };
+                let response = match (&st.secrets.auth, tries) {
+                    (Some((user, pass)), 1) => json!({ "response": "ProvideCredentials", "username": user, "password": pass }),
+                    _ => json!({ "response": "CancelAuth" }),
+                };
+                if st.auth_tries.len() > 500 {
+                    st.auth_tries.clear();
+                }
+                poster.post(session, "Fetch.continueWithAuth", json!({ "requestId": p["requestId"], "authChallengeResponse": response }));
+            }
+            "Runtime.bindingCalled" => {
+                if p["name"] == "__tlClipboard" {
+                    st.clipboard = p["payload"].as_str().unwrap_or_default().to_string();
+                }
+            }
+            "Page.domContentEventFired" => {
+                if !st.clipboard.is_empty() {
+                    poster.post(session, "Runtime.evaluate", json!({ "expression": format!("window.__tlClipText = {}", js(&st.clipboard)) }));
+                }
+            }
             "Network.loadingFailed" => {
                 if p["canceled"] != true
                     && let Some(tab) = st.tab_by_session(session)
@@ -230,6 +344,54 @@ fn handle_event(state: &Mutex<State>, on_change: &OnChange, poster: &Poster, ses
     if changed {
         on_change();
     }
+}
+
+/// Keeps clipboard reads and writes inside the page: the Mac's own clipboard is never touched.
+const CLIPBOARD_SHIM: &str = r#"(() => {
+  if (window.__tlClipShim) return; window.__tlClipShim = true;
+  const keep = (t) => { window.__tlClipText = String(t); try { window.__tlClipboard(String(t)); } catch (e) {} };
+  const clip = { writeText: async (t) => keep(t), readText: async () => window.__tlClipText ?? '',
+    write: async (items) => { for (const i of items) { if (i.types.includes('text/plain')) keep(await (await i.getType('text/plain')).text()); } },
+    read: async () => [new ClipboardItem({ 'text/plain': new Blob([window.__tlClipText ?? ''], { type: 'text/plain' }) })] };
+  try { Object.defineProperty(Navigator.prototype, 'clipboard', { get: () => clip, configurable: true }); } catch (e) {}
+  document.addEventListener('copy', (e) => { const t = e.clipboardData && e.clipboardData.getData('text/plain'); keep(t || String(getSelection())); }, true);
+  document.addEventListener('cut', () => keep(String(getSelection())), true);
+})()"#;
+
+/// The calls that set a tab up the way the browser is set up now.
+fn tab_setup(st: &State) -> Vec<(&'static str, Value)> {
+    let e = &st.emu;
+    let ua = e.user_agent.clone().unwrap_or_else(|| st.default_ua.clone());
+    let mut calls = vec![
+        ("Emulation.setDeviceMetricsOverride", json!({ "width": e.width, "height": e.height, "deviceScaleFactor": e.dpr, "mobile": e.mobile })),
+        ("Emulation.setTouchEmulationEnabled", json!({ "enabled": e.touch, "maxTouchPoints": if e.touch { 5 } else { 1 } })),
+        ("Emulation.setEmitTouchEventsForMouse", json!({ "enabled": e.touch, "configuration": if e.mobile { "mobile" } else { "desktop" } })),
+        ("Emulation.setEmulatedMedia", json!({ "features": [
+            { "name": "prefers-color-scheme", "value": e.color_scheme.clone().unwrap_or_default() },
+            { "name": "prefers-reduced-motion", "value": e.reduced_motion.clone().unwrap_or_default() },
+        ] })),
+        ("Network.emulateNetworkConditions", json!({ "offline": e.offline, "latency": 0, "downloadThroughput": -1, "uploadThroughput": -1 })),
+        ("Network.setExtraHTTPHeaders", json!({ "headers": st.secrets.headers })),
+        ("Emulation.setFocusEmulationEnabled", json!({ "enabled": true })),
+        ("Runtime.addBinding", json!({ "name": "__tlClipboard" })),
+        ("Page.addScriptToEvaluateOnNewDocument", json!({ "source": CLIPBOARD_SHIM })),
+        ("Runtime.evaluate", json!({ "expression": CLIPBOARD_SHIM })),
+    ];
+    if !ua.is_empty() {
+        calls.push(("Emulation.setUserAgentOverride", json!({ "userAgent": ua })));
+    }
+    calls.push(if st.secrets.auth.is_some() { ("Fetch.enable", json!({ "handleAuthRequests": true, "patterns": [{ "urlPattern": "*" }] })) } else { ("Fetch.disable", json!({})) });
+    calls
+}
+
+fn dialog_line(d: &BrowserDialog) -> String {
+    format!(
+        "The page opened a{} {}: {}\nAnswer it with: threadline browser dialog accept{} | dismiss",
+        if d.kind.starts_with(['a', 'e', 'i', 'o', 'u']) { "n" } else { "" },
+        d.kind,
+        js(&d.message),
+        if d.kind == "prompt" { " [text]" } else { "" }
+    )
 }
 
 /// A URL as typed: `localhost:3000` and `example.com` get a scheme.
@@ -251,11 +413,21 @@ fn js(s: &str) -> String {
 }
 
 impl Browser {
-    pub fn launch(engine: Engine, profile: &Path, on_change: OnChange) -> Result<Self, String> {
+    pub fn launch(engine: Engine, profile: &Path, secrets: Secrets, on_change: OnChange) -> Result<Self, String> {
         let process = engine::launch(&engine, profile, WIDTH, HEIGHT)?;
         let state: Arc<Mutex<State>> = Arc::default();
+        {
+            let mut st = lock(&state);
+            st.secrets = secrets;
+            st.download_dir = profile.join("downloads");
+        }
         let events = state.clone();
         let cdp = Cdp::connect(&process.ws, Box::new(move |poster, session, method, params| handle_event(&events, &on_change, poster, session, method, params)))?;
+        if let Ok(v) = cdp.call(None, "Browser.getVersion", json!({})) {
+            lock(&state).default_ua = v["userAgent"].as_str().unwrap_or_default().replace("HeadlessChrome", "Chrome");
+        }
+        let downloads = profile.join("downloads");
+        let _ = cdp.call(None, "Browser.setDownloadBehavior", json!({ "behavior": "allow", "downloadPath": downloads.display().to_string(), "eventsEnabled": true }));
         cdp.call(None, "Target.setDiscoverTargets", json!({ "discover": true }))?;
         let targets = cdp.call(None, "Target.getTargets", json!({}))?;
         for t in targets["targetInfos"].as_array().cloned().unwrap_or_default() {
@@ -265,7 +437,9 @@ impl Browser {
         }
         let browser = Self { engine, _process: process, cdp, state, shots: profile.join("screenshots") };
         browser.until(Duration::from_secs(5), |st| !st.tabs.is_empty())?;
-        if lock(&browser.state).tabs.is_empty() {
+        let first = lock(&browser.state).tabs.first().map(|t| t.session.clone());
+        let answers = first.is_some_and(|s| browser.cdp.call_for(Some(&s), "Runtime.evaluate", json!({ "expression": "1" }), Duration::from_secs(5)).is_ok());
+        if !answers {
             browser.new_tab(None)?;
         }
         Ok(browser)
@@ -298,7 +472,59 @@ impl Browser {
 
     fn call(&self, method: &str, params: Value) -> Result<Value, String> {
         let s = self.session()?;
-        self.cdp.call(Some(&s), method, params)
+        let state = self.state.clone();
+        self.cdp.call_unless(Some(&s), method, params, Duration::from_secs(30), &move || lock(&state).dialog.is_some())
+    }
+
+    pub fn dialog(&self) -> Option<BrowserDialog> {
+        lock(&self.state).dialog.as_ref().map(|(_, d)| d.clone())
+    }
+
+    pub fn emulation(&self) -> Emulation {
+        lock(&self.state).emu.clone()
+    }
+
+    pub fn secrets(&self) -> Secrets {
+        lock(&self.state).secrets.clone()
+    }
+
+    pub fn downloads(&self) -> (Vec<BrowserDownload>, PathBuf) {
+        let st = lock(&self.state);
+        (st.downloads.iter().map(|(_, d)| d.clone()).collect(), st.download_dir.clone())
+    }
+
+    /// Sets every open tab up again after the device, network or secrets changed.
+    fn apply(&self) -> Result<(), String> {
+        let (sessions, calls) = {
+            let st = lock(&self.state);
+            (st.tabs.iter().map(|t| t.session.clone()).collect::<Vec<_>>(), tab_setup(&st))
+        };
+        for s in sessions {
+            for (m, params) in &calls {
+                if *m == "Page.addScriptToEvaluateOnNewDocument" || *m == "Runtime.addBinding" || *m == "Runtime.evaluate" {
+                    continue;
+                }
+                self.cdp.call(Some(&s), m, params.clone())?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn set_secrets(&self, secrets: Secrets) -> Result<(), String> {
+        lock(&self.state).secrets = secrets;
+        self.apply()
+    }
+
+    /// Cookies the browser starts with, such as the preview's.
+    pub fn seed_cookies(&self, cookies: &[Value]) -> Result<(), String> {
+        if cookies.is_empty() {
+            return Ok(());
+        }
+        self.cdp.call(None, "Storage.setCookies", json!({ "cookies": cookies })).map(|_| ())
+    }
+
+    pub fn cookies(&self) -> Vec<Value> {
+        self.cdp.call(None, "Storage.getCookies", json!({})).ok().and_then(|v| v["cookies"].as_array().cloned()).unwrap_or_default()
     }
 
     fn eval(&self, expression: &str) -> Result<Value, String> {
@@ -365,7 +591,7 @@ impl Browser {
         if let Some(old) = old {
             let _ = self.cdp.call(Some(&old), "Page.stopScreencast", json!({}));
         }
-        let _ = self.cdp.call(Some(&session), "Page.startScreencast", json!({ "format": "jpeg", "quality": 70, "maxWidth": WIDTH, "maxHeight": HEIGHT, "everyNthFrame": 1 }));
+        let _ = self.cdp.call(Some(&session), "Page.startScreencast", json!({ "format": "jpeg", "quality": 70, "maxWidth": 1600, "maxHeight": 1600, "everyNthFrame": 1 }));
         if lock(&self.state).frame.is_none() {
             let _ = self.refresh_frame();
         }
@@ -388,7 +614,8 @@ impl Browser {
         let mut st = lock(&self.state);
         st.seq += 1;
         let seq = st.seq;
-        st.frame = Some(BrowserFrame { seq, jpeg_base64: shot["data"].as_str().unwrap_or_default().into(), width: WIDTH, height: HEIGHT });
+        let (width, height) = (st.emu.width, st.emu.height);
+        st.frame = Some(BrowserFrame { seq, jpeg_base64: shot["data"].as_str().unwrap_or_default().into(), width, height });
         Ok(())
     }
 
@@ -411,6 +638,9 @@ impl Browser {
         std::thread::sleep(Duration::from_millis(120));
         let started = Instant::now();
         while started.elapsed() < Duration::from_secs(5) {
+            if self.dialog().is_some() {
+                return;
+            }
             match self.eval("document.readyState") {
                 Ok(Value::String(s)) if s == "complete" => break,
                 Err(_) => {}
@@ -546,6 +776,25 @@ impl Browser {
 
     /// Runs one command. `local_ok` says whether the page may run JavaScript from an agent (it's the app under development).
     pub fn run(&self, cmd: &BrowserCmd, default_url: Option<&str>, local_ok: &dyn Fn(&str) -> bool) -> Result<(BrowserReply, Option<String>), String> {
+        if !matches!(cmd, BrowserCmd::Dialog { .. } | BrowserCmd::Snapshot { .. } | BrowserCmd::Console { .. } | BrowserCmd::Network { .. } | BrowserCmd::Tabs | BrowserCmd::Screenshot { .. })
+            && let Some(d) = self.dialog()
+        {
+            return Err(format!("{}\nAnswer it first.", dialog_line(&d)));
+        }
+        let result = self.run_one(cmd, default_url, local_ok);
+        let dialog = if matches!(cmd, BrowserCmd::Dialog { .. }) { None } else { self.dialog() };
+        match (result, dialog) {
+            (Err(_), Some(d)) => Ok((BrowserReply { text: dialog_line(&d), data: json!({ "dialog": d }) }, Some(d.kind))),
+            (Ok((mut reply, target)), Some(d)) => {
+                reply.text = format!("{}\n{}", reply.text, dialog_line(&d));
+                Ok((reply, target))
+            }
+            (Err(e), None) if e == STOPPED => Err("The page stopped answering.".into()),
+            (other, _) => other,
+        }
+    }
+
+    fn run_one(&self, cmd: &BrowserCmd, default_url: Option<&str>, local_ok: &dyn Fn(&str) -> bool) -> Result<(BrowserReply, Option<String>), String> {
         let errors_before = self.errors() as usize;
         let ok = |text: String, data: Value, target: Option<String>| Ok((BrowserReply { text, data }, target));
         match cmd {
@@ -661,7 +910,8 @@ impl Browser {
                     return ok(format!("Scrolled {label} into view."), Value::Null, Some(label));
                 }
                 let dy = if *dy == 0 { 600 } else { *dy };
-                self.wheel(f64::from(WIDTH) / 2.0, f64::from(HEIGHT) / 2.0, 0.0, f64::from(dy))?;
+                let e = self.emulation();
+                self.wheel(f64::from(e.width) / 2.0, f64::from(e.height) / 2.0, 0.0, f64::from(dy))?;
                 std::thread::sleep(Duration::from_millis(250));
                 let at = self.eval("JSON.stringify([Math.round(scrollY), Math.max(0, document.documentElement.scrollHeight - innerHeight)])").unwrap_or(Value::Null);
                 let pair: Vec<i64> = at.as_str().and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default();
@@ -831,7 +1081,45 @@ impl Browser {
                 ok(short(&shown, 4000), json!({ "value": v }), Some(short(expression, 80)))
             }
             BrowserCmd::Close => ok("Closed the browser.".into(), Value::Null, None),
+            other => self.run_more(other, local_ok, errors_before),
         }
+    }
+
+    fn anchored(&self, body: &str) -> Result<Value, String> {
+        let script = format!("(async () => {{ {}\nconst A = window.__threadlineAnchor; {body} }})()", tl_core::app_notes::ANCHOR_JS);
+        match self.eval(&script)? {
+            Value::String(s) => serde_json::from_str(&s).map_err(|e| e.to_string()),
+            _ => Ok(Value::Null),
+        }
+    }
+
+    /// The element under a point of the window, named so it can be found again; `deep` also looks for its source file.
+    pub fn anchor_at(&self, x: f64, y: f64, deep: bool) -> Result<Option<NoteAnchor>, String> {
+        let source = if deep { "Object.assign(d, await A.source(el));" } else { "" };
+        let v = self.anchored(&format!("const el = A.at({x}, {y}); if (!el) return 'null'; const d = A.describe(el); {source} return JSON.stringify(d);"))?;
+        Ok(serde_json::from_value(v).ok())
+    }
+
+    /// Where each note's element is in the window now.
+    pub fn locate(&self, notes: &[(u32, &NoteAnchor)]) -> Result<Vec<NotePin>, String> {
+        let list: Vec<Value> = notes.iter().map(|(id, a)| json!({ "id": id, "selector": a.selector, "text": a.text, "tag": a.tag })).collect();
+        let v = self.anchored(&format!("return JSON.stringify(A.locate({}));", Value::Array(list)))?;
+        serde_json::from_value(v).map_err(|e| e.to_string())
+    }
+
+    /// A PNG of one rectangle of the window, with a little room around it.
+    pub fn crop(&self, rect: &NoteBox, window: (u32, u32)) -> Result<String, String> {
+        const PAD: f64 = 12.0;
+        let scroll = self.eval("JSON.stringify([window.scrollX, window.scrollY])").ok().and_then(|v| v.as_str().and_then(|s| serde_json::from_str::<(f64, f64)>(s).ok())).unwrap_or((0.0, 0.0));
+        let x = (f64::from(rect.x) - PAD).max(0.0);
+        let y = (f64::from(rect.y) - PAD).max(0.0);
+        let width = (f64::from(rect.x) + f64::from(rect.width) + PAD).min(f64::from(window.0)) - x;
+        let height = (f64::from(rect.y) + f64::from(rect.height) + PAD).min(f64::from(window.1)) - y;
+        if width < 1.0 || height < 1.0 {
+            return Err("That element isn't in the window.".into());
+        }
+        let shot = self.call("Page.captureScreenshot", json!({ "format": "png", "clip": { "x": x + scroll.0, "y": y + scroll.1, "width": width, "height": height, "scale": 1 } }))?;
+        shot["data"].as_str().map(str::to_string).ok_or_else(|| "The browser gave no picture.".into())
     }
 
     pub fn input(&self, input: &BrowserInput) -> Result<String, String> {

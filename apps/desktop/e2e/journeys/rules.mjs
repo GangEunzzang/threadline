@@ -1,6 +1,23 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { fakeHome, homeOf, rulesRepo } from "../lib/rules.mjs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { correctionSessions, fakeHome, homeOf, rulesRepo } from "../lib/rules.mjs";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
+const CLI = process.env.THREADLINE_CLI_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, "target"), "debug", "threadline");
+const AGENT_ENV = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_THREAD_ID", "GEMINI_CLI", "CURSOR_AGENT", "THREADLINE_FEATURE"];
+
+/** Runs a command in the repository the way a person's terminal would: no agent markers in the environment, plus `extra`. */
+function sh(t, cmd, args, extra = {}) {
+  const env = { ...process.env, HOME: homeOf(t.work, t.name), ...extra };
+  for (const k of AGENT_ENV) if (!(k in extra)) delete env[k];
+  delete env.THREADLINE_OVERRIDE;
+  if (extra.THREADLINE_OVERRIDE) env.THREADLINE_OVERRIDE = extra.THREADLINE_OVERRIDE;
+  return spawnSync(cmd, args, { cwd: t.repo, env, encoding: "utf8" });
+}
+
+const CHATTY = "# keep the notes here\nNOTES = []\n\n# add one note\ndef add(note):\n    # store it\n    NOTES.append(note)\n    # say how many\n    return len(NOTES)\n\n# read them all\ndef all_notes():\n    # copy so callers can't change ours\n    return list(NOTES)\n";
 
 export { env } from "../lib/rules.mjs";
 
@@ -152,12 +169,104 @@ export default {
     });
   },
 
+  "Corrections become an enforced rule": async (t) => {
+    await t.open(rulesRepo(t), { name: "features" });
+    correctionSessions(homeOf(t.work, t.name), t.repo);
+    await t.rpc("capture.set", { repo: t.repo, settings: { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 } });
+    await t.rpc("capture.collect", { repo: t.repo });
+    await t.until(async () => {
+      const v = await t.rpc("capture.get", { repo: t.repo });
+      return !v.collecting && v.transcripts >= 3;
+    }, { what: "the saved sessions to be read" });
+    const card = () => t.page.getByRole("region", { name: /You keep telling agents: Don't add comments/ });
+    await t.step("Rules shows the correction agents keep getting", async () => {
+      await t.tap(t.page.getByRole("complementary", { name: "Main" }).getByRole("button", { name: /^Rules/ }));
+      await t.see(card().getByText("Said 3 times in 3 sessions."));
+      await t.see(card().getByText(/why did you add comments again/));
+      await t.see(card().locator("pre").getByText(/- Don't add comments\.$/));
+    });
+    await t.step("Add it to AGENTS.md", async () => {
+      await t.tap(card().getByRole("button", { name: "Add to AGENTS.md" }));
+      await t.see(card().getByText(/AGENTS\.md already says “Don't add comments”/));
+      const text = readFileSync(join(t.repo, "AGENTS.md"), "utf8");
+      if (!text.includes("- Don't add comments.\n")) throw new Error(`the rule wasn't added to AGENTS.md: ${text}`);
+    });
+    const dialog = t.page.getByRole("dialog", { name: "Enforce a rule" });
+    await t.step("Enforce suggests a check for the rule", async () => {
+      await t.tap(card().getByRole("button", { name: "Enforce" }));
+      await t.see(dialog.getByLabel("Check"));
+      if ((await dialog.getByLabel("Check").inputValue()) !== "comment_density") throw new Error("a rule about comments should suggest a comment-share check");
+      await t.see(dialog.getByLabel("At most (%)"));
+    });
+    await t.step("Save the check", async () => {
+      await t.tap(dialog.getByRole("button", { name: "Save check" }));
+      const panel = t.page.getByRole("region", { name: "Enforced rules" });
+      await t.see(panel.getByText("Don't add comments", { exact: true }));
+      await t.see(panel.getByText("Ship and CI"));
+      await card().waitFor({ state: "detached" });
+      const saved = JSON.parse(readFileSync(join(t.repo, "threadline/checks.json"), "utf8"));
+      if (saved.checks[0]?.check?.kind !== "comment_density" || saved.checks[0].file !== "AGENTS.md") throw new Error(`unexpected checks.json: ${JSON.stringify(saved)}`);
+    });
+    await t.step("Install the git hooks", async () => {
+      mkdirSync(join(t.repo, ".git/hooks"), { recursive: true });
+      writeFileSync(join(t.repo, ".git/hooks/pre-push"), "#!/bin/sh\necho mine >/dev/null\n", { mode: 0o755 });
+      const panel = t.page.getByRole("region", { name: "Enforced rules" });
+      await t.tap(panel.getByRole("button", { name: "Install hooks" }));
+      await t.see(panel.getByText(/Git hooks run these checks/));
+      await t.see(panel.getByText("Hooks, ship, CI"));
+      const push = readFileSync(join(t.repo, ".git/hooks/pre-push"), "utf8");
+      if (!push.includes("check-rules --hook pre-push") || !push.includes("echo mine")) throw new Error(`the existing pre-push hook wasn't kept: ${push}`);
+    });
+    await t.step("A commit that breaks it is blocked, an agent can't override, a person can", async () => {
+      sh(t, "git", ["checkout", "-q", "-b", "feat/notes"]);
+      writeFileSync(join(t.repo, "app/notification/notes.py"), CHATTY);
+      sh(t, "git", ["add", "-A"]);
+      const blocked = sh(t, "git", ["commit", "-q", "-m", "add notes"]);
+      const said = blocked.stdout + blocked.stderr;
+      if (blocked.status === 0 || !said.includes(`Blocked by rule "Don't add comments" (AGENTS.md)`)) throw new Error(`the commit wasn't blocked: ${blocked.status} ${said}`);
+      const id = JSON.parse(readFileSync(join(t.repo, "threadline/checks.json"), "utf8")).checks[0].id;
+      const agent = sh(t, "git", ["commit", "-q", "-m", "add notes"], { THREADLINE_OVERRIDE: id, CLAUDECODE: "1" });
+      if (agent.status === 0 || !(agent.stdout + agent.stderr).includes("Agents can't override")) throw new Error(`an agent got through: ${agent.stdout}${agent.stderr}`);
+      const person = sh(t, "git", ["commit", "-q", "-m", "add notes"], { THREADLINE_OVERRIDE: id });
+      if (person.status !== 0) throw new Error(`a person's override didn't let it through: ${person.stdout}${person.stderr}`);
+    });
+    await t.step("The rule shows what it blocked", async () => {
+      await t.page.reload();
+      const row = t.page.getByRole("region", { name: "Enforced rules" }).getByRole("listitem").filter({ hasText: "Don't add comments" });
+      await t.see(row.getByText(/^2× · /));
+      await t.see(row.getByText("1 let through"));
+      await t.see(row.getByRole("img", { name: /in the last 6 weeks/ }));
+      await row.scrollIntoViewIfNeeded();
+    });
+    await t.step("CI runs the same checks", async () => {
+      const ci = spawnSync(CLI, ["check-rules", "--from", "main"], { cwd: t.repo, encoding: "utf8", env: { ...process.env, HOME: homeOf(t.work, t.name) } });
+      if (ci.status !== 1 || !ci.stdout.includes("Blocked by rule")) throw new Error(`check-rules didn't fail the branch: ${ci.status} ${ci.stdout}${ci.stderr}`);
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.page.getByRole("region", { name: "Enforced rules" }).scrollIntoViewIfNeeded();
+      await t.see(t.page.getByRole("region", { name: "Enforced rules" }).getByText("Don't add comments", { exact: true }));
+    });
+    await t.step("Remove the hooks", async () => {
+      await t.theme("light");
+      await t.tap(t.page.getByRole("region", { name: "Enforced rules" }).getByRole("button", { name: "Remove hooks" }));
+      await t.see(t.page.getByRole("region", { name: "Enforced rules" }).getByText("Git hooks are off"));
+      if (existsSync(join(t.repo, ".git/hooks/pre-commit"))) throw new Error("the pre-commit hook Threadline made is still there");
+      if (readFileSync(join(t.repo, ".git/hooks/pre-push"), "utf8") !== "#!/bin/sh\necho mine >/dev/null\n") throw new Error("the existing pre-push hook wasn't restored");
+    });
+  },
+
   "Rules on a sparse repository": async (t) => {
     await t.open(t.fixture("pocket"), { name: "rules" });
     await t.step("Nested instruction files apply to their folder", async () => {
       await t.see(group(t, "Team").getByText("mobile/AGENTS.md"));
       await t.see(group(t, "Team").getByText("mobile/CLAUDE.md"));
       await t.see(group(t, "Team").getByText("mobile/", { exact: true }).first());
+    });
+    await t.step("Nothing is enforced until asked", async () => {
+      const panel = t.page.getByRole("region", { name: "Enforced rules" });
+      await t.see(panel.getByText(/No rule is enforced yet/));
+      if (await panel.getByRole("button", { name: "Install hooks" }).count()) throw new Error("hooks are offered before any rule is enforced");
     });
     await t.step("Context for agents is off until asked", async () => {
       const sw = t.page.getByRole("switch", { name: "Give agents this context when a session starts" });

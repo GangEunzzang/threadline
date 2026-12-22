@@ -2,7 +2,11 @@
 import type { DesignVariant } from "./DesignVariant";
 import type { VariantVersion } from "./VariantVersion";
 
-export type DesignRound = { round: number, at_ms: number, brief: string, running: boolean, variants: Array<DesignVariant>, 
+export type DesignRound = { round: number, at_ms: number, brief: string, 
+/**
+ * The design set its options were drawn with, when one was named.
+ */
+set: string | null, running: boolean, variants: Array<DesignVariant>, 
 /**
  * The option an agent is revising right now.
  */

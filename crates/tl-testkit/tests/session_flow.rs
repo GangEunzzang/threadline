@@ -344,6 +344,22 @@ fn setup_detects_then_saves_the_team_config() {
 }
 
 #[test]
+fn a_design_round_records_the_set_it_was_drawn_with() {
+    let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
+    let (app, _, _) = app(script);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    assert!(app.pick_design_set(&f.id, "nope").is_err(), "a set that isn't there can't be picked");
+    assert_eq!(app.design_sets(Some(&f.id)).for_feature.as_deref(), Some("test"), "without a pick a feature uses the repository's default");
+    let view = app.request_design(&f.id, "", SendOptions::default()).expect("designs");
+    assert_eq!(view.design.expect("design").rounds[0].set.as_deref(), Some("test"));
+    let picked = app.pick_design_set(&f.id, "test").expect("picks");
+    assert_eq!(picked.design_set.as_deref(), Some("test"));
+    let asked = app.request_design(&f.id, "", SendOptions { design_set: Some("gone".into()), ..SendOptions::default() });
+    assert_eq!(asked.expect("designs").design.expect("design").rounds[1].set.as_deref(), Some("test"), "a set that no longer exists falls back to the feature's");
+}
+
+#[test]
 fn design_rounds_then_approval_hand_the_design_to_build() {
     let script = vec![
         AgentEvent::Session("s-1".into()),
@@ -1618,6 +1634,42 @@ fn hand_edits_while_design_is_open_revise_that_option() {
     assert!(design.edits[0].sent);
     let prompt = prompts.lock().expect("lock").last().cloned().expect("prompt").0;
     assert!(prompt.contains("Keep exactly this change in the next version of this option") && prompt.contains("Token: `--space-5`"), "{prompt}");
+}
+
+#[test]
+fn notes_on_the_running_app_are_kept_and_go_to_the_agent_as_one_message() {
+    use tl_core::app_notes::{AppNoteDraft, NoteAnchor, NoteSurface};
+    let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
+    let (app, prompts, _) = app(script);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    let draft = |text: &str, selector: &str, source: Option<&str>| AppNoteDraft {
+        text: text.into(),
+        anchor: NoteAnchor { selector: selector.into(), tag: "button".into(), text: "Pay now".into(), url: "http://localhost:5173/cart".into(), viewport_width: 1280, viewport_height: 800, source: source.map(str::to_string), ..NoteAnchor::default() },
+        surface: NoteSurface::Browser,
+        png_base64: Some("iVBORw0KGgo=".into()),
+    };
+    let view = app.add_app_note(&f.id, draft("Make it the primary button", "main > button.pay", Some("http://localhost:5173/src/nowhere.tsx:3"))).expect("adds");
+    assert_eq!(view.unsent, 1);
+    let shot = view.notes[0].shot.clone().expect("a picture");
+    assert!(shot.starts_with("/repo/.threadline/picks/FEAT-1/note-1-") && shot.ends_with(".png"), "{shot}");
+    assert_eq!(view.notes[0].anchor.source, None, "a hint that names no file of the folder is dropped");
+    assert!(app.add_app_note(&f.id, draft("  ", "#x", None)).is_err());
+    app.add_app_note(&f.id, draft("Align with the total", "#total", None)).expect("adds");
+    assert!(app.resolve_app_note(&f.id, 9, true).is_err());
+    assert!(app.send_app_notes(&f.id, None).is_err(), "the spec isn't approved yet");
+    assert_eq!(app.app_notes(&f.id).expect("reads").unsent, 2, "a failed send keeps the notes waiting");
+
+    app.approve_spec(&f.id).expect("approves");
+    assert_eq!(app.resolve_app_note(&f.id, 2, true).expect("resolves").unsent, 1);
+    let view = app.send_app_notes(&f.id, None).expect("sends");
+    assert_eq!(view.unsent, 0);
+    assert!(view.notes[0].sent_ms.is_some() && view.notes[1].sent_ms.is_none());
+    let prompt = prompts.lock().expect("lock").last().cloned().expect("prompt").0;
+    assert!(prompt.contains("1 note on the running app") && prompt.contains("`main > button.pay` \"Pay now\"") && prompt.contains(&shot), "{prompt}");
+    assert!(!prompt.contains("Align with the total"));
+    assert!(app.send_app_notes(&f.id, None).is_err(), "nothing left to send");
+    assert_eq!(app.open_app_notes(&f.id).len(), 1);
+    assert_eq!(app.remove_app_note(&f.id, 1).expect("removes").notes.len(), 1);
 }
 
 #[test]

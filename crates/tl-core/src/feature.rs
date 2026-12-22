@@ -220,6 +220,9 @@ pub struct DesignRound {
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub at_ms: i64,
     pub brief: String,
+    /// The design set its options were drawn with, when one was named.
+    #[serde(default)]
+    pub set: Option<String>,
     pub running: bool,
     pub variants: Vec<DesignVariant>,
     /// The option an agent is revising right now.
@@ -343,9 +346,14 @@ pub struct FeatureView {
     pub questions: Vec<QuestionView>,
     pub queued: Vec<QueuedMessage>,
     pub context: Option<crate::model::ContextView>,
+    /// Claude's prompt cache after the latest run; sending before it lapses reuses it.
+    pub prompt_cache: Option<crate::model::PromptCacheView>,
     pub reviewing: bool,
     pub progress: Option<CriteriaView>,
     pub design: Option<DesignView>,
+    /// The design set someone picked for this feature; without one it follows its app folder, then the repository's default.
+    #[serde(default)]
+    pub design_set: Option<String>,
     pub checks: Option<ChecksView>,
     /// Map screens this feature's runs checked, latest run per screen.
     pub screen_checks: Vec<ScreenCheckView>,
@@ -409,9 +417,12 @@ impl FeatureView {
         let mut checks: Option<ChecksView> = None;
         let mut screen_checks: Vec<ScreenCheckView> = Vec::new();
         let mut design: Option<DesignView> = None;
+        let mut design_set: Option<String> = None;
         let mut questions: Vec<QuestionView> = Vec::new();
         let mut queued: Vec<QueuedMessage> = Vec::new();
         let mut context: Option<crate::model::ContextView> = None;
+        let mut prompt_cache: Option<crate::model::PromptCacheView> = None;
+        let mut cache_ttl: Option<u32> = None;
         let mut progress: Option<CriteriaView> = None;
         let mut worktree_kept = false;
         let mut issue = None;
@@ -492,6 +503,14 @@ impl FeatureView {
                     if let Some(r) = last_run.as_mut() {
                         r.model = Some(model.clone());
                     }
+                }
+                EventKind::PromptCacheTtl { ttl_s, .. } => cache_ttl = Some(*ttl_s),
+                EventKind::SessionCleared => prompt_cache = None,
+                EventKind::AgentUsage { .. } => {
+                    prompt_cache = last_run
+                        .as_ref()
+                        .filter(|r| r.agent == "claude_code")
+                        .map(|_| crate::model::PromptCacheView { at_ms: e.at_ms, ttl_s: cache_ttl.unwrap_or(crate::model::PROMPT_CACHE_TTL_S) });
                 }
                 EventKind::AgentContext { used, window, model, .. } => {
                     let same_model = context.as_ref().is_some_and(|c| c.model == *model);
@@ -588,10 +607,11 @@ impl FeatureView {
                     facts.qa_verified = true;
                     asked = None;
                 }
-                EventKind::DesignRequested { round, screen, brief } => {
+                EventKind::DesignSetPicked { set } => design_set = Some(set.clone()),
+                EventKind::DesignRequested { round, screen, brief, set } => {
                     facts.design_rounds += 1;
                     let d = design.get_or_insert_with(|| DesignView { screen: screen.clone(), rounds: Vec::new(), approved: None, skipped: false, pins: Vec::new(), edits: Vec::new() });
-                    d.rounds.push(DesignRound { round: *round, at_ms: e.at_ms, brief: brief.clone(), running: true, variants: Vec::new(), revising: None, versions: Vec::new() });
+                    d.rounds.push(DesignRound { round: *round, at_ms: e.at_ms, brief: brief.clone(), set: set.clone(), running: true, variants: Vec::new(), revising: None, versions: Vec::new() });
                 }
                 EventKind::DesignRoundFinished { round, variants } => {
                     facts.design_ready = !variants.is_empty();
@@ -891,7 +911,6 @@ impl FeatureView {
                 }
                 EventKind::AgentText { .. }
                 | EventKind::AgentTool { .. }
-                | EventKind::AgentUsage { .. }
                 | EventKind::SpecSuggestions { .. }
                 | EventKind::Released { .. }
                 | EventKind::DocsDraftStarted { .. }
@@ -917,7 +936,6 @@ impl FeatureView {
                 | EventKind::Forked { .. }
                 | EventKind::ForkedFrom { .. }
                 | EventKind::SessionAdopted { .. }
-                | EventKind::SessionCleared
                 | EventKind::Compacted { .. }
                 | EventKind::TaskStarted { .. }
                 | EventKind::TaskStep { .. }
@@ -957,6 +975,7 @@ impl FeatureView {
             .find(|s| !matches!(s.status, StageStatus::Done | StageStatus::Skipped))
             .map(|s| s.note.clone())
             .unwrap_or_default();
+        let prompt_cache = prompt_cache.filter(|_| last_run.as_ref().is_some_and(|r| r.agent == "claude_code"));
 
         Some(Self {
             id: id.clone(),
@@ -971,6 +990,7 @@ impl FeatureView {
             files,
             build_started: facts.build_started,
             design_to_build: facts.design_to_build,
+            design_set,
             worktree_kept,
             issue,
             references,
@@ -979,6 +999,7 @@ impl FeatureView {
             questions,
             queued,
             context,
+            prompt_cache,
             progress,
             design,
             checks,

@@ -739,6 +739,20 @@
               "command": "node apps/desktop/e2e/run.mjs workspace"
             },
             {
+              "name": "The prompt cache counts down after a Claude run",
+              "steps": [
+                "Claude builds a pocket feature and writes to its 5-minute cache",
+                "Open the feature",
+                "Watch the ring next to the context gauge",
+                "Send another message on the hour-long cache",
+                "Dark mode",
+                "Pick Codex"
+              ],
+              "pass_when": "The composer shows a ring with 4:5x left and a hint to send now, it ticks, an hour-long cache shows 59–60 min, and Codex shows no timer",
+              "watch_out": "The timer hides while the agent works and once the cache lapses; the stand-in writes cache_creation only when a rule sets usage.cache_ttl",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
               "name": "Resize the chat beside the stage",
               "steps": [
                 "Open an approved feature on the sparse pocket app",
@@ -1132,6 +1146,52 @@
               "pass_when": "A file that lands whole is still revealed layer by layer, and its replay says it plays in document order",
               "watch_out": "One write of the whole file says nothing about the order it was written in, so the order is the document's",
               "command": "node apps/desktop/e2e/run.mjs design-assembly"
+            }
+          ]
+        },
+        {
+          "id": "design-sets",
+          "name": "Design sets",
+          "route": "designs · Design system, and feature · Design tab · Edit",
+          "files": [
+            "apps/desktop/src/features/design-system",
+            "apps/desktop/src/features/design/sets",
+            "crates/tl-project/src/design_system.rs",
+            "crates/tl-core/src/design_system.rs"
+          ],
+          "journeys": [
+            {
+              "name": "Add a second design set and switch and compare a design",
+              "steps": [
+                "Open Design system in a repository with one design system from before sets",
+                "New set, Learn from code for the mobile folder",
+                "Rename it, look at its dark theme",
+                "Fork a third set, add a dark theme and notes",
+                "Export it, delete it, import the file",
+                "Draft designs on a feature",
+                "Edit option A, pick Mobile under Design sets",
+                "Use a suggestion, then all of them",
+                "Pick a token for the fill",
+                "Compare, swap Brand for Brand · dark",
+                "Dark mode, Shift+C",
+                "Canvas, Show as Mobile",
+                "Pick Mobile for the next round and ask for one"
+              ],
+              "pass_when": "The old system is one set named after the repository and nothing is written until a set changes, then it moves into its own folder byte for byte; the design shows Mobile's values without its file changing; tokens with no match are listed and paired in one click; three frames show the design under three sets; and a round drawn with Mobile gets Mobile's token file in its prompt and no other set's",
+              "watch_out": "Sets are switched by putting values on the variables a design reads, so a design that hard-codes its colours looks the same under every set",
+              "command": "node apps/desktop/e2e/run.mjs design-sets"
+            },
+            {
+              "name": "Design sets in a repository with no tokens",
+              "steps": [
+                "Open Design system in a sparse repository",
+                "Choose a starting point, Learn from the mobile folder",
+                "Create a blank set and add three tokens",
+                "Give a second set the mobile folder and build a feature there"
+              ],
+              "pass_when": "The empty repository shows one empty set, learning from code says what it looks for, a blank set takes its first tokens and replaces the empty one, and a feature that changed files in the mobile folder designs with that folder's set",
+              "watch_out": "A set learned from code needs three or more CSS custom properties in one file",
+              "command": "node apps/desktop/e2e/run.mjs design-sets"
             }
           ]
         }
@@ -2362,6 +2422,23 @@
               "command": "node apps/desktop/e2e/run.mjs rules"
             },
             {
+              "name": "Corrections become an enforced rule",
+              "steps": [
+                "Rules on a repository whose collected Claude Code sessions correct the agent about comments three times",
+                "Add it to AGENTS.md from the correction card",
+                "Enforce: the editor suggests a comment-share check; save it",
+                "Install hooks next to an existing pre-push hook",
+                "Commit a chatty file: blocked; an agent's override is refused; a person's override goes through",
+                "Reload: the rule shows its blocks, the override and the corrections trend",
+                "threadline check-rules --from main fails the branch",
+                "Dark mode",
+                "Remove hooks"
+              ],
+              "pass_when": "The three corrections group into one card with a diff for AGENTS.md; accepting writes the line and the card turns into Enforce; the check lands in threadline/checks.json; the hook block runs before the existing pre-push lines; the blocked commit names the rule and AGENTS.md; removing the hooks leaves the person's own hook as it was",
+              "watch_out": "Corrections are grouped by shared words without an agent; the agent only names a group when asked. Overrides are refused whenever an agent CLI's variables are in the environment.",
+              "command": "node apps/desktop/e2e/run.mjs rules"
+            },
+            {
               "name": "Rules on a sparse repository",
               "steps": [
                 "Rules on the Expo app with only mobile/AGENTS.md and mobile/CLAUDE.md",
@@ -2583,6 +2660,20 @@
               "command": "node apps/desktop/e2e/run.mjs terminal"
             },
             {
+              "name": "A sleeping agent terminal wakes for a message",
+              "steps": [
+                "Open Terminal on a pocket feature",
+                "threadline terminal create --agent claude",
+                "Put the agent terminal to sleep (resources.stop)",
+                "threadline terminal send <pane> \"Run the tests again\"",
+                "threadline terminal wait for the answer",
+                "Reopen Terminal"
+              ],
+              "pass_when": "send says it woke the terminal, the agent started again and answered the message, and the pane is no longer asleep",
+              "watch_out": "The stand-in claude stays open only with $TL_FAKE_DIR/interactive; the wake waits for the agent to draw before typing",
+              "command": "node apps/desktop/e2e/run.mjs terminal"
+            },
+            {
               "name": "An agent reads and drives the terminals",
               "steps": [
                 "threadline terminal create --title \"agent shell\" with the feature open",
@@ -2683,7 +2774,10 @@
             "apps/desktop/src/features/agent-browser",
             "crates/tl-browser",
             "crates/tl-cli/src/browser.rs",
-            "crates/tl-cli/src/mcp/browser.rs"
+            "crates/tl-cli/src/mcp/browser.rs",
+            "apps/desktop/src/entities/app-note",
+            "crates/tl-core/src/app_notes.rs",
+            "crates/tl-core/src/anchor.js"
           ],
           "journeys": [
             {
@@ -2715,6 +2809,86 @@
                 "Dark mode"
               ],
               "pass_when": "each command answers in a line or two; console shows the over-budget error and network the 404; eval runs only on localhost",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs browser"
+            },
+            {
+              "name": "An agent uses the whole browser toolkit",
+              "steps": [
+                "Pocket fixture: the agent opens a page the journey serves",
+                "find by text, role, placeholder and test id; dblclick; get and is",
+                "check and uncheck, focus, clear, highlight, mouse, scroll into view",
+                "Drag and drop",
+                "Upload two files, download a CSV to a folder; the pane lists it",
+                "Click opens an alert: the reply says so, other actions wait, the pane shows it; OK in the pane",
+                "A prompt answered by the agent",
+                "The page's own clipboard and local storage",
+                "The new tools over MCP",
+                "Activity names each command",
+                "Dark mode"
+              ],
+              "pass_when": "every command answers in a line or two and the page changes as asked; an open dialog blocks other actions until answered from the pane or the CLI; the downloaded file is on disk and listed under Downloads; MCP lists the new browser tools",
+              "watch_out": "The clipboard is the page's own; the Mac's clipboard is never touched. Downloads go to the journey's work folder",
+              "command": "node apps/desktop/e2e/run.mjs browser"
+            },
+            {
+              "name": "Profiles and devices with keychain secrets",
+              "steps": [
+                "Pocket fixture: Browser setup shows the profile picker and the preview-cookies switch before a page is open",
+                "Make an admin profile and switch to it: storage from the default profile isn't there",
+                "Clone and delete a profile; the default can't be deleted",
+                "Headers and HTTP sign-in reach the site but never show in replies or the pane",
+                "Emulate iPhone 16, dark and offline; the pickers follow",
+                "Pick iPad Air and the system colour scheme in the pane",
+                "Dark mode on a phone"
+              ],
+              "pass_when": "profiles keep storage apart; secret values appear only in the page they're sent to; the page sees the emulated width, touch, colour scheme and network state",
+              "watch_out": "Secrets go to Threadline's test secret file in journeys (the daemon runs with a test keychain prefix), never the login keychain",
+              "command": "node apps/desktop/e2e/run.mjs browser"
+            },
+            {
+              "name": "Pin notes on the page and send them to the agent",
+              "steps": [
+                "An agent opens the shop in the Browser",
+                "Annotate, hover the Add to cart button",
+                "Click it: the note box opens beside the element",
+                "Write the note and press Enter; the same for the cart count",
+                "The agent clicks while you annotate",
+                "threadline browser notes",
+                "Send 2 notes to the agent",
+                "threadline browser notes resolve 1, browser_notes over MCP",
+                "Dark mode: reopen note 2"
+              ],
+              "pass_when": "hover outlines the element with its selector; each note gets a numbered pin and a row with its selector, and the cart count's row names src/cart.js:1; annotating never takes over; the CLI prints both notes with selector, source, component and a picture file that exists; the agent gets one message with both; resolved notes fold away and reopening one brings back its pin and Send 1 note",
+              "watch_out": "The page carries data-source-file the way a build plugin would; a plain page gives no source (see the sparse journey)",
+              "command": "node apps/desktop/e2e/run.mjs browser"
+            },
+            {
+              "name": "Annotate the preview",
+              "steps": [
+                "Start the preview of the shop",
+                "⌘⇧A",
+                "Click the cart count inside the app and write a note",
+                "Click a list item, Esc; click another and write a note",
+                "Stop annotating and use the app",
+                "Delete a note and reload",
+                "Dark mode"
+              ],
+              "pass_when": "the note box opens beside the clicked element with its component name; the note's row names src/cart.js:1 and a numbered pin sits on the element inside the app; Annotate stays on between notes; with it off the app takes clicks again; notes are kept under the app's own address and survive a reload",
+              "watch_out": "The pins inside the preview are drawn by the picker script, not by Threadline's window",
+              "command": "node apps/desktop/e2e/run.mjs browser"
+            },
+            {
+              "name": "Annotate a sparse app with no preview",
+              "steps": [
+                "Pocket fixture: the agent opens a page the journey serves",
+                "⌘⇧A and pin a note to Save",
+                "threadline browser notes",
+                "The agent goes to another page and back",
+                "Esc, resolve from the list, reopen from the command line",
+                "Dark mode"
+              ],
+              "pass_when": "the note has the selector and a picture and no source line; on another page the pin is gone and the row says On /; Esc turns Annotate off; resolving empties what the agent reads and reopen brings it back",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs browser"
             },
@@ -3196,6 +3370,19 @@
               "command": "node apps/desktop/e2e/run.mjs settings --journey \"A webhook that isn't one is turned down\""
             },
             {
+              "name": "Memory on This Mac with a report to copy",
+              "steps": [
+                "Open a terminal on a pocket feature",
+                "Settings → This Mac → Memory",
+                "Copy report",
+                "Put idle agents to sleep: 15 min",
+                "Dark mode"
+              ],
+              "pass_when": "Memory lists the background service and the open terminal with their memory, the copied report has groups, kinds and feature ids but no titles or folders, and the sleep setting saves",
+              "watch_out": "Sizes come from the background service's ps sample, taken every 15 s, so a new terminal can take that long to show; macOS only",
+              "command": "node apps/desktop/e2e/run.mjs settings"
+            },
+            {
               "name": "Menu bar item: the switch and what the window sends",
               "steps": [
                 "Open a repository with nothing waiting",
@@ -3480,6 +3667,61 @@
               "pass_when": "With nothing Threadline could let go there is no alarm, only a note in the status details; with an idle preview to put to sleep the status row says the Mac's memory is tight with Threadline's number",
               "watch_out": "The journey makes the service report memory pressure by changing its answer in the browser",
               "command": "node apps/desktop/e2e/run.mjs resources"
+            }
+          ]
+        },
+        {
+          "id": "ports",
+          "name": "Ports",
+          "route": "ports",
+          "files": [
+            "apps/desktop/src/features/ports",
+            "apps/desktop/src/entities/ports",
+            "crates/tl-core/src/listening.rs",
+            "crates/tl-app/src/resources/listening.rs"
+          ],
+          "journeys": [
+            {
+              "name": "See a feature's ports and stop one",
+              "steps": [
+                "A feature runs a server from a terminal and its preview",
+                "Ports in the feature's header",
+                "Copy the address",
+                "Open in your browser",
+                "Start another feature's preview on the same port",
+                "threadline ports --json",
+                "All work → 2 ports open",
+                "Open in the Browser pane",
+                "Stop → confirm",
+                "Stop the preview's port"
+              ],
+              "pass_when": "Both ports are listed with Terminal and Preview as who started them; copy and open carry the address; the second feature's refused preview shows as a conflict; the CLI prints the same ports; the page shows in the Browser pane; Stop ends the terminal's server after the confirm and stops the preview itself",
+              "watch_out": "The journey picks free ports; the system browser is never opened (the harness records the request); the Browser pane uses Playwright's headless Chromium",
+              "command": "node apps/desktop/e2e/run.mjs ports"
+            },
+            {
+              "name": "Nothing listening on a sparse repository",
+              "steps": [
+                "Open a feature of the sparse repository",
+                "Ports",
+                "All work",
+                "⌘K → Ports",
+                "Switch to Korean"
+              ],
+              "pass_when": "The feature's Ports and the list of every repository show a compact empty state near the top, and All work shows no ports link",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs ports"
+            },
+            {
+              "name": "Ports can't be listed without lsof",
+              "steps": [
+                "Start the service where lsof isn't found",
+                "Ports",
+                "Check again"
+              ],
+              "pass_when": "Ports says what is missing and where macOS keeps it, with Check again, never a bare error",
+              "watch_out": "THREADLINE_LSOF points the service at an lsof that isn't there",
+              "command": "node apps/desktop/e2e/run.mjs ports"
             }
           ]
         },

@@ -180,6 +180,7 @@ The Build step's **Commit** view shows what isn't committed yet in the feature's
 - **Import cookies…** copies one site's cookies (and its subdomains') from Chrome, Arc, Brave, Edge or Safari into the current profile. Threadline asks first, and macOS asks before Threadline can open the browser's cookie key. When the browser has more than one profile of its own, pick which one. Safari keeps its cookies private: give Threadline Full Disk Access in System Settings → Privacy & Security to import from it.
 - **Console** lists what the page logs, its errors and requests that failed (status 400 and up), with a red count when there are errors. **Send errors to agent** sends the errors with the page address as a message. The inspector button opens the window's Web Inspector, where the preview is one of the frames.
 - **Env** shows the variables the preview gets and which `.env` files load for this feature. Tick other files to give this feature its own pick, or **Use the repository's files** to go back. Restart the preview to use a change.
+- **Annotate** (⌘⇧A) pins notes to elements of your running app, in the Preview and in the Browser. Hover outlines an element, a click opens a box beside it, and Enter adds the note: it gets a numbered pin on the element and a row in the **Notes** list with its selector, the source file when the page says which one draws it, and a picture. Keep clicking to add more; Esc stops. **Send N notes to the agent** sends them as one message. A note's row has resolve, delete and, once sent, send again; agents mark notes resolved as they finish (`threadline browser notes resolve 2`), and reopening one makes it wait to be sent again. Notes are kept with the feature on this Mac. In the Browser, annotating only reads the page, so an agent that is driving keeps driving.
 - **Pick an element** in the preview, then click any part of your running app. It is outlined as you hover; Esc stops. The element goes into the message box as a chip, and the agent gets its CSS selector, text, position and a screenshot of it as it looks right now (an open menu, text you typed) with your message. Picking works for `http://` and `https://` preview addresses; Threadline serves the preview through a small local proxy that adds the picker.
 
 ## Files
@@ -252,6 +253,19 @@ GitHub and Gitea have been run end to end against real servers. GitLab, Bitbucke
 - When macOS reports memory getting tight and Threadline holds something it could stop or put to sleep, the status row says so with an orange dot (red when it's critical) and Resources offers **Hibernate idle now**. When there's nothing of Threadline's to let go, it only notes the pressure in the row's details.
 
 **Hibernate agents and dev servers idle for** 15 min, 30 min (the default), 1 h or **Never**. A preview server hibernates when the feature's preview, chat and terminal haven't been open for that long; an agent terminal (Claude Code or Codex in a pane) when nothing was typed into it or shown by it. A feature whose agent is working never hibernates, and plain shell terminals keep running. A hibernated feature keeps its chat, files and terminal history: opening the preview starts it again, and opening the terminal tab (or **Wake**) starts the agent again with `claude --resume` or `codex resume`, so the conversation goes on where it was. Hibernated parts stay listed, with the agent session each terminal resumes, even after the background service restarts.
+
+
+### Ports
+
+**Ports** in a feature's header lists the servers that feature is running on this Mac: the port, the address it listens on (`*` is every network interface), the command, who started it, its pid and how long it has been up. The count next to **Ports** is how many are open.
+
+- A server belongs to a feature when something Threadline started for it stands above the listening process: a terminal, an agent terminal, the preview, a command, an agent run or a journey run. A server whose starter has ended still counts while it runs in the feature's folder (**Feature folder**). Other programs on the Mac, and the helper ports Claude Code and Codex keep for themselves, are not listed.
+- Hover or focus a row for its actions: open it in the feature's **Browser** pane, open it in your browser, copy the address, or stop it. Stop asks first; it asks the process to quit and ends it after two seconds if it hasn't. Stopping the preview's or a command's port stops that preview or command, so its pane shows it stopped.
+- When two features want the same port and one of them is listening on it, a line with an orange dot names both: the other one also listens on it (on another address), couldn't start because the address was taken, or has a running preview whose address points at the port, so it shows the first feature's app.
+- **N ports open** in the header of Brief and All work, ⌘K **Ports** and ⌘⌥P (which opens the feature's own Ports while you are on one) list every repository's ports by feature.
+- From a terminal or an agent: `threadline ports`, `threadline ports FEAT-3`, `threadline ports --all`, each with `--json`; over MCP, `list_ports`.
+
+Ports are read with `lsof` and `ps` only while a ports view or count is on screen. Repositories on SSH hosts and cloud machines are left out, and so are ports Docker publishes (they belong to Docker, not to the process in the container).
 
 ### Dictation
 
@@ -488,6 +502,9 @@ Threadline runs your own build and deploy commands. It never hosts your app.
 - Cards at the top need an answer: two files that tell agents opposite things, the same rule stated twice, or a pointer to a file that isn't there. **Point to …** rewrites the pointer in the file; **Settle in a feature** starts a feature with the lines quoted; **Dismiss** hides the card on this Mac.
 - A repository with no instructions of its own offers **Draft AGENTS.md**: an agent reads the code for its commands, layout and conventions, and the draft shows on Docs to accept.
 - Map areas, docs and a feature's spec show **Rules that apply here**: files scoped to the place first, the ones that apply everywhere counted.
+- **Corrections you keep giving**: when you tell agents the same thing more than once ("don't add comments", "I said no comments", "why did you add comments again?"), in a feature's chat or in a session Threadline collected, a card groups them with the quotes and a 6-week trend. If a rule file already says it, the card points there and offers **Enforce**; otherwise it shows the line it would add to `AGENTS.md` (or your `CLAUDE.local.md` with **Personal**) as a diff, and **Add to AGENTS.md** writes it. **Name with agent** asks the agent for a better wording; nothing else here uses an agent.
+- **Enforce** next to a key rule (on the rule's page, or on a correction card) turns it into a check: a pattern added lines may not have (with the files it applies to), a pattern commit messages may not have (such as an AI co-author trailer), branches nobody commits on, files that must change together, the most comments added code may have, or a command that must pass. Checks are kept in `threadline/checks.json`, so the team and CI get them. **Enforced rules** lists each with where it runs, when it last blocked and how often you corrected agents about it.
+- **Install hooks** adds a few lines to the repository's pre-commit, commit-msg and pre-push hooks (husky's scripts in `.husky/` when it uses husky), next to what is already there; **Remove hooks** takes out only those lines. A commit that breaks a rule stops with one line naming the rule and its file. To let it through once, run the same command with `THREADLINE_OVERRIDE=<check id>`; it is logged, and agents can't do it. Threadline's own **Ship** runs the checks too, and CI can with `threadline check-rules --from origin/main`.
 - **Context for agents** at the bottom: `threadline context <area>` (and the MCP tool `get_context`) gives an agent the rules, docs, recent changes and open work for one place. The switch adds a session-start hook for Claude Code and Codex so a session started in this repository is told so in three lines. It is off until you turn it on. See [agents.md](agents.md).
 
 ## Docs
@@ -678,11 +695,19 @@ To compare:
 
 **Designs → Design system** shows the tokens and components Threadline found in your code, with how often each is used. It also lists hard-coded colors that bypass the system. **Ask an agent to fix these** starts a feature that swaps them for the closest tokens.
 
-**Change starting point** lets you fork an open-source system or import your own tokens:
-- Systems you can fork: Material 3, Carbon, Primer, Fluent 2 or Ant Design.
-- Import: a CSS file with custom properties, or a design tokens JSON file.
+A repository can have several design systems side by side, called **design sets**: one for the web app and one for mobile, a brand set, a client's theme. The list on the left shows them; the one marked **Default** is what a feature designs with unless it works in another set's app folder or you pick one. **New set** starts another:
+- **Fork** an open-source system: Material 3, Carbon, Primer, Fluent 2 or Ant Design.
+- **Import** a CSS file with custom properties, or a design tokens JSON file (the W3C format with `$value`, or one Threadline exported).
+- **Learn from code**: a set that reads the token files of an app folder and follows them as they change. It is not edited in Threadline; duplicate it to get a copy you can change.
+- **Duplicate** a set, or **start blank** and add tokens one by one.
 
-The result lives in `threadline/design-system/` (`tokens.css`, `tokens.json`, and a `NOTICE` with the original license). Edit it in the token editor. It has a live preview and a contrast check that can darken a color until it passes. Agents read it first for every new design.
+Each set has its own tokens, grouped as colors, type, spacing, radius, shadows and sizes, the values that differ per theme (a set learned from code reads them from `[data-theme="dark"]`, `.dark` and `prefers-color-scheme` blocks), an app folder, and **Component notes** in your own words that agents read before they design. The ⋯ menu renames a set, duplicates it, makes it the default, exports it as JSON and deletes it.
+
+A set Threadline keeps lives in `threadline/design-sets/<set>/` (`tokens.css`, `tokens.json`, and a `NOTICE` with the original license), with the list in `threadline/design-sets/index.json`. Edit it in the token editor: it has a live preview, a contrast check that can darken a color until it passes, a **Base** and per-theme view (a value you change under a theme differs in that theme only), and rows to add and remove tokens. A repository that had one design system in `threadline/design-system/` shows it as a set named after the repository; nothing is moved until you change a set, and then that folder moves into `threadline/design-sets/` as it is.
+
+**Which set a design uses.** The Design step shows **Design set** when there is more than one: pick it before drafting, or change it for the next round from the toolbar. The agent gets that set's token files and notes, is told to use no other, and to write `var(--token)` wherever a token covers a value. In the design editor the property pickers list that set's tokens.
+
+**Switch and compare.** Because a design reads its values from variables, it can be shown under another set without changing its file. In the design editor, **Design sets** under the layers lists every set and theme: pick one (or ⇧S for the next) and the canvas shows the design with that set's values. Variables the other set has no token for keep the value the design was drawn with and are listed under **Set** on the right ("9 tokens have no match in Mobile"), each with the closest token of the same kind one click away, or **Use all suggestions**; the pairings are remembered for every design drawn with the first set. **Compare** (⇧C) shows the design under two or three sets side by side. On the options canvas, **Show as** does the same for every option at once.
 
 Only token values are copied from open-source systems. Logos, icons and component code are not, and forks are not affiliated with the original authors. Your own token files are never rewritten.
 

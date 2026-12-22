@@ -133,6 +133,22 @@ impl Processes for ShellProcesses {
         crate::orphans::same_program(pid)
     }
 
+    fn terminate(&self, pid: u32) -> PortResult<()> {
+        let signal = |name: &str| Command::new("kill").args([name, &pid.to_string()]).stdin(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        if !signal("-TERM") {
+            return Err(PortError(t!("That process has already ended.", "이미 끝난 프로세스예요.")));
+        }
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while signal("-0") {
+            if std::time::Instant::now() >= until {
+                signal("-KILL");
+                break;
+            }
+            thread::sleep(std::time::Duration::from_millis(50));
+        }
+        Ok(())
+    }
+
     fn stop(&self, key: &str) {
         self.record.remove(key);
         let removed = self.procs.lock().ok().and_then(|mut procs| procs.remove(key));

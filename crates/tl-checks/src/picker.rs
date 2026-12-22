@@ -362,7 +362,7 @@ fn serve(mut client: TcpStream, up: &Upstream, own: &str, jar: Option<&dyn Cooki
 
 /// Puts the picker script first in `<head>`, or at the top when the page has none.
 fn inject(body: &[u8], before: &str) -> Vec<u8> {
-    let tag = format!("{before}<script data-threadline-picker>{SCRIPT}</script>");
+    let tag = format!("{before}<script data-threadline-picker>{}\n{SCRIPT}</script>", tl_core::app_notes::ANCHOR_JS);
     let lower: Vec<u8> = body.iter().map(u8::to_ascii_lowercase).collect();
     let at = find(&lower, b"<head").and_then(|i| lower[i..].iter().position(|&c| c == b'>').map(|j| i + j + 1)).unwrap_or(0);
     let mut out = Vec::with_capacity(body.len() + tag.len());

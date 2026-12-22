@@ -5,8 +5,8 @@ import { create } from "zustand";
 export type Scope = "global" | "feature" | "review" | "composer" | "commit" | "terminal" | "files" | "map" | "packs" | "design" | "replay";
 
 export type CommandId =
-  | "palette" | "shortcuts" | "jumpFeature" | "newFeature" | "allWork" | "allFeatures" | "back" | "settings" | "nextNeedsYou"
-  | "nextTab" | "prevTab" | "nextStep" | "toggleTerminal" | "chatTerminal" | "chatFocus" | "quickOpen"
+  | "palette" | "shortcuts" | "jumpFeature" | "newFeature" | "allWork" | "allFeatures" | "back" | "settings" | "nextNeedsYou" | "ports"
+  | "nextTab" | "prevTab" | "nextStep" | "toggleTerminal" | "chatTerminal" | "chatFocus" | "quickOpen" | "annotate"
   | "nextFile" | "prevFile" | "nextChange" | "prevChange" | "markViewed"
   | "send" | "newLine" | "recall" | "mention" | "insertPrompt" | "findChat" | "startSpec" | "commit" | "saveFile"
   | "splitRight" | "splitDown" | "termFind" | "termClear" | "termZoom" | "termFocusPane" | "termClosePane" | "termToChat" | "termCommands"
@@ -14,7 +14,7 @@ export type CommandId =
   | "nextPack" | "prevPack" | "approvePack" | "sendBackPack" | "selectPack"
   | "designUndo" | "designRedo" | "designParent" | "designChild" | "designNext" | "designPrev" | "designSelectAll" | "designNudge" | "designNudgeFar"
   | "designDuplicate" | "designDelete" | "designCopy" | "designCut" | "designPaste" | "designGroup" | "designUngroup" | "designHide" | "designLock"
-  | "designZoomIn" | "designZoomOut" | "designFit" | "designActual" | "designPan" | "designReplay"
+  | "designZoomIn" | "designZoomOut" | "designFit" | "designActual" | "designPan" | "designReplay" | "designCompare" | "designNextSet"
   | "replayToggle" | "replayNext" | "replayPrev" | "replayExit";
 
 export type CommandDef = { id: CommandId; scope: Scope; keys: string | null; fixed?: boolean };
@@ -30,6 +30,7 @@ export const COMMANDS: CommandDef[] = [
   { id: "back", scope: "global", keys: "Mod+[" },
   { id: "settings", scope: "global", keys: "Mod+," },
   { id: "shortcuts", scope: "global", keys: "Mod+/" },
+  { id: "ports", scope: "global", keys: "Mod+Alt+P" },
   { id: "nextTab", scope: "feature", keys: "Mod+Shift+]" },
   { id: "prevTab", scope: "feature", keys: "Mod+Shift+[" },
   { id: "nextStep", scope: "feature", keys: "Mod+Shift+Enter" },
@@ -37,6 +38,7 @@ export const COMMANDS: CommandDef[] = [
   { id: "chatTerminal", scope: "feature", keys: "Mod+Shift+J" },
   { id: "chatFocus", scope: "feature", keys: "Mod+\\" },
   { id: "quickOpen", scope: "feature", keys: "Mod+P" },
+  { id: "annotate", scope: "feature", keys: "Mod+Shift+A" },
   { id: "nextFile", scope: "review", keys: "]" },
   { id: "prevFile", scope: "review", keys: "[" },
   { id: "nextChange", scope: "review", keys: "J" },
@@ -92,6 +94,8 @@ export const COMMANDS: CommandDef[] = [
   { id: "designActual", scope: "design", keys: "Shift+0", fixed: true },
   { id: "designPan", scope: "design", keys: "Space", fixed: true },
   { id: "designReplay", scope: "design", keys: "Shift+R", fixed: true },
+  { id: "designCompare", scope: "design", keys: "Shift+C", fixed: true },
+  { id: "designNextSet", scope: "design", keys: "Shift+S", fixed: true },
   { id: "replayToggle", scope: "replay", keys: "Space", fixed: true },
   { id: "replayNext", scope: "replay", keys: "ArrowRight", fixed: true },
   { id: "replayPrev", scope: "replay", keys: "ArrowLeft", fixed: true },

@@ -87,6 +87,8 @@ pub enum EventKind {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         output_tokens: u64,
     },
+    /// How long the agent's prompt cache lives after its latest request, when the run said so.
+    PromptCacheTtl { run_id: RunId, ttl_s: u32 },
     /// The agent tried a tool its permissions don't cover. `rule` is what allowing it would add.
     ToolRefused { run_id: RunId, tool: String, target: String, rule: String },
     ToolAllowed { rule: String, always: bool },
@@ -129,7 +131,16 @@ pub enum EventKind {
         duration_ms: u64,
     },
     QaVerified,
-    DesignRequested { round: u32, screen: String, brief: String },
+    DesignRequested {
+        round: u32,
+        screen: String,
+        brief: String,
+        /// The design set the round is drawn with.
+        #[serde(default)]
+        set: Option<String>,
+    },
+    /// A person picked the design set this feature designs with.
+    DesignSetPicked { set: String },
     DesignRoundFinished { round: u32, variants: Vec<DesignVariant> },
     DesignApproved { round: u32, key: String },
     DesignSkipped,

@@ -24,9 +24,11 @@ Feature IDs point to [features.md](features.md).
 | Notify when an agent finishes or needs you: OS notification, Dock badge, sound, mute per feature | APP-8 |
 | Command palette and quick jump (⌘K) | APP-9 |
 | Show each agent account's rate limit and reset time | APP-10 |
+| Listening ports per worktree: what a workspace's dev servers listen on, with a `ports` command for agents | APP-31 (covered; tied to features by process tree, with stop, open in the Browser pane and a notice when two features want one port) |
 | A menu bar item with what waits on you, what runs and what failed, and a way to pause notifications | APP-32 (covered; a native menu, no popover window) |
 | Know what agent CLIs started by hand in the app's terminals are doing (working, waiting, done) through per-agent hooks that report to the app | APP-28 (covered) |
 | A browser agents drive from the CLI (snapshot with element refs, click, fill, screenshot, console, tabs, eval), shown live in the app where you can take over | WK-24 (covered; headless Chromium driven over the DevTools protocol, so it also works with no window) |
+| The rest of Orca's browser commands: session profiles, device emulation, offline, colour scheme, headers and HTTP auth, check, focus, clear, drag, upload, download, dialogs, clipboard, storage, get, is, find, highlight, mouse | WK-29 (covered; secrets live in the keychain, the clipboard stays inside the page; Orca's extension commands are left out) |
 | A simulator or emulator pane people and agents drive (`emulator list/attach/tap/type/gesture/button/rotate`), with an accessibility tree for agents | WK-28, CLI-14 (covered with `simctl`, `idb` and `adb`, so there is no helper to install; Orca's own helper can also turn a simulator and send two fingers, which these tools can't) |
 | Split, zoomable, named terminal panes with GPU drawing, inline pictures, search and quick commands; `terminal list/read/send/wait/split/create/close` for agents | WK-26, WK-27, CLI-13 (covered; also MCP tools, and `wait --after` so earlier output never matches) |
 | Switch a chat to the raw terminal and back | WK-8 |
@@ -37,6 +39,9 @@ Feature IDs point to [features.md](features.md).
 | Checks of every open pull request on its row, with the failing job's log cut down and sent to the session | SH-10 |
 | GitHub: start a feature from an issue, link PRs and checks | INT-1 |
 | Run the same task on several agents or models in their own worktrees, compare them side by side and keep the best | BD-11 (covered) |
+| Hibernate idle agents and wake them for the next message | APP-23 (covered; agent terminals and previews sleep after 15 min, 30 min or 1 h and resume their session when opened or sent text) |
+| A prompt-cache countdown on a Claude session, so you send before it lapses | APP-33 (covered) |
+| Memory diagnostics: Threadline's own processes, terminals and agents with their memory, and a report to copy | APP-34 (covered) |
 | Check out only some folders of a big monorepo in a new worktree (sparse checkout) | WS-23 (covered) |
 | Search the full text of every agent session, across repositories, from the app and the CLI | APP-30 (covered; also over MCP, and it opens the hit at the message) |
 | Start a workspace from a pull request or issue address, and attach references (URLs, issue keys) to find work by | INT-9, INT-10 (covered) |
@@ -61,9 +66,8 @@ Feature IDs point to [features.md](features.md).
 - Linear and Jira issues (INT-2).
 - Multiple accounts per agent, with one-click switching.
 - One shared MCP server list for every agent.
-- Hibernating idle agents.
 - Agents keep running in a background process while the app is closed.
-- Design Mode in the preview (WK-4).
+- Design Mode in the preview (WK-4), and notes pinned to elements of the running app that go to the agent as one batch (WK-29).
 - SSH and remote machines.
 - Plugins and themes.
 - i18n.

@@ -1,4 +1,7 @@
 //! What this repository runs (agent runs, terminals, previews, commands, journeys) and putting idle parts to sleep.
+mod listening;
+pub use listening::{ports_view, stop_port};
+
 use crate::{App, AppError, AppResult};
 use std::collections::HashMap;
 use tl_core::resources::{should_sleep, AsleepPart, ResourceKind, Sleeper};
@@ -92,7 +95,7 @@ impl App {
     }
 
     /// Every pane in this repository's saved terminal layouts, with its feature.
-    fn panes(&self) -> HashMap<String, (FeatureId, TermPane)> {
+    pub(crate) fn panes(&self) -> HashMap<String, (FeatureId, TermPane)> {
         let store = &self.inner.ports.store;
         let mut out = HashMap::new();
         for id in store.feature_ids().unwrap_or_default() {

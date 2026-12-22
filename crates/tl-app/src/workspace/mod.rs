@@ -1,3 +1,4 @@
+mod app_notes;
 mod browser;
 mod env;
 mod partial;

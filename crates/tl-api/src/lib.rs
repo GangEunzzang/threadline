@@ -167,7 +167,8 @@ pub enum Request {
     #[serde(rename = "ship.options")]
     ShipOptions { repo: String, id: FeatureId },
     #[serde(rename = "ship.run")]
-    ShipRun { repo: String, id: FeatureId, method: ShipMethod, #[serde(default)] text: Option<tl_core::PrDraft>, #[serde(default)] #[ts(optional)] draft: Option<bool> },
+    ShipRun { repo: String, id: FeatureId, method: ShipMethod, #[serde(default)] text: Option<tl_core::PrDraft>, #[serde(default)] #[ts(optional)] draft: Option<bool>, /// Rule checks a person lets through for this ship; the override is logged.
+        #[serde(default)] #[ts(optional)] allow_rules: Option<Vec<String>> },
     #[serde(rename = "worktrees.list")]
     WorktreesList { repo: String },
     #[serde(rename = "worktrees.checkouts")]
@@ -442,7 +443,9 @@ pub enum Request {
     #[serde(rename = "branch.send_conflicts")]
     BranchSendConflicts { repo: String, id: FeatureId, files: Vec<String> },
     #[serde(rename = "design.start")]
-    DesignStart { repo: String, id: FeatureId, brief: String, allow_commands: Option<bool>, references: Option<Vec<String>> },
+    DesignStart { repo: String, id: FeatureId, brief: String, allow_commands: Option<bool>, references: Option<Vec<String>>, #[serde(default)] #[ts(optional)] set: Option<String> },
+    #[serde(rename = "design.set_pick")]
+    DesignSetPick { repo: String, id: FeatureId, set: String },
     #[serde(rename = "design.variants")]
     DesignVariants { repo: String, id: FeatureId, round: u32 },
     #[serde(rename = "design.file")]
@@ -462,7 +465,27 @@ pub enum Request {
     #[serde(rename = "designs.last_capture")]
     DesignsLastCapture { repo: String, screen: String },
     #[serde(rename = "ds.get")]
-    DsGet { repo: String },
+    DsGet { repo: String, #[serde(default)] #[ts(optional)] set: Option<String> },
+    #[serde(rename = "ds.sets")]
+    DsSets { repo: String, #[serde(default)] #[ts(optional)] feature: Option<FeatureId> },
+    #[serde(rename = "ds.set_create")]
+    DsSetCreate { repo: String, name: String, from: tl_core::SetFrom },
+    #[serde(rename = "ds.set_rename")]
+    DsSetRename { repo: String, set: String, name: String },
+    #[serde(rename = "ds.set_delete")]
+    DsSetDelete { repo: String, set: String },
+    #[serde(rename = "ds.set_default")]
+    DsSetDefault { repo: String, set: String },
+    #[serde(rename = "ds.set_app")]
+    DsSetApp { repo: String, set: String, app: Option<String> },
+    #[serde(rename = "ds.set_notes")]
+    DsSetNotes { repo: String, set: String, notes: String },
+    #[serde(rename = "ds.set_save")]
+    DsSetSave { repo: String, set: String, theme: Option<String>, tokens: Vec<TokenValue> },
+    #[serde(rename = "ds.set_export")]
+    DsSetExport { repo: String, set: String, file: String },
+    #[serde(rename = "ds.set_map")]
+    DsSetMap { repo: String, from: String, to: String, token: String, target: Option<String> },
     #[serde(rename = "ds.presets")]
     DsPresets,
     #[serde(rename = "ds.fork")]
@@ -650,6 +673,28 @@ pub enum Request {
     #[serde(rename = "rules.draft")]
     RulesDraft { repo: String },
     /// One briefing about an area, a path, an issue or some words, cut to about `budget` tokens.
+    /// Rules turned into checks, the git hooks that run them, and corrections that could become rules.
+    #[serde(rename = "rules.enforce")]
+    RulesEnforce { repo: String },
+    /// Adds a check, or changes the one with the same id.
+    #[serde(rename = "rules.check.save")]
+    RulesCheckSave { repo: String, check: tl_core::rule_checks::RuleCheck },
+    #[serde(rename = "rules.check.remove")]
+    RulesCheckRemove { repo: String, id: String },
+    /// A check that would enforce this rule, guessed from its words.
+    #[serde(rename = "rules.check.suggest")]
+    RulesCheckSuggest { repo: String, rule: String },
+    /// Adds the checks to the repository's git hooks, or takes them out.
+    #[serde(rename = "rules.hooks")]
+    RulesHooks { repo: String, on: bool },
+    /// Writes a correction's rule line into the layer's instruction file.
+    #[serde(rename = "rules.correction.accept")]
+    RulesCorrectionAccept { repo: String, id: String, layer: tl_core::rules::RuleLayer, #[serde(default)] #[ts(optional)] line: Option<String> },
+    #[serde(rename = "rules.correction.dismiss")]
+    RulesCorrectionDismiss { repo: String, id: String },
+    /// Asks the agent to name the rule a group of corrections amounts to.
+    #[serde(rename = "rules.correction.name")]
+    RulesCorrectionName { repo: String, id: String },
     #[serde(rename = "context.get")]
     ContextGet { repo: String, #[serde(default)] query: String, #[serde(default)] #[ts(optional)] budget: Option<u32> },
     /// The few lines an agent gets when a session starts in the repository; null unless the repository turned it on.
@@ -1138,6 +1183,31 @@ pub enum Request {
     /// The newest picture of the active tab after `after`, or null when there's none newer.
     #[serde(rename = "agent_browser.frame")]
     AgentBrowserFrame { repo: String, id: FeatureId, #[ts(type = "number")] after: u64 },
+    /// The element under a point of the browser's window, for a note; `deep` also looks for its source file. Reading only: it doesn't take over.
+    #[serde(rename = "agent_browser.probe")]
+    AgentBrowserProbe { repo: String, id: FeatureId, x: f64, y: f64, #[serde(default)] #[ts(optional)] deep: Option<bool> },
+    /// Where the feature's open notes are in the browser's window now.
+    #[serde(rename = "agent_browser.pins")]
+    AgentBrowserPins { repo: String, id: FeatureId },
+    /// The notes pinned to elements of the feature's running app.
+    #[serde(rename = "app_notes.get")]
+    AppNotesGet { repo: String, id: FeatureId },
+    /// Pins a note; a note from the Browser pane gets its picture from the browser.
+    #[serde(rename = "app_notes.add")]
+    AppNotesAdd { repo: String, id: FeatureId, note: tl_core::app_notes::AppNoteDraft },
+    #[serde(rename = "app_notes.resolve")]
+    AppNotesResolve { repo: String, id: FeatureId, note: u32, resolved: bool },
+    #[serde(rename = "app_notes.remove")]
+    AppNotesRemove { repo: String, id: FeatureId, note: u32 },
+    /// Sends the unsent notes, or the ones in `notes`, to the feature's agent as one message.
+    #[serde(rename = "app_notes.send")]
+    AppNotesSend { repo: String, id: FeatureId, #[serde(default)] #[ts(optional)] notes: Option<Vec<u32>> },
+    /// A note's picture as a data URL, or null.
+    #[serde(rename = "app_notes.shot")]
+    AppNotesShot { repo: String, id: FeatureId, note: u32 },
+    /// The person lets agent browsers in this repository start with the preview's cookies, or stops it. Agents can't.
+    #[serde(rename = "agent_browser.preview_cookies")]
+    AgentBrowserPreviewCookies { repo: String, id: FeatureId, on: bool },
     /// The feature's device (simulator, emulator or Android device) as its pane shows it. Only with `look` are the Mac's tools asked which devices there are.
     #[serde(rename = "device.get")]
     DeviceGet { repo: String, id: FeatureId, #[serde(default)] #[ts(optional)] look: Option<bool> },
@@ -1201,6 +1271,15 @@ pub enum Request {
     /// Puts every preview and agent terminal idle for a minute or more to sleep now.
     #[serde(rename = "resources.sleep_idle")]
     ResourcesSleepIdle,
+    /// Threadline's own programs and what it runs, with their memory and a text report (Settings → This Mac → Memory).
+    #[serde(rename = "memory.get")]
+    MemoryGet,
+    /// Listening TCP ports of what features run, with the ports two features want. Every repository unless `repo`; one feature with `id`.
+    #[serde(rename = "ports.get")]
+    PortsGet { #[serde(default)] #[ts(optional)] repo: Option<String>, #[serde(default)] #[ts(optional)] id: Option<FeatureId> },
+    /// Stops what listens on a port from `ports.get`: the preview or command that owns it, else the process.
+    #[serde(rename = "ports.stop")]
+    PortsStop { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId>, pid: u32, port: u16 },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

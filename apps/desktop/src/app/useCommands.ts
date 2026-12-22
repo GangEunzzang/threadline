@@ -15,7 +15,7 @@ import { commandText } from "../shared/keymapText";
 import type { Command } from "./palette";
 
 const text: Dict<
-  | "work" | "workHint" | "done" | "doneHint" | "brief" | "briefHint" | "review" | "reviewHint" | "report" | "reportHint" | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "settings" | "settingsHint" | "docs" | "docsHint" | "rules" | "rulesHint"
+  | "work" | "workHint" | "done" | "doneHint" | "brief" | "briefHint" | "review" | "reviewHint" | "report" | "reportHint" | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "ports" | "portsHint" | "settings" | "settingsHint" | "docs" | "docsHint" | "rules" | "rulesHint"
   | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
   | "runAll" | "runFailing" | "runStale" | "runHint"
   | "runCommand" | "runCommandHint"
@@ -56,6 +56,8 @@ const text: Dict<
     agentsHint: "Running, spend, history",
     resources: "Resources",
     resourcesHint: "CPU, memory, hibernate idle features",
+    ports: "Ports",
+    portsHint: "Servers your features are running",
     settings: "Settings",
     settingsHint: "Theme, notifications, folders",
     setup: "Repository setup",
@@ -119,6 +121,8 @@ const text: Dict<
     agentsHint: "실행 중, 사용량, 기록",
     resources: "리소스",
     resourcesHint: "CPU, 메모리, 쉬는 기능 절전",
+    ports: "포트",
+    portsHint: "기능이 실행 중인 서버",
     settings: "설정",
     settingsHint: "테마, 알림, 폴더",
     setup: "저장소 설정",
@@ -218,6 +222,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     { id: "go-sessions", label: t("sessions"), hint: t("sessionsHint"), group: "Go to", run: () => go({ name: "sessions" }) },
     { id: "go-agents", label: t("agents"), hint: t("agentsHint"), group: "Go to", run: () => go({ name: "agents" }) },
     { id: "go-resources", label: t("resources"), hint: t("resourcesHint"), group: "Go to", run: () => go({ name: "resources" }) },
+    { id: "go-ports", label: t("ports"), hint: keys("ports") ?? t("portsHint"), group: "Go to", run: () => go({ name: "ports" }) },
     { id: "go-settings", label: t("settings"), hint: keys("settings") ?? t("settingsHint"), group: "Go to", run: () => go({ name: "settings" }) },
     { id: "a-setup", label: t("setup"), group: "Actions", run: onSetup },
     ...repos.filter((r) => r.path !== current?.path).map((r) => ({ id: `repo-${r.path}`, label: t("switchTo", { name: r.name }), hint: r.branch, group: "Go to" as const, run: () => setRepo(r) })),
@@ -226,7 +231,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     { id: "a-shortcuts", label: t("shortcuts"), hint: keys("shortcuts"), group: "Actions", run: onShortcuts },
     { id: "a-edit-shortcuts", label: t("editShortcuts"), group: "Actions", run: () => go({ name: "shortcuts" }) },
     action("nextNeedsYou"),
-    ...(here ? (["nextTab", "prevTab", "toggleTerminal", "chatTerminal", "chatFocus"] as const).map(action) : []),
+    ...(here ? (["nextTab", "prevTab", "toggleTerminal", "chatTerminal", "chatFocus", "annotate", "ports"] as const).map(action) : []),
     { id: "a-sample", label: t("sample"), group: "Actions", run: () => sample.mutate() },
     { id: "t-system", label: t("themeSystem"), group: "Actions", run: () => setTheme("system") },
     { id: "t-light", label: t("themeLight"), group: "Actions", run: () => setTheme("light") },
