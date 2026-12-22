@@ -1,8 +1,131 @@
+import { git } from "../lib/repo.mjs";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+const PR_URL = "https://github.com/acme/shop/pull/12";
+const ISSUE_URL = "https://github.com/acme/shop/issues/9";
+
+/** A GitHub stand-in that knows one pull request with a failing check, and one issue; `origin` has the pull request's branch. */
+function linkedHost(t, repo) {
+  const bare = join(t.work, "remotes", `shop-${Math.random().toString(36).slice(2, 8)}.git`);
+  mkdirSync(dirname(bare), { recursive: true });
+  git(repo, "init", "-q", "--bare", bare);
+  git(repo, "remote", "add", "origin", bare);
+  git(repo, "push", "-q", "-u", "origin", "main");
+  git(repo, "push", "-q", "origin", "main:coupons");
+  t.gh({
+    auth: true,
+    replies: [
+      { args: "headRefName", stdout: JSON.stringify({ number: 12, title: "Stack coupons with free shipping", body: "Lets one code stack with free shipping.", url: PR_URL, headRefName: "coupons", baseRefName: "main", state: "OPEN", isCrossRepository: false }) },
+      { args: "statusCheckRollup", stdout: JSON.stringify({ state: "OPEN", isDraft: false, headRefOid: "abc", baseRefName: "main", mergeStateStatus: "BLOCKED", reviews: [], comments: [], statusCheckRollup: [{ name: "unit tests", status: "COMPLETED", conclusion: "FAILURE" }] }) },
+      { args: "issue view", stdout: JSON.stringify({ number: 9, title: "Show the coupon on the receipt", body: "The receipt should name the code that was used.", url: ISSUE_URL, labels: [] }) },
+    ],
+  });
+}
+
+const palette = (t) => t.page.getByRole("dialog", { name: "Command palette" });
+async function paste(t, text) {
+  await t.page.locator("body").click({ position: { x: 700, y: 10 } });
+  await t.page.keyboard.press("ControlOrMeta+k");
+  await palette(t).getByRole("combobox").fill(text);
+}
 
 export default {
+  "Start from a pull request link": async (t) => {
+    const repo = t.fixture();
+    linkedHost(t, repo);
+    await t.open(repo);
+    await t.step("Paste the pull request's address into ⌘K", async () => {
+      await paste(t, PR_URL);
+      await t.see(palette(t).getByText("Links", { exact: true }));
+      await t.see(palette(t).getByRole("option", { name: /Start a feature from pull request #12/ }));
+    });
+    await t.step("New feature offers to start from it", async () => {
+      await t.page.keyboard.press("Enter");
+      await t.see(t.page.getByRole("region", { name: "Pull request #12" }));
+      await t.see("The feature's folder starts on top of the pull request's branch.");
+    });
+    let f;
+    await t.step("Start from this pull request", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Start from this pull request" }));
+      await t.see(t.page.getByText("FEAT-1 · Stack coupons with free shipping").first());
+      f = await t.rpc("feature.get", { repo: t.repo, id: "FEAT-1" });
+      if (f.branch_from !== "origin/coupons") throw new Error(`starts from ${f.branch_from}, not the pull request's branch`);
+      if (f.references[0]?.url !== PR_URL || !f.spec.includes("From pull request #12") || !f.spec.includes("- unit tests")) throw new Error(`spec or link missing: ${JSON.stringify({ references: f.references, spec: f.spec })}`);
+    });
+    await t.step("Links on the feature", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Links · 1" }));
+      const links = t.page.getByRole("dialog", { name: "Links" });
+      await t.see(links.getByText("#12 · Stack coupons with free shipping"));
+      await links.getByRole("textbox", { name: "Paste an address…" }).fill("https://example.com/pricing-notes?ref=chat");
+      await t.tap(links.getByRole("button", { name: "Add" }));
+      await t.see(links.getByText("example.com/pricing-notes"));
+      await t.see(t.page.getByRole("button", { name: "Links · 2" }));
+    });
+    await t.step("Detach one", async () => {
+      const links = t.page.getByRole("dialog", { name: "Links" });
+      await links.getByText("example.com/pricing-notes").hover();
+      await t.tap(links.getByRole("button", { name: "Remove example.com/pricing-notes" }));
+      await t.see(t.page.getByRole("button", { name: "Links · 1" }));
+      await t.page.keyboard.press("Escape");
+    });
+    await t.step("The same address now jumps to the feature", async () => {
+      await t.nav("Features");
+      await paste(t, `${PR_URL}/files`);
+      await t.see(palette(t).getByRole("option", { name: /FEAT-1 · Stack coupons with free shipping/ }));
+      await t.page.keyboard.press("Enter");
+      await t.see(t.page.getByText("FEAT-1 · Stack coupons with free shipping").first());
+    });
+    await t.step("An issue's address starts one too", async () => {
+      await t.page.evaluate((repo) => localStorage.setItem(`threadline.view.${repo}`, JSON.stringify({ name: "features" })), t.repo);
+      await t.page.reload();
+      await t.nav("New feature");
+      await t.page.locator("#idea").fill(ISSUE_URL);
+      await t.see(t.page.getByRole("region", { name: "Issue #9" }));
+      await t.tap(t.page.getByRole("button", { name: "Start from this issue" }));
+      await t.see(t.page.getByText("FEAT-2 · Show the coupon on the receipt").first());
+    });
+    await t.step("Found by number, key and search", async () => {
+      const byNumber = await t.rpc("links.find", { repo: t.repo, query: "#12" });
+      if (byNumber.features.map((x) => x.id).join() !== "FEAT-1") throw new Error(`#12 found ${JSON.stringify(byNumber.features)}`);
+      const byIssue = await t.rpc("links.find", { repo: t.repo, query: ISSUE_URL });
+      if (byIssue.features.map((x) => x.id).join() !== "FEAT-2") throw new Error(`the issue found ${JSON.stringify(byIssue.features)}`);
+      const hits = await t.rpc("search.all", { repo: t.repo, query: PR_URL });
+      if (hits[0]?.key !== "FEAT-1") throw new Error(`search by address found ${JSON.stringify(hits.slice(0, 2))}`);
+    });
+    await t.step("Dark mode", async () => {
+      await t.goFeature("FEAT-1");
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("button", { name: "Links · 1" }));
+      await t.see(t.page.getByRole("dialog", { name: "Links" }).getByText("#12 · Stack coupons with free shipping"));
+    });
+  },
+  "A link with nothing behind it": async (t) => {
+    await t.open(t.fixture("pocket"), { name: "new" });
+    await t.step("Type an issue key", async () => {
+      await t.page.locator("#idea").fill("ABC-123");
+      await t.see(t.page.getByRole("region", { name: "Issue ABC-123" }));
+      await t.see("The issue becomes the spec, and the feature's pull request closes it.");
+    });
+    await t.step("No tracker is connected", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Start from this issue" }));
+      await t.see(/Couldn’t start from it: .*Connect Jira in Settings first/);
+      await t.see(t.page.getByRole("button", { name: "Open Settings" }));
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.page.locator("#idea").fill("ABC-123");
+      await t.see(t.page.getByRole("region", { name: "Issue ABC-123" }));
+    });
+    await t.step("A feature with no links says so", async () => {
+      await t.theme("light");
+      const f = await t.feature("Add a settings tab", { build: false });
+      await t.goFeature(f.id);
+      await t.tap(t.page.getByRole("button", { name: "Links", exact: true }));
+      await t.see("No links yet. Paste a pull request, an issue or any page to find this feature by it later.");
+    });
+  },
   "Start a quick task and restore selected files": async (t) => {
     const repo = t.fixture();
     const cart = "export const total = 42;\n";

@@ -38,8 +38,40 @@ impl App {
         Ok(rows)
     }
 
-    pub fn agent_session(&self, agent: &str, id: &str) -> AppResult<Transcript> {
-        self.agent_driver(Some(agent))?.transcript(id).ok_or_else(|| AppError::Rejected(t!("That session's file is gone.", "그 세션 파일이 없어요.")))
+    /// The repository and every checkout of it: where its agent sessions ran.
+    pub fn session_folders(&self) -> Vec<String> {
+        let repo = self.repo();
+        let mut folders = self.inner.ports.vcs.checkout_paths(repo).unwrap_or_default();
+        let here = repo.to_string_lossy().into_owned();
+        if !folders.contains(&here) {
+            folders.insert(0, here);
+        }
+        folders
+    }
+
+    /// For each session id, the feature whose chat it is.
+    pub fn session_features(&self) -> HashMap<String, (FeatureId, String)> {
+        let store = &self.inner.ports.store;
+        let mut linked = HashMap::new();
+        for id in store.feature_ids().unwrap_or_default() {
+            let Ok(events) = store.events(&id) else { continue };
+            let Some(view) = FeatureView::project(&id, &events) else { continue };
+            for (session, _) in session_ids(&events) {
+                linked.entry(session).or_insert((id.clone(), view.title.clone()));
+            }
+        }
+        linked
+    }
+
+    /// For each collected session id, the thread it belongs to; empty while the repository isn't collected.
+    pub fn session_threads(&self) -> HashMap<String, String> {
+        self.work_threads().into_iter().flat_map(|t| t.sessions.iter().map(|s| (s.id.clone(), t.id.clone())).collect::<Vec<_>>()).collect()
+    }
+
+    /// `around` asks for the stretch of a long session that holds that message.
+    pub fn agent_session(&self, agent: &str, id: &str, around: Option<u32>) -> AppResult<Transcript> {
+        let driver = self.agent_driver(Some(agent))?;
+        around.map_or_else(|| driver.transcript(id), |n| driver.transcript_around(id, n)).ok_or_else(|| AppError::Rejected(t!("That session's file is gone.", "그 세션 파일이 없어요.")))
     }
 
     /// Continues a saved session in a feature: a new one by default, or `into` when it is free.
