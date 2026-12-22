@@ -1,0 +1,461 @@
+//! Notion as a place docs come from and go to: what the app shows and what a repository remembers on this Mac.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// The folder imported pages are cached in, as a record path.
+pub const DIR: &str = "threadline/notion";
+/// The key the repository's Notion state is kept under on this Mac.
+pub const STATE_KEY: &str = "notion";
+/// How deep child pages are followed below a picked page.
+pub const DEPTH: u32 = 3;
+/// Pages read from one source at most.
+pub const MAX_PAGES: usize = 300;
+
+pub fn is_notion_path(path: &str) -> bool {
+    path.strip_prefix(DIR).is_some_and(|r| r.starts_with('/') && r.ends_with(".md"))
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum NotionKind {
+    #[default]
+    Page,
+    Database,
+}
+
+/// Why Notion couldn't be used, as the card that offers the fix.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum NotionProblem {
+    NotConnected,
+    /// Notion no longer accepts the token.
+    Revoked,
+    /// The page or database isn't shared with the integration.
+    NotShared,
+    RateLimited,
+    Other,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionIssue {
+    pub kind: NotionProblem,
+    pub message: String,
+    /// Seconds Notion asked to wait.
+    #[serde(default)]
+    pub retry_after: Option<u32>,
+    /// The page or database it was about, by title.
+    #[serde(default)]
+    pub about: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum NotionLink {
+    Connected,
+    /// A token is saved but Notion turned it down.
+    Revoked,
+    #[default]
+    Off,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum NotionVia {
+    /// An internal integration's token, pasted once.
+    #[default]
+    Token,
+    /// Signed in through the browser with a public integration.
+    Browser,
+}
+
+/// A page or database the integration can see.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionItem {
+    pub id: String,
+    pub kind: NotionKind,
+    pub title: String,
+    pub url: String,
+    /// The database a row belongs to or the page above, by title, when Notion says.
+    #[serde(default)]
+    pub within: Option<String>,
+    #[serde(default)]
+    pub edited: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionConnection {
+    pub state: NotionLink,
+    pub via: Option<NotionVia>,
+    pub workspace: Option<String>,
+    /// The integration's own name in Notion.
+    pub integration: Option<String>,
+    /// Pages and databases shared with the integration, as last counted.
+    pub pages: u32,
+    pub databases: u32,
+    /// More exist than were counted.
+    pub more: bool,
+    /// Browser sign-in can start: a client ID and secret are saved or shipped.
+    pub browser_ready: bool,
+    /// The redirect address a public integration must list.
+    pub redirect: String,
+    pub issue: Option<NotionIssue>,
+}
+
+/// One page of what the integration can see.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionFound {
+    pub items: Vec<NotionItem>,
+    pub next: Option<String>,
+    pub issue: Option<NotionIssue>,
+}
+
+/// A page as Markdown, for agents.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionRead {
+    pub title: String,
+    pub url: String,
+    /// The doc it is kept as here, when it was read in.
+    pub path: Option<String>,
+    pub markdown: String,
+}
+
+/// What signing in through the browser is doing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum NotionSignIn {
+    Waiting,
+    Done,
+    Failed { message: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionSignInStarted {
+    pub id: String,
+    pub url: String,
+}
+
+/// A page or database picked as a source or a destination.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionPlace {
+    pub id: String,
+    pub kind: NotionKind,
+    pub title: String,
+    #[serde(default)]
+    pub url: String,
+}
+
+/// Where a copy stands against the other side.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum NotionSync {
+    #[default]
+    Current,
+    /// The doc changed here since it was imported or published.
+    ChangedHere,
+    /// Someone edited the page in Notion while the copy here changed too, or after it was published.
+    ChangedInNotion,
+    /// The page is gone from Notion or no longer shared.
+    Gone,
+}
+
+/// A Notion page kept here as a doc.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionDoc {
+    pub path: String,
+    pub page: String,
+    pub title: String,
+    pub url: String,
+    /// The picked page or database it came in under.
+    pub source: String,
+    /// Notion's `last_edited_time` when it was read.
+    pub edited: String,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub synced_ms: i64,
+    /// A hash of the text written here at that time.
+    #[serde(default)]
+    pub hash: String,
+    #[serde(default)]
+    pub state: NotionSync,
+    /// Pages right below it, read as docs of their own.
+    #[serde(default)]
+    pub children: Vec<String>,
+    /// The repository's HEAD when the text was taken, so later code changes can flag it.
+    #[serde(default)]
+    pub head: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum PublishKind {
+    Docs,
+    Reference,
+    Decisions,
+    Reports,
+    Wiki,
+}
+
+impl PublishKind {
+    pub const ALL: [PublishKind; 5] = [PublishKind::Docs, PublishKind::Reference, PublishKind::Decisions, PublishKind::Reports, PublishKind::Wiki];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            PublishKind::Docs => "docs",
+            PublishKind::Reference => "reference",
+            PublishKind::Decisions => "decisions",
+            PublishKind::Reports => "reports",
+            PublishKind::Wiki => "wiki",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.key() == s)
+    }
+}
+
+/// Whether one kind of doc goes to Notion, and where.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionKindView {
+    pub kind: PublishKind,
+    pub on: bool,
+    pub place: Option<NotionPlace>,
+    /// Docs of this kind here.
+    pub docs: u32,
+    /// Of those, already in Notion.
+    pub published: u32,
+}
+
+/// A doc Threadline put in Notion.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionPublished {
+    pub path: String,
+    pub page: String,
+    pub url: String,
+    pub title: String,
+    /// A hash of the doc's text as it was published.
+    pub hash: String,
+    /// Notion's `last_edited_time` right after publishing.
+    pub edited: String,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub published_ms: i64,
+    /// The person linked an existing page instead of letting Threadline create one.
+    #[serde(default)]
+    pub linked: bool,
+    /// A hash of the page's blocks as Notion gave them back after publishing, to tell a teammate's edit from our own.
+    #[serde(default)]
+    pub sent: String,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub checked_ms: i64,
+    #[serde(default)]
+    pub state: NotionSync,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum PlanAction {
+    Create,
+    Update,
+    Unchanged,
+    /// Can't go out; `note` says why.
+    Skip,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct PlanItem {
+    pub path: String,
+    pub title: String,
+    pub kind: PublishKind,
+    pub action: PlanAction,
+    /// Blocks the page will hold, nested ones included.
+    pub blocks: u32,
+    /// Requests to Notion this takes, for the size limits.
+    pub requests: u32,
+    /// The destination by title.
+    pub place: String,
+    pub url: Option<String>,
+    pub note: Option<String>,
+}
+
+/// What publishing would do, shown before anything is written.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct PublishPlan {
+    pub items: Vec<PlanItem>,
+    pub creates: u32,
+    pub updates: u32,
+    pub unchanged: u32,
+    pub skipped: u32,
+    pub issue: Option<NotionIssue>,
+}
+
+/// What the last publish did.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct PublishResult {
+    pub created: u32,
+    pub updated: u32,
+    pub failed: Vec<String>,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
+}
+
+/// Both sides of a page that changed in Notion.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionDiff {
+    pub path: String,
+    pub title: String,
+    pub url: String,
+    pub mine: String,
+    pub theirs: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum NotionResolve {
+    /// The copy here becomes what Notion has.
+    Theirs,
+    /// The copy here stays; the next publish replaces what Notion has.
+    Mine,
+}
+
+/// What a repository shows about Notion.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionView {
+    pub connection: NotionConnection,
+    pub sources: Vec<NotionPlace>,
+    pub docs: Vec<NotionDoc>,
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub synced_ms: Option<i64>,
+    pub syncing: bool,
+    /// What the last sync or publish ran into.
+    pub issue: Option<NotionIssue>,
+    /// Imported pages are kept in the repository's `threadline/notion/` instead of on this Mac only.
+    pub in_repo: bool,
+    pub kinds: Vec<NotionKindView>,
+    pub published: Vec<NotionPublished>,
+    /// Published pages whose doc changed wait here for one click instead of being written silently.
+    pub keep_in_sync: bool,
+    pub waiting: Vec<String>,
+    pub publishing: bool,
+    pub last_publish: Option<PublishResult>,
+}
+
+/// What a repository remembers about Notion on this Mac.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NotionState {
+    #[serde(default)]
+    pub sources: Vec<NotionPlace>,
+    /// Imported pages by page id.
+    #[serde(default)]
+    pub docs: BTreeMap<String, NotionDoc>,
+    #[serde(default)]
+    pub synced_ms: Option<i64>,
+    #[serde(default)]
+    pub in_repo: bool,
+    #[serde(default)]
+    pub issue: Option<NotionIssue>,
+    #[serde(default)]
+    pub kinds: BTreeMap<PublishKind, KindSetting>,
+    /// Published docs by doc path.
+    #[serde(default)]
+    pub published: BTreeMap<String, NotionPublished>,
+    #[serde(default)]
+    pub keep_in_sync: bool,
+    #[serde(default)]
+    pub last_publish: Option<PublishResult>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KindSetting {
+    #[serde(default)]
+    pub on: bool,
+    #[serde(default)]
+    pub place: Option<NotionPlace>,
+}
+
+/// A stable hash of a doc's text, to tell when it changed since it was imported or published.
+pub fn text_hash(text: &str) -> String {
+    let h = text.trim_end().bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3));
+    format!("{h:016x}")
+}
+
+/// A file name for a page: its title in lowercase words, then the start of its id so two pages with one title stay apart.
+pub fn file_name(title: &str, id: &str) -> String {
+    let mut slug = String::new();
+    for c in title.chars() {
+        if c.is_alphanumeric() {
+            slug.extend(c.to_lowercase());
+        } else if !slug.ends_with('-') && !slug.is_empty() {
+            slug.push('-');
+        }
+    }
+    let slug: String = slug.trim_matches('-').chars().take(60).collect();
+    let short: String = id.chars().filter(|c| c.is_ascii_alphanumeric()).take(8).collect();
+    if slug.is_empty() { format!("{short}.md") } else { format!("{}-{short}.md", slug.trim_end_matches('-')) }
+}
+
+/// Which kind a doc is published as: the wiki and generated reference by where they live, decisions and reports by their folder, the rest as docs.
+pub fn publish_kind(path: &str, decisions_dir: &str) -> Option<PublishKind> {
+    if is_notion_path(path) {
+        return None;
+    }
+    if crate::wiki::is_wiki_path(path) {
+        return Some(PublishKind::Wiki);
+    }
+    if crate::reference::is_generated_path(path) {
+        return Some(PublishKind::Reference);
+    }
+    let under = |dir: &str| !dir.is_empty() && path.strip_prefix(dir).is_some_and(|r| r.starts_with('/'));
+    if under(decisions_dir) || under(crate::decisions::DEFAULT_DIR) || under(crate::decisions::PRIVATE_DIR) {
+        return Some(PublishKind::Decisions);
+    }
+    if under("threadline/reports") || under("docs/reports") {
+        return Some(PublishKind::Reports);
+    }
+    Some(PublishKind::Docs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_files_hashes_text_and_sorts_docs_into_kinds() {
+        assert_eq!(file_name("Order flow: v2!", "1f2e3d4c-aaaa"), "order-flow-v2-1f2e3d4c.md");
+        assert_eq!(file_name("", "abc-def"), "abcdef.md");
+        assert_eq!(file_name("주문 흐름", "12345678-9"), "주문-흐름-12345678.md");
+        assert_eq!(text_hash("a\n"), text_hash("a"));
+        assert_ne!(text_hash("a"), text_hash("b"));
+        assert!(is_notion_path("threadline/notion/a.md") && !is_notion_path("threadline/notion.md"));
+        assert_eq!(publish_kind("docs/guide.md", ""), Some(PublishKind::Docs));
+        assert_eq!(publish_kind("docs/decisions/0001-x.md", ""), Some(PublishKind::Decisions));
+        assert_eq!(publish_kind("adr/0001-x.md", "adr"), Some(PublishKind::Decisions));
+        assert_eq!(publish_kind("threadline/wiki/index.md", ""), Some(PublishKind::Wiki));
+        assert_eq!(publish_kind("threadline/reference/api.md", ""), Some(PublishKind::Reference));
+        assert_eq!(publish_kind("threadline/reports/2026-w51.md", ""), Some(PublishKind::Reports));
+        assert_eq!(publish_kind("threadline/notion/a.md", ""), None);
+    }
+}

@@ -578,6 +578,60 @@ pub enum Request {
     RunStop { repo: String, id: FeatureId },
     #[serde(rename = "run.cancel_resume")]
     RunCancelResume { repo: String, id: FeatureId },
+    /// Whether Notion is connected, to which workspace, and what the integration can see.
+    #[serde(rename = "notion.connection")]
+    NotionConnection,
+    /// Connects with an internal integration's token; it is checked with Notion and kept in the keychain.
+    #[serde(rename = "notion.connect")]
+    NotionConnect { token: String },
+    /// Saves a public integration's client ID and secret in the keychain, so browser sign-in can start.
+    #[serde(rename = "notion.register")]
+    NotionRegister { client_id: String, client_secret: String },
+    #[serde(rename = "notion.signin")]
+    NotionSignin,
+    #[serde(rename = "notion.signin_status")]
+    NotionSigninStatus { id: String },
+    #[serde(rename = "notion.signin_cancel")]
+    NotionSigninCancel { id: String },
+    /// Removes the token and any client secret from the keychain.
+    #[serde(rename = "notion.disconnect")]
+    NotionDisconnect,
+    /// Counts again what the integration can see, after pages were shared with it.
+    #[serde(rename = "notion.recount")]
+    NotionRecount,
+    /// Pages and databases the integration can see that match `query`.
+    #[serde(rename = "notion.search")]
+    NotionSearch { query: String, #[serde(default)] #[ts(optional)] cursor: Option<String> },
+    #[serde(rename = "notion.get")]
+    NotionGet { repo: String },
+    /// Picks the pages and databases read in as docs, then reads them.
+    #[serde(rename = "notion.sources")]
+    NotionSources { repo: String, sources: Vec<tl_core::notion::NotionPlace> },
+    #[serde(rename = "notion.sync")]
+    NotionSync { repo: String },
+    #[serde(rename = "notion.settings")]
+    NotionSettings { repo: String, #[serde(default)] #[ts(optional)] in_repo: Option<bool>, #[serde(default)] #[ts(optional)] keep_in_sync: Option<bool> },
+    /// Switches one kind of doc on or off for publishing, and says where it goes.
+    #[serde(rename = "notion.kind")]
+    NotionKind { repo: String, kind: tl_core::notion::PublishKind, on: bool, #[serde(default)] #[ts(optional)] place: Option<tl_core::notion::NotionPlace> },
+    /// What publishing would do. `paths` limits it to those docs.
+    #[serde(rename = "notion.plan")]
+    NotionPlan { repo: String, #[serde(default)] #[ts(optional)] paths: Option<Vec<String>> },
+    /// Publishes the named docs. Refused without `confirm`. `wait` answers once it is done instead of right away.
+    #[serde(rename = "notion.publish")]
+    NotionPublish { repo: String, paths: Vec<String>, confirm: bool, #[serde(default)] #[ts(optional)] wait: Option<bool> },
+    #[serde(rename = "notion.diff")]
+    NotionDiff { repo: String, path: String },
+    #[serde(rename = "notion.resolve")]
+    NotionResolve { repo: String, path: String, how: tl_core::notion::NotionResolve },
+    /// Links a doc to a page that exists already, by id or link.
+    #[serde(rename = "notion.link")]
+    NotionLink { repo: String, path: String, page: String },
+    #[serde(rename = "notion.unlink")]
+    NotionUnlink { repo: String, path: String },
+    /// A page as Markdown: a doc read from Notion, a page id or a link.
+    #[serde(rename = "notion.read")]
+    NotionRead { #[serde(default)] #[ts(optional)] repo: Option<String>, target: String },
     #[serde(rename = "docs.get")]
     DocsGet { repo: String },
     #[serde(rename = "docs.read")]

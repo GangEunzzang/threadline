@@ -437,6 +437,43 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DsFix { repo } => json(repos.get(&repo)?.fix_off_system().map_err(e)?),
         Request::RunStop { repo, id } => json(repos.get(&repo)?.stop_run(&id).map_err(e)?),
         Request::RunCancelResume { repo, id } => json(repos.get(&repo)?.cancel_resume(&id).map_err(e)?),
+        Request::NotionConnection => json(repos.notion.link.connection()),
+        Request::NotionConnect { token } => json(repos.notion.link.connect_token(&token)?),
+        Request::NotionRegister { client_id, client_secret } => json(repos.notion.link.register(&client_id, &client_secret)?),
+        Request::NotionSignin => json(repos.notion.link.start()?),
+        Request::NotionSigninStatus { id } => json(repos.notion.link.status(&id)),
+        Request::NotionSigninCancel { id } => {
+            repos.notion.link.cancel(&id);
+            json(())
+        }
+        Request::NotionDisconnect => json(repos.notion.link.disconnect()?),
+        Request::NotionRecount => json(repos.notion.link.recount()?),
+        Request::NotionSearch { query, cursor } => json(repos.notion.search(&query, cursor.as_deref())),
+        Request::NotionGet { repo } => json(repos.notion.view(&repos.get(&repo)?)),
+        Request::NotionSources { repo, sources } => json(repos.notion.set_sources(&repos.get(&repo)?, sources)?),
+        Request::NotionSync { repo } => json(repos.notion.sync(&repos.get(&repo)?)?),
+        Request::NotionSettings { repo, in_repo, keep_in_sync } => json(repos.notion.settings(&repos.get(&repo)?, in_repo, keep_in_sync)?),
+        Request::NotionKind { repo, kind, on, place } => json(repos.notion.set_kind(&repos.get(&repo)?, kind, on, place)?),
+        Request::NotionPlan { repo, paths } => json(repos.notion.plan(&repos.get(&repo)?, paths.as_deref())?),
+        Request::NotionPublish { repo, paths, confirm, wait } => {
+            let app = repos.get(&repo)?;
+            if wait.unwrap_or(false) && confirm {
+                json(repos.notion.publish_wait(&app, &paths)?)
+            } else {
+                json(repos.notion.publish(&app, paths, confirm)?)
+            }
+        }
+        Request::NotionDiff { repo, path } => json(repos.notion.diff(&repos.get(&repo)?, &path)?),
+        Request::NotionResolve { repo, path, how } => json(repos.notion.resolve(&repos.get(&repo)?, &path, how)?),
+        Request::NotionLink { repo, path, page } => json(repos.notion.link_page(&repos.get(&repo)?, &path, &page)?),
+        Request::NotionUnlink { repo, path } => json(repos.notion.unlink(&repos.get(&repo)?, &path)?),
+        Request::NotionRead { repo, target } => {
+            let app = match repo {
+                Some(r) => Some(repos.get(&r)?),
+                None => None,
+            };
+            json(repos.notion.read(app.as_ref(), &target)?)
+        }
         Request::DocsGet { repo } => json(repos.get(&repo)?.docs_view().map_err(e)?),
         Request::DocsRead { repo, path } => json(repos.get(&repo)?.read_doc(&path).map_err(e)?),
         Request::DocsImage { repo, path } => json(repos.get(&repo)?.doc_image(&path).map_err(e)?),
