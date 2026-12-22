@@ -24,9 +24,10 @@ const text: Dict<
   | "filesOne" | "files" | "stale" | "mergeTitle" | "mergeAction" | "mergeBody" | "updatePr" | "openPrTitle" | "pushChanges"
   | "openPrAction" | "updateBody" | "openBody" | "stillWorking" | "nothingYet" | "screensWarn"
   | "mergedOnGithub" | "mergedAt" | "prClosed" | "closedBody" | "asDraft" | "prOpenTitle"
-  | "confirmTitle" | "confirmBody" | "noOrigin" | "signInFirst" | "publish" | "publishing" | "publishHelp" | "orAdd" | "remoteUrl" | "addRemote" | "adding"
+  | "confirmTitle" | "confirmBody" | "noOrigin" | "signInFirst" | "publish" | "publishing" | "publishHelp" | "orAdd" | "remoteUrl" | "addRemote" | "adding" | "shipAnyway"
 > = {
   en: {
+    shipAnyway: "Ship anyway (logged)",
     shipped: "Shipped",
     mergedInto: "Merged into {target}",
     prAgainst: "Pull request opened against {target}",
@@ -79,6 +80,7 @@ const text: Dict<
     adding: "Adding…",
   },
   ko: {
+    shipAnyway: "그래도 출시 (기록됨)",
     shipped: "출시함",
     mergedInto: "{target}에 병합했어요",
     prAgainst: "{target} 대상으로 PR을 열었어요",
@@ -344,7 +346,20 @@ function Options({ repo, feature, options }: { repo: string; feature: FeatureVie
         </Option>
       </div>
       {!reopen && !options.pull_request_blocked && <PrText feature={feature} title={title} body={body} setTitle={setTitle} setBody={setBody} />}
-      {ship.error && <Notice onDismiss={() => ship.reset()}>{ship.error.message}</Notice>}
+      {ship.error && (
+        <Notice
+          onDismiss={() => ship.reset()}
+          action={
+            ship.error.message.startsWith("Blocked by rule") && ship.variables ? (
+              <Button kind="ghost" disabled={busy} onClick={() => ship.variables && ship.mutate({ ...ship.variables, allow: ["all"] })}>
+                {t("shipAnyway")}
+              </Button>
+            ) : undefined
+          }
+        >
+          {ship.error.message}
+        </Notice>
+      )}
       {confirming && (
         <ConfirmDialog
           title={t("confirmTitle", { branch: options.branch, target: options.target })}

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { call, type ContextHook, type RulesView } from "@threadline/api-client";
+import { call, type ContextHook, type EnforceView, type RuleCheck, type RuleLayer, type RulesView } from "@threadline/api-client";
 import { keys } from "../../../shared/queryKeys";
 
 export function useRules(repo: string) {
@@ -45,4 +45,35 @@ export function useRuleActions(repo: string) {
     }),
     onStart: useMutation({ mutationFn: (on: boolean) => call("context.on_start", { repo, on }), onSuccess: putHook }),
   };
+}
+
+export function useEnforce(repo: string) {
+  return useQuery({
+    queryKey: keys.enforce(repo),
+    queryFn: () => call("rules.enforce", { repo }),
+    refetchOnWindowFocus: true,
+    refetchInterval: (q) => ((q.state.data?.naming.length ?? 0) > 0 ? 2_000 : false),
+  });
+}
+
+export function useEnforceActions(repo: string) {
+  const client = useQueryClient();
+  const put = (v: EnforceView) => client.setQueryData(keys.enforce(repo), v);
+  const putAndRules = (v: EnforceView) => {
+    put(v);
+    void client.invalidateQueries({ queryKey: keys.rules(repo) });
+    void client.invalidateQueries({ queryKey: ["rule-text", repo] });
+  };
+  return {
+    save: useMutation({ mutationFn: (check: RuleCheck) => call("rules.check.save", { repo, check }), onSuccess: put }),
+    remove: useMutation({ mutationFn: (id: string) => call("rules.check.remove", { repo, id }), onSuccess: put }),
+    hooks: useMutation({ mutationFn: (on: boolean) => call("rules.hooks", { repo, on }), onSuccess: put }),
+    accept: useMutation({ mutationFn: ({ id, layer }: { id: string; layer: RuleLayer }) => call("rules.correction.accept", { repo, id, layer }), onSuccess: putAndRules }),
+    dismiss: useMutation({ mutationFn: (id: string) => call("rules.correction.dismiss", { repo, id }), onSuccess: put }),
+    name: useMutation({ mutationFn: (id: string) => call("rules.correction.name", { repo, id }), onSuccess: put }),
+  };
+}
+
+export function suggestCheck(repo: string, rule: string) {
+  return call("rules.check.suggest", { repo, rule });
 }

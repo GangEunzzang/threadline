@@ -370,6 +370,15 @@ pub const TOOLS: &[Tool] = &[
         run: work_threads,
     },
     Tool {
+        name: "list_ports",
+        title: "Listening ports",
+        description: "Listening TCP ports of the servers features run on this machine (started from a feature's terminals, preview, commands, agent runs or journey runs), one row each: port, url, command, pid, started_by, uptime_s, with repo and feature. `conflicts` lists ports two features want at once. Use it to find the address of a feature's dev server, or to see why a port is taken. Every repository unless `repo`; one feature with `id`.",
+        schema: || json!({ "type": "object", "properties": { "repo": { "type": "string", "description": "Only this repository (path or name). Leave out for every repository." }, "id": { "type": "string", "description": "Only this feature, like \"FEAT-3\"; needs the repository it is in." } }, "additionalProperties": false }),
+        read_only: true,
+        destructive: false,
+        run: list_ports,
+    },
+    Tool {
         name: "find_by_link",
         title: "Find work by a link",
         description: "The features and collected threads tied to a pull request or issue address, an issue key such as ABC-123, or a number such as #12: a feature started from that issue, one whose pull request it is, or one it was attached to. `can_start` says a feature can be started from it with start_from_link.",
@@ -1769,6 +1778,15 @@ fn work_threads(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     Ok(Reply::new(show::threads(&v, "No collected threads. Collecting is turned on per repository in Settings → Work outside Threadline."), v))
 }
 
+fn list_ports(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = if args.get("id").is_some_and(|v| !v.is_null()) { Some(feature_id(args)?) } else { None };
+    let named = args.get("repo").and_then(Value::as_str).is_some_and(|r| !r.trim().is_empty());
+    let repo = if named || id.is_some() { Some(s.repo(args)?) } else { None };
+    let v = s.call(Request::PortsGet { repo, id })?;
+    let view: tl_core::PortsView = parse(v.clone())?;
+    Ok(Reply::new(show::ports(&view, "No ports open."), v))
+}
+
 fn find_by_link(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     let repo = s.repo(args)?;
     let v = s.call(Request::LinksFind { repo, query: need(args, "link")?.to_string() })?;
@@ -2022,7 +2040,7 @@ fn ship(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     if let Some(why) = blocked {
         return Err(Fail::new("blocked", why));
     }
-    let f: FeatureView = parse(s.call(Request::ShipRun { repo, id: id.clone(), method, text: None, draft: Some(flag(args, "draft")) })?)?;
+    let f: FeatureView = parse(s.call(Request::ShipRun { repo, id: id.clone(), method, text: None, draft: Some(flag(args, "draft")), allow_rules: None })?)?;
     let text = match f.shipped.as_ref() {
         Some(x) => format!("{id} shipped to {}{}", x.target, x.url.as_deref().map(|u| format!(" · {u}")).unwrap_or_default()),
         None => format!("{id} shipped."),

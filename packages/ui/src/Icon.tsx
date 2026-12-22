@@ -25,6 +25,7 @@ const paths = {
   edit: "M10.5 3l2.5 2.5L6 12.5H3.5V10z",
   up: "M4 10l4-4 4 4",
   terminal: "M2.5 3h11v10h-11zM5 6.5 7 8l-2 1.5M8.5 10h2.5",
+  ports: "M6 2.5v3M10 2.5v3M4 5.5h8v2a4 4 0 0 1-8 0zM8 11.5v2",
   splitRight: "M2.5 3h11v10h-11zM8 3v10",
   splitDown: "M2.5 3h11v10h-11zM2.5 8h11",
   sun: "M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 1.5V3M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1",

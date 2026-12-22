@@ -31,6 +31,8 @@ import { PreviewPanel } from "../features/tools";
 import { AgentBrowserPanel, useAgentBrowser, useBrowserRun } from "../features/agent-browser";
 import { DevicePanel, useDeviceDriven } from "../features/device";
 import { isLocalUrl, TerminalPanel } from "../features/terminal";
+import { PortsPanel } from "../features/ports";
+import { usePorts } from "../entities/ports";
 import { CloudBar, CloudPanel } from "../features/cloud";
 import styles from "./FeatureScreen.module.css";
 import { ChatDivider } from "./ChatDivider";
@@ -38,12 +40,12 @@ import { useChatSplit } from "./chatSplit";
 import { agentName } from "../shared/agentName";
 
 type Tab = "spec" | "design" | "changes" | "checks" | "ship";
-type Tool = "preview" | "browser" | "device" | "terminal" | "files" | "cloud" | "runs" | "workers";
+type Tool = "preview" | "browser" | "device" | "terminal" | "ports" | "files" | "cloud" | "runs" | "workers";
 
 const text: Dict<
   | Tab | "shipped" | "working" | "subChat" | "subBelow" | "subDone" | "subWorking" | "nextStep" | "done" | "inProgress" | "loading"
   | "features" | "mutedTitle" | "muteTitle" | "muted" | "mute" | "preview" | "browser" | "browserTitle" | "agentDriving" | "device" | "deviceTitle" | "agentOnDevice" | "terminal" | "chat" | "locked" | "openSpec" | "details"
-  | "stages" | "waiting" | "limitHit" | "subLimit" | "pickAttempt" | "tryMany" | "tryManyTitle" | "handOff" | "handOffTitle" | "buildMessage" | "writeInChat" | "newFeature" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "workers" | "workersTitle" | "lead" | "leadTitle" | "files" | "filesTitle" | "runs" | "cloud" | "cloudTitle" | "more" | "collected" | "collectedTitle"
+  | "stages" | "waiting" | "limitHit" | "subLimit" | "pickAttempt" | "tryMany" | "tryManyTitle" | "handOff" | "handOffTitle" | "buildMessage" | "writeInChat" | "newFeature" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "workers" | "workersTitle" | "lead" | "leadTitle" | "files" | "filesTitle" | "runs" | "cloud" | "cloudTitle" | "more" | "collected" | "collectedTitle" | "ports" | "portsTitle"
 > = {
   en: {
     spec: "Spec",
@@ -107,6 +109,8 @@ const text: Dict<
     filesTitle: "Browse and edit the feature’s files (⌘P)",
     cloud: "Cloud",
     cloudTitle: "Run this feature on a cloud machine",
+    ports: "Ports",
+    portsTitle: "Servers this feature is running, and their ports",
   },
   ko: {
     spec: "스펙",
@@ -170,6 +174,8 @@ const text: Dict<
     filesTitle: "기능 파일 보기·편집 (⌘P)",
     cloud: "클라우드",
     cloudTitle: "이 기능을 클라우드 머신에서 실행",
+    ports: "포트",
+    portsTitle: "이 기능이 실행 중인 서버와 포트",
   },
 };
 
@@ -324,6 +330,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
   const shown = side ? null : tool;
   const driving = useAgentBrowser(repo.path, f.id).data?.agent_active ?? false;
   const onDevice = useDeviceDriven(repo.path, f.id).data ?? false;
+  const openPorts = usePorts({ repo: repo.path, id: f.id }).data?.items.length ?? 0;
   const [wide, setWide] = useState(false);
   const browse = useBrowserRun(repo.path, f.id);
   const insertInChat = usePromptInsert((s) => s.insert);
@@ -382,6 +389,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
       useFiles.getState().showQuickOpen(featureKey(repo.path, f.id));
     },
     chatFocus: () => setFocus(!focus),
+    ports: () => setTool(tool === "ports" ? null : "ports"),
     nextTab: () => cycle(1),
     prevTab: () => cycle(-1),
     toggleTerminal: () => {
@@ -490,6 +498,10 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             </Button>
             <Button kind="ghost" aria-pressed={shown === "terminal"} icon={<Icon name="terminal" size={14} />} onClick={() => setTool(shown === "terminal" ? null : "terminal")}>
               <span className={screenStyles.toolLabel}>{t("terminal")}</span>
+            </Button>
+            <Button kind="ghost" aria-pressed={shown === "ports"} title={t("portsTitle")} icon={<Icon name="ports" size={14} />} onClick={() => setTool(shown === "ports" ? null : "ports")}>
+              <span className={screenStyles.toolLabel}>{t("ports")}</span>
+              {openPorts > 0 && <span className={styles.count}>{openPorts}</span>}
             </Button>
             <Button kind="ghost" aria-pressed={shown === "runs"} icon={<Icon name="clock" size={14} />} onClick={() => setTool(shown === "runs" ? null : "runs")}>
               <span className={screenStyles.toolLabel}>{t("runs")}</span>
@@ -646,6 +658,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             {shown === "browser" && <AgentBrowserPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
             {shown === "device" && <DevicePanel repo={repo.path} feature={f} />}
             {shown === "terminal" && <TerminalPanel repo={repo.path} feature={f} {...openFromTerminal} />}
+            {shown === "ports" && <PortsPanel repo={repo.path} feature={f} onBrowser={() => setTool("browser")} />}
             {shown === "cloud" && <CloudPanel repo={repo.path} feature={f} onClose={() => setTool(null)} />}
             {shown === "workers" && <WorkersScreen repo={repo} id={f.id} embedded />}
             {shown === "runs" && <RunHistory repo={repo.path} feature={f} onChecks={() => setTab("checks")} />}
