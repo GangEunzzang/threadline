@@ -1,9 +1,9 @@
-name: Retry cancelled CI
+name: Retry cancelled macOS jobs
 
 # macOS runners sometimes aren't acquired within GitHub's window and the job ends cancelled, not failed. Re-run those jobs, up to 3 attempts.
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [macOS]
     types: [completed]
 
 permissions:
@@ -26,7 +26,7 @@ jobs:
         run: |
           head=$(gh api "repos/$REPO/commits/$BRANCH" -q .sha 2>/dev/null || true)
           [ "$head" = "$SHA" ] || { echo "The branch has moved on; this run was superseded."; exit 0; }
-          newer=$(gh api "repos/$REPO/actions/runs?head_sha=$SHA&per_page=5" -q '[.workflow_runs[]|select(.name=="CI" and .status!="completed")]|length')
+          newer=$(gh api "repos/$REPO/actions/runs?head_sha=$SHA&per_page=5" -q '[.workflow_runs[]|select(.name=="macOS" and .status!="completed")]|length')
           [ "$newer" = "0" ] || { echo "Another CI run for this commit is going."; exit 0; }
           failed=$(gh api "repos/$REPO/actions/runs/$RUN/jobs?per_page=50" -q '[.jobs[]|select(.conclusion=="failure")]|length')
           [ "$failed" = "0" ] || { echo "$failed job(s) failed for real; not retrying."; exit 0; }

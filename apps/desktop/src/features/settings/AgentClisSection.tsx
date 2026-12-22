@@ -102,7 +102,7 @@ function UpdateState({ u, onUpdate, busy }: { u: AgentUpdate | undefined; onUpda
   );
 }
 
-export function AgentClisSection() {
+export function AgentClisSection({ repo }: { repo?: string }) {
   const t = useT(text);
   const client = useQueryClient();
   const clis = useQuery({ queryKey: keys.agentClis, queryFn: () => call("agents.clis"), staleTime: 60_000 });
@@ -227,7 +227,7 @@ export function AgentClisSection() {
             </span>
           </div>
         )}
-        {form && <AddAgentForm key={form.editing ?? "new"} base={form.base} editing={form.editing} onDone={() => setForm(null)} />}
+        {form && <AddAgentForm key={form.editing ?? "new"} base={form.base} editing={form.editing} repo={repo} onDone={() => setForm(null)} />}
       </div>
       <p className={settings.help}>{t("help")}</p>
     </section>

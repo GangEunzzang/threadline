@@ -31,8 +31,14 @@ export default {
       await note.fill(`${await note.inputValue()}\n\nKeep the header markup unchanged.`);
       await t.tap(dialog().getByRole("button", { name: "Hand off to Codex" }));
       await t.see(t.page.getByText("Handed off from Claude Code to Codex"), 15_000);
-      const view = await t.idle(f.id);
-      if (view.last_run.agent !== "codex" || view.paused) throw new Error(`last run ${view.last_run.agent}, paused ${!!view.paused}`);
+      const view = await t.until(
+        async () => {
+          const now = await t.rpc("feature.get", { repo: t.repo, id: f.id });
+          return now.last_run?.agent === "codex" && !now.last_run.running ? now : null;
+        },
+        { timeout: 30_000, what: "Codex's run to start and end (Claude Code's own run has already ended when the handoff is said)" },
+      );
+      if (view.paused) throw new Error("the feature is still paused after the handoff");
       const prompt = t.calls("codex").at(-1)?.prompt ?? "";
       if (!prompt.includes("Keep the header markup unchanged.") || prompt.includes("taking over this thread")) throw new Error("Codex starts from the edited note only");
     });

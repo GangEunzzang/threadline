@@ -3807,6 +3807,17 @@
               "pass_when": "Agents shows the clean-up run working with Started by Threadline, and after it ends Recent runs keeps it with its $0.12 and the ledger has it once",
               "watch_out": "Runs for the whole repository have no feature to open and no Stop button",
               "command": "node apps/desktop/e2e/run.mjs agents"
+            },
+            {
+              "name": "Trying an agent entry is on the run ledger",
+              "steps": [
+                "Settings → Agents → Add an agent, fill it in",
+                "Try it on a sample",
+                "Agents"
+              ],
+              "pass_when": "The trial run is on the open repository's run ledger once, as a run you started with no feature, and Agents lists it under Recent runs as Trying an agent entry",
+              "watch_out": "A trial with no repository open has no ledger to go on; an entry that fails its own checks starts no agent and leaves no run",
+              "command": "node apps/desktop/e2e/run.mjs agents"
             }
           ]
         },

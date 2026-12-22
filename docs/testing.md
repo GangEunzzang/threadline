@@ -79,11 +79,13 @@ Never commit anything from a run on a private repository: not the result, not th
 |---|---|
 | Docs only (`docs/`, top-level `*.md`, issue and PR templates) | `guards`, `docs` |
 | Rust (`crates/`, `Cargo.*`) | `rust` on Linux, every journey, real use, release checks |
-| The Mac shell, `Cargo.lock`, `tl-keychain`, or a Rust file with `target_os` | the above and `rust-macos` |
+| The Mac shell, `Cargo.lock`, `tl-keychain`, or a Rust file with `target_os` | the above, and `rust-macos` in the **macOS** workflow |
 | One folder under `apps/desktop/src/features/` or `entities/`, or one journey file | `web`, that screen's journeys plus first-run, workspace and the crawler, the crawler in WebKit |
 | Shared UI code, the shell, the harness, `threadline/map.json`, a workflow, anything unplaced | everything |
 
-main runs one run at a time over everything that changed since it was last green, and adds the static Linux builds when Rust changed and the WebKit journeys when the UI did. Every night (and from **Run workflow**) everything runs, including the journeys that need a Mac.
+main runs one run at a time over everything that changed since it was last green, and adds the static Linux builds when Rust changed and the WebKit journeys when the UI did. Every night (and from **Run workflow**) everything runs.
+
+What needs a Mac is its own workflow, **macOS** (`macos.yml`): the Mac shell's build and the Rust tests on macOS for the changes in the table, and every night those plus the journeys marked `macOnly`. It is apart because macOS runners are scarce: a job can wait fifteen minutes and be cancelled for want of one, and that should neither hold up nor fail **CI**. Cancelled macOS jobs on main are run again up to three times.
 
 **PR checks passed** is the one check to require. It fails when any job that ran failed or was cancelled.
 
@@ -95,6 +97,7 @@ There are no retries anywhere. A test that fails one time in ten is a bug in the
 
 - Wait for the thing, not for time. `t.until(fn, { what })` and locator waits say what they waited for when they time out; `waitForTimeout` says nothing and is either too short on CI or too long everywhere.
 - Read after the cause, not next to it. If a click starts something in the service, wait for its result (`t.until`) before reading the stand-in agent's calls, a file or the page.
+- `t.idle(id)` means "the last run has ended", and right after you start a run the last run is still the one before. When a step starts a new run (a handoff, a retry, a send), wait for that run by something only it has: its agent, a higher run count, its reply.
 - A click is not retried. Before clicking a point (a canvas, a design frame), wait until what is under it has stopped moving.
 - A wait over 30 seconds, a fixed sleep or a skipped journey needs its reason on the line: `// why: the first build compiles the sample app`. Without one it counts against a ratchet.
 

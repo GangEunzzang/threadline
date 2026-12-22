@@ -73,6 +73,8 @@ pub enum SideKind {
     ReviewReply,
     DocsAnswer,
     DocsSort,
+    /// **Try it** on an agent entry in Settings: one run on a scratch folder.
+    AgentTrial,
 }
 
 /// One agent run Threadline started outside a feature's event log, kept so its cost is counted and it can be seen.

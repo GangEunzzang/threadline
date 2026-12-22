@@ -3,4 +3,4 @@
 /**
  * What an agent run outside a feature's own steps was for.
  */
-export type SideKind = "tidy" | "rule_summary" | "rule_name" | "report_wording" | "review_reply" | "docs_answer" | "docs_sort";
+export type SideKind = "tidy" | "rule_summary" | "rule_name" | "report_wording" | "review_reply" | "docs_answer" | "docs_sort" | "agent_trial";

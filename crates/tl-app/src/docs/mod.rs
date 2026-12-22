@@ -134,7 +134,7 @@ impl App {
             d.stale_pins = pins.iter().find(|p| p.path == d.path).map(|p| p.pins.iter().filter(|v| matches!(v.state, tl_core::doc_pins::PinState::Changed | tl_core::doc_pins::PinState::Missing)).count() as u32).unwrap_or(0);
         }
         let saved = match settled {
-            Some(index) if config.as_ref().is_some_and(|c| c.docs_auto()) && ports.docs.save_index(root, &index).is_ok() => Some(index),
+            Some(index) if config.as_ref().is_some_and(|c| c.docs_auto()) && self.save_index_unless_edited(saved.as_ref(), &index) => Some(index),
             _ => saved,
         };
         let site = tl_core::doc_nav::site_nav(&ports.docs.site_configs(root), &titles);
@@ -169,13 +169,19 @@ impl App {
         Ok(built)
     }
 
+    /// Saves an index Docs worked out by itself, unless the one on disk is no longer the one it was worked out from: a pin or a
+    /// filing made by hand while this reading was under way must not be written over. The next reading starts from the edit.
+    fn save_index_unless_edited(&self, read: Option<&DocIndex>, index: &DocIndex) -> bool {
+        let ports = &self.inner.ports;
+        ports.docs.load_index(self.repo()).as_ref() == read && ports.docs.save_index(self.repo(), index).is_ok()
+    }
+
     /// What Docs does by itself: saves the index when the code moved, sorts docs no rule placed, and drafts starter docs when there are none.
     /// `known` is the unsorted docs seen at the last rebuild: only docs that turned up unsorted since then are sorted without asking.
     fn keep_docs(&self, built: &Built, moved: bool, known: Option<&[String]>) {
         if moved && !built.docs.is_empty() {
             let index = doc_index::index_of(&built.docs, built.saved.as_ref());
-            if built.saved.as_ref() != Some(&index) {
-                let _ = self.inner.ports.docs.save_index(self.repo(), &index);
+            if built.saved.as_ref() != Some(&index) && self.save_index_unless_edited(built.saved.as_ref(), &index) {
                 self.tidy_soon(&built.map, &built.docs);
             }
         }

@@ -1,0 +1,101 @@
+name: macOS
+
+# What needs a Mac: the Mac shell's build and the Rust tests on macOS when a change touches the shell, dependencies or code that
+# differs on macOS (scripts/ci-route.mjs decides), and every night those plus the journeys that only run on a Mac.
+# It is apart from CI because macOS runners are scarce: a job can wait a quarter of an hour and then be cancelled for want of one.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "47 18 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: macos-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  changes:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mac: ${{ steps.route.outputs.mac }}
+      nightly: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: route
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          case "$EVENT" in
+            pull_request) node scripts/ci-route.mjs --base "$PR_BASE" --head "$PR_HEAD" ;;
+            push) node scripts/ci-route.mjs --base "$PUSH_BEFORE" --head "$PUSH_AFTER" ;;
+            *) node scripts/ci-route.mjs --all ;;
+          esac
+
+  # macOS runners are scarce (about half of these jobs were cancelled waiting for one, and main waited over ten minutes), so a change takes one only
+  # when it touches the Mac shell, dependencies or code that differs on macOS. Every night it runs regardless.
+  rust-macos:
+    needs: changes
+    if: needs.changes.outputs.mac == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: mkdir -p apps/desktop/dist
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace --no-fail-fast
+
+  # Journeys that need a Mac (lsof and ps as macOS has them, memory on This Mac, the offer to install Docker) run nowhere else.
+  e2e-mac:
+    needs: changes
+    if: needs.changes.outputs.nightly == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: e2e-mac
+      - run: pnpm install --frozen-lockfile
+      - run: mkdir -p apps/desktop/dist
+      - run: cargo build -p tl-daemon -p tl-cli
+      - run: pnpm --filter @threadline/desktop exec playwright install --only-shell chromium
+      - name: Mac-only journeys
+        run: node apps/desktop/e2e/run.mjs all --mac-only
+        env:
+          E2E_OUT: ${{ github.workspace }}/e2e-out
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-mac-evidence
+          path: e2e-out
+          retention-days: 7

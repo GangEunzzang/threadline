@@ -123,6 +123,16 @@ impl App {
         let _ = self.inner.ports.store.set_local(SIDE_KEY, &side_runs_stored(&runs));
     }
 
+    /// Keeps a run that already ended on the ledger: one the service made outside any repository's own flow, such as trying an agent entry.
+    pub fn note_side_run(&self, kind: SideKind, agent: &str, started_ms: i64, duration_ms: u64, ok: bool, cost_usd: Option<f64>) {
+        let id = format!("{}#{started_ms}-{}", self.repo().display(), SIDE_SEQ.fetch_add(1, Ordering::Relaxed));
+        let run = SideRun { id, kind, auto: false, feature: None, agent: agent.into(), started_ms, duration_ms: Some(duration_ms), cost_usd, ok: Some(ok), model: None, input_tokens: None, cached_input_tokens: None, output_tokens: None };
+        let Ok(_writing) = SIDE_WRITE.lock() else { return };
+        let mut runs = self.side_runs();
+        runs.push(run);
+        let _ = self.inner.ports.store.set_local(SIDE_KEY, &side_runs_stored(&runs));
+    }
+
     /// Starts an agent for something other than a feature's spec, design or build, and keeps the run on the ledger:
     /// what it was for, whether Threadline started it by itself, how long it took and what it cost.
     pub(crate) fn start_side(&self, kind: SideKind, auto: bool, feature: Option<&FeatureId>, driver: &Arc<dyn AgentDriver>, request: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
