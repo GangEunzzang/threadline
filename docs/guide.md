@@ -548,6 +548,7 @@ Threadline runs your own build and deploy commands. It never hosts your app.
   - Sections Threadline generates (between the `threadline:generated` markers) are shown with a **Generated** tag and can't be typed into or deleted here. Markdown the editor has no block for, such as raw HTML, is kept as written and shown.
   - To-do boxes can be ticked while reading.
   - If the app closes before a change was saved, the doc offers **Restore them** next time. If the file changed on disk while you were editing, nothing is overwritten: pick **Use the file’s version** or **Keep mine**.
+- **New page** (top right) makes a Markdown doc in the repository (you pick the file name) or a page in Notion under a page or database you already read here, and opens it ready to type. On a repository doc, **Move to Notion** makes a Notion page from it and removes the file from the working tree (Git still has it). On a Notion page, **Copy into repo** writes its text as a Markdown file; the two are separate from then on.
 - **Export site** (top right) writes the docs, the generated reference and the wiki as a static site for Starlight, Docusaurus or MkDocs into a folder you choose, with a sidebar made from what each page is for. The dialog previews the pages first. Then run the commands it shows in that folder (`npm install` and `npm run dev`, or `pip install -r requirements.txt` and `mkdocs serve`), or open `preview.html`. Threadline doesn't build or deploy it. In a terminal: `threadline docs export ../site --tool mkdocs`.
 - **Pinned to code** in **About this doc** pins a paragraph to the function or lines it describes; Threadline suggests pins from the code it names. When that code changes, the paragraph shows the change beside it with **Still true** and **Draft rewrite**.
 - **Docs check** runs the same checks anywhere:
@@ -566,7 +567,7 @@ Threadline runs your own build and deploy commands. It never hosts your app.
 
 Your team's Notion pages can be docs here, next to the repository's own.
 
-**Connect once** in **Settings → Docs → Notion** (the same row is on **Docs → Notion**, and **Repository setup** links to it):
+**Connect once** in **Settings → Notion** (**Repository setup** and the Notion line in Docs link to it):
 
 1. In Notion open [notion.so/profile/integrations](https://www.notion.so/profile/integrations) → **New integration** → type **Internal**, pick the workspace. You need to be a workspace owner.
 2. Under **Capabilities** tick **Read content**, **Update content** and **Insert content**. Read comments is optional.
@@ -575,7 +576,9 @@ Your team's Notion pages can be docs here, next to the repository's own.
 
 **Sign in with a public integration instead** is for teams that prefer the browser sign-in. Notion's sign-in has no PKCE and its token step needs the client secret, so Threadline can't ship a one-click sign-in without shipping a secret, and it ships none. Create a **Public** integration of your own, add the redirect URL the card shows (`http://localhost:53117/callback`), and paste its OAuth client ID and secret once; they go to the keychain. **Disconnect** removes the token and that secret.
 
-**Read pages as docs**, per repository, on **Docs → Notion**:
+Docs itself keeps one line about Notion in its strip, **Notion · N pages · Synced …**, with **Sync now** beside it; clicking the line opens these settings.
+
+**Read pages as docs**, per repository, on **Settings → Notion**:
 
 - **Add pages** lists what the integration can see, with search. Pick pages (their sub-pages come along, three levels down) and databases (each row becomes a doc, with its properties as front matter).
 - Pages become Markdown: headings, nested lists, to-dos, code, tables, callouts (a quote that starts with the icon), toggles, images as links. They are kept on this Mac only. Switch on **Keep these pages in the repository** to write them to `threadline/notion/` so they can be committed.
@@ -602,7 +605,7 @@ Your team's Notion pages can be docs here, next to the repository's own.
 - **Keep published pages in sync** doesn't write by itself: when a published doc changes, **n updates are waiting** shows with **Review updates**.
 - What goes where, and each page's content hash, is kept on this Mac. Nothing about Notion is written into the repository.
 
-**When either side changes**, the doc and **Needs a look** on Docs → Notion say so:
+**When either side changes**, the doc and **Needs a look** on Settings → Notion say so:
 
 - **Changed in Notion**: a teammate edited a page after you published it, or edited a page you read in while your copy here differs. **See the difference** shows both versions side by side. **Take their version** makes the copy here match Notion; **Keep mine** leaves Notion alone until you **Publish update**; **Open in Notion** goes to the page. A sync never overwrites your copy to decide this for you.
 - **Changed here**: the doc changed since it was published or read. **Publish update** opens the plan for that one doc.

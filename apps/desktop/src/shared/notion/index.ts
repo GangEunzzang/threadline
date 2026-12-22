@@ -4,3 +4,4 @@ export { NotionDocCard } from "./NotionDocCard";
 export { NotionIssueCard } from "./NotionIssueCard";
 export { notionKeys, useNotionActions } from "./api";
 export { NotionPane } from "./NotionPane";
+export { WorkspaceMark } from "./WorkspaceMark";

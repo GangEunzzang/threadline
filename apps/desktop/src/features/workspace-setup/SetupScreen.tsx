@@ -422,7 +422,7 @@ function Form({ repo, report, noScreens, firstRun, closerRef, onSaveState, onDon
                 void saver.flush(true).then((saved) => {
                   if (!saved) return;
                   closeSetup(false);
-                  go({ name: "docs", view: "notion" });
+                  go({ name: "settings", at: "notion" });
                 });
               }}
             >

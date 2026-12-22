@@ -544,8 +544,8 @@ pub fn notion_status(v: &serde_json::Value) -> String {
             c["pages"].as_u64().unwrap_or(0),
             c["databases"].as_u64().unwrap_or(0)
         ),
-        Some("revoked") => "Notion: the saved token was turned down. Connect again in Settings → Docs → Notion.".to_string(),
-        _ => "Notion: not connected. Connect it in Settings → Docs → Notion.".to_string(),
+        Some("revoked") => "Notion: the saved token was turned down. Connect again in Settings → Notion.".to_string(),
+        _ => "Notion: not connected. Connect it in Settings → Notion.".to_string(),
     });
     if let Some(sources) = v["sources"].as_array() {
         let names: Vec<String> = sources.iter().map(|s| format!("{} ({})", s["title"].as_str().unwrap_or_default(), s["kind"].as_str().unwrap_or_default())).collect();
