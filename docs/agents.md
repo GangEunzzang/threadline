@@ -139,6 +139,11 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `list_rules` | The agent rule files by layer, with their key rules and where they apply | `threadline rules` |
 | `ask_docs` | An answer to a question from the docs, reference, wiki, rules, decisions and code, with `[n]` sources (file and line); `passages_only` returns the ranked passages without an agent | `threadline docs ask "<question>" [--passages]` |
 | `docs_check` | Stale paragraphs pinned to code, broken links and anchors, references to code that is gone, style; `feature` limits it to one change | `threadline docs check [FEAT-n]` |
+| `linear_issues` | Issues of the repository's Linear teams: key, status, priority, assignee, title, link, branch. `mine`, `state`, `assignee`, `query`, `closed`. Read-only | `threadline linear list [words] [--mine]` |
+| `linear_issue` | One issue as Markdown: fields, description, sub-issues, relations, links, comments. No `key` = the issue of your feature or branch. Read-only | `threadline linear show [KEY]` |
+| `linear_update` | Without `confirm: true`, what would change (`status: Todo → In Review`). With it, changes the issue for the whole team: `state`, `priority`, `assignee`, `labels`, `title`, `description`, by name | `threadline linear update [KEY] --state … [--confirm]` |
+| `linear_comment` | Without `confirm: true`, the comment as it would be posted. With it, posts it as the person | `threadline linear comment [KEY] <text> [--confirm]` |
+| `linear_create` | Without `confirm: true`, what would be created. With it, creates the issue | `threadline linear create <title> [--confirm]` |
 | `notion_status` | Whether Notion is connected, the pages read as docs with each copy's state, where each kind of doc is published | `threadline notion status` |
 | `notion_search` | Pages and databases shared with the Notion integration that match `query`. Read-only | `threadline notion search <words>` |
 | `notion_read` | A Notion page as Markdown, by doc path, page id or link. Read-only | `threadline notion read <target>` |
@@ -168,6 +173,20 @@ The answer is one briefing, in this order: **Rules** that apply, most specific f
 `--budget <tokens>` (default 1200, at least 200) cuts the briefing: the lines of general rules, older commits and extra docs go first; a rule scoped to the place and a failing check go last. The same question gives the same text until the repository changes, so it is safe to cache. Over MCP it is `get_context {query, budget}`; `structuredContent` holds the same facts.
 
 Folders outside the repository (a notes vault a global `CLAUDE.md` points to) are part of a briefing only after the person allowed them on the Rules screen. Anything that looks like secrets is never read.
+
+## Work with the Linear issue
+
+When the person's team tracks work in Linear and it is connected (Threadline → Issues), read the issue before you start and say what you did when you finish:
+
+    threadline linear show                      # the issue of this feature or branch, with its comments
+    threadline linear list --mine               # what is assigned to the person
+
+Changing an issue or commenting on it is visible to the person's whole team. Each write first tells you what it would do; show that to the person, and only then run it again with `--confirm` (MCP: `confirm: true`):
+
+    threadline linear comment "Opened #42: the export now streams. Ready for review."
+    threadline linear update --state "In Review"
+
+Never confirm a write the person didn't ask for or agree to. Give statuses, people and labels by name; if a name doesn't exist, the error lists the ones that do.
 
 ## Rule checks
 

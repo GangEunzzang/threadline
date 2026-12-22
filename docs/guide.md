@@ -370,6 +370,18 @@ The theme shows right away as a preview, with the contrast of text on panels, se
 - **Fresh without hammering Linear**: issues are kept in Threadline's app data, so the list opens at once. While the window is in front Threadline asks Linear only for what changed since the last read, at most every 20 seconds, and waits when Linear asks it to slow down. **⋯ → Refresh from Linear** asks now.
 - **⋯ → Disconnect Linear** forgets the key and everything read with it.
 
+From a terminal, or for an agent:
+
+    threadline linear status                    # the workspace, the teams shown here, what is open and yours
+    threadline linear list --mine               # also: <words>, --state "In Review", --assignee grace, --closed
+    threadline linear show ABC-123              # the issue as Markdown; no key = the issue of this feature or branch
+    threadline linear update ABC-123 --state "In Review"            # says what would change
+    threadline linear update ABC-123 --state "In Review" --confirm  # changes it
+    threadline linear comment ABC-123 "Fixed in #42; ready for QA." --confirm
+    threadline linear create "Retry failed exports" --priority high --labels bug --confirm
+
+`status`, `list` and `show` never write. `update`, `comment` and `create` write only with `--confirm`; the MCP tools `linear_update`, `linear_comment` and `linear_create` need `confirm: true` the same way.
+
 ### Connecting accounts
 
 Every git host and issue tracker in Settings connects with a click:
