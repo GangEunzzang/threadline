@@ -133,7 +133,17 @@ export function LimitsChip({ agent, label, report }: { agent: string; label: str
   return (
     <span className={`${styles.chip} ${tone === "full" ? styles.chipFull : tone === "high" ? styles.chipHigh : ""}`} title={windows.map(describe).join("\n")} aria-label={t("chipLabel", { agent: label, list: windows.map(describe).join(", ") })} data-agent={agent}>
       {full}
-      {windows.map((w) => t("chip", { label: windowName(t, w), percent: percent(w.used_percent) })).join(" · ")}
+      {windows.map((w, i) => {
+        const at = windows.findIndex((x) => x.used_percent === worst);
+        return (
+          <span key={`${w.kind}-${w.minutes}`} className={i === at ? undefined : styles.chipRest}>
+            {i > at && " · "}
+            <span className={styles.chipLabel}>{windowName(t, w)} </span>
+            {percent(w.used_percent)}
+            {i < at && " · "}
+          </span>
+        );
+      })}
     </span>
   );
 }

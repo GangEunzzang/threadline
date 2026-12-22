@@ -179,7 +179,7 @@ pub fn waiting_on_you(view: &FeatureView) -> Option<(PingKind, String, String)> 
             "spec_questions" | "build_asked" | "build_gate" | "build_permission" | "build_computer" => PingKind::Question,
             "spec_draft" => PingKind::Spec,
             "design_pick" => PingKind::Design,
-            "ship_ready" => PingKind::Ship,
+            "ship_ready" | "ship_unmet" => PingKind::Ship,
             _ => return None,
         }
     };

@@ -3,7 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { call, type FeatureView, type ReviewPack } from "@threadline/api-client";
 import { Button, Icon, Kbd, StatusIcon } from "@threadline/ui";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { statusOf } from "../../entities/feature";
+import { doneWhenOf, statusOf } from "../../entities/feature";
 import { CodeChanged, ScreensChanged, useCodeChangedTitle } from "../../entities/map";
 import { RunReplay } from "../../entities/run";
 import { useT, type Dict } from "../../shared/i18n";
@@ -263,17 +263,14 @@ function PackBody({ pack, data, onSendBack, onApprove, busy, ship }: { pack: Pac
         <p className={styles.asked} data-selectable>
           {data.asked}
         </p>
-        {f.criteria.length > 0 && (
+        {doneWhenOf(f).total > 0 && (
           <ul className={styles.criteria}>
-            {f.criteria.map((c, i) => {
-              const status = f.progress?.items.find((x) => x.criterion === c)?.status;
-              return (
-                <li key={i} className={styles.criterion}>
-                  <Dot tone={status === "done" ? "ok" : status === "partial" ? "you" : "none"} />
-                  <span>{c}</span>
-                </li>
-              );
-            })}
+            {doneWhenOf(f).items.map((item) => (
+              <li key={item.id} className={styles.criterion}>
+                <Dot tone={item.status === "done" ? "ok" : item.status === "partial" ? "you" : "none"} />
+                <span>{item.text}</span>
+              </li>
+            ))}
           </ul>
         )}
       </Section>

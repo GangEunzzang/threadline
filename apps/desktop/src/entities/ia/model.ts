@@ -33,11 +33,17 @@ export function specSection(spec: string, heading: string): string[] {
 
 const norm = (s: string) => s.toLowerCase().replace(/[`"']/g, "").trim();
 
+/** A "Screens" line that says the feature has none, the way a backend spec does. */
+export function saysNoScreens(item: string): boolean {
+  return /^(none|no (new )?(screens?|ui|changes?)|n\/a|nothing|not applicable|없음|해당\s*없음|화면\s*없음)(?![\p{L}\p{N}])/iu.test(item.replace(/^new\s*:\s*/i, "").trim());
+}
+
 /** The map screens a spec's "Screens" section names, and the new screens it asks for. */
 export function specScreens(spec: string, screens: MapScreenRef[]): { ids: string[]; fresh: string[] } {
   const ids: string[] = [];
   const fresh: string[] = [];
   for (const raw of specSection(spec, "screens")) {
+    if (saysNoScreens(raw)) continue;
     const isNew = /^new\s*:/i.test(raw);
     const name = raw.replace(/^new\s*:\s*/i, "");
     const bare = norm(name.replace(/\(.*\)$/, "").split(/\s+[—–-]\s+/)[0] ?? name);

@@ -190,7 +190,7 @@ fn open_questions_hold_the_spec_and_verify_reports_finish_qa() {
     let run = RunId::new(&FeatureId::from_number(1), 6);
     built.push(ev(6, EventKind::RunStarted { run_id: run.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into(), purpose: RunPurpose::Verify }));
     assert_eq!(project(&built).stages[3].status, StageStatus::Active);
-    let done = tl_core::CriterionStatus { criterion: "x".into(), status: tl_core::CriterionState::Done, note: String::new() };
+    let done = tl_core::CriterionStatus { id: String::new(), criterion: "x".into(), status: tl_core::CriterionState::Done, note: String::new() };
     built.push(ev(7, EventKind::CriteriaReport { purpose: RunPurpose::Verify, items: vec![done] }));
     built.push(ev(8, EventKind::RunFinished { run_id: run, ok: true, summary: None, duration_ms: 1, cost_usd: None }));
     let f = project(&built);
@@ -249,4 +249,49 @@ fn claude_runs_leave_a_prompt_cache_that_starts_at_the_last_request() {
     events.push(ev(10, EventKind::RunStarted { run_id: codex.clone(), agent: "codex".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into(), purpose: RunPurpose::Build }));
     events.push(ev(11, EventKind::AgentUsage { run_id: codex, input_tokens: 1, cached_input_tokens: 0, output_tokens: 1 }));
     assert_eq!(project(&events).prompt_cache, None, "only Claude's cache is timed");
+}
+
+const NESTED_SPEC: &str = "Export orders\n\n## Done when\n- Orders export as CSV\n  - One row per order\n  - Dates are ISO 8601\n- The export respects the active filters\n  - Status filter\n- A large export streams\n";
+
+fn nested_report(third: tl_core::CriterionState) -> Vec<tl_core::CriterionStatus> {
+    let said = |criterion: &str, status, note: &str| tl_core::CriterionStatus { id: String::new(), criterion: criterion.into(), status, note: note.into() };
+    vec![
+        said("Orders export as CSV", tl_core::CriterionState::Done, "text/csv"),
+        said("The export respects the active filters", tl_core::CriterionState::Done, "filters reach the query"),
+        said("A large export streams", third, "chunks of 500"),
+    ]
+}
+
+#[test]
+fn done_when_counts_top_level_items_and_ship_reads_the_same_count() {
+    let mut events = built(&[("a.rs", 3)]);
+    events.insert(1, ev(2, EventKind::SpecEdited { body: NESTED_SPEC.into() }));
+    events.push(ev(6, EventKind::CriteriaReport { purpose: RunPurpose::Build, items: nested_report(tl_core::CriterionState::Todo) }));
+    events.push(ev(7, EventKind::QaVerified));
+    let f = project(&events);
+    assert_eq!(f.criteria.len(), 3);
+    assert_eq!((f.done_when.met, f.done_when.total), (2, 3));
+    assert_eq!(f.done_when.items[1].note, "filters reach the query");
+    assert_eq!(f.done_when.items[1].details, vec!["Status filter"]);
+    assert_eq!(f.progress.as_ref().expect("report").items.len(), 3, "the report is one line per item");
+    assert_eq!(f.stages[4].status, StageStatus::NeedsYou);
+    assert_eq!(f.stages[4].note, "2 of 3 done-when items met");
+    assert_eq!(f.stages[4].say.code, "ship_unmet");
+
+    events.push(ev(8, EventKind::CriteriaReport { purpose: RunPurpose::Build, items: nested_report(tl_core::CriterionState::Done) }));
+    let f = project(&events);
+    assert_eq!((f.done_when.met, f.done_when.total), (3, 3));
+    assert_eq!(f.stages[4].note, "Ready to ship");
+}
+
+#[test]
+fn a_verify_report_passes_checks_only_when_every_item_is_met() {
+    let verify = |third| {
+        let mut events = built(&[("a.rs", 3)]);
+        events.insert(1, ev(2, EventKind::SpecEdited { body: NESTED_SPEC.into() }));
+        events.push(ev(6, EventKind::CriteriaReport { purpose: RunPurpose::Verify, items: nested_report(third) }));
+        project(&events)
+    };
+    assert_eq!(verify(tl_core::CriterionState::Done).stages[3].status, StageStatus::Done);
+    assert_ne!(verify(tl_core::CriterionState::Partial).stages[3].status, StageStatus::Done);
 }

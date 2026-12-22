@@ -239,13 +239,27 @@ pub fn revision(feature: &FeatureView, variant: &DesignVariant, new_path: &str, 
     )
 }
 
-const CRITERIA_FORMAT: &str = "```criteria\n[{\"criterion\": \"<the item, as written>\", \"status\": \"done\" | \"partial\" | \"todo\", \"note\": \"<one short line>\"}]\n```";
+const CRITERIA_FORMAT: &str = "```criteria\n[{\"id\": \"<the item's id>\", \"criterion\": \"<the item, as written>\", \"status\": \"done\" | \"partial\" | \"todo\", \"note\": \"<one short line>\"}]\n```";
+
+/// The items an agent reports on, each with the id it echoes back. Lines nested under an item explain it; they are not items.
+fn criteria_items(feature: &FeatureView) -> String {
+    let mut out = Vec::new();
+    for item in &feature.done_when.items {
+        out.push(format!("- [{}] {}", item.id, item.text));
+        out.extend(item.details.iter().map(|d| format!("    {d}")));
+    }
+    out.join("\n")
+}
 
 pub fn criteria_reminder(feature: &FeatureView) -> String {
     if feature.criteria.is_empty() {
         return String::new();
     }
-    format!("\n\n(When you finish, end your reply with a criteria block for each \"Done when\" item:\n{CRITERIA_FORMAT})")
+    format!(
+        "\n\n(When you finish, end your reply with a criteria block with exactly one entry for each of these {n} \"Done when\" items, and none for the lines nested under them:\n{items}\n{CRITERIA_FORMAT})",
+        n = feature.done_when.total,
+        items = criteria_items(feature),
+    )
 }
 
 pub fn review(feature: &FeatureView) -> String {
@@ -303,11 +317,12 @@ pub fn ask(feature: &FeatureView, question: &str) -> String {
 }
 
 pub fn verify(feature: &FeatureView) -> String {
-    let items = feature.criteria.iter().map(|c| format!("- {c}")).collect::<Vec<_>>().join("\n");
+    let items = criteria_items(feature);
     format!(
         "Check whether the work on this branch meets each \"Done when\" item of {id}: {title}. Read the code, and run the tests or the app if that helps. Do not change any files.\n\n\
-         Done when:\n{items}\n\n\
-         Reply with a short summary, then end with:\n{CRITERIA_FORMAT}",
+         Done when ({n} items; indented lines explain the item above them):\n{items}\n\n\
+         Reply with a short summary, then end with one entry per item:\n{CRITERIA_FORMAT}",
+        n = feature.done_when.total,
         id = feature.id,
         title = feature.title,
     )
@@ -382,6 +397,20 @@ pub fn handoff(feature: &FeatureView, events: &[tl_core::Event]) -> String {
 #[cfg(test)]
 mod tests {
     use super::{from_image, handoff, set_lines, DrawnWith};
+
+    #[test]
+    fn prompts_list_done_when_items_with_their_ids_and_details() {
+        let id = FeatureId::from_number(7);
+        let ev = |seq: i64, kind: EventKind| Event { seq, feature_id: id.clone(), at_ms: seq, v: 1, kind };
+        let spec = "Export orders\n\n## Done when\n- Orders export as CSV\n  - One row per order\n- A large export streams\n";
+        let feature = tl_core::FeatureView::project(&id, &[ev(1, EventKind::FeatureCreated { title: "Export".into(), description: spec.into() })]).expect("feature");
+        let first = &feature.done_when.items[0].id;
+        for text in [super::verify(&feature), super::criteria_reminder(&feature)] {
+            assert!(text.contains(&format!("- [{first}] Orders export as CSV\n    One row per order\n")), "{text}");
+            assert!(text.contains("2 "), "{text}");
+            assert!(text.contains("\"id\""), "{text}");
+        }
+    }
 
     #[test]
     fn a_design_from_an_image_is_one_editable_file_in_the_tokens() {

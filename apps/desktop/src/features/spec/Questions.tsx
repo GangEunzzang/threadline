@@ -32,7 +32,7 @@ const text: Dict<"suggested" | "ownPh" | "yourAnswer" | "answer" | "label" | "op
   },
 };
 
-function Card({ repo, feature, q }: { repo: string; feature: FeatureView; q: QuestionView }) {
+function Card({ repo, feature, q, settled }: { repo: string; feature: FeatureView; q: QuestionView; settled: boolean }) {
   const t = useT(text);
   const client = useQueryClient();
   const [other, setOther] = useState("");
@@ -40,6 +40,26 @@ function Card({ repo, feature, q }: { repo: string; feature: FeatureView; q: Que
     mutationFn: (text: string) => call("spec.answer", { repo, id: feature.id, question: q.id, answer: text }),
     onSuccess: (view) => client.setQueryData(keys.feature(repo, feature.id), view),
   });
+  if (q.answer && !settled) {
+    const own = !q.options.includes(q.answer);
+    return (
+      <li className={styles.question} data-answered>
+        <span className={styles.questionText}>{q.question}</span>
+        <span className={styles.options}>
+          {q.options.map((o) => (
+            <span key={o} className={o === q.answer ? styles.optionPicked : styles.optionPassed} aria-current={o === q.answer || undefined}>
+              {o === q.answer && <Icon name="check" size={12} />}
+              {o}
+            </span>
+          ))}
+        </span>
+        <span className={own ? styles.ownAnswer : styles.ownEmpty}>
+          {own && <Icon name="check" size={12} />}
+          {own ? q.answer : ""}
+        </span>
+      </li>
+    );
+  }
   if (q.answer) {
     return (
       <li className={styles.answered}>
@@ -83,13 +103,14 @@ function Card({ repo, feature, q }: { repo: string; feature: FeatureView; q: Que
 export function Questions({ repo, feature }: { repo: string; feature: FeatureView }) {
   const t = useT(text);
   const open = feature.questions.filter((q) => !q.answer).length;
+  const [settled] = useState(() => new Set(feature.questions.filter((q) => q.answer).map((q) => q.id)));
   if (feature.questions.length === 0) return null;
   return (
     <section className={styles.questions} aria-label={t("label")}>
       <h3 className={styles.questionsTitle} data-open={open > 0}>{open > 0 ? t.plural(open, "openOne", "open") : t("allAnswered")}</h3>
       <ul className={styles.questionList}>
         {feature.questions.map((q) => (
-          <Card key={q.id} repo={repo} feature={feature} q={q} />
+          <Card key={q.id} repo={repo} feature={feature} q={q} settled={settled.has(q.id)} />
         ))}
       </ul>
       {open > 0 && <p className={styles.help}>{t("decisions")}</p>}

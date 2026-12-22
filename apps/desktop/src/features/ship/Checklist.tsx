@@ -1,5 +1,6 @@
 import type { FeatureView, PrStatus } from "@threadline/api-client";
 import { Icon } from "@threadline/ui";
+import { doneWhenOf } from "../../entities/feature";
 import { tr, useT, type Dict } from "../../shared/i18n";
 import styles from "./Ship.module.css";
 
@@ -74,9 +75,9 @@ export function checklist(f: FeatureView, pr: PrStatus | undefined): Item[] {
     { label: t("spec"), ok: f.spec_approved },
     { label: t("design"), ok: design === "done" || design === "skipped" },
   ];
-  if (f.criteria.length > 0) {
-    const met = f.progress?.items.filter((i) => i.status === "done").length ?? 0;
-    items.push({ label: t("criteria"), ok: f.progress ? met >= f.criteria.length : null, note: f.progress ? t("ofTotal", { met, total: f.criteria.length }) : t("noReport") });
+  const doneWhen = doneWhenOf(f);
+  if (doneWhen.total > 0) {
+    items.push({ label: t("criteria"), ok: doneWhen.reported ? doneWhen.met >= doneWhen.total : null, note: doneWhen.reported ? t("ofTotal", { met: doneWhen.met, total: doneWhen.total }) : t("noReport") });
   }
   items.push({ label: t("checks"), ok: status("qa") === "done" ? true : f.checks?.ok === false && !f.checks.stale ? false : null, note: status("qa") === "done" ? undefined : f.checks?.ok === false ? t("lastFailed") : t("notRun") });
   if (f.screen_checks.length > 0) {
