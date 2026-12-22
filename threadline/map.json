@@ -3548,6 +3548,61 @@
           ]
         },
         {
+          "id": "ports",
+          "name": "Ports",
+          "route": "ports",
+          "files": [
+            "apps/desktop/src/features/ports",
+            "apps/desktop/src/entities/ports",
+            "crates/tl-core/src/listening.rs",
+            "crates/tl-app/src/resources/listening.rs"
+          ],
+          "journeys": [
+            {
+              "name": "See a feature's ports and stop one",
+              "steps": [
+                "A feature runs a server from a terminal and its preview",
+                "Ports in the feature's header",
+                "Copy the address",
+                "Open in your browser",
+                "Start another feature's preview on the same port",
+                "threadline ports --json",
+                "All work → 2 ports open",
+                "Open in the Browser pane",
+                "Stop → confirm",
+                "Stop the preview's port"
+              ],
+              "pass_when": "Both ports are listed with Terminal and Preview as who started them; copy and open carry the address; the second feature's refused preview shows as a conflict; the CLI prints the same ports; the page shows in the Browser pane; Stop ends the terminal's server after the confirm and stops the preview itself",
+              "watch_out": "The journey picks free ports; the system browser is never opened (the harness records the request); the Browser pane uses Playwright's headless Chromium",
+              "command": "node apps/desktop/e2e/run.mjs ports"
+            },
+            {
+              "name": "Nothing listening on a sparse repository",
+              "steps": [
+                "Open a feature of the sparse repository",
+                "Ports",
+                "All work",
+                "⌘K → Ports",
+                "Switch to Korean"
+              ],
+              "pass_when": "The feature's Ports and the list of every repository show a compact empty state near the top, and All work shows no ports link",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs ports"
+            },
+            {
+              "name": "Ports can't be listed without lsof",
+              "steps": [
+                "Start the service where lsof isn't found",
+                "Ports",
+                "Check again"
+              ],
+              "pass_when": "Ports says what is missing and where macOS keeps it, with Check again, never a bare error",
+              "watch_out": "THREADLINE_LSOF points the service at an lsof that isn't there",
+              "command": "node apps/desktop/e2e/run.mjs ports"
+            }
+          ]
+        },
+        {
           "id": "cli",
           "name": "Command line",
           "route": "settings",

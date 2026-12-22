@@ -887,6 +887,10 @@ pub trait Processes: Send + Sync {
     fn service_alive(&self, _pid: u32) -> bool {
         false
     }
+    /// Asks process `pid` to end, and ends it when it hasn't after a moment.
+    fn terminate(&self, _pid: u32) -> PortResult<()> {
+        Err(PortError::new("stopping a process isn't supported here"))
+    }
     fn open_terminal(&self, dir: &Path, command: Option<&str>) -> PortResult<()>;
     /// The apps from `OpenApp::ALL` installed on this Mac.
     fn installed_apps(&self) -> Vec<crate::machine::OpenApp> {
@@ -1266,6 +1270,14 @@ pub trait MachineProbes: Send + Sync {
     /// The Mac is short on memory, so work that can wait should.
     fn strained(&self) -> bool {
         false
+    }
+    /// The process table and every listening TCP socket; `None` when the tool that lists sockets wasn't found.
+    fn listening(&self) -> Option<crate::listening::Reading> {
+        None
+    }
+    /// The working folder of each of these processes that could be read.
+    fn working_dirs(&self, _pids: &[u32]) -> std::collections::HashMap<u32, String> {
+        std::collections::HashMap::new()
     }
 }
 

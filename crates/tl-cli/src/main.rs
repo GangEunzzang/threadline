@@ -188,6 +188,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["browser", rest @ ..] => browser::flags(rest.first().copied()),
         ["device", rest @ ..] => device::flags(rest.first().copied()),
         ["tidy", ..] => &["wait", "all"],
+        ["ports", ..] => &["all"],
         ["feature", "from", ..] => &["new"],
         ["search", ..] => &["all", "no-wait", "rebuild"],
         ["attempts", ..] => &["wait"],
@@ -346,6 +347,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         }
         ["tidy", verb @ ("accept" | "reject"), ids @ ..] => tidy_decide(ctx, *verb == "accept", ids),
         ["folder" | "worktree", ..] => folder(ctx),
+        ["ports"] | ["ports", _] => ports(ctx),
         ["diff", ..] => diff(ctx),
         ["terminals" | "terminal", rest @ ..] => terminals(ctx, rest),
         ["browser", rest @ ..] => {
@@ -561,6 +563,22 @@ fn diff(ctx: &mut Ctx) -> Result<Out, Fail> {
     let run = f.last_run.ok_or_else(|| Fail::new("blocked", format!("{id} has no changes yet.")))?;
     let patch = place::diff(&run.worktree, &run.base)?;
     Ok(Out::new(json!({ "patch": patch }), patch))
+}
+
+/// Listening ports of the repository's features, of one feature, or with `--all` of every repository.
+fn ports(ctx: &mut Ctx) -> Result<Out, Fail> {
+    let id = match ctx.word(1) {
+        Some(w) => Some(place::feature_id(w).ok_or_else(|| Fail::usage(format!("{w} isn't a feature id. Use one like FEAT-3.")))?),
+        None => None,
+    };
+    let repo = if ctx.args.flag("all") && id.is_none() { None } else { Some(ctx.repo()?) };
+    let v = ctx.call(Request::PortsGet { repo, id: id.clone() })?;
+    let view: tl_core::PortsView = parse(v.clone())?;
+    let none = match &id {
+        Some(id) => format!("Nothing of {id} is listening."),
+        None => "No ports open. Servers started from a feature's terminals, preview, commands and agent runs show here.".to_string(),
+    };
+    Ok(Out::new(v, show::ports(&view, &none)))
 }
 
 fn terminals(ctx: &mut Ctx, words: &[&str]) -> Result<Out, Fail> {
