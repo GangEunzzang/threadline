@@ -70,3 +70,62 @@ jq '.numbers' <out>/result.json
 `numbers` holds what was read where (for example `map.endpoints`, `map.grep`, `docs.reference_endpoints`, `docs.false_positives`, `feature.cost_on_screens`). A finding whose id starts with `screen:` means a control was not found and the harness used the API instead: the step still ran, and the screen's label probably changed. A finding whose id starts with `step:` means a step could not be done at all.
 
 Never commit anything from a run on a private repository: not the result, not the screenshots, not an example copied from them. Write a neutral shape into the fixture instead.
+
+## What CI runs, and when
+
+`scripts/ci-route.mjs` reads the files a change touches and turns jobs on. A path it can't place runs everything, so a new folder is safe by default. `node scripts/ci-route.mjs --files a,b` shows what a change would run; `--self-test` holds the cases and runs in CI.
+
+| Change | Runs |
+|---|---|
+| Docs only (`docs/`, top-level `*.md`, issue and PR templates) | `guards`, `docs` |
+| Rust (`crates/`, `Cargo.*`) | `rust` on Linux, every journey, real use, release checks |
+| The Mac shell, `Cargo.lock`, `tl-keychain`, or a Rust file with `target_os` | the above and `rust-macos` |
+| One folder under `apps/desktop/src/features/` or `entities/`, or one journey file | `web`, that screen's journeys plus first-run, workspace and the crawler, the crawler in WebKit |
+| Shared UI code, the shell, the harness, `threadline/map.json`, a workflow, anything unplaced | everything |
+
+main runs the same per push, and adds the macOS build and the static Linux builds when Rust changed and the WebKit journeys when the UI did. Every night (and from **Run workflow**) everything runs, including the journeys that need a Mac.
+
+**PR checks passed** is the one check to require. It fails when any job that ran failed or was cancelled.
+
+Journeys run in shards cut by time. `apps/desktop/e2e/timings.json` holds the seconds each screen takes; refresh it from the `e2e-results-*` artifacts of a run with `node apps/desktop/e2e/timings.mjs <results.json>…` when shards drift apart or a screen is new (a screen with no timing counts as 45 s).
+
+There are no retries anywhere. A test that fails one time in ten is a bug in the test or in the product, and both kinds have turned up: reproduce it by running that one test in a loop, find the race, and fix it there.
+
+## Journeys that don't flake
+
+- Wait for the thing, not for time. `t.until(fn, { what })` and locator waits say what they waited for when they time out; `waitForTimeout` says nothing and is either too short on CI or too long everywhere.
+- Read after the cause, not next to it. If a click starts something in the service, wait for its result (`t.until`) before reading the stand-in agent's calls, a file or the page.
+- A click is not retried. Before clicking a point (a canvas, a design frame), wait until what is under it has stopped moving.
+- A wait over 30 seconds, a fixed sleep or a skipped journey needs its reason on the line: `// why: the first build compiles the sample app`. Without one it counts against a ratchet.
+
+## Ratchets
+
+`node scripts/ratchets.mjs` counts known footguns and compares them with `scripts/ratchets.json`. A count may fall, never rise. `--list [name]` shows every place; `--update` lowers the baseline after you fixed some (it never raises one).
+
+| Ratchet | Counts |
+|---|---|
+| `inline-style` | `style={{` in app code |
+| `journey-fixed-sleep` | fixed sleeps in journeys and the real-use harness with no `why:` |
+| `journey-raised-timeout` | waits over 30 s with no `why:` |
+| `journey-hand-rolled-poll` | loops against `Date.now()` in place of `t.until` |
+| `journey-unbounded-loop` | `for (;;)` and `while (true)` in journeys |
+| `journey-skip-without-reason` | `macOnly`, `.skip`, `.only` with no `why:` |
+| `unit-test-skip` | `.skip`, `.only`, `.todo` in unit tests |
+| `rust-ignored-test` | `#[ignore]` |
+| `rust-test-sleep` | `thread::sleep` in Rust integration tests |
+| `request-path-unwrap` | `unwrap()` and `expect()` in `tl-daemon` and `tl-app` outside tests |
+| `lint-suppression` | `@ts-ignore`, `@ts-expect-error`, `eslint-disable`, `#[allow(clippy::…)]` |
+| `todo-without-issue` | `TODO`, `FIXME`, `HACK`, `XXX` without `(#123)` |
+| `duplicate-figure` | places marked `ratchet:duplicate-figure`: one figure on screen worked out in more than one place |
+
+When you find a number shown in two places that is computed twice, and can't fix it in the same change, leave `// ratchet:duplicate-figure <what>` at the second place. It shows up in the count until someone makes it one.
+
+## Recorded agent transcripts
+
+`crates/tl-testkit/transcripts/<agent>/<cli version>/<scenario>/` holds what Claude Code and Codex really printed (`stream.jsonl`), handed to hooks (`hooks.jsonl`) and saved (`session.jsonl`), with a `meta.json` whose `expect` a person wrote from reading the recording. The drivers, session readers, terminal status hooks and outside-session collecting are tested against every recording (`cargo test -p tl-agents --test recorded`, `cargo test -p tl-cli recorded_hook_calls`, `cargo test -p tl-daemon every_event_threadline_hooks`).
+
+Record again when a CLI version changes or a bug came from output no fixture has: `node scripts/record-transcript.mjs --list`, then `node scripts/record-transcript.mjs claude_code all` (or `codex all`, or `--scenario <name> --prompt "…"`). It runs your signed-in CLI once per scenario in a throwaway folder with a copied home; nothing of your own sessions is read. Read every new file, fill in `expect` by hand, then run `node scripts/scrub-transcripts.mjs --check` (CI runs it too). Old versions stay. Never copy a session from your real `~/.claude/projects` or `~/.codex/sessions`. Details: `crates/tl-testkit/transcripts/README.md`.
+
+## Release gate
+
+Before a release is drafted, `scripts/release-gate.mjs` runs against the built bundle: its layout and signature, its own background service and command on a private data folder, and the ten journeys in `threadline/golden-journeys.json`. `scripts/upgrade-check.mjs` opens a data folder written by the previous release with the new build and fails if any record is lost. On pull requests, `node scripts/upgrade-check.mjs --fixture` does the same from the committed copy of what v0.1.1 wrote (`scripts/release/fixtures/data-v0.1.1`), and `node scripts/release-gate.mjs --check` keeps the golden list on the map. When a change alters what is stored in the data folder, run the fixture check; if an old record can no longer be read, that is a migration bug, not a fixture to regenerate. After publishing, `release-smoke.yml` runs the gate on the published files and checks the update manifests. Details are in [releasing.md](releasing.md) → Release gate.
