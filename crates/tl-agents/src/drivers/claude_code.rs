@@ -49,6 +49,10 @@ impl AgentDriver for ClaudeCode {
             args.push(dir.to_string_lossy().into_owned());
         }
         args.extend(resume_args(&req));
+        if req.streams_writes() {
+            args.push("--include-partial-messages".into());
+        }
+        let mut drafts = super::drafts::Drafts::default();
         let turns = Arc::new(Mutex::new(Turns::default()));
         let reader = turns.clone();
         let started = Instant::now();
@@ -63,6 +67,13 @@ impl AgentDriver for ClaudeCode {
                 && let Some(AgentEvent::Compacted { before_tokens, after_tokens, .. }) = compacting.take()
             {
                 sink(AgentEvent::Compacted { before_tokens, after_tokens, summary: Some(summary) });
+            }
+            // Partial messages say nothing the whole message doesn't say again, except what a Write is writing.
+            if let Some(piece) = super::drafts::partial(line) {
+                if let Some(draft) = drafts.read(&piece) {
+                    sink(draft);
+                }
+                return false;
             }
             if let Some(usage) = context.read(line) {
                 sink(usage);
@@ -138,6 +149,10 @@ impl AgentDriver for ClaudeCode {
 
     fn transcript(&self, id: &str) -> Option<Transcript> {
         crate::sessions::claude_transcript(id)
+    }
+
+    fn transcript_around(&self, id: &str, around: u32) -> Option<Transcript> {
+        crate::sessions::claude_transcript_around(id, Some(around))
     }
 
     fn saved_sessions(&self, root: &std::path::Path, since_ms: i64) -> Vec<tl_core::session::SavedSession> {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Stand-in for the Claude Code CLI: speaks `-p --input-format stream-json --output-format stream-json` with scripted answers.
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { applyChunks, applyEdits, envSeen, pick, record, sleep } from "./scenario.mjs";
 
 const args = process.argv.slice(2);
@@ -57,7 +57,28 @@ for (const t of (rule?.tools ?? []).filter((t) => t.first)) {
   say([{ type: "tool_use", id: `t-${t.name}`, name: t.name, input: { command: t.target, file_path: t.target, pattern: t.target } }]);
 }
 let summary = rule?.result;
-if (mode === "edit" && rule?.chunks) {
+const partial = (event) => out({ type: "stream_event", event, session_id: session, parent_tool_use_id: null });
+if (mode === "edit" && rule?.chunks && rule.stream && args.includes("--include-partial-messages")) {
+  let n = 0;
+  for (const [path, pieces] of Object.entries(rule.chunks)) {
+    const index = n + 1;
+    partial({ type: "message_start", message: { role: "assistant" } });
+    partial({ type: "content_block_start", index, content_block: { type: "tool_use", id: `c${n}`, name: "Write", input: {} } });
+    const content = pieces.join("");
+    const json = JSON.stringify({ file_path: resolve(path), content });
+    const size = Math.max(40, Math.ceil(json.length / pieces.length));
+    for (let at = 0; at < json.length; at += size) {
+      partial({ type: "content_block_delta", index, delta: { type: "input_json_delta", partial_json: json.slice(at, at + size) } });
+      await sleep(rule.chunk_ms ?? 100);
+    }
+    partial({ type: "content_block_stop", index });
+    if (rule.write_ms) await sleep(rule.write_ms);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+    say([{ type: "tool_use", id: `c${n++}`, name: "Write", input: { file_path: path } }]);
+  }
+  summary ??= `Wrote ${Object.keys(rule.chunks).join(", ")}.`;
+} else if (mode === "edit" && rule?.chunks) {
   let n = 0;
   await applyChunks(rule, (f) => say([{ type: "tool_use", id: `c${n++}`, name: "Write", input: { file_path: f } }]));
   summary ??= `Wrote ${Object.keys(rule.chunks).join(", ")}.`;
