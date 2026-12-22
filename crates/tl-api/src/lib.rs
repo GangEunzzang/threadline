@@ -423,7 +423,9 @@ pub enum Request {
     #[serde(rename = "branch.send_conflicts")]
     BranchSendConflicts { repo: String, id: FeatureId, files: Vec<String> },
     #[serde(rename = "design.start")]
-    DesignStart { repo: String, id: FeatureId, brief: String, allow_commands: Option<bool>, references: Option<Vec<String>> },
+    DesignStart { repo: String, id: FeatureId, brief: String, allow_commands: Option<bool>, references: Option<Vec<String>>, #[serde(default)] #[ts(optional)] set: Option<String> },
+    #[serde(rename = "design.set_pick")]
+    DesignSetPick { repo: String, id: FeatureId, set: String },
     #[serde(rename = "design.variants")]
     DesignVariants { repo: String, id: FeatureId, round: u32 },
     #[serde(rename = "design.file")]
@@ -443,7 +445,27 @@ pub enum Request {
     #[serde(rename = "designs.last_capture")]
     DesignsLastCapture { repo: String, screen: String },
     #[serde(rename = "ds.get")]
-    DsGet { repo: String },
+    DsGet { repo: String, #[serde(default)] #[ts(optional)] set: Option<String> },
+    #[serde(rename = "ds.sets")]
+    DsSets { repo: String, #[serde(default)] #[ts(optional)] feature: Option<FeatureId> },
+    #[serde(rename = "ds.set_create")]
+    DsSetCreate { repo: String, name: String, from: tl_core::SetFrom },
+    #[serde(rename = "ds.set_rename")]
+    DsSetRename { repo: String, set: String, name: String },
+    #[serde(rename = "ds.set_delete")]
+    DsSetDelete { repo: String, set: String },
+    #[serde(rename = "ds.set_default")]
+    DsSetDefault { repo: String, set: String },
+    #[serde(rename = "ds.set_app")]
+    DsSetApp { repo: String, set: String, app: Option<String> },
+    #[serde(rename = "ds.set_notes")]
+    DsSetNotes { repo: String, set: String, notes: String },
+    #[serde(rename = "ds.set_save")]
+    DsSetSave { repo: String, set: String, theme: Option<String>, tokens: Vec<TokenValue> },
+    #[serde(rename = "ds.set_export")]
+    DsSetExport { repo: String, set: String, file: String },
+    #[serde(rename = "ds.set_map")]
+    DsSetMap { repo: String, from: String, to: String, token: String, target: Option<String> },
     #[serde(rename = "ds.presets")]
     DsPresets,
     #[serde(rename = "ds.fork")]
@@ -1122,6 +1144,9 @@ pub enum Request {
     /// The newest picture of the active tab after `after`, or null when there's none newer.
     #[serde(rename = "agent_browser.frame")]
     AgentBrowserFrame { repo: String, id: FeatureId, #[ts(type = "number")] after: u64 },
+    /// The person lets agent browsers in this repository start with the preview's cookies, or stops it. Agents can't.
+    #[serde(rename = "agent_browser.preview_cookies")]
+    AgentBrowserPreviewCookies { repo: String, id: FeatureId, on: bool },
     /// The feature's device (simulator, emulator or Android device) as its pane shows it. Only with `look` are the Mac's tools asked which devices there are.
     #[serde(rename = "device.get")]
     DeviceGet { repo: String, id: FeatureId, #[serde(default)] #[ts(optional)] look: Option<bool> },

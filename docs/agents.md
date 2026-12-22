@@ -104,6 +104,14 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `browser_tabs` | List, open, switch and close tabs | `threadline browser tabs` / `tab new` / `tab switch 2` |
 | `browser_eval` | Run JavaScript on the app under development (localhost or the preview only) | `threadline browser eval "document.title"` |
 | `browser_close` | Close the feature's browser | `threadline browser close` |
+| `browser_dblclick` / `browser_check` / `browser_focus` / `browser_clear` | Double-click; tick or untick; focus; empty a field | `threadline browser check e6` |
+| `browser_drag` / `browser_upload` / `browser_download` | Drag onto another element; put files on an input; save a download | `threadline browser upload e5 ./a.pdf` |
+| `browser_get` / `browser_is` / `browser_find` | Read an element; ask its state; find by role, text, label, placeholder or test id | `threadline browser find text "Save"` |
+| `browser_highlight` / `browser_mouse` | Point at an element for the person; mouse at coordinates | `threadline browser mouse click 640 120` |
+| `browser_emulate` | Device preset or size, touch, user agent, offline, colour scheme, reduced motion | `threadline browser device iphone-16` |
+| `browser_auth` | Headers and HTTP sign-in, kept in the keychain | `threadline browser set headers '{…}'` |
+| `browser_clipboard` / `browser_dialog` / `browser_storage` | The page's clipboard; answer a dialog; local and session storage | `threadline browser dialog accept` |
+| `browser_profile` | List, create, use, clone and delete the repository's browser profiles | `threadline browser profile use admin` |
 | `device_list` / `device_attach` | Simulators, emulators and devices on this Mac; attach a booted one | `threadline device list` / `device attach [name]` |
 | `device_snapshot` | The screen as an accessibility tree with refs (`e3`) to tap | `threadline device snapshot [--interactive]` |
 | `device_tap` / `device_gesture` | Tap a ref, a label or a 0..1 position; swipe or long-press | `threadline device tap e3` / `swipe 0.5 0.8 0.5 0.2` |
@@ -166,6 +174,35 @@ and reading still works. Ask them, or wait, then carry on.
 Take a snapshot before acting and again after the page changes; refs stay the same while an element is on the page.
 A ref or a CSS selector works wherever an element is asked for. `eval` runs only on localhost or the preview's
 address. Over MCP the same commands are the `browser_*` tools with `id` for the feature.
+
+Beyond clicking and typing:
+
+    threadline browser find role button --name Save   # or: find text|label|placeholder|testid <value>; gives refs
+    threadline browser get text e3                    # text, html, value, attr <name>, box; get url / get title
+    threadline browser is checked e7                  # visible, enabled, checked, focused, editable
+    threadline browser check e6                       # and: uncheck, dblclick, focus, clear, highlight, scrollintoview
+    threadline browser drag e4 e9                     # HTML drag and drop and pointer drags
+    threadline browser upload e5 ./receipt.pdf        # a file input, or the picker a button opens
+    threadline browser download e8 --to ./out         # clicks and waits for the file
+    threadline browser mouse click 640 120            # move, down, up, click, wheel <dy>
+    threadline browser dialog accept [text]           # answer an alert, confirm or prompt; commands tell you one is open
+    threadline browser clipboard write "ABC-123"      # the page's own clipboard; the Mac's is never touched
+    threadline browser storage local get cart         # local|session get|set|remove|clear|list (localhost or the preview)
+
+Emulate and set up:
+
+    threadline browser device iphone-16               # iphone-se, pixel-9, galaxy-s24, ipad-air, ipad-pro, laptop, desktop,
+                                                      # or --width --height --dpr --touch --ua
+    threadline browser media dark reduce              # colour scheme and reduced motion; `reset` goes back
+    threadline browser offline on
+    threadline browser set headers '{"X-Team":"blue"}'   # sent with every request; --clear removes them
+    echo "$PASSWORD" | threadline browser set credentials ada --password-stdin   # HTTP sign-in
+
+Headers and sign-ins belong to the browser profile, sit in the keychain and never appear in replies or the
+activity log. Profiles are the repository's: `profile list`, `profile create admin`, `profile use admin` (reopens
+the page signed in as that profile), `profile clone admin-2 [--from admin]` and `profile delete admin-2`. `default`
+is the feature's own. A profile runs in one feature's browser at a time; a second one is refused with the feature
+that has it. The person can let new browsers start with the preview's cookies (a switch in the pane; you can't).
 
 ## Test the app on a simulator or emulator
 
