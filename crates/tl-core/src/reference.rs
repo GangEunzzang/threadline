@@ -108,7 +108,7 @@ pub struct CliCommand {
     pub line: u32,
 }
 
-/// What reading the code found for reference pages. Each list says where it came from, such as `openapi.yaml` or `FastAPI routers`.
+/// What reading the code found for reference pages. Each list says where it came from, such as `openapi.yaml` or `FastAPI routes`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReferenceScan {
     pub api: Vec<ApiOp>,
@@ -169,7 +169,7 @@ impl RefPage {
 pub struct GeneratedPage {
     pub page: RefPage,
     pub path: String,
-    /// Where it was read from, such as `openapi.yaml` or `FastAPI routers`.
+    /// Where it was read from, such as `openapi.yaml` or `FastAPI routes`.
     pub source: String,
     /// Endpoints, tables, variables or commands on it.
     pub items: u32,
@@ -201,6 +201,11 @@ fn cell(s: &str) -> String {
 
 fn code(s: &str) -> String {
     if s.is_empty() { String::new() } else { format!("`{}`", s.replace('`', "'")) }
+}
+
+/// Code in a table cell, where a `|` would end the cell.
+fn cell_code(s: &str) -> String {
+    code(s).replace('|', "\\|")
 }
 
 fn anchor_of(text: &str) -> String {
@@ -239,12 +244,12 @@ fn fields_table(fields: &[Field], with_place: bool) -> String {
     }
     for f in fields {
         let req = if f.required { "yes" } else { "" };
-        let default = f.default.as_deref().map(code).unwrap_or_default();
+        let default = f.default.as_deref().map(cell_code).unwrap_or_default();
         let note = f.note.as_deref().map(cell).unwrap_or_default();
         if with_place {
-            out.push_str(&format!("| {} | {} | {} | {req} | {default} | {note} |\n", code(&f.name), f.place.as_deref().unwrap_or(""), code(&f.kind)));
+            out.push_str(&format!("| {} | {} | {} | {req} | {default} | {note} |\n", cell_code(&f.name), f.place.as_deref().unwrap_or(""), cell_code(&f.kind)));
         } else {
-            out.push_str(&format!("| {} | {} | {req} | {default} | {note} |\n", code(&f.name), code(&f.kind)));
+            out.push_str(&format!("| {} | {} | {req} | {default} | {note} |\n", cell_code(&f.name), cell_code(&f.kind)));
         }
     }
     out
@@ -264,11 +269,18 @@ fn render_api(scan: &ReferenceScan) -> Option<String> {
             None => groups.push((tag, vec![op])),
         }
     }
+    let mut ids = crate::doc_anchor::GitHubIds::default();
+    let anchors: Vec<Vec<String>> = groups
+        .iter()
+        .map(|(tag, ops)| {
+            ids.next(tag);
+            ops.iter().map(|op| ids.next(&format!("{} {}", op.method, op.path))).collect()
+        })
+        .collect();
     out.push_str("| Method | Path | Summary |\n|---|---|---|\n");
-    for (_, ops) in &groups {
-        for op in ops {
-            let head = format!("{} {}", op.method, op.path);
-            out.push_str(&format!("| {} | [{}](#{}) | {} |\n", op.method, cell(&op.path), anchor_of(&head), op.summary.as_deref().map(cell).unwrap_or_default()));
+    for ((_, ops), ids) in groups.iter().zip(&anchors) {
+        for (op, id) in ops.iter().zip(ids) {
+            out.push_str(&format!("| {} | [{}](#{id}) | {} |\n", op.method, cell(&op.path), op.summary.as_deref().map(cell).unwrap_or_default()));
         }
     }
     for (tag, ops) in groups {
@@ -295,10 +307,23 @@ fn render_api(scan: &ReferenceScan) -> Option<String> {
             if let Some(r) = &op.response {
                 out.push_str(&format!("**Response**: `{r}`\n\n"));
             }
-            let path = op.path.split('/').map(|s| if s.starts_with('{') || s.starts_with(':') { "1" } else { s }).collect::<Vec<_>>().join("/");
-            let query: Vec<String> = op.params.iter().filter(|p| p.place.as_deref() == Some("query") && p.required).map(|p| format!("{}=…", p.name)).collect();
+            if op.method == "WS" {
+                continue;
+            }
+            let path = op.path.split('/').map(|s| if s.starts_with('{') || s.starts_with(':') || s.starts_with('<') { "1" } else { s }).collect::<Vec<_>>().join("/");
+            let sent = |place: &'static str| op.params.iter().filter(move |p| p.place.as_deref() == Some(place) && p.required);
+            let query: Vec<String> = sent("query").map(|p| format!("{}=…", p.name)).collect();
             let url = if query.is_empty() { format!("$BASE_URL{path}") } else { format!("$BASE_URL{path}?{}", query.join("&")) };
-            let mut curl = format!("curl -X {} \"{url}\"", op.method);
+            let mut curl = format!("curl -X {} \"{url}\"", if op.method == "ANY" { "GET" } else { &op.method });
+            for p in sent("header") {
+                curl.push_str(&format!(" \\\n  -H '{}: …'", p.name));
+            }
+            for p in sent("cookie") {
+                curl.push_str(&format!(" \\\n  -b '{}=…'", p.name));
+            }
+            for p in sent("form") {
+                curl.push_str(&format!(" \\\n  -F '{}=…'", p.name));
+            }
             if let Some(b) = body {
                 curl.push_str(&format!(" \\\n  -H 'Content-Type: application/json' \\\n  -d '{}'", json_example(&b.fields).replace('\n', "\n  ")));
             }
@@ -355,15 +380,19 @@ fn render_db(scan: &ReferenceScan) -> Option<String> {
         } else {
             out.push_str(&format!("Defined in `{}:{}`.\n\n", t.file, t.line));
         }
+        if t.columns.is_empty() {
+            out.push_str("Its columns aren't declared where this could read them.\n");
+            continue;
+        }
         out.push_str("| Column | Type | Null | Key | Default | References |\n|---|---|---|---|---|---|\n");
         for c in &t.columns {
             let key = [c.primary.then_some("PK"), c.unique.then_some("unique"), c.references.as_ref().map(|_| "FK")].into_iter().flatten().collect::<Vec<_>>().join(", ");
             out.push_str(&format!(
                 "| {} | {} | {} | {key} | {} | {} |\n",
-                code(&c.name),
-                code(&c.kind),
+                cell_code(&c.name),
+                cell_code(&c.kind),
                 if c.nullable { "yes" } else { "" },
-                c.default.as_deref().map(code).unwrap_or_default(),
+                c.default.as_deref().map(cell_code).unwrap_or_default(),
                 c.references.as_deref().map(|r| format!("[{r}](#{})", anchor_of(r.split('.').next().unwrap_or(r)))).unwrap_or_default()
             ));
         }
@@ -480,7 +509,7 @@ mod tests {
                 ApiOp { method: "POST".into(), path: "/orders".into(), body: Some("OrderIn".into()), tags: vec!["orders".into()], file: "app/orders/router.py".into(), line: 20, ..ApiOp::default() },
             ],
             schemas: vec![Schema { name: "OrderIn".into(), fields: vec![Field { name: "total".into(), kind: "Decimal".into(), required: true, ..Field::default() }, Field { name: "status".into(), kind: "str".into(), default: Some("\"open\"".into()), ..Field::default() }], file: "app/orders/schemas.py".into(), line: 4 }],
-            api_source: "FastAPI routers".into(),
+            api_source: "FastAPI routes".into(),
             tables: vec![
                 DbTable { name: "orders".into(), entity: "Order".into(), columns: vec![Column { name: "id".into(), kind: "Integer".into(), primary: true, ..Column::default() }, Column { name: "customer_id".into(), kind: "Integer".into(), references: Some("customers.id".into()), ..Column::default() }], file: "app/orders/models.py".into(), line: 8 },
                 DbTable { name: "customers".into(), entity: "Customer".into(), columns: vec![Column { name: "id".into(), kind: "Integer".into(), primary: true, ..Column::default() }], file: "app/customers/models.py".into(), line: 5 },
@@ -489,6 +518,31 @@ mod tests {
             env: vec![EnvVar { name: "DATABASE_URL".into(), kind: Some("str".into()), required: true, defined_in: vec![".env.example".into()], used_in: vec!["app/db.py".into()], ..EnvVar::default() }],
             ..ReferenceScan::default()
         }
+    }
+
+    #[test]
+    fn examples_send_each_parameter_where_it_goes_and_links_land_on_their_heading() {
+        let field = |name: &str, kind: &str, place: &str, required: bool| Field { name: name.into(), kind: kind.into(), required, place: Some(place.into()), ..Field::default() };
+        let op = |method: &str, path: &str, params: Vec<Field>| ApiOp { method: method.into(), path: path.into(), params, tags: vec!["files".into()], file: "api/files.py".into(), line: 3, ..ApiOp::default() };
+        let scan = ReferenceScan {
+            api: vec![
+                op("POST", "/files/{file_id}", vec![field("file_id", "int", "path", true), field("state", "State | None", "query", false), field("reason", "str", "query", true), field("x-tenant", "str", "header", true), field("session_id", "str", "cookie", true), field("file", "UploadFile", "form", true)]),
+                op("POST", "/files/file_id", Vec::new()),
+                op("WS", "/files/live", Vec::new()),
+            ],
+            api_source: "FastAPI routes".into(),
+            tables: vec![DbTable { name: "audit_log".into(), entity: String::new(), columns: Vec::new(), file: "app/legacy.py".into(), line: 1 }],
+            db_source: "SQLAlchemy models".into(),
+            ..ReferenceScan::default()
+        };
+        let pages = render(&scan);
+        let api = &pages[0].body;
+        assert!(api.contains("curl -X POST \"$BASE_URL/files/1?reason=…\" \\\n  -H 'x-tenant: …' \\\n  -b 'session_id=…' \\\n  -F 'file=…'"), "{api}");
+        assert!(api.contains("| `state` | query | `State \\| None` |"), "{api}");
+        assert!(api.contains("[/files/{file_id}](#post-filesfile_id)") && api.contains("[/files/file_id](#post-filesfile_id-1)"), "{api}");
+        assert_eq!(crate::doc_anchor::github_ids(api).iter().filter(|id| id.starts_with("post-filesfile_id")).count(), 2);
+        assert_eq!(api.matches("```sh").count(), 2, "a socket has no curl example: {api}");
+        assert!(pages[1].body.contains("## audit_log") && pages[1].body.contains("columns aren't declared"), "{}", pages[1].body);
     }
 
     #[test]

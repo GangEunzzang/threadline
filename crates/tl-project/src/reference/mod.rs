@@ -1,6 +1,8 @@
 //! Reads the code for reference pages: API operations, database tables, environment variables and commands.
+//! The endpoints are the ones `crate::domains` finds for the map, so the two never disagree; this adds what each takes.
 
 mod node;
+mod params;
 mod python;
 mod text;
 mod yaml;
@@ -9,6 +11,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 use text::*;
+use tl_core::domains::Endpoint;
 use tl_core::reference::{ApiOp, Column, DbTable, EnvVar, Field, ReferenceScan, Schema};
 use tl_core::ScanScope;
 
@@ -20,12 +23,10 @@ const EXT: &[&str] = &["py", "ts", "tsx", "js", "mjs", "cjs", "prisma", "sql", "
 
 #[derive(Default)]
 pub(crate) struct Found {
-    pub api: Vec<ApiOp>,
     pub schemas: Vec<Schema>,
     pub tables: Vec<DbTable>,
     pub env: Vec<EnvVar>,
     pub cli: Vec<tl_core::reference::CliCommand>,
-    pub api_from: BTreeSet<String>,
     pub db_from: BTreeSet<String>,
     pub cli_from: BTreeSet<String>,
 }
@@ -109,10 +110,74 @@ fn sources(root: &Path, scope: &ScanScope) -> Vec<(String, String)> {
 
 /// What reference pages the code at `root` can fill.
 pub fn scan(root: &Path, scope: &ScanScope) -> ReferenceScan {
-    read(&sources(root, scope))
+    let domains = crate::domains::scan(root, scope);
+    let mut scan = read(&sources(root, scope), &domains.endpoints, &domains.frameworks, &|rel| fs::read_to_string(root.join(rel)).ok());
+    scan.tables = map_tables(&domains.tables, std::mem::take(&mut scan.tables));
+    scan
 }
 
-pub(crate) fn read(files: &[(String, String)]) -> ReferenceScan {
+/// The map's tables with the columns read here, so both list the same ones; the tables read here when the map has none.
+fn map_tables(map: &[tl_core::domains::Table], read: Vec<DbTable>) -> Vec<DbTable> {
+    if map.is_empty() {
+        return read;
+    }
+    let mut out: Vec<DbTable> = map
+        .iter()
+        .map(|t| {
+            let columns = read.iter().find(|r| r.name == t.name).or_else(|| read.iter().find(|r| !t.entity.is_empty() && r.entity == t.entity && r.file == t.file)).map(|r| r.columns.clone()).unwrap_or_default();
+            DbTable { name: t.name.clone(), entity: t.entity.clone(), columns, file: t.file.clone(), line: t.line }
+        })
+        .collect();
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out
+}
+
+/// Frameworks that serve routes, as opposed to the data layers the domain reader also names.
+const DATA_LAYERS: &[&str] = &["SQLAlchemy", "SQLModel", "Django ORM", "Celery", "Prisma", "TypeORM", "Drizzle", "JPA", "GORM", "ActiveRecord", "OpenAPI"];
+
+fn humanized(handler: &str) -> Option<String> {
+    let name = handler.rsplit(['.', '#']).next().unwrap_or(handler);
+    let words = tl_core::domains::slug(name).replace('-', " ");
+    let mut c = words.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+}
+
+/// Each endpoint with what a caller sends it: from the OpenAPI file when it lists the operation, else from the handler.
+fn operations(files: &[(String, String)], endpoints: &[Endpoint], spec: &[ApiOp], types: &params::PyTypes, schemas: &[Schema], load: &dyn Fn(&str) -> Option<String>) -> Vec<ApiOp> {
+    let mut loaded: std::collections::HashMap<&str, Option<String>> = std::collections::HashMap::new();
+    let mut api: Vec<ApiOp> = endpoints
+        .iter()
+        .map(|e| {
+            let listed = spec.iter().find(|o| o.method == e.method && tl_core::domains::path_key(&o.path) == tl_core::domains::path_key(&e.path));
+            let text = match files.iter().find(|(p, _)| *p == e.file) {
+                Some((_, t)) => Some(t.as_str()),
+                None => loaded.entry(e.file.as_str()).or_insert_with(|| load(&e.file)).as_deref(),
+            };
+            let sig = params::read(e, text, types, schemas);
+            let (params, body) = match listed {
+                Some(o) => (o.params.clone(), o.body.clone().or(sig.body)),
+                None if sig.read => (sig.params, sig.body),
+                None => (sig.params, e.request.clone()),
+            };
+            ApiOp {
+                method: e.method.clone(),
+                path: e.path.clone(),
+                summary: e.summary.clone().or_else(|| listed.and_then(|o| o.summary.clone())).or_else(|| humanized(&e.handler)),
+                params,
+                body,
+                response: e.response.clone().or_else(|| listed.and_then(|o| o.response.clone())),
+                tags: if e.tags.is_empty() { listed.map(|o| o.tags.clone()).unwrap_or_default() } else { e.tags.clone() },
+                auth: if e.auth.is_empty() { listed.map(|o| o.auth.clone()).unwrap_or_default() } else { e.auth.clone() },
+                file: e.file.clone(),
+                line: e.line,
+            }
+        })
+        .collect();
+    api.sort_by(|a, b| a.path.cmp(&b.path).then_with(|| tl_core_method_rank(&a.method).cmp(&tl_core_method_rank(&b.method))));
+    api
+}
+
+pub(crate) fn read(files: &[(String, String)], endpoints: &[Endpoint], frameworks: &[String], load: &dyn Fn(&str) -> Option<String>) -> ReferenceScan {
     let mut found = Found::default();
     let spec = openapi(files);
     python::scan(files, &mut found);
@@ -137,14 +202,21 @@ pub(crate) fn read(files: &[(String, String)]) -> ReferenceScan {
             sql_tables(path, text, &mut found);
         }
     }
-    let (api, schemas, api_source) = match spec {
-        Some((file, ops, schemas)) if !ops.is_empty() => (ops, schemas, format!("`{file}`")),
-        _ => {
-            let mut api = std::mem::take(&mut found.api);
-            api.sort_by(|a, b| a.path.cmp(&b.path).then_with(|| tl_core_method_rank(&a.method).cmp(&tl_core_method_rank(&b.method))));
-            api.dedup_by(|a, b| a.method == b.method && a.path == b.path);
-            (api, std::mem::take(&mut found.schemas), list(&found.api_from))
+    let (spec_file, spec_ops, spec_schemas) = spec.unwrap_or_default();
+    let mut schemas = spec_schemas;
+    for s in std::mem::take(&mut found.schemas) {
+        if !schemas.iter().any(|x| x.name == s.name) {
+            schemas.push(s);
         }
+    }
+    let types = python::types(files, &schemas);
+    let api = operations(files, endpoints, &spec_ops, &types, &schemas, load);
+    let routers: BTreeSet<String> = frameworks.iter().filter(|f| !DATA_LAYERS.contains(&f.as_str())).map(|f| format!("{f} routes")).collect();
+    let from_spec = api.iter().any(|a| spec_ops.iter().any(|o| o.method == a.method && tl_core::domains::path_key(&o.path) == tl_core::domains::path_key(&a.path)));
+    let api_source = match (!from_spec, routers.is_empty()) {
+        (true, _) => list(&routers),
+        (false, true) => format!("`{spec_file}`"),
+        (false, false) => format!("`{spec_file}` and the {}", list(&routers)),
     };
     found.env.sort_by(|a, b| a.name.cmp(&b.name));
     found.env.retain(|v| !v.name.is_empty() && !["NODE_ENV", "HOME", "PATH", "PWD", "USER", "SHELL", "TERM", "CI"].contains(&v.name.as_str()));
@@ -345,18 +417,79 @@ mod tests {
         list.iter().map(|(p, t)| (p.to_string(), t.to_string())).collect()
     }
 
+    fn read_files(list: &[(String, String)]) -> ReferenceScan {
+        read(list, &[], &[], &|_| None)
+    }
+
+    /// The reference as the app makes it: the files on disk, read by the map's reader and then for what each takes.
+    fn scan_tree(list: &[(&str, &str)]) -> (ReferenceScan, tl_core::domains::DomainScan) {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let d = std::env::temp_dir().join(format!("tl-reference-{}-{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        let _ = fs::remove_dir_all(&d);
+        for (f, text) in list {
+            let p = d.join(f);
+            fs::create_dir_all(p.parent().expect("parent")).expect("dir");
+            fs::write(p, text).expect("write");
+        }
+        let out = (scan(&d, &ScanScope::default()), crate::domains::scan(&d, &ScanScope::default()));
+        let _ = fs::remove_dir_all(&d);
+        out
+    }
+
+    const DEPS: &str = "from typing import Annotated\nfrom fastapi import Depends\n\nCurrentAdmin = Annotated[\n    Admin,\n    Depends(get_current_admin),\n]\nDbSession = Annotated[AsyncSession, Depends(get_db)]\n";
+    const ADMIN_ROUTER: &str = "from fastapi import APIRouter, BackgroundTasks, Query, Request\nfrom app.deps import CurrentAdmin, DbSession\nfrom app.orders.schemas import OrderIn, Order\n\nrouter = APIRouter(\n    prefix=\"/orders\",\n    tags=[\"orders\"],\n)\n\n@router.get(\"/{order_id}\", response_model=Order)\nasync def read_order(order_id: int, admin: CurrentAdmin, db: DbSession, request: Request):\n    \"\"\"Read one order.\"\"\"\n    return {}\n\n@router.post(\"\", status_code=201)\nasync def create_order(\n    payload: OrderIn,\n    admin: CurrentAdmin,\n    tasks: BackgroundTasks,\n    notify: bool = Query(False, description=\"Email the customer\"),\n) -> Order:\n    return payload\n";
+
     #[test]
-    fn an_openapi_file_wins_over_the_routers() {
-        let spec = "openapi: 3.0.0\npaths:\n  /orders:\n    post:\n      summary: Create an order\n      requestBody:\n        content:\n          application/json:\n            schema:\n              $ref: '#/components/schemas/OrderIn'\n      responses:\n        '201':\n          content:\n            application/json:\n              schema:\n                $ref: '#/components/schemas/Order'\ncomponents:\n  schemas:\n    OrderIn:\n      required: [total]\n      properties:\n        total:\n          type: number\n";
-        let scan = read(&files(&[("api/openapi.yaml", spec), ("app/main.py", "from fastapi import FastAPI\napp = FastAPI()\n@app.get(\"/x\")\ndef x():\n    pass\n")]));
-        assert_eq!(scan.api_source, "`api/openapi.yaml`");
-        assert_eq!((scan.api[0].method.as_str(), scan.api[0].body.as_deref(), scan.api[0].response.as_deref()), ("POST", Some("OrderIn"), Some("Order")));
+    fn the_reference_lists_the_maps_endpoints_with_what_a_caller_sends() {
+        let (scan, map) = scan_tree(&[
+            ("requirements.txt", "fastapi\n"),
+            ("app/main.py", "from fastapi import FastAPI\nfrom app.api import api_router\n\napp = FastAPI()\napp.include_router(api_router, prefix=\"/api/v1\")\n\n@app.get(\"/health\")\ndef health() -> dict:\n    return {}\n"),
+            ("app/api.py", "from fastapi import APIRouter\nfrom app.orders import admin\n\napi_router = APIRouter()\nadmin_router = APIRouter(\n    prefix=\"/admin\",\n)\nadmin_router.include_router(admin.router)\napi_router.include_router(admin_router)\n"),
+            ("app/deps.py", DEPS),
+            ("app/orders/admin.py", ADMIN_ROUTER),
+            ("app/orders/models.py", "from sqlalchemy import Column, Integer, String, Table\n\nclass Order(Base):\n    __tablename__ = \"orders\"\n    id = Column(Integer, primary_key=True)\n    note = Column(String(200))\n\norder_notes = Table(\"order_notes\", metadata, Column(\"id\", Integer))\n"),
+            ("app/orders/schemas.py", "from pydantic import BaseModel\n\nclass OrderIn(BaseModel):\n    customer_id: int\n    note: str | None = None\n\nclass Order(OrderIn):\n    id: int\n"),
+        ]);
+        let keys = |list: Vec<(String, String)>| {
+            let mut l = list;
+            l.sort();
+            l
+        };
+        assert_eq!(scan.tables.iter().map(|t| (t.name.as_str(), t.columns.len())).collect::<Vec<_>>(), vec![("order_notes", 0), ("orders", 2)], "the map's tables, with columns where they were read");
+        assert_eq!(scan.tables.len(), map.tables.len());
+        let listed = keys(scan.api.iter().map(|o| (o.method.clone(), o.path.clone())).collect());
+        assert_eq!(listed, keys(map.endpoints.iter().map(|e| (e.method.clone(), e.path.clone())).collect()), "the reference and the map list the same endpoints");
+        assert_eq!(listed, vec![("GET".into(), "/api/v1/admin/orders/{order_id}".into()), ("GET".into(), "/health".into()), ("POST".into(), "/api/v1/admin/orders".into())]);
+        assert_eq!(scan.api_source, "FastAPI routes");
+        let read = scan.api.iter().find(|o| o.method == "GET" && o.path.ends_with("{order_id}")).expect("read");
+        assert_eq!((read.summary.as_deref(), read.response.as_deref(), read.auth.clone(), read.tags.clone()), (Some("Read one order."), Some("Order"), vec!["CurrentAdmin".to_string()], vec!["orders".to_string()]));
+        assert_eq!(read.params, vec![Field { name: "order_id".into(), kind: "int".into(), required: true, place: Some("path".into()), ..Field::default() }]);
+        let create = scan.api.iter().find(|o| o.method == "POST").expect("create");
+        assert_eq!((create.body.as_deref(), create.response.as_deref(), create.summary.as_deref()), (Some("OrderIn"), Some("Order"), Some("Create order")));
+        assert_eq!(create.params.iter().map(|p| (p.name.as_str(), p.place.as_deref(), p.default.as_deref(), p.note.as_deref())).collect::<Vec<_>>(), vec![("notify", Some("query"), Some("False"), Some("Email the customer"))]);
+        let page = tl_core::reference::render(&scan).into_iter().find(|r| r.page == tl_core::reference::RefPage::Api).expect("page").body;
+        assert!(page.contains("curl -X GET \"$BASE_URL/api/v1/admin/orders/1\"") && page.contains("### POST /api/v1/admin/orders"), "{page}");
+        for wrong in ["admin=", "db=", "request=", "tasks=", "`admin`", "`db`", "## root"] {
+            assert!(!page.contains(wrong), "{wrong} in {page}");
+        }
+    }
+
+    #[test]
+    fn an_openapi_file_says_what_listed_operations_take() {
+        let spec = "openapi: 3.0.0\npaths:\n  /x:\n    get:\n      summary: Read x\n      parameters:\n        - name: verbose\n          in: query\n          schema:\n            type: boolean\n  /orders:\n    post:\n      summary: Create an order\n      requestBody:\n        content:\n          application/json:\n            schema:\n              $ref: '#/components/schemas/OrderIn'\n      responses:\n        '201':\n          content:\n            application/json:\n              schema:\n                $ref: '#/components/schemas/Order'\ncomponents:\n  schemas:\n    OrderIn:\n      required: [total]\n      properties:\n        total:\n          type: number\n";
+        let (scan, map) = scan_tree(&[("requirements.txt", "fastapi\n"), ("api/openapi.yaml", spec), ("app/main.py", "from fastapi import FastAPI\napp = FastAPI()\n@app.get(\"/x\")\ndef x():\n    pass\n")]);
+        assert_eq!(scan.api_source, "`api/openapi.yaml` and the FastAPI routes");
+        assert_eq!(scan.api.len(), map.endpoints.len());
+        let post = scan.api.iter().find(|o| o.method == "POST").expect("post");
+        assert_eq!((post.path.as_str(), post.body.as_deref(), post.response.as_deref(), post.summary.as_deref()), ("/orders", Some("OrderIn"), Some("Order"), Some("Create an order")));
+        let x = scan.api.iter().find(|o| o.path == "/x").expect("x");
+        assert_eq!((x.file.as_str(), x.params.iter().map(|p| (p.name.as_str(), p.place.as_deref())).collect::<Vec<_>>()), ("app/main.py", vec![("verbose", Some("query"))]));
         assert_eq!(scan.schemas[0].fields[0], Field { name: "total".into(), kind: "number".into(), required: true, ..Field::default() });
     }
 
     #[test]
     fn reads_env_files_and_sql() {
-        let scan = read(&files(&[
+        let scan = read_files(&files(&[
             (".env.example", "# Where the database is\nDATABASE_URL=postgres://localhost/shop\nSTRIPE_SECRET_KEY=sk_test_123\nPORT=8000 # HTTP port\n"),
             ("db/schema.sql", "CREATE TABLE IF NOT EXISTS customers (\n  id SERIAL PRIMARY KEY,\n  email TEXT NOT NULL UNIQUE\n);\nCREATE TABLE orders (\n  id SERIAL PRIMARY KEY,\n  customer_id INT NOT NULL REFERENCES customers(id),\n  total NUMERIC(10,2) DEFAULT 0\n);\n"),
             ("src/server.rs", "let port = std::env::var(\"PORT\");"),

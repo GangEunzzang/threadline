@@ -1,4 +1,4 @@
-import type { AreaHealth, DocCheckReport, DocDraft, DocEntry, DocsScore, FeatureId, GapKind, ScorePart } from "@threadline/api-client";
+import type { AreaHealth, DocCheckReport, DocDraft, DocEntry, DocKind, DocsScore, FeatureId, GapKind, ScorePart } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useLayoutEffect, useRef } from "react";
 import { useT, type Dict } from "../../shared/i18n";
@@ -8,7 +8,7 @@ import styles from "./Docs.module.css";
 const text: Dict<
   | "title" | "ok" | "you" | "bad" | "scoredMap" | "scoredDomains" | "scoredFolders" | "scoredNone" | "breakdown" | "outOf"
   | "coverage" | "freshness" | "links" | "duplicates" | "orphans"
-  | "coverageDetail" | "coverageNone" | "freshnessDetail" | "linksDetail" | "linksNone" | "duplicatesDetail" | "orphansDetail"
+  | "unscored" | "unscoredStale" | "coverageDetail" | "coverageNone" | "freshnessDetail" | "linksDetail" | "linksNone" | "duplicatesDetail" | "orphansDetail"
   | "gaps" | "noGaps" | "noGapsBody" | "no_docs" | "no_overview" | "no_reference" | "no_how_to" | "stale" | "staleOne" | "broken" | "brokenOne" | "duplicatesGap"
   | "draft" | "drafting" | "stop" | "tidy" | "brokenTitle" | "orphansTitle" | "anchor" | "areaScore" | "more"
   | "errorsOne" | "errors" | "warningsOne" | "warnings" | "docsOne" | "docsN" | "pinsOne" | "pinsN" | "checkTitle" | "checkSummary" | "checking" | "checkClean" | "checkHint" | "error" | "warning"
@@ -31,7 +31,9 @@ const text: Dict<
     orphans: "Orphans",
     coverageDetail: "{n} of {total} areas have an overview, a reference and a how-to",
     coverageNone: "An overview, a reference and a how-to",
-    freshnessDetail: "{bad} of {of} docs may be out of date",
+    unscored: "{scored} of {total} docs are scored. Agent rules, changelogs and repo files ({n}) are left out.",
+    unscoredStale: "{scored} of {total} docs are scored. Agent rules, changelogs and repo files ({n}, {stale} of them possibly out of date) are left out.",
+    freshnessDetail: "{bad} of {of} scored docs may be out of date",
     linksDetail: "{bad} of {of} links lead nowhere",
     linksNone: "No links between docs yet",
     duplicatesDetail: "{bad} of {of} docs look like copies",
@@ -91,7 +93,9 @@ const text: Dict<
     orphans: "외딴 문서",
     coverageDetail: "영역 {total}개 중 {n}개에 설명·레퍼런스·방법 안내가 있어요",
     coverageNone: "설명, 레퍼런스, 방법 안내",
-    freshnessDetail: "문서 {of}개 중 {bad}개가 오래됐을 수 있어요",
+    unscored: "문서 {total}개 중 {scored}개에 점수를 매겨요. 에이전트 규칙, 변경 기록, 저장소 파일 {n}개는 빼요.",
+    unscoredStale: "문서 {total}개 중 {scored}개에 점수를 매겨요. 에이전트 규칙, 변경 기록, 저장소 파일 {n}개(그중 {stale}개는 오래됐을 수 있음)는 빼요.",
+    freshnessDetail: "점수 매기는 문서 {of}개 중 {bad}개가 오래됐을 수 있어요",
     linksDetail: "링크 {of}개 중 {bad}개가 끊겼어요",
     linksNone: "아직 문서 사이 링크 없음",
     duplicatesDetail: "문서 {of}개 중 {bad}개가 중복으로 보여요",
@@ -150,6 +154,8 @@ function Bar({ value }: { value: number }) {
   );
 }
 
+const UNSCORED: DocKind[] = ["changelog", "agent", "meta"];
+
 type Props = {
   check: DocCheckReport | null;
   checking: boolean;
@@ -171,6 +177,9 @@ export function DocsHealth({ check, checking, score, docs, drafts, busy, onOpen,
   const areas = withGaps(score.areas);
   const covered = score.areas.filter((a) => !a.gaps.some((g) => COVERAGE_GAPS.includes(g.kind))).length;
   const scored = score.areas.length === 0 ? t("scoredNone") : t(score.source === "domains" ? "scoredDomains" : score.source === "folders" ? "scoredFolders" : "scoredMap", { n: score.areas.length });
+  const left = docs.filter((d) => d.obsolete || UNSCORED.includes(d.kind));
+  const leftStale = left.filter((d) => d.stale).length;
+  const counts = { scored: docs.length - left.length, total: docs.length, n: left.length, stale: leftStale };
   const detail = (part: ScorePart, bad: number, of: number) => {
     switch (part) {
       case "coverage":
@@ -206,6 +215,11 @@ export function DocsHealth({ check, checking, score, docs, drafts, busy, onOpen,
           </span>
         </div>
         <p className={styles.muted}>{scored}</p>
+        {left.length > 0 && (
+          <p className={styles.muted} data-testid="docs-unscored">
+            {t(leftStale > 0 ? "unscoredStale" : "unscored", counts)}
+          </p>
+        )}
       </header>
 
       <section className={styles.healthSection} aria-label={t("breakdown")}>

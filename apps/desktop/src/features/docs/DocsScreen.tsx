@@ -22,7 +22,7 @@ import { DocsHealth } from "./DocsHealth";
 import { DocsNav, type NavMode } from "./DocsNav";
 import { useKindLabel } from "./kinds";
 import { isNotionDoc, NotionDocCard, NotionPane, useNotion } from "../../shared/notion";
-import { band, byKind, byPurpose, changeKey, docBody, filterDocs, isWikiPath, openChanges, withTitle, type DocFilter } from "./model";
+import { band, byKind, byPurpose, changeKey, docBody, filterDocs, findHeading, isWikiPath, openChanges, withTitle, type DocFilter } from "./model";
 import { usePurposeLabel } from "./purposes";
 import styles from "./Docs.module.css";
 
@@ -371,8 +371,9 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
 
   const scrollTo = useCallback((id: string) => {
     const root = articleRef.current;
-    const el = root?.querySelector(`[id="${CSS.escape(id)}"]`) ?? root?.querySelector(`[id="${CSS.escape(id.toLowerCase())}"]`);
-    reveal(paneRef.current, el);
+    const ids = Array.from(root?.querySelectorAll("[id]") ?? [], (e) => e.id);
+    const found = findHeading(ids, id);
+    reveal(paneRef.current, found ? root?.querySelector(`[id="${CSS.escape(found)}"]`) : null);
   }, []);
 
   const ctx: DocContext = useMemo(

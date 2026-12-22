@@ -45,6 +45,8 @@ Each journey gets its own background service (a fresh data folder and home folde
 
 The **Click everything** journeys (`run.mjs crawl`) open every sidebar page and press every tree item, tab, segment and filter option they find, on the sample shop, on Northwind and on a sparse Expo app shaped like a real repository (15 screens with long names, five README-style docs under no screen, no designs). After each click they fail on a pane with no text, image or message, a console or page error, a spinner still there after 10 seconds, or a highlight that isn't on what was clicked. `CRAWL_SHOTS=all` keeps a screenshot of every state, `CRAWL_REPO=<a copy of a repository>` crawls that repository instead of the Expo fixture, and `E2E_BROWSER=webkit` runs any journey in WebKit, the engine of the macOS window (`pnpm --filter @threadline/desktop exec playwright install webkit` once). CI runs the crawler and the Docs, Features, Spec, Settings and Connections journeys in WebKit too.
 
+Journeys use tidy fixtures and a stand-in agent, so they can pass while the feature is wrong on a real repository. The **real-use harness** (`node apps/desktop/e2e/realuse/realuse.mjs --repo <path>`) runs the whole path on a copy of any repository and cross-checks the numbers on screen against the source; [docs/testing.md](docs/testing.md) says when to run it. A feature is not done until it has run on a copy of a real repository.
+
 A new screen or flow gets a journey: add it to `threadline/map.json` (how to get there, steps, when it passes, what to watch out for) and its code to `apps/desktop/e2e/journeys/<screen id>.mjs`. `run.mjs --check` fails when the two disagree. CI runs every journey on pull requests and keeps the screenshots of failed runs.
 
 ## Where things go
