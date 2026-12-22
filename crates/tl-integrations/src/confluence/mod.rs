@@ -209,6 +209,31 @@ impl Client {
         self.call("POST", "/api/v2/pages", Some(body))
     }
 
+    /// A page's comments of one kind (`footer` or `inline`) with their bodies.
+    pub fn comments(&self, page: &str, kind: &str) -> Res<Vec<Value>> {
+        self.list(&format!("/api/v2/pages/{}/{kind}-comments?body-format=atlas_doc_format&limit=100", encode(page)), 300)
+    }
+
+    pub fn replies(&self, comment: &str, kind: &str) -> Res<Vec<Value>> {
+        self.list(&format!("/api/v2/{kind}-comments/{}/children?body-format=atlas_doc_format&limit=100", encode(comment)), 200)
+    }
+
+    /// Adds a comment below a page, or a reply to a comment of either kind.
+    pub fn comment(&self, page: &str, reply_to: Option<(&str, &str)>, body: &Value) -> Res<Value> {
+        let text = json!({ "representation": "atlas_doc_format", "value": body.to_string() });
+        match reply_to {
+            Some((id, kind)) => self.call("POST", &format!("/api/v2/{kind}-comments"), Some(json!({ "parentCommentId": id, "body": text }))),
+            None => self.call("POST", "/api/v2/footer-comments", Some(json!({ "pageId": page, "body": text }))),
+        }
+    }
+
+    /// Resolves or reopens a comment on a piece of text. Its body goes back as it is, as the next version.
+    pub fn resolve(&self, comment: &str, resolved: bool) -> Res<Value> {
+        let now = self.call("GET", &format!("/api/v2/inline-comments/{}?body-format=atlas_doc_format", encode(comment)), None)?;
+        let body = json!({ "version": { "number": now["version"]["number"].as_u64().unwrap_or(1) + 1 }, "body": { "representation": "atlas_doc_format", "value": now["body"]["atlas_doc_format"]["value"] }, "resolved": resolved });
+        self.call("PUT", &format!("/api/v2/inline-comments/{}", encode(comment)), Some(body))
+    }
+
     /// Display names by account id.
     pub fn people(&self, ids: &[String]) -> Res<BTreeMap<String, String>> {
         let mut out = BTreeMap::new();

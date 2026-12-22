@@ -600,7 +600,20 @@ Your team's Confluence pages open here the way Confluence shows them, next to th
 
 **Write.** **Edit** opens the page in the block editor. Panels, expands, task lists and tables are edited in place; macros stay as locked blocks and layouts, attachments and decisions are kept whole, so nothing Confluence holds is lost on the way through. Nothing is sent while you type. **Save to Confluence** writes the next version and shows **Saved to Confluence · v12**. If someone saved a newer version first, you see both texts and pick **Save mine**, **Take their version** or **Keep editing**; nothing is written over theirs silently. An edit you didn't save is kept on this Mac and offered again when you come back. **New page below** makes a page under the open one, **Copy into the repo** writes the page to `docs/` as Markdown, and **Copy to Confluence** on a repository doc makes a Confluence page from it.
 
+**Comments.** Below a page, **Comments** shows what was said under the page and on pieces of its text, with replies. **Reply**, **Resolve** (for comments on text) and **Add a comment** post to Confluence under your name, one click each. Resolved comments wait behind **Show resolved**.
+
 **Sync Confluence** in the Docs strip (or **Sync now** in Settings) reads again only the pages whose version moved; Docs also syncs when it opens and the last read is older than half an hour. When Confluence asks to slow down, a short wait is sat out and a long one is shown with the seconds; a token turned down and a page that is gone each get one card with the fix.
+
+From a terminal or another agent:
+
+    threadline confluence status                 # the site, what is read at which version, what needs you
+    threadline confluence search runbook         # spaces and pages; CQL works too: "space = ENG and label = runbook"
+    threadline confluence read <doc path | page id | link | title>
+    threadline confluence publish docs/guide.md --parent Runbooks            # the plan, nothing written
+    threadline confluence publish docs/guide.md --parent Runbooks --confirm  # a new page under Runbooks
+    threadline confluence publish docs/guide.md --to "Team guide" --confirm  # the next version of that page
+
+`status`, `search` and `read` never write. `publish` writes only with `--confirm` (the MCP tools `confluence_publish` and `confluence_comment` only with `confirm: true`) and never over a page that has a newer version in Confluence than the one read here: sync, look, then publish again.
 
 ### Notion
 

@@ -457,6 +457,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ConfluenceRefresh { repo, path } => json(repos.confluence.refresh(&repos.get(&repo)?, &path)?),
         Request::ConfluenceCreate { repo, parent, title, adf, confirm } => json(repos.confluence.create(&repos.get(&repo)?, &parent, &title, &adf, confirm)?),
         Request::ConfluenceCopyIn { repo, path } => json(repos.confluence.copy_in(&repos.get(&repo)?, &path)?),
+        Request::ConfluenceComments { repo, path } => json(repos.confluence.comments(&repos.get(&repo)?, &path)?),
+        Request::ConfluenceComment { repo, path, text, reply_to, confirm } => json(repos.confluence.comment(&repos.get(&repo)?, &path, &text, reply_to.as_deref(), confirm)?),
+        Request::ConfluenceCommentResolve { repo, path, id, resolved, confirm } => json(repos.confluence.resolve_comment(&repos.get(&repo)?, &path, &id, resolved, confirm)?),
+        Request::ConfluencePublish { repo, path, parent, page, title, confirm } => json(repos.confluence.publish(&repos.get(&repo)?, &path, parent.as_deref(), page.as_deref(), title.as_deref(), confirm)?),
         Request::ConfluenceRead { repo, target } => {
             let app = match repo {
                 Some(r) => Some(repos.get(&r)?),

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { a, approve, CLIENT, EMAIL, seed, startConfluence, TOKEN } from "../fakes/confluence.mjs";
+import { mcp, tl } from "../lib/cli.mjs";
 
 const SHOTS = process.env.CONFLUENCE_SHOTS;
 
@@ -11,7 +12,7 @@ const serverFor = async (journey) => {
   if (!servers.has(journey)) servers.set(journey, await startConfluence());
   return servers.get(journey);
 };
-for (const name of ["Connect Confluence with an API token", "Read a Confluence space as its page tree", "A Confluence page reads like Confluence", "Confluence on a repository with few docs", "Fix what stops Confluence", "Sign in to Confluence with your own OAuth app", "Edit a Confluence page and save a new version", "Someone else saved the Confluence page first", "Create and copy Confluence pages"]) await serverFor(name);
+for (const name of ["Connect Confluence with an API token", "Read a Confluence space as its page tree", "A Confluence page reads like Confluence", "Confluence on a repository with few docs", "Fix what stops Confluence", "Sign in to Confluence with your own OAuth app", "Edit a Confluence page and save a new version", "Someone else saved the Confluence page first", "Create and copy Confluence pages", "Comments on a Confluence page", "Agents read and publish Confluence pages"]) await serverFor(name);
 
 export const env = ({ journey }) => ({ THREADLINE_CONFLUENCE_BASE: servers.get(journey)?.url ?? "http://127.0.0.1:9", THREADLINE_OAUTH_PORT: "0" });
 
@@ -630,6 +631,134 @@ export default {
       await dialog.getByLabel("Title").fill("   ");
       if (await dialog.getByRole("button", { name: "Create page" }).isEnabled()) throw new Error("Create is on without a title");
       await t.tap(dialog.getByRole("button", { name: "Cancel" }));
+    });
+  },
+
+  "Comments on a Confluence page": async (t) => {
+    const site = await serverFor(t.name);
+    const ids = seed(site);
+    const first = site.comment(ids.rollback, "Should this say which version to roll back to?");
+    site.comment(ids.rollback, "The previous one, always.", { author: "acc-dana", parent: first });
+    const onText = site.comment(ids.rollback, "Debugging first has burned us twice.", { quote: "Roll back before you debug." });
+    site.comment(ids.rollback, "Old wording, fixed.", { quote: "make rollback", resolved: true });
+    const panel = () => t.page.getByRole("region", { name: "Comments" });
+    await t.step("Open Rollback: its comments are below the page, replies under each, resolved ones folded away", async () => {
+      await t.open(t.fixture());
+      await connect(t);
+      await openPane(t);
+      await pick(t, ["Engineering"]);
+      await t.nav("Docs");
+      await t.tap(tree(t).getByRole("button", { name: "Expand Engineering home" }));
+      await t.tap(tree(t).getByRole("button", { name: "Expand Runbooks" }));
+      await t.tap(leaf(t, "Rollback"));
+      await t.see(panel().getByText("Should this say which version to roll back to?"));
+      await t.see(panel().locator(`[data-comment="${first}"]`).getByText("The previous one, always."));
+      await t.see(panel().locator(`[data-comment="${onText}"]`).getByText("Roll back before you debug."));
+      if (await panel().getByText("Old wording, fixed.").count()) throw new Error("a resolved comment shows before it was asked for");
+      await t.see(panel().getByRole("button", { name: "Show 1 resolved" }));
+      await panel().scrollIntoViewIfNeeded();
+      await shots(t, "comments");
+      if (site.writes().length) throw new Error("reading comments wrote to Confluence");
+    });
+    await t.step("Reply to a comment", async () => {
+      await t.tap(panel().locator(`[data-comment="${onText}"]`).getByRole("button", { name: "Reply" }));
+      await panel().getByLabel("Reply to Lee Park").fill("Agreed. Adding it to the checklist.");
+      await t.tap(panel().getByRole("button", { name: "Comment", exact: true }));
+      await t.see(panel().locator(`[data-comment="${onText}"]`).locator("p", { hasText: "Agreed. Adding it to the checklist." }));
+      const made = [...site.comments.values()].find((c) => c.parent === onText);
+      if (made?.kind !== "inline" || !JSON.stringify(made.adf).includes("Agreed. Adding it to the checklist.")) throw new Error(`the reply in Confluence: ${JSON.stringify([...site.comments.values()].map((c) => [c.id, c.kind, c.parent, onText]))}`);
+    });
+    await t.step("Resolve the comment on the text, then find it under resolved and reopen it", async () => {
+      await t.tap(panel().locator(`[data-comment="${onText}"]`).getByRole("button", { name: "Resolve" }));
+      await t.see(panel().getByRole("button", { name: "Show 2 resolved" }));
+      if (!site.comments.get(onText).resolved) throw new Error("the comment isn't resolved in Confluence");
+      await t.tap(panel().getByRole("button", { name: "Show 2 resolved" }));
+      await t.see(panel().getByText("Old wording, fixed."));
+      await t.tap(panel().locator(`[data-comment="${onText}"]`).getByRole("button", { name: "Reopen" }));
+      await t.until(() => !site.comments.get(onText).resolved, { what: "the comment to reopen" });
+    });
+    await t.step("Add a comment below the page", async () => {
+      await panel().getByLabel("Add a comment").fill("Linked from the release plan now.");
+      await t.tap(panel().getByRole("button", { name: "Comment", exact: true }));
+      await t.see(panel().locator("p", { hasText: "Linked from the release plan now." }));
+      await shots(t, "comments-after");
+      const made = [...site.comments.values()].find((c) => JSON.stringify(c.adf).includes("Linked from the release plan now."));
+      if (made?.kind !== "footer" || made.page !== ids.rollback || made.parent) throw new Error(JSON.stringify(made));
+      if (site.writes().some((r) => r.path.includes("/pages"))) throw new Error("commenting changed a page");
+    });
+  },
+
+  "Agents read and publish Confluence pages": async (t) => {
+    const site = await serverFor(t.name);
+    const ids = seed(site);
+    await t.step("status, search and read from the command line; none of them writes", async () => {
+      await t.open(t.fixture());
+      const off = (await tl(t, "", ["confluence", "status"])).out;
+      if (!off.includes("not connected")) throw new Error(off);
+      await connect(t);
+      const before = (await view(t)).synced_ms;
+      await t.rpc("confluence.sources", { repo: t.repo, sources: [{ id: ids.eng, kind: "space", title: "Engineering", url: "" }] });
+      await synced(t, before);
+      const status = (await tl(t, "", ["confluence", "status"])).out;
+      if (!status.includes("connected to acme.atlassian.net as Dana Kim · 2 spaces") || !status.includes("Engineering (space) · 5 pages") || !/threadline\/confluence\/rollback-\d+\.md {2}v1 {2}Rollback/.test(status)) throw new Error(status);
+      const found = (await tl(t, "", ["confluence", "search", "rollback"])).out;
+      if (!found.includes(`page   ${ids.rollback}  Rollback · Engineering`)) throw new Error(found);
+      const cql = (await tl(t, "", ["confluence", "search", "label = runbook"])).out;
+      if (!cql.includes("Rollback") || cql.includes("Order flow")) throw new Error(cql);
+      const read = (await tl(t, "", ["confluence", "read", "Rollback"])).out;
+      if (!read.startsWith("# Rollback") || !read.includes("> **Warning**") || !read.includes("make rollback VERSION=previous")) throw new Error(read);
+      const live = (await tl(t, "", ["confluence", "read", `https://acme.atlassian.net/wiki/spaces/OPS/pages/${[...site.pages.values()].find((p) => p.title === "On-call").id}/On-call`])).out;
+      if (!live.includes("Who is on call this week.")) throw new Error(live);
+      if (site.writes().length) throw new Error("reading wrote to Confluence");
+    });
+    await t.step("publish says what it would do, and writes only with --confirm", async () => {
+      const dry = (await tl(t, "", ["confluence", "publish", "docs/checkout.md", "--parent", "Runbooks"])).out;
+      if (!/Would create “.+” under “Runbooks” \(\d+ blocks\)\./.test(dry) || !dry.includes("Nothing was written")) throw new Error(dry);
+      if (site.writes().length) throw new Error("a plan wrote to Confluence");
+      const done = (await tl(t, "", ["confluence", "publish", "docs/checkout.md", "--parent", "Runbooks", "--title", "Checkout (from the repo)", "--confirm"])).out;
+      if (!done.includes("Created “Checkout (from the repo)” under “Runbooks”") || !done.includes("https://acme.atlassian.net/wiki/spaces/ENG/pages/")) throw new Error(done);
+      const made = [...site.pages.values()].find((p) => p.title === "Checkout (from the repo)");
+      if (made?.parentId !== ids.runbooks || made.adf.content.length === 0) throw new Error(JSON.stringify(made));
+    });
+    await t.step("publish --to saves the next version, and refuses when Confluence moved on", async () => {
+      const again = (await tl(t, "", ["confluence", "publish", "docs/checkout.md", "--to", "Checkout (from the repo)", "--confirm"])).out;
+      if (!again.includes("as version 2 of “Checkout (from the repo)”")) throw new Error(again);
+      const made = [...site.pages.values()].find((p) => p.title === "Checkout (from the repo)");
+      site.edit(made.id, a.doc(a.p("A teammate rewrote this.")));
+      const refused = await tl(t, "", ["confluence", "publish", "docs/checkout.md", "--to", "Checkout (from the repo)", "--confirm"], { fails: true });
+      if (!`${refused.out}${refused.err ?? ""}`.includes("is at version 3 in Confluence, newer than the version 2 read here")) throw new Error(JSON.stringify(refused));
+      if (!JSON.stringify(site.pages.get(made.id).adf).includes("A teammate rewrote this.")) throw new Error("the teammate's version was written over");
+    });
+    await t.step("The MCP tools: reads are free, writes need confirm: true", async () => {
+      const m = await mcp(t);
+      const say = async (name, args) => {
+        try {
+          return JSON.stringify(await m.tool(name, args));
+        } catch (e) {
+          return `failed: ${e.message}`;
+        }
+      };
+      try {
+        const tools = (await m.request("tools/list")).tools.filter((x) => x.name.startsWith("confluence_"));
+        if (tools.map((x) => x.name).sort().join() !== "confluence_comment,confluence_publish,confluence_read,confluence_search,confluence_status") throw new Error(tools.map((x) => x.name).join());
+        if (tools.some((x) => ["confluence_status", "confluence_search", "confluence_read"].includes(x.name) !== !!x.annotations?.readOnlyHint)) throw new Error(JSON.stringify(tools.map((x) => [x.name, x.annotations])));
+        const read = await say("confluence_read", { target: "Order flow" });
+        if (!read.includes("- [x] Take payment")) throw new Error(read);
+        const found = await say("confluence_search", { query: "label = runbook" });
+        if (!found.includes("Rollback")) throw new Error(found);
+        const writes = site.writes().length;
+        const plan = await say("confluence_publish", { path: "docs/checkout.md", parent: "Runbooks", title: "From an agent" });
+        if (!plan.includes("Would create “From an agent” under “Runbooks”") || !plan.includes("confirm: true")) throw new Error(plan);
+        const refused = await say("confluence_comment", { target: "Rollback", text: "Looks right." });
+        if (!/confirmation/.test(refused)) throw new Error(`a comment without confirm went through: ${refused}`);
+        if (site.writes().length !== writes) throw new Error("a call without confirm wrote to Confluence");
+        const said = await say("confluence_comment", { target: "Rollback", text: "Looks right.", confirm: true });
+        if (!said.includes("Looks right.")) throw new Error(said);
+        const made = await say("confluence_publish", { path: "docs/checkout.md", parent: "Runbooks", title: "From an agent", confirm: true });
+        if (!made.includes("Created “From an agent” under “Runbooks”")) throw new Error(made);
+      } finally {
+        m.close();
+      }
     });
   },
 };
