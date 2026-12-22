@@ -216,6 +216,14 @@ fn with_index(dir: &Path, index: &Path, args: &[&str]) -> PortResult<String> {
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
+/// Copies git's index and keeps its time. Git trusts what the index says of a file only when the file is older than the index;
+/// a copy stamped now would look newer than an edit made just after the real one was written, and that edit would be missed.
+pub(crate) fn copy_index(real: &Path, copy: &Path) -> std::io::Result<()> {
+    let written = std::fs::metadata(real)?.modified()?;
+    std::fs::copy(real, copy)?;
+    std::fs::OpenOptions::new().write(true).open(copy)?.set_modified(written)
+}
+
 /// The folder as it is now, untracked files included, as a tree object.
 fn tree_now(dir: &Path) -> PortResult<String> {
     // The clock alone repeats within a microsecond on macOS, and two folders are often read at once.
@@ -225,7 +233,7 @@ fn tree_now(dir: &Path) -> PortResult<String> {
     let real = git(dir, &["rev-parse", "--path-format=absolute", "--git-path", "index"])?;
     let made = (|| {
         // Starting from a copy of the real index keeps git's file-stat cache, so unchanged files aren't read again.
-        if std::fs::copy(&real, &index).is_err() {
+        if copy_index(Path::new(&real), &index).is_err() {
             with_index(dir, &index, &["read-tree", "HEAD"])?;
         }
         with_index(dir, &index, &["add", "-A"])?;

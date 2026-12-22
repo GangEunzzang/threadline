@@ -343,9 +343,23 @@ jobs:
         run: echo "version=$(node -p "require('./apps/desktop/package.json').devDependencies.playwright")" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-webkit-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - run: pnpm --filter @threadline/desktop exec playwright install --with-deps webkit
+          path: |
+            ~/.cache/ms-playwright
+            ~/webkit-debs
+          key: playwright-webkit-${{ runner.os }}-${{ env.ImageOS }}-${{ steps.playwright.outputs.version }}
+      # WebKit needs about 180 system packages the runner image lacks. Fetching them from the Ubuntu mirror took 16 minutes once,
+      # so the packages are kept between runs, and a fetch that crawls is stopped and started again (a download, not a test).
+      - name: WebKit and the libraries it needs
+        run: |
+          sudo rm -f /var/lib/man-db/auto-update
+          mkdir -p ~/webkit-debs
+          sudo cp -n ~/webkit-debs/*.deb /var/cache/apt/archives/ 2>/dev/null || true
+          for attempt in 1 2 3; do
+            if timeout 300 pnpm --filter @threadline/desktop exec playwright install --with-deps webkit; then ok=1; break; fi
+            echo "::warning::Installing WebKit's libraries did not finish in 5 minutes (attempt $attempt)."
+          done
+          cp -n /var/cache/apt/archives/*.deb ~/webkit-debs/ 2>/dev/null || true
+          [ -n "$ok" ]
       - name: In WebKit (${{ matrix.run }})
         run: node apps/desktop/e2e/run.mjs ${{ matrix.run == 'crawl' && 'crawl' || 'docs features spec settings connect' }}
         env:
