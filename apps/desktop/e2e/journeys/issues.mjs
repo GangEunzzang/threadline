@@ -1,0 +1,252 @@
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { KEY, startLinear } from "../fakes/linear.mjs";
+
+const SHOTS = process.env.LINEAR_SHOTS;
+
+/** One stand-in workspace per journey, so what one journey writes never shows in another. */
+const servers = new Map();
+const NAMES = ["Connect Linear from the Issues screen", "Work through issues with the keyboard", "Move issues on the board"];
+for (const name of NAMES) servers.set(name, await startLinear());
+
+const dirs = new Map();
+export const env = ({ journey, dataDir }) => (dirs.set(journey, dataDir), { THREADLINE_LINEAR_API: servers.get(journey)?.url ?? "http://127.0.0.1:9/graphql", THREADLINE_KEYCHAIN: `dev.threadline.e2e.issues-${NAMES.indexOf(journey)}` });
+
+/** Keeps a picture of the screen in both themes when LINEAR_SHOTS names a folder. */
+async function shots(t, name) {
+  if (!SHOTS) return;
+  mkdirSync(SHOTS, { recursive: true });
+  for (const theme of ["light", "dark"]) {
+    await t.page.evaluate((th) => document.documentElement.setAttribute("data-theme", th), theme);
+    await t.page.waitForTimeout(300); // why: the theme's colour transition has no event to wait for; only runs when LINEAR_SHOTS is set
+    await t.page.screenshot({ path: join(SHOTS, `${name}-${theme}.png`) });
+  }
+  await t.page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+}
+
+const view = (t) => t.rpc("linear.get", { repo: t.repo });
+const read = (t) => t.until(async () => {
+  const v = await view(t);
+  return !v.syncing && v.synced_ms && v.issues.length > 0 && v;
+}, { what: "Linear to be read" });
+
+/** Connects and picks the Product team without the screen, for journeys about what comes after. */
+async function connected(t, fixture = "shop") {
+  await t.open(t.fixture(fixture), { name: "issues" });
+  const v = await t.rpc("linear.connect", { repo: t.repo, key: KEY });
+  if (v.link !== "connected") throw new Error(JSON.stringify(v));
+  await t.until(async () => (await view(t)).teams.length === 2, { what: "the teams" });
+  await t.rpc("linear.teams", { repo: t.repo, teams: ["t1"] });
+  await read(t);
+  await t.page.reload();
+  await t.see(t.page.getByRole("tab", { name: "My issues" }));
+}
+
+const row = (t, key) => t.page.locator(`[data-issue="${key}"]`);
+const group = (t, name) => t.page.getByRole("region", { name, exact: true });
+const picker = (t) => t.page.getByRole("combobox");
+
+/** Moves the keyboard cursor onto an issue with J. */
+async function cursorTo(t, key) {
+  for (let n = 0; n < 40; n++) {
+    if (await t.page.locator(`[data-issue="${key}"][aria-current="true"]`).count()) return;
+    await t.page.keyboard.press("j");
+  }
+  throw new Error(`the cursor never reached ${key}`);
+}
+
+export default {
+  "Connect Linear from the Issues screen": async (t) => {
+    const linear = servers.get(t.name);
+    await t.step("A repository with nothing set up: Sidebar → Issues asks to connect", async () => {
+      await t.open(t.fixture("pocket"), { name: "features" });
+      await t.nav("Issues");
+      await t.see(t.page.getByRole("heading", { name: "Connect Linear" }));
+      await t.see("Under Personal API keys, create a key named Threadline with full access.");
+      await t.see(t.page.getByRole("button", { name: "Open Linear's API keys" }));
+      if (linear.world.seen.length) throw new Error("Linear was asked before a key was given");
+      await shots(t, "issues-not-connected");
+    });
+    await t.step("A wrong key is refused and not kept", async () => {
+      await t.page.getByLabel("Personal API key").fill("lin_api_wrong");
+      await t.tap(t.page.getByRole("button", { name: "Connect", exact: true }));
+      await t.see("Linear didn't accept that key.");
+      if ((await view(t)).link !== "not_connected") throw new Error("a refused key was kept");
+    });
+    await t.step("The right key connects and asks which teams this repository shows", async () => {
+      await t.page.getByLabel("Personal API key").fill(KEY);
+      await t.tap(t.page.getByRole("button", { name: "Connect", exact: true }));
+      await t.see(t.page.getByRole("heading", { name: "Pick the teams for this repository" }));
+      await t.see(t.page.getByRole("checkbox", { name: /Product/ }));
+      await t.see(t.page.getByRole("checkbox", { name: /Platform/ }));
+      await shots(t, "issues-pick-teams");
+    });
+    await t.step("Pick Product: its issues are read and My issues opens", async () => {
+      await t.tap(t.page.getByRole("checkbox", { name: /Product/ }));
+      await t.tap(t.page.getByRole("button", { name: "Show issues" }));
+      await t.see(t.page.getByRole("tab", { name: "My issues", selected: true }));
+      await t.see(row(t, "ABC-1").getByRole("button", { name: "Bulk export of orders" }));
+      await t.see(group(t, "In Review"));
+      if (await row(t, "ABC-3").count()) throw new Error("an issue assigned to someone else is under My issues");
+      if (await row(t, "OPS-1").count()) throw new Error("a team that wasn't picked is shown");
+      await shots(t, "issues-list-pocket");
+    });
+    await t.step("The key is only in the secret store; the cache has issues and no key", async () => {
+      const cache = readFileSync(join(dirs.get(t.name), "linear", "cache.json"), "utf8").includes(KEY);
+      if (cache) throw new Error("the key is in the cache file");
+      if (existsSync(join(t.repo, "threadline", "linear.json"))) throw new Error("something was written into the repository");
+      if (!linear.asked("Issues").every((s) => s.variables.filter.team.id.eq === "t1")) throw new Error("a team that wasn't picked was read");
+    });
+    await t.step("In Korean and dark", async () => {
+      await t.lang("ko");
+      await t.theme("dark");
+      await t.see(t.page.getByRole("tab", { name: "내 이슈", selected: true }));
+      await t.see(t.page.getByRole("button", { name: /^새 이슈/ }));
+      await t.lang("en");
+      await t.theme("light");
+    });
+    await t.step("⋯ → Disconnect forgets the key and what was read", async () => {
+      await t.see(t.page.getByRole("tab", { name: "My issues" }));
+      await t.tap(t.page.getByRole("button", { name: "More" }));
+      await t.tap(t.page.getByRole("menuitem", { name: "Disconnect Linear" }));
+      await t.see(t.page.getByRole("heading", { name: "Connect Linear" }));
+      const v = await view(t);
+      if (v.link !== "not_connected" || v.issues.length) throw new Error(JSON.stringify({ link: v.link, issues: v.issues.length }));
+    });
+  },
+
+  "Work through issues with the keyboard": async (t) => {
+    const linear = servers.get(t.name);
+    await t.step("All issues, grouped by status the way Linear orders them", async () => {
+      await connected(t);
+      await t.tap(t.page.getByRole("tab", { name: "All issues" }));
+      const names = await t.page.locator("section[aria-label] h2").allTextContents();
+      if (names.join() !== "Triage,In Review,In Progress,Todo,Backlog,Done,Canceled") throw new Error(names.join());
+      await t.see(row(t, "ABC-2").getByRole("img", { name: "Priority: Urgent" }).or(row(t, "ABC-2").getByRole("button", { name: "Priority: Urgent" })));
+      await shots(t, "issues-list");
+    });
+    await t.step("J moves the cursor; S changes the status in Linear at once", async () => {
+      await cursorTo(t, "ABC-3");
+      await t.page.keyboard.press("s");
+      await t.see(picker(t));
+      await picker(t).fill("review");
+      await shots(t, "issues-status-menu");
+      await t.page.keyboard.press("Enter");
+      await t.see(group(t, "In Review").locator('[data-issue="ABC-3"]'));
+      await t.until(() => linear.issue("ABC-3").state.id === "s-review", { what: "Linear to have the new status" });
+    });
+    await t.step("P, A and L set priority, assignee and labels", async () => {
+      await t.page.keyboard.press("p");
+      await picker(t).fill("urgent");
+      await t.page.keyboard.press("Enter");
+      await t.see(row(t, "ABC-3").getByRole("button", { name: "Priority: Urgent" }));
+      await t.page.keyboard.press("a");
+      await picker(t).fill("linus");
+      await t.page.keyboard.press("Enter");
+      await t.see(row(t, "ABC-3").getByRole("button", { name: "Assignee: Linus Berg" }));
+      await t.page.keyboard.press("l");
+      await picker(t).fill("perf");
+      await t.page.keyboard.press("Enter");
+      await t.page.keyboard.press("Escape");
+      await t.see(row(t, "ABC-3").getByText("Performance"));
+      await t.until(() => {
+        const i = linear.issue("ABC-3");
+        return i.priority === 1 && i.assignee?.id === "u3" && i.labelIds.includes("l-perf") && i.labelIds.includes("l-feat");
+      }, { what: "Linear to have the changes" });
+    });
+    await t.step("C creates an issue; ⌘Enter sends it", async () => {
+      await t.page.keyboard.press("c");
+      await t.see(t.page.getByRole("heading", { name: "New issue" }));
+      await t.page.getByLabel("Issue title").fill("Export as XLSX");
+      await t.page.getByLabel("Description").fill("Finance asked for a spreadsheet they can open directly.");
+      await t.tap(t.page.getByRole("dialog").getByRole("button", { name: "Priority" }));
+      await picker(t).fill("high");
+      await t.page.keyboard.press("Enter");
+      await shots(t, "issues-create");
+      await t.page.keyboard.press("ControlOrMeta+Enter");
+      await t.see(row(t, "ABC-17").getByRole("button", { name: "Export as XLSX" }));
+      const made = linear.issue("ABC-17");
+      if (made?.priority !== 2 || !made.description.includes("spreadsheet") || made.team.id !== "t1") throw new Error(JSON.stringify(made));
+    });
+    await t.step("/ searches; Filter narrows by label", async () => {
+      await t.page.keyboard.press("/");
+      await t.page.keyboard.type("refund");
+      await t.until(async () => (await t.page.locator("[data-issue]").count()) === 2, { what: "two issues about refunds" });
+      await t.page.keyboard.press("Escape");
+      await t.tap(t.page.getByRole("button", { name: "Filter" }));
+      await t.tap(t.page.getByRole("menuitem", { name: "Labels" }));
+      await picker(t).fill("bug");
+      await t.page.keyboard.press("Enter");
+      await t.page.keyboard.press("Escape");
+      await t.see(t.page.getByRole("button", { name: "Clear filters: Bug" }));
+      if (await row(t, "ABC-1").count()) throw new Error("an issue without the Bug label passed the filter");
+      await t.see(row(t, "ABC-2"));
+      await t.tap(t.page.getByRole("button", { name: "Clear filters", exact: true }));
+    });
+    await t.step("A teammate renames an issue in Linear; only what changed is read again", async () => {
+      linear.teammate("ABC-10", { title: "Audit log for refunds and voids" });
+      const before = linear.asked("Issues").length;
+      await t.tap(t.page.getByRole("button", { name: "More" }));
+      await t.tap(t.page.getByRole("menuitem", { name: "Refresh from Linear" }));
+      await t.see(row(t, "ABC-10").getByRole("button", { name: "Audit log for refunds and voids" }));
+      const asked = linear.asked("Issues").slice(before);
+      if (!asked.length || !asked.every((a) => a.variables.filter.updatedAt?.gte && a.variables.first === 25)) throw new Error(JSON.stringify(asked.map((a) => a.variables)));
+    });
+    await t.step("Enter opens the issue; its properties change from the page", async () => {
+      await t.page.keyboard.press("Escape");
+      await cursorTo(t, "ABC-1");
+      await t.page.keyboard.press("Enter");
+      await t.see(t.page.getByRole("heading", { name: "Bulk export of orders", level: 1 }));
+      await t.see("Support exports orders one page at a time.");
+      await t.tap(t.page.getByRole("button", { name: "Estimate" }));
+      await picker(t).fill("8");
+      await t.page.keyboard.press("Enter");
+      await t.see(t.page.getByRole("button", { name: "Estimate" }).getByText("8 points"));
+      await t.until(() => linear.issue("ABC-1").estimate === 8, { what: "Linear to have the estimate" });
+      await shots(t, "issue-page");
+      await t.tap(t.page.getByRole("button", { name: "Issues", exact: true }).last());
+      await t.see(t.page.getByRole("tab", { name: "All issues", selected: true }));
+    });
+  },
+
+  "Move issues on the board": async (t) => {
+    const linear = servers.get(t.name);
+    const column = (name) => t.page.locator(`section[data-column="${name}"]`);
+    await t.step("Board: one column per status, cards with priority, labels and assignee", async () => {
+      await connected(t);
+      await t.tap(t.page.getByRole("tab", { name: "All issues" }));
+      await t.tap(t.page.getByRole("tab", { name: "Board" }));
+      await t.see(column("In Progress").locator('[data-issue="ABC-1"]'));
+      await t.see(column("Todo").locator('[data-issue="ABC-3"]'));
+      await shots(t, "issues-board");
+    });
+    await t.step("Drag a card to In Progress: it moves at once and Linear has it", async () => {
+      await column("Todo").locator('[data-issue="ABC-3"]').dragTo(column("In Progress"));
+      await t.see(column("In Progress").locator('[data-issue="ABC-3"]'));
+      await t.until(() => linear.issue("ABC-3").state.id === "s-prog", { what: "Linear to have the move" });
+    });
+    await t.step("Linear refuses a move: the card goes back and a message offers Retry", async () => {
+      linear.world.failNext = "IssueUpdate";
+      await column("Todo").locator('[data-issue="ABC-9"]').dragTo(column("Backlog"));
+      await t.see("Linear didn't save the change to ABC-9, so it was undone. Linear could not save that change.");
+      await t.see(column("Todo").locator('[data-issue="ABC-9"]'));
+      if (linear.issue("ABC-9").state.id !== "s-todo") throw new Error("a refused move reached Linear");
+      await shots(t, "issues-refused");
+      await t.tap(t.page.getByRole("alert").getByRole("button", { name: "Retry", exact: true }));
+      await t.see(column("Backlog").locator('[data-issue="ABC-9"]'));
+      await t.until(() => linear.issue("ABC-9").state.id === "s-back", { what: "the retried move" });
+    });
+    await t.step("Linear asks to slow down: a quiet note, and the board stays", async () => {
+      linear.world.limitNext = 1;
+      await t.tap(t.page.getByRole("button", { name: "More" }));
+      await t.tap(t.page.getByRole("menuitem", { name: "Refresh from Linear" }));
+      await t.see(/Linear asked Threadline to slow down/);
+      await t.see(column("In Progress").locator('[data-issue="ABC-3"]'));
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.see(column("In Progress").locator('[data-issue="ABC-1"]'));
+      await t.theme("light");
+    });
+  },
+};

@@ -15,7 +15,7 @@ import { commandText } from "../shared/keymapText";
 import type { Command } from "./palette";
 
 const text: Dict<
-  | "work" | "workHint" | "done" | "doneHint" | "brief" | "briefHint" | "review" | "reviewHint" | "report" | "reportHint" | "askDocs" | "askDocsHint" | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "ports" | "portsHint" | "settings" | "settingsHint" | "agentTools" | "agentToolsHint" | "docs" | "docsHint" | "rules" | "rulesHint" | "decisions" | "decisionsHint"
+  | "work" | "workHint" | "done" | "doneHint" | "brief" | "briefHint" | "review" | "reviewHint" | "report" | "reportHint" | "askDocs" | "askDocsHint" | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "ports" | "portsHint" | "settings" | "settingsHint" | "agentTools" | "agentToolsHint" | "docs" | "docsHint" | "rules" | "rulesHint" | "decisions" | "decisionsHint" | "issues" | "issuesHint"
   | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
   | "runAll" | "runFailing" | "runStale" | "runHint"
   | "runCommand" | "runCommandHint"
@@ -50,6 +50,8 @@ const text: Dict<
     rulesHint: "CLAUDE.md, AGENTS.md, skills and what they point to",
     decisions: "Decisions",
     decisionsHint: "Decision records, and decisions caught in your work",
+    issues: "Issues",
+    issuesHint: "Your team's Linear issues: list, board and keyboard",
     releases: "Releases",
     releasesHint: "Environments, pipeline, history",
     automations: "Automations",
@@ -121,6 +123,8 @@ const text: Dict<
     rulesHint: "CLAUDE.md, AGENTS.md, 스킬과 가리키는 문서",
     decisions: "결정",
     decisionsHint: "결정 기록과 작업 중에 나온 결정",
+    issues: "이슈",
+    issuesHint: "팀의 Linear 이슈: 목록, 보드, 키보드",
     releases: "릴리스",
     releasesHint: "환경, 배포 단계, 기록",
     automations: "자동화",
@@ -231,6 +235,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     { id: "ask-docs-open", label: t("askDocs"), hint: t("askDocsHint"), group: "Go to", run: () => go({ name: "docs", view: "ask" }) },
     { id: "go-rules", label: t("rules"), hint: t("rulesHint"), group: "Go to", run: () => go({ name: "rules" }) },
     { id: "go-decisions", label: t("decisions"), hint: t("decisionsHint"), group: "Go to", run: () => go({ name: "decisions" }) },
+    { id: "go-issues", label: t("issues"), hint: t("issuesHint"), group: "Go to", run: () => go({ name: "issues" }) },
     { id: "go-releases", label: t("releases"), hint: t("releasesHint"), group: "Go to", run: () => go({ name: "releases" }) },
     { id: "go-automations", label: t("automations"), hint: t("automationsHint"), group: "Go to", run: () => go({ name: "automations" }) },
     { id: "go-sessions", label: t("sessions"), hint: t("sessionsHint"), group: "Go to", run: () => go({ name: "sessions" }) },

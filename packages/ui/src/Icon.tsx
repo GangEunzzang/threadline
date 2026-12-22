@@ -2,6 +2,9 @@ import styles from "./Icon.module.css";
 
 const paths = {
   features: "M3 4h10M3 8h10M3 12h6",
+  issue: "M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM5.6 8.2l1.7 1.7 3.2-3.5",
+  filter: "M2.5 4.5h11M4.5 8h7M6.5 11.5h3",
+  board: "M2.5 3h4.5v10H2.5zM9 3h4.5v6H9z",
   plus: "M8 3v10M3 8h10",
   minus: "M4 8h8",
   search: "M7 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM10 10l3 3",
