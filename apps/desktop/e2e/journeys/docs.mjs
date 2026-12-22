@@ -451,7 +451,8 @@ export default {
     await t.step("The tour orders the reading", async () => {
       await t.tap(page("Tour of the code"));
       await t.see("Start with the README.");
-      const text = readFileSync(wikiFile("tour.md"), "utf8");
+      const text = await t.rpc("docs.read", { repo: t.repo, path: "threadline/wiki/tour.md" });
+      if (existsSync(join(t.repo, "threadline/wiki")) || git(t.repo, "status", "--porcelain", "--", "threadline/wiki")) throw new Error("pages without text were written into the repository");
       if (!/1\. \*\*Start with the README\.\*\*[\s\S]*2\. \*\*See the whole picture\.\*\*[\s\S]*\[Orders\]\(orders\.md\)/.test(text)) throw new Error(`the tour is out of order:\n${text}`);
     });
     const prose = "## What it is\n\nOrders keeps the orders customers place and answers questions about them.\n\n## Main flows\n\nListing orders filters the stored orders by status in `app/orders/service.py:12-13`.";
@@ -462,14 +463,15 @@ export default {
       await t.see(t.page.getByRole("region", { name: "Tables and diagrams only so far" }));
       await t.tap(t.page.getByRole("button", { name: "Draft the text" }));
       await t.see(t.page.getByRole("button", { name: /threadline\/wiki\/orders\.md/ }).first(), 30_000);
-      if (readFileSync(wikiFile("orders.md"), "utf8").includes("Orders keeps the orders")) throw new Error("the draft was saved before it was reviewed");
+      if (existsSync(wikiFile("orders.md"))) throw new Error("the draft was saved before it was reviewed");
       const prompt = t.calls("claude").map((c) => c.prompt ?? "").find((p) => p.includes("Write the prose of the wiki page")) ?? "";
       if (!prompt.includes("POST /orders") || !prompt.includes("path/to/file.ext:first-last")) throw new Error("the agent didn't get the page's structure");
       await t.tap(t.page.getByRole("button", { name: /threadline\/wiki\/orders\.md/ }).first());
       await t.see("Orders keeps the orders customers place");
       await t.tap(t.page.getByRole("button", { name: "Accept", exact: true }));
       await t.see("Saved to the wiki.");
-      await t.until(() => readFileSync(wikiFile("orders.md"), "utf8").includes("threadline:prose:start"), { what: "the prose in the page" });
+      await t.until(() => existsSync(wikiFile("orders.md")) && readFileSync(wikiFile("orders.md"), "utf8").includes("threadline:prose:start"), { what: "the prose in the page" });
+      if (existsSync(wikiFile("customers.md"))) throw new Error("a page nobody wrote text for became a file");
     });
     await t.step("The code moves: the page follows, the text and hand edits stay", async () => {
       const file = wikiFile("orders.md");

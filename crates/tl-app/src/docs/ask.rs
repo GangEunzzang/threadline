@@ -61,7 +61,10 @@ impl App {
                 batch.push(ask::IndexedFile { path: d.path.clone(), hash, source: source_of(d), chunks: ask::chunk_doc(&d.title, text) });
             }
         }
-        for (path, title, text) in self.unsaved_wiki().into_iter().filter(|(p, _, _)| !seen.contains(p)) {
+        for (path, title, text) in self.unsaved_wiki() {
+            if seen.contains(&path) {
+                continue;
+            }
             let hash = tl_core::doc_index::text_hash(&text);
             if known.get(&path) != Some(&hash) {
                 batch.push(ask::IndexedFile { path: path.clone(), hash, source: AskSource::Wiki, chunks: ask::chunk_doc(&title, &text) });
