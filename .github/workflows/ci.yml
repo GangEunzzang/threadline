@@ -116,6 +116,34 @@ jobs:
           path: e2e-out
           retention-days: 7
 
+  # The whole product path on a messy backend fixture, with every number cross-checked against the source (docs/testing.md).
+  realuse:
+    needs: e2e-daemon
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: e2e-daemon
+          path: target/debug
+      - run: chmod +x target/debug/threadline-daemon target/debug/threadline
+      - run: pnpm --filter @threadline/desktop exec playwright install --with-deps --only-shell chromium
+      - name: Real use on the messy backend, stand-in agent
+        run: node apps/desktop/e2e/realuse/realuse.mjs --repo apps/desktop/e2e/fixtures/messy --agent fake --checks "python3 scripts/check.py --strict" --out realuse-out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: realuse-result
+          path: realuse-out
+          retention-days: 7
+
   e2e-webkit:
     needs: e2e-daemon
     runs-on: ubuntu-latest

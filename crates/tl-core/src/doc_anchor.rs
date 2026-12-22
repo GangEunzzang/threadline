@@ -368,8 +368,11 @@ pub fn github_ids(text: &str) -> Vec<String> {
     heading_sources(text).iter().map(|(_, h)| seen.next(SlugRule::GitHub, &heading_text(h, false))).collect()
 }
 
+/// The ids given so far and how often each base was repeated.
+type Given = (HashSet<String>, HashMap<String, u32>);
+
 #[derive(Default)]
-struct Seen(HashMap<(SlugRule, bool), (HashSet<String>, HashMap<String, u32>)>);
+struct Seen(HashMap<(SlugRule, bool), Given>);
 
 impl Seen {
     fn next_in(&mut self, rule: SlugRule, alt: bool, text: &str) -> String {

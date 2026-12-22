@@ -638,7 +638,7 @@ try {
     if (met.length) seen.met[where] = [...new Set(met)];
     const cost = [...text.matchAll(/(\d+) runs?\s*·\s*\$([\d,]+\.\d\d)/g)].map((m) => `${m[1]} runs $${m[2]}`);
     const spend = /Claude Code\s+Version[^\n]*\s+Today\s+\$([\d,]+\.\d\d)\s+7 days\s+\$([\d,]+\.\d\d)\s+Runs\s+(\d+)/.exec(text);
-    if (spend) cost.push(`${spend[3]} runs $${spend[2]}`);
+    if (spend) seen.agents = { runs: Number(spend[3]), cost: Number(spend[2].replaceAll(",", "")) };
     const chat = [...text.matchAll(/Finished in [^\n$]*\$([\d,]+\.\d\d)/g)].map((m) => Number(m[1].replaceAll(",", "")));
     if (chat.length && where === "feature") seen.chat = { runs: chat.length, cost: money(chat.reduce((a, b) => a + b, 0)) };
     if (cost.length) seen.cost[where] = [...new Set(cost)];
@@ -694,6 +694,8 @@ try {
 
   await step("Every agent run is listed", async () => {
     const all = await rpc("runs.list", { repo: at() });
+    const claude = all.filter((r) => /claude/i.test(r.agent));
+    if (seen.agents) equal("agents-spend-equal", "painful", "Agents shows other runs or spend for Claude Code than the runs it lists", { screen: [seen.agents.runs, seen.agents.cost], runs: [claude.length, money(claude.reduce((n, r) => n + (r.cost_usd ?? 0), 0))] });
     const started = existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((c) => c.agent !== "gh" && !c.interactive && (c.mode || c.args)) : [];
     numbers.agents = { started: started.length, listed: all.length, cost_usd: money(all.reduce((n, r) => n + (r.cost_usd ?? 0), 0)) };
     check("agent-runs-listed", "painful", all.length >= started.length, `The agent was started ${started.length} times but only ${all.length} runs are listed in Agents`, { expected: started.length, actual: all.length, unlisted: started.slice(all.length).map((c) => String(c.prompt ?? c.args ?? "").slice(0, 80)) });

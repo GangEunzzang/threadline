@@ -1,8 +1,7 @@
 import type { DocEntry, PendingDocChange } from "@threadline/api-client";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { Lexer, type Tokens } from "marked";
 import { describe, expect, it } from "vitest";
+import headingIds from "../../../../../crates/tl-core/src/fixtures/heading_ids.json";
 import { band, buildTree, lineDiff, byKind, byPurpose, draftArea, changeKey, countChanges, diffBlocks, docBody, filterDocs, withTitle, navPaths, openChanges, resolveLink, uniqueSlugger, findHeading, headingId } from "./model";
 
 const doc = (path: string, title: string, more: Partial<DocEntry> = {}): DocEntry => ({ path, title, changed_ms: null, kind: "guide", summary: "", areas: [], screens: [], features: [], refs: [], stale: null, dup_of: null, placed: "rules", obsolete: false, purpose: null, purpose_reason: "", purpose_placed: "rules", stale_pins: 0, generated: false, ...more });
@@ -44,7 +43,7 @@ describe("uniqueSlugger", () => {
   });
 
   it("gives every heading shape the id the docs check expects", () => {
-    const cases: [string, string][] = JSON.parse(readFileSync(resolve(process.cwd(), "../../crates/tl-core/src/fixtures/heading_ids.json"), "utf8"));
+    const cases = headingIds as [string, string][];
     expect(cases.length).toBeGreaterThan(30);
     for (const [heading, id] of cases) {
       const tok = Lexer.lex(`## ${heading}\n\n[ref]: https://example.com\n`)[0] as Tokens.Heading;

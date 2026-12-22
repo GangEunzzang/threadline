@@ -281,11 +281,9 @@ pub(crate) fn fastapi(sig: &str, method: &str, path: &str, types: &PyTypes, sche
             None if takes_body => "body",
             None => "query",
         };
-        if place == "body" && model.is_some() && kwarg(&args, "embed").is_none_or(|e| e != "True") {
-            if out.body.is_none() {
-                out.body = Some(shown(base));
-                continue;
-            }
+        if place == "body" && model.is_some() && kwarg(&args, "embed").is_none_or(|e| e != "True") && out.body.is_none() {
+            out.body = Some(shown(base));
+            continue;
         }
         let required = match value.as_deref() {
             Some("...") => true,
