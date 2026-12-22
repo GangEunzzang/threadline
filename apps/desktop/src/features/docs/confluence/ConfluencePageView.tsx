@@ -204,12 +204,6 @@ export function ConfluencePageView({ repo, doc, docs, open, scrollTo }: { repo: 
               <Button kind="ghost" icon={<Icon name="edit" size={14} />} disabled={!adf} onClick={() => adf && (setSaved(null), setEditing({ page: doc.page, from: adf }))}>
                 {t("edit")}
               </Button>
-              <Button kind="ghost" icon={<Icon name="plus" size={14} />} onClick={() => setMaking(true)}>
-                {t("newBelow")}
-              </Button>
-              <Button kind="ghost" icon={<Icon name="copy" size={14} />} onClick={() => void copyIn()}>
-                {t("copyIn")}
-              </Button>
               <Button kind="ghost" onClick={() => void openUrl(doc.url).catch(() => undefined)}>
                 {t("openIn")}
               </Button>
@@ -241,6 +235,18 @@ export function ConfluencePageView({ repo, doc, docs, open, scrollTo }: { repo: 
                 {l}
               </span>
             ))}
+          </span>
+        )}
+        {!isEditing && (
+          <span className={styles.bylineActions}>
+            <button className={styles.bylineAction} onClick={() => setMaking(true)}>
+              <Icon name="plus" size={12} />
+              {t("newBelow")}
+            </button>
+            <button className={styles.bylineAction} onClick={() => void copyIn()}>
+              <Icon name="copy" size={12} />
+              {t("copyIn")}
+            </button>
           </span>
         )}
       </div>

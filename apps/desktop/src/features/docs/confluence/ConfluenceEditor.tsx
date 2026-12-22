@@ -1,5 +1,5 @@
 import { Extension } from "@tiptap/core";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useT, type Dict } from "../../../shared/i18n";
 import { docClass } from "../DocMarkdown";
 import { BlockEditor, type PageRef } from "../editor/BlockEditor";
@@ -83,9 +83,9 @@ export default function ConfluenceEditor({ title, adf, ctx, pages, onChange, onE
   const [doc] = useState(() => shaded(fromAdf(adf)));
   const [tail] = useState(() => endsBlank(adf));
   // What the editor makes of the page before anyone types is what "unchanged" means.
-  const [first] = useState<{ json: string | null }>(() => ({ json: null }));
+  const first = useRef<string | null>(null);
   const [live] = useState(() => latest({ onChange }));
-  live.set({ onChange });
+  useEffect(() => live.set({ onChange }));
   const [more] = useState(() => ({ extensions: [AdfKeep, InlineRaw], locked: t("locked"), kept: t("kept") }));
   return (
     <BlockEditor
@@ -96,13 +96,13 @@ export default function ConfluenceEditor({ title, adf, ctx, pages, onChange, onE
       linkTo={(p) => p.path}
       more={more}
       onReady={(pm) => {
-        first.json = JSON.stringify(toAdf(pm, tail));
+        first.current = JSON.stringify(toAdf(pm, tail));
       }}
       onChange={(pm) => {
         const next = toAdf(pm, tail);
         const json = JSON.stringify(next);
-        if (first.json === null) first.json = json;
-        live.get().onChange(next, json !== first.json);
+        if (first.current === null) first.current = json;
+        live.get().onChange(next, json !== first.current);
       }}
       onEscape={onEscape}
     />

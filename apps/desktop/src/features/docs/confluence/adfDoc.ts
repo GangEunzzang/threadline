@@ -234,8 +234,7 @@ function blockOut(n: PMNode, inExpand = false): Adf | null {
         const cell = withKept(c, c.type === "tableHeader" ? "tableHeader" : "tableCell", {}, blocksOut(c.content));
         const attrs = { ...(cell.attrs ?? {}), ...span } as Record<string, unknown>;
         for (const key of Object.keys(attrs)) if (attrs[key] === null) delete attrs[key];
-        const { attrs: _, ...bare } = cell;
-        return Object.keys(attrs).length ? { ...cell, attrs } : bare;
+        return Object.keys(attrs).length ? { ...cell, attrs } : { type: cell.type, ...(cell.marks ? { marks: cell.marks } : {}), ...(cell.content ? { content: cell.content } : {}) };
       }))));
     case "image": {
       const src = String(n.attrs?.src ?? "");

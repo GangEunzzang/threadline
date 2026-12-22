@@ -59,6 +59,16 @@ const tree = (t) => t.page.getByRole("region", { name: "Confluence", exact: true
 const leaf = (t, title) => tree(t).getByRole("button", { name: title, exact: true });
 const article = (t) => t.page.locator("[data-confluence-page]");
 
+/** Puts the caret at the end of a block by clicking there; the End key means different things to different engines. */
+async function atEnd(block) {
+  await block.scrollIntoViewIfNeeded();
+  const box = await block.boundingBox();
+  await block.click({ position: { x: box.width - 2, y: box.height - 6 } });
+}
+
+/** A value as text with its keys in one order and nothing undefined, so two documents compare by what they hold. */
+const canon = (v) => JSON.stringify(v, (_, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).filter(([, y]) => y !== undefined).sort(([a1], [b1]) => a1.localeCompare(b1))) : x));
+
 /** Every file below `dir` whose text holds `needle`. */
 function holding(dir, needle, out = []) {
   for (const name of existsSync(dir) ? readdirSync(dir) : []) {
@@ -451,12 +461,10 @@ export default {
       if (await article(t).getByRole("button", { name: "Save to Confluence" }).isEnabled()) throw new Error("Save is on before anything changed");
     });
     await t.step("Type a sentence, tick a task, add a panel with the slash menu", async () => {
-      await editor("Order flow").getByText("src/lib/total.ts").click();
-      await t.page.keyboard.press("End");
+      await atEnd(editor("Order flow").locator("p", { hasText: "src/lib/total.ts" }));
       await t.page.keyboard.type(" Refunds take 14 days.");
       await editor("Order flow").getByRole("checkbox").nth(1).check();
-      await editor("Order flow").getByText("Pack the parcel", { exact: true }).click();
-      await t.page.keyboard.press("End");
+      await atEnd(editor("Order flow").locator("p", { hasText: "Pack the parcel" }));
       await t.page.keyboard.press("Enter");
       await t.page.keyboard.press("Enter");
       await t.page.keyboard.type("/callout");
@@ -490,8 +498,7 @@ export default {
       await t.see(ed);
       await t.see(ed.getByText("Confluence macro · kept as it is").first());
       if ((await ed.getByText("Kept as Confluence has it").count()) < 2) throw new Error("the layout and the decision aren't kept as blocks of their own");
-      await ed.getByRole("heading", { name: "Summary" }).click();
-      await t.page.keyboard.press("End");
+      await atEnd(ed.getByRole("heading", { name: "Summary" }));
       await t.page.keyboard.type(" of the release");
       await ed.getByRole("heading", { name: "Checklist" }).scrollIntoViewIfNeeded();
       await shots(t, "editing-macros");
@@ -500,14 +507,13 @@ export default {
       const after = site.pages.get(ids.plan).adf;
       if (after.content[1].content[0].text !== "Summary of the release") throw new Error(JSON.stringify(after.content[1]));
       after.content[1].content[0].text = "Summary";
-      const differ = before.content.map((n, i) => (JSON.stringify(n) === JSON.stringify(after.content[i]) ? null : `${i}:${n.type}`)).filter(Boolean);
+      const differ = before.content.map((n, i) => (canon(n) === canon(after.content[i]) ? null : `${i}:${n.type}`)).filter(Boolean);
       if (differ.length || after.content.length !== before.content.length) throw new Error(`these blocks changed on the way through the editor: ${differ.join(", ")}`);
     });
     await t.step("An edit that wasn’t saved is kept on this Mac and offered again", async () => {
       await t.tap(leaf(t, "Order flow"));
       await t.tap(article(t).getByRole("button", { name: "Edit", exact: true }));
-      await editor("Order flow").getByText("Ask before changing prices.").click();
-      await t.page.keyboard.press("End");
+      await atEnd(editor("Order flow").locator("p", { hasText: "Ask before changing prices." }));
       await t.page.keyboard.type(" Really.");
       await t.see(article(t).getByText("Not saved yet"));
       await t.page.reload();
@@ -526,8 +532,7 @@ export default {
     const editor = () => article(t).getByRole("textbox", { name: "Editing Rollback" });
     const type = async (words) => {
       await t.tap(article(t).getByRole("button", { name: "Edit", exact: true }));
-      await editor().getByText(/Roll back/).first().click();
-      await t.page.keyboard.press("End");
+      await atEnd(editor().locator("p", { hasText: /Roll back/ }).first());
       await t.page.keyboard.type(words);
     };
     await t.step("Edit Rollback while a teammate saves version 2", async () => {
