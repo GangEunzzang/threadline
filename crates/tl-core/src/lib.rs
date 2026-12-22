@@ -67,6 +67,8 @@ pub mod ready;
 pub mod record;
 pub mod starter;
 pub mod session;
+pub mod session_search;
+pub mod links;
 pub mod spec;
 pub mod terminal;
 pub mod term_agent;

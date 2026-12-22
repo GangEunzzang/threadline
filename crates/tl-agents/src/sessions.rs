@@ -3,6 +3,7 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use tl_core::session::{SavedSession, SessionSummary, SessionTurn, Transcript, TurnRole};
+use tl_core::session_search::{IndexedTurn, SessionChunk, SessionFile};
 
 const MAX_TURNS: usize = 300;
 const MAX_TEXT: usize = 4000;
@@ -133,6 +134,7 @@ struct Reading {
     updated: Option<i64>,
     turns: Vec<SessionTurn>,
     matched: bool,
+    around: Option<u32>,
 }
 
 impl Reading {
@@ -160,7 +162,9 @@ impl Reading {
         if self.messages == 0 || (!query.is_empty() && !self.matched && !self.title.as_ref().is_some_and(|t| t.to_lowercase().contains(query))) {
             return None;
         }
-        let omitted = self.turns.len().saturating_sub(MAX_TURNS);
+        let newest = self.turns.len().saturating_sub(MAX_TURNS);
+        let omitted = self.around.map(|n| n as usize).filter(|n| *n < newest).map_or(newest, |n| n.saturating_sub(MAX_TURNS / 3));
+        let later = self.turns.len() - omitted - (self.turns.len() - omitted).min(MAX_TURNS);
         let summary = SessionSummary {
             agent: agent.into(),
             id: self.id,
@@ -173,63 +177,71 @@ impl Reading {
             started_ms: self.started.unwrap_or_else(|| modified_ms(path)),
             updated_ms: self.updated.unwrap_or_else(|| modified_ms(path)),
         };
-        Some(Transcript { summary, turns: self.turns.into_iter().skip(omitted).collect(), omitted: omitted as u32 })
+        Some(Transcript { summary, turns: self.turns.into_iter().skip(omitted).take(MAX_TURNS).collect(), omitted: omitted as u32, later: later as u32 })
+    }
+}
+
+fn claude_line(r: &mut Reading, v: &Value, query: &str) {
+    let s = |k: &str| v.get(k).and_then(Value::as_str);
+    match s("type") {
+        Some("ai-title") => r.title = s("aiTitle").map(str::to_string),
+        Some("summary") if r.title.is_none() => r.title = s("summary").map(str::to_string),
+        Some(kind @ ("user" | "assistant")) => {
+            if v.get("isSidechain").and_then(Value::as_bool) == Some(true) {
+                return;
+            }
+            r.at(s("timestamp"));
+            if r.cwd.is_none() {
+                r.cwd = s("cwd").map(str::to_string);
+            }
+            if r.origin.is_none() {
+                r.origin = s("entrypoint").map(str::to_string);
+            }
+            if let Some(b) = s("gitBranch") {
+                r.branch = Some(b.to_string());
+            }
+            let content = v.pointer("/message/content").cloned().unwrap_or(Value::Null);
+            if kind == "user" {
+                if v.get("isMeta").and_then(Value::as_bool) == Some(true) || v.get("isCompactSummary").and_then(Value::as_bool) == Some(true) {
+                    return;
+                }
+                if let Some(text) = human_text(&content) {
+                    r.said(TurnRole::User, text, query);
+                }
+                return;
+            }
+            if let Some(m) = v.pointer("/message/model").and_then(Value::as_str).filter(|m| !m.starts_with('<')) {
+                r.model = Some(m.to_string());
+            }
+            for b in content.as_array().into_iter().flatten() {
+                match b.get("type").and_then(Value::as_str) {
+                    Some("text") => {
+                        if let Some(text) = b.get("text").and_then(Value::as_str).filter(|t| !t.trim().is_empty()) {
+                            r.said(TurnRole::Agent, text.trim().to_string(), query);
+                        }
+                    }
+                    Some("tool_use") => {
+                        let name = b.get("name").and_then(Value::as_str).unwrap_or("Tool");
+                        r.said(TurnRole::Tool, tool_line(name, b.get("input")), query);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        _ => {}
     }
 }
 
 pub fn read_claude(path: &Path, query: &str) -> Option<Transcript> {
+    read_claude_around(path, query, None)
+}
+
+fn read_claude_around(path: &Path, query: &str, around: Option<u32>) -> Option<Transcript> {
     let query = query.trim().to_lowercase();
-    let mut r = Reading { id: path.file_stem()?.to_string_lossy().into_owned(), ..Reading::default() };
+    let mut r = Reading { id: path.file_stem()?.to_string_lossy().into_owned(), around, ..Reading::default() };
     for line in lines(path) {
         let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
-        let s = |k: &str| v.get(k).and_then(Value::as_str);
-        match s("type") {
-            Some("ai-title") => r.title = s("aiTitle").map(str::to_string),
-            Some("summary") if r.title.is_none() => r.title = s("summary").map(str::to_string),
-            Some(kind @ ("user" | "assistant")) => {
-                if v.get("isSidechain").and_then(Value::as_bool) == Some(true) {
-                    continue;
-                }
-                r.at(s("timestamp"));
-                if r.cwd.is_none() {
-                    r.cwd = s("cwd").map(str::to_string);
-                }
-                if r.origin.is_none() {
-                    r.origin = s("entrypoint").map(str::to_string);
-                }
-                if let Some(b) = s("gitBranch") {
-                    r.branch = Some(b.to_string());
-                }
-                let content = v.pointer("/message/content").cloned().unwrap_or(Value::Null);
-                if kind == "user" {
-                    if v.get("isMeta").and_then(Value::as_bool) == Some(true) || v.get("isCompactSummary").and_then(Value::as_bool) == Some(true) {
-                        continue;
-                    }
-                    if let Some(text) = human_text(&content) {
-                        r.said(TurnRole::User, text, &query);
-                    }
-                    continue;
-                }
-                if let Some(m) = v.pointer("/message/model").and_then(Value::as_str).filter(|m| !m.starts_with('<')) {
-                    r.model = Some(m.to_string());
-                }
-                for b in content.as_array().into_iter().flatten() {
-                    match b.get("type").and_then(Value::as_str) {
-                        Some("text") => {
-                            if let Some(text) = b.get("text").and_then(Value::as_str).filter(|t| !t.trim().is_empty()) {
-                                r.said(TurnRole::Agent, text.trim().to_string(), &query);
-                            }
-                        }
-                        Some("tool_use") => {
-                            let name = b.get("name").and_then(Value::as_str).unwrap_or("Tool");
-                            r.said(TurnRole::Tool, tool_line(name, b.get("input")), &query);
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            _ => {}
-        }
+        claude_line(&mut r, &v, &query);
     }
     r.finish("claude_code", path, &query)
 }
@@ -354,65 +366,77 @@ pub fn claude_saved(root: &Path, since_ms: i64) -> Vec<SavedSession> {
 }
 
 pub fn claude_transcript(id: &str) -> Option<Transcript> {
+    claude_transcript_around(id, None)
+}
+
+pub fn claude_transcript_around(id: &str, around: Option<u32>) -> Option<Transcript> {
     let file = format!("{id}.jsonl");
-    fs::read_dir(claude_projects()).ok()?.flatten().map(|d| d.path().join(&file)).find(|p| p.is_file()).and_then(|p| read_claude(&p, ""))
+    fs::read_dir(claude_projects()).ok()?.flatten().map(|d| d.path().join(&file)).find(|p| p.is_file()).and_then(|p| read_claude_around(&p, "", around))
+}
+
+fn codex_line(r: &mut Reading, v: &Value, query: &str) {
+    let p = v.get("payload").cloned().unwrap_or(Value::Null);
+    let s = |k: &str| p.get(k).and_then(Value::as_str);
+    match v.get("type").and_then(Value::as_str) {
+        Some("session_meta") => {
+            r.id = s("id").or(s("session_id")).unwrap_or_default().to_string();
+            r.cwd = s("cwd").map(str::to_string);
+            r.origin = s("originator").map(str::to_string);
+            r.branch = p.pointer("/git/branch").and_then(Value::as_str).map(str::to_string);
+            r.at(s("timestamp"));
+        }
+        Some("turn_context") => {
+            if let Some(m) = s("model") {
+                r.model = Some(m.to_string());
+            }
+        }
+        Some("response_item") => {
+            r.at(v.get("timestamp").and_then(Value::as_str));
+            match (s("type"), s("role")) {
+                (Some("message"), Some("user")) => {
+                    if let Some(text) = human_text(p.get("content").unwrap_or(&Value::Null)).filter(|t| !t.starts_with("# AGENTS.md")) {
+                        r.said(TurnRole::User, text, query);
+                    }
+                }
+                (Some("message"), Some("assistant")) => {
+                    let text = p
+                        .get("content")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|b| b.get("text").and_then(Value::as_str))
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    if !text.trim().is_empty() {
+                        r.said(TurnRole::Agent, text.trim().to_string(), query);
+                    }
+                }
+                (Some("function_call" | "custom_tool_call"), _) => {
+                    let name = s("name").unwrap_or("tool");
+                    let args = s("arguments").or(s("input")).and_then(|a| serde_json::from_str::<Value>(a).ok());
+                    let input = args.as_ref().map(|a| match a.get("command") {
+                        Some(Value::Array(parts)) => serde_json::json!({"command": parts.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")}),
+                        _ => a.clone(),
+                    });
+                    r.said(TurnRole::Tool, tool_line(name, input.as_ref()), query);
+                }
+                _ => {}
+            }
+        }
+        _ => {}
+    }
 }
 
 pub fn read_codex(path: &Path, query: &str) -> Option<Transcript> {
+    read_codex_around(path, query, None)
+}
+
+fn read_codex_around(path: &Path, query: &str, around: Option<u32>) -> Option<Transcript> {
     let query = query.trim().to_lowercase();
-    let mut r = Reading::default();
+    let mut r = Reading { around, ..Reading::default() };
     for line in lines(path) {
         let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
-        let p = v.get("payload").cloned().unwrap_or(Value::Null);
-        let s = |k: &str| p.get(k).and_then(Value::as_str);
-        match v.get("type").and_then(Value::as_str) {
-            Some("session_meta") => {
-                r.id = s("id").or(s("session_id")).unwrap_or_default().to_string();
-                r.cwd = s("cwd").map(str::to_string);
-                r.origin = s("originator").map(str::to_string);
-                r.branch = p.pointer("/git/branch").and_then(Value::as_str).map(str::to_string);
-                r.at(s("timestamp"));
-            }
-            Some("turn_context") => {
-                if let Some(m) = s("model") {
-                    r.model = Some(m.to_string());
-                }
-            }
-            Some("response_item") => {
-                r.at(v.get("timestamp").and_then(Value::as_str));
-                match (s("type"), s("role")) {
-                    (Some("message"), Some("user")) => {
-                        if let Some(text) = human_text(p.get("content").unwrap_or(&Value::Null)).filter(|t| !t.starts_with("# AGENTS.md")) {
-                            r.said(TurnRole::User, text, &query);
-                        }
-                    }
-                    (Some("message"), Some("assistant")) => {
-                        let text = p
-                            .get("content")
-                            .and_then(Value::as_array)
-                            .into_iter()
-                            .flatten()
-                            .filter_map(|b| b.get("text").and_then(Value::as_str))
-                            .collect::<Vec<_>>()
-                            .join("\n");
-                        if !text.trim().is_empty() {
-                            r.said(TurnRole::Agent, text.trim().to_string(), &query);
-                        }
-                    }
-                    (Some("function_call" | "custom_tool_call"), _) => {
-                        let name = s("name").unwrap_or("tool");
-                        let args = s("arguments").or(s("input")).and_then(|a| serde_json::from_str::<Value>(a).ok());
-                        let input = args.as_ref().map(|a| match a.get("command") {
-                            Some(Value::Array(parts)) => serde_json::json!({"command": parts.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")}),
-                            _ => a.clone(),
-                        });
-                        r.said(TurnRole::Tool, tool_line(name, input.as_ref()), &query);
-                    }
-                    _ => {}
-                }
-            }
-            _ => {}
-        }
+        codex_line(&mut r, &v, &query);
     }
     if r.id.is_empty() {
         return None;
@@ -457,8 +481,99 @@ pub fn codex_list(root: &Path, query: &str) -> Vec<SessionSummary> {
 }
 
 pub fn codex_transcript(id: &str) -> Option<Transcript> {
+    codex_transcript_around(id, None)
+}
+
+pub fn codex_transcript_around(id: &str, around: Option<u32>) -> Option<Transcript> {
     let suffix = format!("-{id}.jsonl");
-    codex_files().into_iter().find(|p| p.to_string_lossy().ends_with(&suffix)).and_then(|p| read_codex(&p, ""))
+    codex_files().into_iter().find(|p| p.to_string_lossy().ends_with(&suffix)).and_then(|p| read_codex_around(&p, "", around))
+}
+
+fn file_size(path: &Path) -> u64 {
+    fs::metadata(path).map(|m| m.len()).unwrap_or(0)
+}
+
+fn session_file(agent: &str, path: &Path) -> SessionFile {
+    SessionFile { agent: agent.into(), path: path.to_string_lossy().into_owned(), size: file_size(path), mtime_ms: modified_ms(path) }
+}
+
+/// Every session file the agents saved for these folders or inside them, for the search index.
+/// `cwd_of` answers a Codex file's folder when the caller already knows it, so the file isn't opened again.
+pub fn session_files(folders: &[String], cwd_of: &dyn Fn(&str) -> Option<String>) -> Vec<SessionFile> {
+    let roots: Vec<String> = folders.iter().flat_map(|f| roots(Path::new(f))).collect();
+    let names: Vec<String> = roots.iter().map(|r| project_dir_name(r)).collect();
+    let mut out = Vec::new();
+    for dir in fs::read_dir(claude_projects()).into_iter().flatten().flatten() {
+        let name = dir.file_name().to_string_lossy().into_owned();
+        if !names.iter().any(|n| name == *n || name.starts_with(&format!("{n}-"))) {
+            continue;
+        }
+        for file in fs::read_dir(dir.path()).into_iter().flatten().flatten() {
+            let path = file.path();
+            if path.extension().is_some_and(|e| e == "jsonl") {
+                out.push(session_file("claude_code", &path));
+            }
+        }
+    }
+    for path in codex_files() {
+        let known = cwd_of(&path.to_string_lossy());
+        if known.or_else(|| codex_cwd(&path)).is_some_and(|c| inside(&c, &roots)) {
+            out.push(session_file("codex", &path));
+        }
+    }
+    out
+}
+
+/// Whether a session that ran in `cwd` belongs to one of these folders.
+pub fn in_folders(cwd: &str, folders: &[String]) -> bool {
+    folders.iter().any(|f| inside(cwd, &roots(Path::new(f))))
+}
+
+/// Reads a session file's whole lines from byte `from`, numbering what was asked, said and called the way the transcript does.
+/// Stops after about `budget` bytes, so a file of hundreds of megabytes is taken in over several calls.
+pub fn read_chunk(agent: &str, path: &Path, from: u64, budget: u64) -> Option<SessionChunk> {
+    use std::io::{Seek, SeekFrom};
+    let mut file = fs::File::open(path).ok()?;
+    file.seek(SeekFrom::Start(from)).ok()?;
+    let mut reader = BufReader::new(file);
+    let mut r = Reading::default();
+    if agent == "claude_code" {
+        r.id = path.file_stem()?.to_string_lossy().into_owned();
+    }
+    let mut chunk = SessionChunk { end: from, ..SessionChunk::default() };
+    let mut line = String::new();
+    let mut break_after = false;
+    loop {
+        line.clear();
+        let read = reader.read_line(&mut line).ok()?;
+        if read == 0 || !line.ends_with('\n') {
+            break;
+        }
+        chunk.end += read as u64;
+        let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
+        if chunk.end - from > budget {
+            break_after = true;
+        }
+        if agent == "codex" {
+            codex_line(&mut r, &v, "");
+        } else {
+            claude_line(&mut r, &v, "");
+        }
+        let at_ms = r.updated;
+        chunk.turns.extend(r.turns.drain(..).map(|t| IndexedTurn { role: t.role, text: t.text, at_ms }));
+        if break_after {
+            break;
+        }
+    }
+    chunk.id = Some(r.id).filter(|id| !id.is_empty());
+    chunk.title = r.title;
+    chunk.first = r.first.as_deref().map(title_of);
+    chunk.cwd = r.cwd;
+    chunk.origin = r.origin;
+    chunk.branch = r.branch.filter(|b| !b.is_empty() && b != "HEAD");
+    chunk.started_ms = r.started;
+    chunk.updated_ms = r.updated;
+    Some(chunk)
 }
 
 #[cfg(test)]
@@ -471,6 +586,35 @@ mod tests {
         let path = dir.join(name);
         fs::write(&path, lines.join("\n")).expect("write");
         path
+    }
+
+    #[test]
+    fn a_chunk_numbers_turns_like_the_transcript_and_goes_on_from_where_it_stopped() {
+        let first = [
+            r#"{"type":"user","cwd":"/r","entrypoint":"cli","gitBranch":"main","timestamp":"2026-12-09T10:00:00Z","message":{"role":"user","content":"Let a code stack with free shipping."}}"#,
+            r#"{"type":"assistant","cwd":"/r","timestamp":"2026-12-09T10:00:05Z","message":{"model":"m","content":[{"type":"text","text":"Free shipping now stacks."},{"type":"tool_use","name":"Edit","input":{"file_path":"coupon_service.py"}}]}}"#,
+        ];
+        let path = write("chunk.jsonl", &first);
+        fs::write(&path, format!("{}\n", first.join("\n"))).expect("write");
+        let chunk = read_chunk("claude_code", &path, 0, u64::MAX).expect("chunk");
+        let whole = read_claude(&path, "").expect("transcript");
+        assert_eq!(chunk.turns.iter().map(|t| (t.role, t.text.clone())).collect::<Vec<_>>(), whole.turns.iter().map(|t| (t.role, t.text.clone())).collect::<Vec<_>>());
+        assert_eq!(chunk.turns.len(), 3);
+        assert_eq!(chunk.cwd.as_deref(), Some("/r"));
+        assert_eq!(chunk.first.as_deref(), Some("Let a code stack with free shipping."));
+        assert_eq!(chunk.turns[1].at_ms, iso_ms("2026-12-09T10:00:05Z"));
+        assert_eq!(chunk.end, fs::metadata(&path).expect("meta").len());
+
+        let half = r#"{"type":"user","cwd":"/r","timestamp":"2026-12-09T10:01:00Z","message":{"role":"user","content":"Now add a test."}}"#;
+        let mut grown = fs::read_to_string(&path).expect("read");
+        grown.push_str(half);
+        fs::write(&path, &grown).expect("write");
+        let unfinished = read_chunk("claude_code", &path, chunk.end, u64::MAX).expect("chunk");
+        assert!(unfinished.turns.is_empty());
+        assert_eq!(unfinished.end, chunk.end);
+        fs::write(&path, format!("{grown}\n")).expect("write");
+        let more = read_chunk("claude_code", &path, chunk.end, u64::MAX).expect("chunk");
+        assert_eq!(more.turns.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(), ["Now add a test."]);
     }
 
     #[test]

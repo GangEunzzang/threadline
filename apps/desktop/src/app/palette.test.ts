@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { domainHit, filterCommands, hitTarget, mergeResults, score, type Command } from "./palette";
+import type { LinkFound, SessionHit } from "@threadline/api-client";
+import { domainHit, filterCommands, hitTarget, linkRows, mergeResults, score, SESSION_RANK, sessionRow, type Command } from "./palette";
 
 const cmd = (label: string): Command => ({ id: label, label, group: "Actions", run: () => undefined });
 
@@ -27,6 +28,31 @@ describe("mergeResults", () => {
     expect(hitTarget({ ...hit, kind: "heading" })).toEqual({ group: "Docs", to: { name: "docs", path: "docs/a.md", anchor: "install" } });
     expect(hitTarget({ ...hit, kind: "screen", key: "cart" })?.to).toEqual({ name: "screen", screen: "cart" });
     expect(hitTarget({ ...hit, kind: "feature" })).toBeNull();
+  });
+
+  it("shows a session by its title, with the repository when it is another one", () => {
+    const hit = { repo: "/r/api", repo_name: "api", agent: "codex", id: "s1", title: " Shipping rates ", messages: [{ n: 1, role: "agent", at_ms: null, parts: [{ text: "…rate 0 for ", hit: false }, { text: "free shipping", hit: true }] }] } as unknown as SessionHit;
+    expect(sessionRow(hit, "Untitled session", "/r/shop")).toEqual({ id: "session-/r/api-codex-s1", label: "Shipping rates", hint: "api · …rate 0 for free shipping" });
+    expect(sessionRow({ ...hit, title: "", messages: [] }, "Untitled session", "/r/api")).toEqual({ id: "session-/r/api-codex-s1", label: "Untitled session", hint: "" });
+  });
+
+  it("lists sessions after what fits by name", () => {
+    const session: Command = { id: "session-1", label: "Cart total", group: "Sessions", rank: SESSION_RANK, run: () => undefined };
+    const merged = mergeResults([cmd("Open cart settings")], [session], "cart");
+    expect(merged.map((c) => c.group)).toEqual(["Actions", "Sessions"]);
+  });
+
+  it("turns a pasted address into rows: the work tied to it, then starting from it", () => {
+    const link = { kind: "pull_request", url: "https://github.com/acme/shop/pull/12", key: "#12", source: null, repo: "acme/shop" };
+    const found = { link, features: [{ id: "FEAT-3", title: "Stack coupons" }], threads: [{ id: "pr:12", title: "Coupons" }], can_start: true } as unknown as LinkFound;
+    const rows = linkRows(found, " https://github.com/acme/shop/pull/12/files ", (name) => `Start from ${name}`);
+    expect(rows.map((r) => [r.label, r.tag, r.to])).toEqual([
+      ["FEAT-3 · Stack coupons", "linked", { name: "feature", id: "FEAT-3" }],
+      ["Coupons", "collected", { name: "thread", id: "pr:12" }],
+      ["Start from #12", "start", { name: "new", link: "https://github.com/acme/shop/pull/12/files" }],
+    ]);
+    expect(rows[2]?.hint).toBe("github.com/acme/shop/pull/12");
+    expect(linkRows({ ...found, features: [], threads: [], can_start: false }, "x", () => "")).toEqual([]);
   });
 
   it("opens a domain, and an endpoint inside its domain", () => {

@@ -216,6 +216,10 @@ impl PullRequests for Hosts {
         self.with(dir, |h| h.threads(dir, url))
     }
 
+    fn details(&self, dir: &Path, url: &str) -> PortResult<tl_core::links::PrDetails> {
+        self.with(dir, |h| h.details(dir, url))
+    }
+
     fn reply(&self, dir: &Path, url: &str, thread: Option<&str>, body: &str) -> PortResult<()> {
         self.with(dir, |h| h.reply(dir, url, thread, body))
     }

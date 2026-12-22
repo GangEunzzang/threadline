@@ -35,7 +35,7 @@ impl Args {
                 Some((n, v)) => (n.to_string(), Some(v.to_string())),
                 None => (name.to_string(), None),
             };
-            if VALUED.contains(&name.as_str()) {
+            if VALUED.contains(&name.as_str()) || SEARCH_VALUED.contains(&name.as_str()) {
                 let value = match inline {
                     Some(v) => v,
                     None => it.next().ok_or_else(|| format!("--{name} needs a value"))?,
@@ -64,6 +64,9 @@ impl Args {
 }
 
 const GLOBAL: [&str; 2] = ["json", "help"];
+
+/// Options of `threadline search` that take a value.
+const SEARCH_VALUED: [&str; 4] = ["role", "since", "cursor", "limit"];
 
 #[cfg(test)]
 mod tests {

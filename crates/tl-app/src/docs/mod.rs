@@ -307,7 +307,7 @@ impl App {
         let mut items: Vec<Item> = Vec::new();
         for f in self.list_features()? {
             let detail = if f.status_line.is_empty() { format!("{:?}", f.group).to_lowercase() } else { f.status_line.clone() };
-            items.push(Item { kind: HitKind::Feature, key: f.id.to_string(), title: format!("{} · {}", f.id, f.title), detail, also: Vec::new(), anchor: None });
+            items.push(Item { kind: HitKind::Feature, key: f.id.to_string(), title: format!("{} · {}", f.id, f.title), detail, also: tl_core::links::search_words(&f), anchor: None });
         }
         for a in &built.map.areas {
             for s in &a.screens {
