@@ -97,6 +97,7 @@ fn kit_with(agent: Arc<dyn AgentDriver>, at_once: u32, settings: impl FnOnce(&mu
         releases: Arc::new(MemoryReleases::default()),
         docs: Arc::new(MemoryDocs::default()),
         files: Arc::new(MemoryFiles::default()),
+        passages: Arc::new(tl_core::ports::NoPassages),
         terminals: Arc::new(FakeTerminals::default()),
         usage: Arc::new(tl_app::usage::UsageBook::new(Vec::new(), Arc::new(FixedClock::default()))),
     };

@@ -52,6 +52,7 @@ fn app_at(repo: &Path, agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompt
     let counter = published.clone();
     let clock: Arc<dyn tl_core::ports::Clock> = Arc::new(FixedClock::default());
     let ports = Ports {
+        passages: Arc::new(tl_core::ports::NoPassages),
         records: tl_core::ports::in_repo(),
         capture: Arc::new(tl_testkit::MemoryCapture::default()),
         store: Arc::new(SqliteEventStore::in_memory().expect("store")),

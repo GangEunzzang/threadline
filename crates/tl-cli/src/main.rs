@@ -202,6 +202,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["handoff", ..] => &["draft", "keep-running"],
         ["report", ..] => &["all", "plain", "mark"],
         ["docs", "check", ..] => &["strict"],
+        ["ask", ..] | ["docs", "ask", ..] => &["passages"],
         ["orchestration", ..] => &["peek"],
         _ => &[],
     };
@@ -359,6 +360,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             let brief: tl_core::context::Briefing = parse(v.clone())?;
             Ok(Out::new(v, tl_core::context::markdown(&brief).trim_end().to_string()))
         }
+        ["docs", "ask", words @ ..] => ask_docs(ctx, &words.join(" ")),
         ["docs", "check", rest @ ..] => {
             let repo = ctx.repo()?;
             let v = match rest.first() {
@@ -1004,8 +1006,33 @@ fn wait(ctx: &mut Ctx) -> Result<Out, Fail> {
     }
 }
 
+fn ask_docs(ctx: &mut Ctx, question: &str) -> Result<Out, Fail> {
+    if question.trim().is_empty() {
+        return Err(Fail::usage("Ask a question.").with_fix("threadline docs ask \"how are refunds limited?\""));
+    }
+    let repo = ctx.repo()?;
+    let v = ctx.call(Request::DocsAsk { repo, question: question.to_string(), passages_only: Some(ctx.args.flag("passages")) })?;
+    let mut view: tl_core::ask::AskView = parse(v)?;
+    let timeout = timeout_secs(ctx)?.or(Some(180));
+    let started = Instant::now();
+    while view.state == tl_core::ask::AskState::Answering {
+        if timed_out(timeout, started) {
+            let repo = ctx.repo()?;
+            view = parse(ctx.call(Request::DocsAskStop { repo, id: view.id.clone() })?)?;
+            return Ok(still_waiting(serde_json::to_value(&view).unwrap_or_default(), tl_core::ask::compact(&view).trim_end().to_string()));
+        }
+        std::thread::sleep(Duration::from_millis(400));
+        let repo = ctx.repo()?;
+        view = parse(ctx.call(Request::DocsAsked { repo, id: view.id.clone() })?)?;
+    }
+    let mut out = Out::new(serde_json::to_value(&view).unwrap_or_default(), tl_core::ask::compact(&view).trim_end().to_string());
+    out.code = u8::from(view.not_found || view.state == tl_core::ask::AskState::Failed);
+    Ok(out)
+}
+
+/// Inside a feature this asks its lead or the person; anywhere else it asks the docs.
 fn ask(ctx: &mut Ctx, question: &str) -> Result<Out, Fail> {
-    let id = place::feature(None).map_err(no_feature)?;
+    let Ok(id) = place::feature(None) else { return ask_docs(ctx, question) };
     let timeout_s = ctx.args.value("timeout").map(|t| t.parse::<u32>().map_err(|_| Fail::usage("--timeout takes seconds, like 600."))).transpose()?;
     let repo = ctx.repo()?;
     let v = ctx.call(Request::WorkerAsk { repo, id, question: question.to_string(), timeout_s })?;

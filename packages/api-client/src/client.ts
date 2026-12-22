@@ -35,6 +35,7 @@ import type { ImageReady } from "./generated/ImageReady";
 import type { BuildView } from "./generated/BuildView";
 import type { Timeline } from "./generated/Timeline";
 import type { DocHit } from "./generated/DocHit";
+import type { AskView } from "./generated/AskView";
 import type { DocsView } from "./generated/DocsView";
 import type { DomainHit } from "./generated/DomainHit";
 import type { DomainPage } from "./generated/DomainPage";
@@ -413,6 +414,10 @@ export type Results = {
   "docs.file": DocsView;
   "docs.gap": DocsView;
   "docs.regenerate": DocsView;
+  "docs.ask": AskView;
+  "docs.asked": AskView;
+  "docs.ask_stop": AskView;
+  "docs.ask_save": DocsView;
   "docs.wiki_draft": DocsView;
   "docs.pin": DocsView;
   "docs.check": DocCheckReport;

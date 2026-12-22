@@ -41,6 +41,7 @@ pub mod event;
 pub mod evidence;
 pub mod feature;
 pub mod handoff;
+pub mod ask;
 pub mod attempts;
 pub mod device;
 pub mod ids;

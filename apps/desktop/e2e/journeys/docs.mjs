@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { git } from "../lib/repo.mjs";
 import { richShop } from "../lib/rich.mjs";
@@ -520,6 +520,122 @@ export default {
       await t.tap(tab());
       await t.tap(t.page.getByRole("button", { name: /architecture$/ }));
       await t.see(t.page.getByRole("heading", { name: "Areas", exact: true }));
+    });
+  },
+
+  "Ask the docs": async (t) => {
+    const question = "How are orders listed by status?";
+    const ask = () => t.page.getByRole("toolbar", { name: "Docs health" }).getByRole("button", { name: "Ask" });
+    const box = () => t.page.getByLabel("Question");
+    const run = (args, env = {}) =>
+      new Promise((resolve) => {
+        execFile(BIN, args, { cwd: t.repo, env: { ...process.env, THREADLINE_SOCKET: t.client.sock, ...env }, timeout: 120_000 }, (err, stdout, stderr) => resolve({ out: stdout + stderr, code: err?.code ?? 0 }));
+      });
+    let doc;
+    let code;
+    await t.step("Orders API → Docs → Ask", async () => {
+      await t.open(t.fixture("api"), { name: "docs" });
+      await t.until(async () => {
+        const v = await t.rpc("docs.get", { repo: t.repo });
+        return !v.reading_code && v.wiki.length > 0;
+      }, { what: "the generated pages", timeout: 30_000 });
+      const found = await t.rpc("docs.ask", { repo: t.repo, question, passages_only: true });
+      doc = found.passages.find((p) => p.path === "docs/orders.md");
+      code = found.passages.find((p) => p.source === "code" && p.path.startsWith("app/orders/"));
+      if (!doc || !code || found.passages[0].source === "code") throw new Error(`the passages are off: ${JSON.stringify(found.passages.map((p) => [p.n, p.path, p.start]))}`);
+      await t.tap(ask());
+      await t.see(t.page.getByRole("heading", { name: "Ask the docs" }));
+    });
+    await t.step("An answer with its sources", async () => {
+      const reply = `Orders are listed with GET /orders, optionally by status [${doc.n}]. The service keeps the ones whose status matches [${code.n}].`;
+      t.scenario([{ mode: "plan", match: "Answer this question about the repository", text: reply, result: reply }]);
+      await box().fill(question);
+      await box().press("Enter");
+      const answer = t.page.getByRole("region", { name: "Answer" });
+      await t.see(answer.getByText(/Orders are listed with GET \/orders/), 30_000);
+      await t.see(t.page.getByRole("region", { name: "Sources" }).getByText(`docs/orders.md:${doc.start} · Orders`));
+      const prompt = t.calls("claude").map((c) => c.prompt ?? "").find((p) => p.includes("Answer this question about the repository")) ?? "";
+      if (!prompt.includes(`[${doc.n}] docs/orders.md`) || !prompt.includes("reply with exactly NOT_FOUND")) throw new Error("the agent didn't get the passages");
+    });
+    await t.step("A citation opens the code at its line, or the doc at its heading", async () => {
+      await t.tap(t.page.getByRole("button", { name: new RegExp(`^Source ${code.n}: `) }));
+      await t.see(t.page.getByRole("region", { name: `Source: ${code.path}` }));
+      await t.tap(t.page.getByRole("button", { name: "Close the code" }));
+      await t.tap(t.page.getByRole("button", { name: new RegExp(`^Source ${doc.n}: `) }));
+      await t.see(t.page.getByRole("heading", { name: "Orders", level: 1 }));
+      await t.see("Totals are decimals with two places.");
+    });
+    await t.step("Nothing found is said, not guessed", async () => {
+      await t.tap(ask());
+      await box().fill("zebra unicorn telescope?");
+      await box().press("Enter");
+      await t.see("Not found in the docs or code");
+      t.scenario([{ mode: "plan", match: "Answer this question about the repository", text: "It probably uses Stripe.", result: "It probably uses Stripe." }]);
+      await box().fill("Which payment provider handles orders?");
+      await box().press("Enter");
+      await t.see("Not found in the docs or code", 30_000);
+      if (await t.page.getByText("It probably uses Stripe.").count()) throw new Error("an answer with no source was shown");
+    });
+    await t.step("Save the answer as a how-to", async () => {
+      const reply = `Listed by status [${doc.n}].`;
+      const howTo = docsBlock([{ path: "docs/how-to/list-orders-by-status.md", reason: "From an answered question", content: "# How to list orders by status\n\n1. Call `GET /orders?status=paid`.\n" }]);
+      t.scenario([
+        { mode: "plan", match: "Answer this question about the repository", text: reply, result: reply },
+        { mode: "plan", match: "Turn this answered question into a how-to", text: howTo, result: howTo },
+      ]);
+      await box().fill(question);
+      await box().press("Enter");
+      await t.see(t.page.getByRole("region", { name: "Answer" }).getByText("Listed by status"), 30_000);
+      await t.tap(t.page.getByRole("button", { name: "Save as a how-to" }));
+      await t.see(t.page.getByRole("button", { name: /docs\/how-to\/list-orders-by-status\.md/ }).first(), 30_000);
+    });
+    await t.step("⌘K asks too", async () => {
+      await t.page.locator("body").click({ position: { x: 700, y: 10 } });
+      await t.page.keyboard.press("ControlOrMeta+k");
+      const palette = t.page.getByRole("dialog", { name: "Command palette" });
+      await palette.getByRole("combobox").fill(question);
+      await t.tap(palette.getByRole("option", { name: /^Ask the docs: / }));
+      await t.see(t.page.getByRole("region", { name: "Answer" }).getByText("Listed by status"), 30_000);
+    });
+    await t.step("threadline docs ask and the ask_docs tool", async () => {
+      const said = await run(["docs", "ask", question, "--repo", t.repo]);
+      if (said.code !== 0 || !said.out.includes("Listed by status") || !said.out.includes(`[${doc.n}] docs/orders.md:${doc.start} · Orders`)) throw new Error(`docs ask: ${said.code} ${said.out}`);
+      const plain = await run(["ask", "zebra unicorn telescope?", "--repo", t.repo], { THREADLINE_FEATURE: "" });
+      if (plain.code !== 1 || !plain.out.includes("Not found in the docs or code.")) throw new Error(`ask outside a feature: ${plain.code} ${plain.out}`);
+      const m = await mcp(t);
+      const reply = JSON.stringify(await m.tool("ask_docs", { question, passages_only: true }));
+      m.close();
+      if (!reply.includes("Closest passages") || !reply.includes("docs/orders.md")) throw new Error(`ask_docs: ${reply.slice(0, 400)}`);
+    });
+    await t.step("Without an agent the passages are the answer", async () => {
+      writeFileSync(join(t.fakeDir, "uninstalled"), "");
+      await t.restartDaemon();
+      await t.page.reload();
+      await box().fill(question);
+      await box().press("Enter");
+      await t.see("Set up an agent for a written answer", 30_000);
+      await t.see(t.page.getByRole("region", { name: "Closest passages" }).getByText(/docs\/orders\.md/).first());
+      await t.tap(t.page.getByRole("button", { name: "Set up an agent" }));
+      await t.see(t.page.getByRole("heading", { name: "Agents" }).first());
+      rmSync(join(t.fakeDir, "uninstalled"));
+    });
+    await t.step("A sparse app answers from its own docs", async () => {
+      await t.restartDaemon();
+      await t.open(t.fixture("pocket"), { name: "docs", view: "ask" });
+      const found = await t.rpc("docs.ask", { repo: t.repo, question: "Where are the missions?", passages_only: true });
+      if (!found.passages.length) throw new Error("nothing was found in the sparse app");
+      const n = found.passages[0].n;
+      t.scenario([{ mode: "plan", match: "Answer this question about the repository", text: `Missions live in their own screen [${n}].`, result: `Missions live in their own screen [${n}].` }]);
+      await box().fill("Where are the missions?");
+      await box().press("Enter");
+      await t.see(t.page.getByRole("region", { name: "Answer" }).getByText("Missions live in their own screen"), 30_000);
+    });
+    await t.step("Dark", async () => {
+      await t.theme("dark");
+      await t.see(t.page.getByRole("heading", { name: "Ask the docs" }));
+      await box().fill("Where are the missions?");
+      await box().press("Enter");
+      await t.see(t.page.getByRole("region", { name: "Answer" }).getByText("Missions live in their own screen"), 30_000);
     });
   },
 };

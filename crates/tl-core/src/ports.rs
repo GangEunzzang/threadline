@@ -907,6 +907,33 @@ pub trait DocFiles: Send + Sync {
     }
 }
 
+/// Full text of a repository's docs and code in passages, kept on this Mac for questions asked of them.
+pub trait PassageIndex: Send + Sync {
+    /// The commit the index was last brought up to for a repository, and the hash each file was read at.
+    fn state(&self, _repo: &str) -> (Option<String>, std::collections::HashMap<String, String>) {
+        Default::default()
+    }
+    /// Replaces a file's passages.
+    fn put(&self, _repo: &str, _path: &str, _hash: &str, _source: crate::ask::AskSource, _chunks: &[crate::ask::Chunk]) -> PortResult<()> {
+        Ok(())
+    }
+    fn forget(&self, _repo: &str, _paths: &[String]) -> PortResult<()> {
+        Ok(())
+    }
+    fn set_head(&self, _repo: &str, _head: &str) -> PortResult<()> {
+        Ok(())
+    }
+    /// Passages naming any of the terms, best fit first.
+    fn search(&self, _repo: &str, _terms: &[String], _limit: usize) -> PortResult<Vec<crate::ask::Candidate>> {
+        Ok(Vec::new())
+    }
+}
+
+/// An index that keeps nothing.
+pub struct NoPassages;
+
+impl PassageIndex for NoPassages {}
+
 /// Files in a working folder, as the Files tab and file mentions see them.
 pub trait WorkFiles: Send + Sync {
     fn is_folder(&self, path: &Path) -> bool;

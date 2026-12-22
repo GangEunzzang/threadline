@@ -59,6 +59,7 @@ fn parts(config: RepoConfig) -> Parts {
         redactor: Arc::new(tl_core::Redactor::default()),
         docs: docs.clone(),
         files: Arc::new(tl_testkit::MemoryFiles::default()),
+        passages: Arc::new(tl_core::ports::NoPassages),
         terminals: Arc::new(FakeTerminals::default()),
     };
     let app = App::new(Path::new("/repo"), ports, Arc::new(|_: &tl_core::Event| {})).expect("app");

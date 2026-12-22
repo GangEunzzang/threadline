@@ -137,6 +137,7 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `merge_pr` | Merge the open pull request (needs `confirm: true`) | — |
 | `get_context` | One briefing for an area, path, issue key or words: rules that apply, linked docs, recent changes, decisions, open work, failing checks | `threadline context <query>` |
 | `list_rules` | The agent rule files by layer, with their key rules and where they apply | `threadline rules` |
+| `ask_docs` | An answer to a question from the docs, reference, wiki, rules, decisions and code, with `[n]` sources (file and line); `passages_only` returns the ranked passages without an agent | `threadline docs ask "<question>" [--passages]` |
 | `docs_check` | Stale paragraphs pinned to code, broken links and anchors, references to code that is gone, style; `feature` limits it to one change | `threadline docs check [FEAT-n]` |
 | `guide` | This manual | `threadline guide` |
 

@@ -601,6 +601,17 @@ pub enum Request {
     DocsCheckFeature { repo: String, id: FeatureId },
     #[serde(rename = "docs.regenerate")]
     DocsRegenerate { repo: String },
+    /// Asks a question of the docs, rules, decisions and code: the passages found, and the agent's answer from them with citations.
+    /// `passages_only` skips the agent. The answer arrives later: read it with `docs.asked`.
+    #[serde(rename = "docs.ask")]
+    DocsAsk { repo: String, question: String, #[serde(default)] #[ts(optional)] passages_only: Option<bool> },
+    #[serde(rename = "docs.asked")]
+    DocsAsked { repo: String, id: String },
+    #[serde(rename = "docs.ask_stop")]
+    DocsAskStop { repo: String, id: String },
+    /// Drafts a how-to page from an answer; reviewed on the Docs screen.
+    #[serde(rename = "docs.ask_save")]
+    DocsAskSave { repo: String, id: String },
     /// Drafts the prose of one wiki page (the overview, the tour or an area) from the code it lists; reviewed before it is saved.
     #[serde(rename = "docs.wiki_draft")]
     DocsWikiDraft { repo: String, path: String },

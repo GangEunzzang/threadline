@@ -12,7 +12,9 @@ import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useSetupDialog } from "../../shared/setupDialog";
 import { useDoc, useDocActions, useDocCheck, useDocs, useDocSearch } from "./api";
 import { PinsRail, usePinMarks } from "./Pins";
+import { Ask } from "./Ask";
 import { ChangeReview } from "./ChangeReview";
+import { agentName } from "../../shared/agentName";
 import { DocInfo } from "./DocInfo";
 import { DocMarkdown, type DocContext } from "./DocMarkdown";
 import { DocsHealth } from "./DocsHealth";
@@ -26,7 +28,7 @@ const text: Dict<
   | "docs" | "search" | "searchLabel" | "clear" | "setup" | "reload" | "loadFailed" | "loadFailedTitle" | "pick" | "missing" | "accepted" | "open" | "dismissed" | "undo" | "otherChanges" | "change"
   | "startTitle" | "startHelp" | "startDraft" | "startSetup" | "health" | "total" | "totalOne" | "dupesOne" | "stale" | "unsorted" | "dupes" | "uncovered" | "metaHidden" | "metaShown" | "showAll"
   | "pinsStale" | "pinsStaleOne" | "generatedTag" | "generatedTagHelp" | "score" | "scoreLabel" | "part_coverage" | "part_freshness" | "part_links" | "part_duplicates" | "part_orphans" | "byPurpose"
-  | "wikiSaved" | "wikiTitle" | "wikiBody" | "wikiBodyTour" | "wikiDraft" | "wikiRedraft" | "wikiDrafting" | "byWiki" | "closePeek"
+  | "askDocs" | "wikiSaved" | "wikiTitle" | "wikiBody" | "wikiBodyTour" | "wikiDraft" | "wikiRedraft" | "wikiDrafting" | "byWiki" | "closePeek"
   | "modes" | "byType" | "bySite" | "byFolder" | "staleTitle" | "staleBody" | "staleBodyOne" | "staleBodyLater" | "draftUpdate" | "markReviewed" | "updating" | "stop" | "dupOf" | "openDup" | "inRules" | "andMore" | "sortAgent" | "sorting" | "starterReady" | "starterReadyBody" | "starterReadyBodyOne" | "starterDrafting" | "starterDraftingBody"
 > = {
   en: {
@@ -79,6 +81,7 @@ const text: Dict<
     bySite: "Site",
     byFolder: "Folders",
     byWiki: "Wiki",
+    askDocs: "Ask",
     wikiTitle: "Tables and diagrams only so far",
     wikiBody: "This page is written from the code and kept current. An agent can draft the text above it: what this part is for and how it works. You review the draft before it’s saved.",
     wikiBodyTour: "This reading path comes from how the areas depend on each other. An agent can draft a short welcome above it. You review the draft before it’s saved.",
@@ -156,6 +159,7 @@ const text: Dict<
     bySite: "사이트",
     byFolder: "폴더",
     byWiki: "위키",
+    askDocs: "묻기",
     wikiTitle: "아직 표와 그림만 있어요",
     wikiBody: "이 문서는 코드에서 만들고 계속 맞춰요. 에이전트가 그 위에 글을 쓸 수 있어요. 이 부분이 무엇을 하고 어떻게 동작하는지요. 저장하기 전에 확인해요.",
     wikiBodyTour: "이 읽는 순서는 영역끼리 기대는 관계에서 나와요. 에이전트가 그 위에 짧은 안내를 쓸 수 있어요. 저장하기 전에 확인해요.",
@@ -278,7 +282,7 @@ function StaleCard({ doc, drafting, busy, onUpdate, onReviewed, onStop }: { doc:
   );
 }
 
-export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }: { repo: RepoInfo; path?: string; anchor?: string; view?: "health" }) {
+export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q }: { repo: RepoInfo; path?: string; anchor?: string; view?: "health" | "ask"; q?: string }) {
   const t = useT(text);
   const kindLabel = useKindLabel();
   const purposeLabel = usePurposeLabel();
@@ -587,6 +591,10 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
             </button>
           )}
           <span className={styles.stripSpacer} />
+          <button className={styles.stripItem} aria-pressed={view === "ask"} onClick={() => go(view === "ask" ? { name: "docs", path: path ?? undefined } : { name: "docs", path: path ?? undefined, view: "ask" })}>
+            <Icon name="help" size={12} />
+            {t("askDocs")}
+          </button>
           {health && health.meta > 0 && (
             <button className={styles.stripItem} aria-pressed={showMeta} onClick={toggleMeta}>
               <Icon name="eyes" size={12} />
@@ -651,7 +659,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
               wiki={wiki}
               docs={visible}
               kindLabel={(k) => kindLabel(k)}
-              selected={showHealth ? null : path}
+              selected={showHealth || view === "ask" ? null : path}
               pending={pending}
               drafts={drafts}
               sources={docs.data?.sources ?? []}
@@ -669,7 +677,9 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
             />
           </aside>
           <div ref={paneRef} className={styles.main}>
-            {showHealth && score ? (
+            {view === "ask" ? (
+              <Ask repo={repo.path} question={q} agentName={agentName} onOpenDoc={(p, a) => (open(p), setAnchor(a))} onSetUp={() => go({ name: "agents" })} />
+            ) : showHealth && score ? (
               <>
                 {error && (
                   <div className={styles.healthNotice}>
