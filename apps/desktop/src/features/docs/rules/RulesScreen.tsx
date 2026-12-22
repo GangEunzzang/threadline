@@ -1,6 +1,7 @@
 import type { ConsentAsk, EnforceView, FeatureView, RepoInfo, RuleCheck, RuleFile, RuleFinding, RulePointer, RulesView } from "@threadline/api-client";
 import { Button, Icon, StateCard } from "@threadline/ui";
 import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
+import { useHookConsent } from "../../../entities/term-agent";
 import { useT } from "../../../shared/i18n";
 import { useMachine } from "../../../shared/machine";
 import { Notice } from "../../../shared/Notice";
@@ -9,7 +10,7 @@ import { ScreenHeader } from "../../../shared/ScreenHeader";
 import { ago } from "../../../shared/time";
 import { DocMarkdown, type DocContext } from "../DocMarkdown";
 import { docBody, withTitle } from "../model";
-import { suggestCheck, useContextHook, useEnforce, useEnforceActions, useRuleActions, useRuleText, useRules } from "./api";
+import { planContextHook, suggestCheck, useContextHook, useEnforce, useEnforceActions, useRuleActions, useRuleText, useRules } from "./api";
 import { CheckEditor, CorrectionCard, EnforcedPanel, type EnforceActions, type EnforceRule, type OpenEditor } from "./Enforce";
 import { checkFor, checksFor, draftFor, ordered } from "./enforceModel";
 import { enforceText } from "./enforceText";
@@ -324,8 +325,11 @@ function Outside({ view, actions }: { view: RulesView; actions: Actions }) {
 function ContextSetting({ repo, actions }: { repo: string; actions: Actions }) {
   const t = useT(text);
   const hook = useContextHook(repo);
+  const consent = useHookConsent();
   const on = hook.data?.on ?? false;
-  const error = actions.onStart.error;
+  const error = actions.onStart.error ?? consent.error;
+  const flip = () =>
+    on ? actions.onStart.mutate({ on: false }) : void consent.ask({ plan: () => planContextHook(repo), why: t("contextWhy"), run: (given) => actions.onStart.mutateAsync({ on: true, consent: given }) });
   return (
     <section className={styles.panel} aria-label={t("contextTitle")}>
       <header className={styles.panelHead}>
@@ -338,9 +342,10 @@ function ContextSetting({ repo, actions }: { repo: string; actions: Actions }) {
           </span>
           <span className={styles.switchHelp}>{t("contextHelp")}</span>
         </div>
-        <button role="switch" aria-checked={on} aria-labelledby="context-on-start" className={on ? styles.switchOn : styles.switch} disabled={!hook.data || actions.onStart.isPending || (!on && !hook.data.ready)} onClick={() => actions.onStart.mutate(!on)} />
+        <button role="switch" aria-checked={on} aria-labelledby="context-on-start" className={on ? styles.switchOn : styles.switch} disabled={!hook.data || actions.onStart.isPending || consent.busy || (!on && !hook.data.ready)} onClick={flip} />
       </div>
-      {error && <Notice onDismiss={() => actions.onStart.reset()}>{error.message}</Notice>}
+      {error && <Notice onDismiss={() => (actions.onStart.reset(), consent.reset())}>{error.message}</Notice>}
+      {consent.dialog}
       {hook.data && !hook.data.ready && <p className={styles.panelFoot}>{t("hookNoCli")}</p>}
       {on && hook.data && (
         <ul className={styles.hooks}>

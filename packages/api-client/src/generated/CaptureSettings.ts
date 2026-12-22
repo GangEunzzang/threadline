@@ -19,4 +19,8 @@ backfill_days: number,
 /**
  * Saved sessions that ended before this aren't read: set when what was collected is deleted, so it doesn't come back.
  */
-since_ms?: number, };
+since_ms?: number, 
+/**
+ * Project prefixes that count as issue keys (`ENG`, `PAY`). Empty means any prefix the pattern finds.
+ */
+issue_prefixes?: Array<string>, };

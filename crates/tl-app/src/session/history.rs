@@ -26,8 +26,12 @@ impl App {
                 let resumable = driver.can_resume();
                 driver.sessions(&self.inner.repo, query).into_iter().map(move |summary| (summary, resumable))
             })
-            .map(|(summary, resumable)| {
+            .map(|(mut summary, resumable)| {
                 let link = linked.get(&summary.id);
+                // A session Threadline started opens with the prompt it sent; the feature's title says what the chat is.
+                if let Some((_, title, true)) = link {
+                    summary.title = title.clone();
+                }
                 SessionRow { feature: link.map(|l| l.0.clone()), feature_title: link.map(|l| l.1.clone()), started_here: link.is_some_and(|l| l.2), resumable, summary }
             })
             .collect();

@@ -59,6 +59,7 @@ impl SessionSearch {
                 hit.thread = own.threads.get(&hit.id).cloned();
             }
         }
+        page.hits = tl_core::session_search::fold_feature_sessions(std::mem::take(&mut page.hits));
         Ok(page)
     }
 }

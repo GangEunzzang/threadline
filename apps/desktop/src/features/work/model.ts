@@ -1,7 +1,8 @@
-import type { FeatureView, Finished, RepoInfo, TermAgentStatus } from "@threadline/api-client";
+import type { FeatureView, Finished, RepoInfo, TermAgentStatus, WorkThread } from "@threadline/api-client";
 import { create } from "zustand";
 import { tr, type Dict } from "../../shared/i18n";
 import { needOf, type Need } from "../../entities/feature";
+import { isSettled, threadMatches } from "../../entities/outside/model";
 import { mostUrgent, ofFeature } from "../../entities/term-agent/model";
 import { agentName } from "../../shared/agentName";
 
@@ -62,11 +63,12 @@ export function rowsOf(repo: RepoInfo, features: FeatureView[], terminals?: Term
   });
 }
 
+/** `all` is every feature, shipped ones too, so no other filter can ever hold more than it does. */
 export function matches(row: WorkRow, filter: Filter): boolean {
   const done = isDone(row.f);
   switch (filter) {
     case "all":
-      return !done;
+      return true;
     case "needs":
       return row.need !== null;
     case "running":
@@ -76,6 +78,19 @@ export function matches(row: WorkRow, filter: Filter): boolean {
     case "done":
       return done;
   }
+}
+
+export const FILTERS: Filter[] = ["all", "needs", "running", "review", "done"];
+
+/** The number on each filter of All work: features and collected threads through the same two predicates the list uses. */
+export function filterCounts(rows: WorkRow[], threads: WorkThread[]): Record<Filter, number> {
+  const count = (f: Filter) => rows.filter((r) => matches(r, f)).length + threads.filter((t) => threadMatches(t, f)).length;
+  return { all: count("all"), needs: count("needs"), running: count("running"), review: count("review"), done: count("done") };
+}
+
+/** Work that hasn't landed: what the headline calls in progress. */
+export function inProgress(rows: WorkRow[], threads: WorkThread[]): number {
+  return rows.filter((r) => !isDone(r.f)).length + threads.filter((t) => !isSettled(t)).length;
 }
 
 const URGENCY: Record<Who, number> = { you: 0, running: 1, queued: 2, idle: 3, done: 4 };

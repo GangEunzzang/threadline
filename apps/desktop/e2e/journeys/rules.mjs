@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { correctionSessions, fakeHome, homeOf, rulesRepo } from "../lib/rules.mjs";
+import { collectWithHooks } from "../lib/outside.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const CLI = process.env.THREADLINE_CLI_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, "target"), "debug", "threadline");
@@ -172,7 +173,7 @@ export default {
   "Corrections become an enforced rule": async (t) => {
     await t.open(rulesRepo(t), { name: "features" });
     correctionSessions(homeOf(t.work, t.name), t.repo);
-    await t.rpc("capture.set", { repo: t.repo, settings: { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 } });
+    await collectWithHooks(t, { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 });
     await t.rpc("capture.collect", { repo: t.repo });
     await t.until(async () => {
       const v = await t.rpc("capture.get", { repo: t.repo });
