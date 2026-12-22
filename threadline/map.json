@@ -2732,6 +2732,19 @@
               "command": "node apps/desktop/e2e/run.mjs rules"
             },
             {
+              "name": "A rule file shows what it declares",
+              "steps": [
+                "Rules on a repository whose team file names a folder in a sentence, nests two definitions under a rule and has a line that is only a link; whose personal file names a database host; with a user-level CLAUDE.md",
+                "Read the Team, Personal and Global rows",
+                "Open the team file and press Enforce on its Korean rule; change the id and save",
+                "Enforce the rule about an empty file and try the same id",
+                "Dark mode"
+              ],
+              "pass_when": "The team file applies Everywhere, its key rules keep __init__.py and the nested find_* and get_* lines and leave the link line out, the host in the personal file is masked, Changed follows the last commit, the user-level file is marked as not loaded in Threadline runs, the editor fills in a romanized id and says how small a change is skipped, and a taken id is refused",
+              "watch_out": "Applies to comes only from front matter paths or globs, or the folder a nested file sits in. What a file mentions places it near that code for Map and context, but is not shown as its scope.",
+              "command": "node apps/desktop/e2e/run.mjs rules"
+            },
+            {
               "name": "Rules on a sparse repository",
               "steps": [
                 "Rules on the Expo app with only mobile/AGENTS.md and mobile/CLAUDE.md",
@@ -2886,6 +2899,18 @@
               ],
               "pass_when": "term.read has the echo, pwd is the feature folder, and the output shows in the pane",
               "watch_out": "Typing before the shell prompt shows the first letter twice (tty echo, not Threadline); read output with term.read",
+              "command": "node apps/desktop/e2e/run.mjs terminal"
+            },
+            {
+              "name": "Korean text fills its cells",
+              "steps": [
+                "Terminal on a feature, New terminal",
+                "echo a line of Korean, Chinese and Japanese letters",
+                "Measure the letters in the rows",
+                "Dark mode"
+              ],
+              "pass_when": "Every wide letter takes exactly two cells and at most 12% of them is empty; none is wider than its cells",
+              "watch_out": "A wide letter is two cells, 1.2em, wide. The system's Korean face is 0.865em, so it is drawn larger through an @font-face with size-adjust; a browser without size-adjust draws it at the old size.",
               "command": "node apps/desktop/e2e/run.mjs terminal"
             },
             {
@@ -3517,12 +3542,13 @@
               "name": "Brief an agent from the command line",
               "steps": [
                 "threadline context notification",
+                "Read its Rules, Structure and Docs sections on a repository with a personal file that names a database host",
                 "threadline context PAR-12, app/orders, and --budget 220",
                 "Build a feature that changes the outbox and fail its checks",
                 "Turn on collecting work outside Threadline, then threadline context PAR-12",
                 "get_context over MCP"
               ],
-              "pass_when": "The briefing lists the area's skill before the general rules, the linked doc with its summary, the commit, the open feature and its failing check; the issue key finds its commit; the collected thread for the issue key is listed under Work threads; the budget is kept and the text is the same twice; MCP answers the same briefing",
+              "pass_when": "The briefing lists the area's skill before the general rules, the linked doc with its summary, the commit, the open feature and its failing check; the team's files come before the personal one and the host in it is left out; Structure lists the area's sub-folders, who imports it and where its tests are; a doc the team file points to is listed with who points; the issue key finds its commit; the collected thread for the issue key is listed under Work threads; the budget is kept and the text is the same twice; MCP answers the same briefing",
               "watch_out": "Folders outside the repository nobody allowed never reach a briefing.",
               "command": "node apps/desktop/e2e/run.mjs context"
             },
@@ -4225,10 +4251,11 @@
                 "Open the ledger FastAPI fixture",
                 "threadline domains",
                 "threadline domains show invoices --method post",
+                "threadline domains show payment_methods, then paymnt and methods",
                 "threadline endpoint POST <path>",
                 "MCP list_domains, get_domain, find_endpoint"
               ],
-              "pass_when": "The commands list 8 domains with 24 endpoints, page and filter one domain's endpoints with handler file and line, and find an endpoint by its path whatever its parameters are called; the MCP tools return the same.",
+              "pass_when": "The commands list 8 domains with 24 endpoints, page and filter one domain's endpoints with handler file and line, and find an endpoint by its path whatever its parameters are called; a domain is found by its folder name with underscores, and a name that matches none lists the close ids; the MCP tools return the same.",
               "watch_out": "Right after a repository is opened the code is still being read; the commands say so and work a moment later.",
               "command": "node apps/desktop/e2e/run.mjs cli"
             }

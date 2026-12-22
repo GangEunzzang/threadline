@@ -106,12 +106,15 @@ impl App {
         let map = ports.maps.read(root).ok().flatten().unwrap_or_default();
         let local = self.rules_local();
         let mut built = rules::build(rules::Inputs { world: &Disk(ports.docs.as_ref()), roots: &roots, candidates: &candidates, local: &local, files: &files, map: &map });
-        if let Ok(docs) = self.doc_entries() {
-            for f in built.files.iter_mut().filter(|f| f.place == RulePlace::Repo) {
-                match docs.iter().find(|d| d.path == f.path) {
-                    Some(d) => f.changed_ms = d.changed_ms.or(f.changed_ms),
-                    None => f.in_docs = false,
-                }
+        let in_repo: Vec<String> = built.files.iter().filter(|f| f.place == RulePlace::Repo).map(|f| f.path.clone()).collect();
+        let committed = ports.docs.committed_ms(root, &in_repo);
+        let docs = self.doc_entries().ok();
+        for f in built.files.iter_mut().filter(|f| f.place == RulePlace::Repo) {
+            if let Some(at) = committed.get(&f.path) {
+                f.changed_ms = Some(*at);
+            }
+            if docs.as_ref().is_some_and(|docs| !docs.iter().any(|d| d.path == f.path)) {
+                f.in_docs = false;
             }
         }
         let built = Arc::new(built);
@@ -386,7 +389,11 @@ impl App {
         let (open, failing) = self.open_and_failing();
         let threads: Vec<BriefItem> = self.work_threads().into_iter().map(thread_item).collect();
         let decisions = self.decision_items();
-        Ok(context::brief(query, budget.unwrap_or(context::DEFAULT_BUDGET), &context::Sources { rules: &built.files, areas: &built.areas, map: &map, files: &files, docs: &docs, history: &history, threads: &threads, decisions: &decisions, open: &open, failing: &failing }))
+        let mut sources = context::Sources { rules: &built.files, areas: &built.areas, map: &map, files: &files, importers: &[], docs: &docs, history: &history, threads: &threads, decisions: &decisions, open: &open, failing: &failing };
+        let target = context::resolve(query, &sources);
+        let importers = if matches!(target.kind, context::TargetKind::Area | context::TargetKind::Path) { ports.docs.files_naming(self.repo(), &files, &context::import_needles(&target.paths)) } else { Vec::new() };
+        sources.importers = &importers;
+        Ok(context::brief(query, budget.unwrap_or(context::DEFAULT_BUDGET), &sources))
     }
 
     /// The few lines a session-start hook gives an agent.

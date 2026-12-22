@@ -404,13 +404,17 @@ impl App {
 
     fn found_domain(&self, id: &str) -> AppResult<(Arc<Assembled>, String, Domain)> {
         let found = self.assembled().ok_or_else(|| AppError::Rejected(t!("The code hasn't been read yet.", "아직 코드를 읽지 않았어요.")))?;
-        let (area, domain) = found.map.find(id).map(|(a, d)| (a.name.clone(), d.clone())).ok_or_else(|| AppError::Rejected(t!("There is no domain {id}.", "{id} 도메인이 없어요.")))?;
+        let (area, domain) = found.map.resolve(id).map(|(a, d)| (a.name.clone(), d.clone())).ok_or_else(|| {
+            let near = found.map.closest(id, 3).join(", ");
+            AppError::Rejected(if near.is_empty() { t!("There is no domain {id}.", "{id} 도메인이 없어요.") } else { t!("There is no domain {id}. Close ones: {near}.", "{id} 도메인이 없어요. 비슷한 것: {near}.") })
+        })?;
         Ok((found, area, domain))
     }
 
     /// One domain with a page of its endpoints. `query` filters by path, handler or file; `method` by HTTP method.
     pub fn domain_page(&self, id: &str, query: &str, method: Option<&str>, offset: u32) -> AppResult<DomainPage> {
         let (found, area, domain) = self.found_domain(id)?;
+        let id = domain.id.as_str();
         let empty = DomainDetail::default();
         let detail = found.detail(id).unwrap_or(&empty);
         let docs = self.prose_docs();

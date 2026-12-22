@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blank, detail, draftFor, levels, linkOf, list, ordered } from "./enforceModel";
+import { blank, detail, draftFor, idOf, levels, linkOf, list, ordered } from "./enforceModel";
 import type { CorrectionCluster } from "@threadline/api-client";
 
 const group = (id: string, count: number, rule: boolean): CorrectionCluster => ({ id, label: id, count, sessions: 1, quotes: [], weeks: [], rule: rule ? { file: "AGENTS.md", line: 1, text: id } : null, proposal: null, named: false });
@@ -19,6 +19,8 @@ describe("enforce model", () => {
     expect(detail({ kind: "diff_pattern", pattern: "style=\\{\\{", paths: ["**/*.tsx"] })).toBe("style=\\{\\{ · **/*.tsx");
     expect(detail({ kind: "touch_together", when: ["docs/**"], require: ["tests/test_docs.py"], new_only: true })).toBe("docs/** → tests/test_docs.py");
     expect(detail(blank("comment_density"))).toBe("≤ 20%");
+    expect(detail(blank("comment_density"), "8+ lines")).toBe("≤ 20% · 8+ lines");
+    expect(idOf("  One line_comments ")).toBe("one-line-comments");
     expect(detail(blank("protect_branch"))).toBe("main, master");
   });
 

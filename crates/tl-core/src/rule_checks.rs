@@ -12,7 +12,7 @@ pub const OVERRIDE_ENV: &str = "THREADLINE_OVERRIDE";
 /// Variables agent CLIs set in the commands they run.
 pub const AGENT_ENV: &[&str] = &["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_THREAD_ID", "GEMINI_CLI", "CURSOR_AGENT", "THREADLINE_FEATURE"];
 /// Fewer added lines than this never trip a comment-density check.
-const DENSITY_MIN: usize = 8;
+pub const DENSITY_MIN: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -286,10 +286,40 @@ pub fn validate(c: &RuleCheck) -> Result<(), String> {
     }
 }
 
-/// An id for a new check: words of its rule, then a number when that is taken.
-pub fn new_id(rule: &str, taken: &[String]) -> String {
-    let words: Vec<String> = rule.to_lowercase().split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| w.len() > 1).take(5).map(String::from).collect();
-    let base = if words.is_empty() { "check".to_string() } else { words.join("-") };
+const ID_WORDS: usize = 5;
+const ID_LEN: usize = 48;
+
+fn kind_id(check: &CheckKind) -> &'static str {
+    match check {
+        CheckKind::DiffPattern { .. } => "added-lines",
+        CheckKind::MessagePattern { .. } => "commit-message",
+        CheckKind::ProtectBranch { .. } => "protected-branch",
+        CheckKind::TouchTogether { .. } => "changed-together",
+        CheckKind::CommentDensity { .. } => "comment-share",
+        CheckKind::Command { .. } => "command",
+    }
+}
+
+/// Text as a check id: lowercase ASCII words joined by hyphens, Korean romanized. Empty when nothing of it can be written that way.
+pub fn id_from(text: &str) -> String {
+    let roman = crate::commit::romanize(&text.to_lowercase());
+    let mut id = String::new();
+    for w in roman.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| w.len() > 1).take(ID_WORDS) {
+        if !id.is_empty() && id.len() + 1 + w.len() > ID_LEN {
+            break;
+        }
+        if !id.is_empty() {
+            id.push('-');
+        }
+        id.push_str(&w[..w.len().min(ID_LEN)]);
+    }
+    id
+}
+
+/// An id for a new check: words of its rule, else what kind of check it is; then a number when that is taken.
+pub fn new_id(rule: &str, check: &CheckKind, taken: &[String]) -> String {
+    let words = id_from(rule);
+    let base = if words.is_empty() { kind_id(check).to_string() } else { words };
     let mut id = base.clone();
     let mut n = 2;
     while taken.contains(&id) {
@@ -297,6 +327,14 @@ pub fn new_id(rule: &str, taken: &[String]) -> String {
         n += 1;
     }
     id
+}
+
+/// The first word of a sentence that reads as a file name or glob: `__init__.py`, `*.sql`, `app/**/models.py`.
+fn file_name_in(rule: &str) -> Option<&str> {
+    rule.split_whitespace().map(|w| w.trim_matches(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '*')))).find(|w| {
+        let Some((stem, ext)) = w.rsplit_once('.') else { return false };
+        !stem.is_empty() && (1..=5).contains(&ext.len()) && ext.chars().all(|c| c.is_ascii_alphanumeric()) && w.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '/' | '*'))
+    })
 }
 
 /// A check that would enforce a rule, guessed from its words.
@@ -311,6 +349,13 @@ pub fn suggest(rule: &str) -> Option<CheckKind> {
     }
     if lower.contains("style={{") {
         return Some(CheckKind::DiffPattern { pattern: r"style=\{\{".into(), paths: vec!["**/*.tsx".into(), "**/*.jsx".into()] });
+    }
+    let empty = ["empty", "blank", "빈 파일", "비워", "비어"].iter().any(|w| lower.contains(w));
+    if empty
+        && let Some(name) = rule.split('`').nth(1).map(str::trim).filter(|s| !s.is_empty() && !s.contains(char::is_whitespace) && s.contains('.')).or_else(|| file_name_in(rule))
+    {
+        let glob = if name.contains('/') || name.contains('*') { name.to_string() } else { format!("**/{name}") };
+        return Some(CheckKind::DiffPattern { pattern: r"\S".into(), paths: vec![glob] });
     }
     if lower.contains("comment") || lower.contains("주석") {
         return Some(CheckKind::CommentDensity { max_percent: 20, paths: Vec::new() });
@@ -464,6 +509,9 @@ pub struct EnforceView {
     pub naming: Vec<String>,
     /// This copy of Threadline has a command-line tool for the hooks to call.
     pub ready: bool,
+    /// A change that adds fewer lines of code than this is never measured by a comment-share check.
+    #[serde(default)]
+    pub density_min: u32,
 }
 
 const DAY_MS: i64 = 86_400_000;
@@ -621,9 +669,17 @@ mod tests {
 
     #[test]
     fn ids_come_from_the_rule() {
-        assert_eq!(new_id("No AI signature in commit messages", &[]), "no-ai-signature-in-commit");
-        assert_eq!(new_id("No AI signature in commit messages", &["no-ai-signature-in-commit".into()]), "no-ai-signature-in-commit-2");
-        assert_eq!(new_id("주석 최소화", &[]), "check");
+        let density = CheckKind::CommentDensity { max_percent: 10, paths: Vec::new() };
+        assert_eq!(new_id("No AI signature in commit messages", &density, &[]), "no-ai-signature-in-commit");
+        assert_eq!(new_id("No AI signature in commit messages", &density, &["no-ai-signature-in-commit".into()]), "no-ai-signature-in-commit-2");
+        assert_eq!(new_id("주석 최소화", &density, &[]), "juseok-choesohwa", "a Korean rule gets a readable id, not `check`");
+        assert_eq!(new_id("コメントは最小限", &density, &[]), "comment-share", "what can't be romanized is named by its kind");
+        assert_eq!(new_id("コメントは最小限", &density, &["comment-share".into()]), "comment-share-2");
+        assert_eq!(id_from("  My Check_Name!! "), "my-check-name");
+        assert_eq!(suggest("`__init__.py` stays an empty file"), Some(CheckKind::DiffPattern { pattern: r"\S".into(), paths: vec!["**/__init__.py".into()] }));
+        assert_eq!(suggest("__init__.py stays an empty file"), Some(CheckKind::DiffPattern { pattern: r"\S".into(), paths: vec!["**/__init__.py".into()] }));
+        assert_eq!(suggest("Keep the list empty."), None);
+        assert_eq!(suggest("`__init__.py`는 빈 파일로 유지"), Some(CheckKind::DiffPattern { pattern: r"\S".into(), paths: vec!["**/__init__.py".into()] }));
     }
 
     #[test]

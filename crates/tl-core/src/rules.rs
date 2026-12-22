@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 pub const MAX_HOPS: u8 = 3;
 const MAX_FILES: usize = 400;
 const MAX_LINKS: usize = 80;
-const MAX_RULES: usize = 6;
+const MAX_RULES: usize = 12;
 const LINE: usize = 120;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -98,10 +98,13 @@ pub struct RuleFile {
     pub hops: u8,
     #[cfg_attr(feature = "ts", ts(type = "number | null"))]
     pub changed_ms: Option<i64>,
-    /// Paths and globs it names; empty means everywhere.
+    /// Its declared scope: front matter paths or globs, or the folder it sits in. Empty means everywhere.
     pub applies: Vec<String>,
-    /// `applies` came from the file's own scope (front matter globs or the folder it sits in), not from mentions.
+    /// `applies` is not empty.
     pub scoped: bool,
+    /// Code paths the text names. They place the file near that code; they are not its scope.
+    #[serde(default)]
+    pub mentions: Vec<String>,
     pub areas: Vec<String>,
     pub agent: String,
     /// Listed on the Docs screen too.
@@ -576,6 +579,19 @@ const VERBS: &[&str] = &[
     "open", "close", "import", "export", "handle", "log", "raise", "throw", "format", "lint", "document", "record", "prefix", "suffix", "set", "leave", "treat", "push", "merge", "branch", "rebase", "fix", "report", "say", "explain", "show", "pass", "store", "save", "load", "validate", "reuse", "only",
 ];
 
+/// Whether `lower` has the keyword: ASCII words on word boundaries (`use` is not in "warehouse"), Korean endings anywhere.
+fn says(lower: &str, word: &str) -> bool {
+    let w = word.trim();
+    if !w.is_ascii() {
+        return lower.contains(w);
+    }
+    lower.match_indices(w).any(|(at, _)| {
+        let before = lower[..at].chars().next_back();
+        let after = lower[at + w.len()..].chars().next();
+        !before.is_some_and(|c| c.is_alphanumeric()) && !after.is_some_and(|c| c.is_alphanumeric())
+    })
+}
+
 /// One instruction a rule file gives, as a list item reads.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Statement {
@@ -631,25 +647,6 @@ fn words(text: &str) -> Vec<String> {
     out
 }
 
-/// A list item as it reads, with what is inside code spans kept as written (`__init__.py` is not bold).
-fn read_line(item: &str) -> String {
-    let mut spans: Vec<&str> = Vec::new();
-    let mut masked = String::new();
-    for (i, part) in item.split('`').enumerate() {
-        if i % 2 == 1 {
-            masked.push_str(&format!("\u{1}{}\u{1}", spans.len()));
-            spans.push(part);
-        } else {
-            masked.push_str(part);
-        }
-    }
-    let mut out = plain(&masked);
-    for (i, span) in spans.iter().enumerate() {
-        out = out.replace(&format!("\u{1}{i}\u{1}"), span);
-    }
-    out
-}
-
 /// Each instruction a rule file gives, with its line.
 pub fn rule_lines(text: &str) -> Vec<(u32, String)> {
     statements(text).into_iter().map(|s| (s.line, s.text)).collect()
@@ -661,20 +658,37 @@ pub fn statements(text: &str) -> Vec<Statement> {
     let offset = text.lines().count().saturating_sub(body.lines().count()) as u32;
     let mut out = Vec::new();
     let mut fence = false;
+    // The last instruction kept, as (indent, score, negative): a named definition nested under it is part of that rule.
+    let mut above: Option<(usize, u8, bool)> = None;
     for (i, line) in body.lines().enumerate() {
         let t = line.trim();
         if t.starts_with("```") || t.starts_with("~~~") {
             fence = !fence;
             continue;
         }
-        let Some(item) = list_marker(line).filter(|_| !fence) else { continue };
-        let read = read_line(item);
+        let indent = line.len() - line.trim_start().len();
+        let Some(item) = list_marker(line).filter(|_| !fence) else {
+            if !t.is_empty() && indent == 0 {
+                above = None;
+            }
+            continue;
+        };
+        let read = plain(item);
         let lower = read.to_lowercase();
         if read.chars().filter(|c| c.is_alphabetic()).count() < 6 {
             continue;
         }
-        let negative = NEGATIVE.iter().any(|w| lower.contains(w));
-        let strong = negative || POSITIVE.iter().any(|w| lower.contains(w)) || lower.contains("절대") || lower.contains("최소");
+        if let Some((at, score, negative)) = above
+            && indent > at
+        {
+            let named = item.trim_start().strip_prefix('`').and_then(|r| r.split_once('`')).is_some_and(|(name, rest)| !name.trim().is_empty() && rest.trim_start().starts_with([':', '-', '—', '–', '=', '→']));
+            if named {
+                out.push(Statement { line: offset + i as u32 + 1, text: shorten(&read), score, negative, words: words(&read) });
+            }
+            continue;
+        }
+        let negative = NEGATIVE.iter().any(|w| says(&lower, w));
+        let strong = negative || POSITIVE.iter().any(|w| says(&lower, w)) || lower.contains("절대") || lower.contains("최소");
         let first = lower.split(|c: char| !c.is_alphanumeric() && c != '\'').find(|w| !w.is_empty()).unwrap_or("");
         let imperative = VERBS.contains(&first) || lower.trim_end_matches(['.', ')']).ends_with('다') || lower.ends_with("것") || lower.ends_with("할 것.");
         let lead = item.trim_start().starts_with("**");
@@ -688,11 +702,61 @@ pub fn statements(text: &str) -> Vec<Statement> {
         };
         let score = u8::from(strong) * 2 + u8::from(imperative) + u8::from(lead) + u8::from(item.contains("**") && (strong || imperative));
         if score == 0 || pointer_only {
+            if above.is_some_and(|(at, _, _)| indent <= at) {
+                above = None;
+            }
             continue;
         }
+        above = Some((indent, score, negative));
         out.push(Statement { line: offset + i as u32 + 1, text: shorten(&read), score, negative, words: words(&read) });
     }
     out
+}
+
+const SECRET_KEYS: &str = r"(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|비밀번호|암호)\b(\s*[:=]\s*)(\S+)";
+const DB_URL: &str = r"(?i)\b(?:jdbc:)?(?:mysql|mariadb|postgres|postgresql|mongodb(?:\+srv)?|redis|rediss|mssql|sqlserver|amqp|amqps|oracle|sqlite|ssh|sftp|ftp)://[^\s`'\x22)>\]]+";
+const URL_LOGIN: &str = r"(?i)\b[a-z][a-z0-9+.-]*://[^\s/@:]+:[^\s/@]+@[^\s`'\x22)>\]]+";
+const IPV4: &str = r"\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{2,5})?\b";
+const HOST: &str = r"(?i)\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:amazonaws\.com|rds\.[a-z0-9-]+\.[a-z]+|internal|local|lan|corp|database\.windows\.net|cloudapp\.azure\.com|supabase\.co|example)(?::\d{2,5})?\b";
+const HOST_WORDS: &str = r"(?i)\b(host|hostname|server|database|db|endpoint|port|rds|bastion|ssh|tunnel|dsn|호스트|접속|서버|포트)\b";
+const NAMED_HOST: &str = r"(?i)\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.){2,}[a-z]{2,}(?::\d{2,5})?\b";
+const FILE_ENDINGS: &[&str] = &["md", "mdx", "py", "ts", "tsx", "js", "jsx", "json", "yml", "yaml", "toml", "rs", "go", "java", "kt", "rb", "sh", "sql", "txt", "html", "css", "lock", "xml", "ini", "cfg", "env", "pem"];
+pub const MASK: &str = "•••";
+
+fn pattern(cell: &'static std::sync::OnceLock<regex::Regex>, source: &str) -> &'static regex::Regex {
+    cell.get_or_init(|| regex::Regex::new(source).expect("a fixed pattern"))
+}
+
+/// A line with what looks like connection details masked: database addresses, logins in URLs, IP addresses, internal host names and values of password-like keys.
+pub fn redact(text: &str) -> String {
+    use std::sync::OnceLock;
+    static KEYS: OnceLock<regex::Regex> = OnceLock::new();
+    static DB: OnceLock<regex::Regex> = OnceLock::new();
+    static LOGIN: OnceLock<regex::Regex> = OnceLock::new();
+    static IP: OnceLock<regex::Regex> = OnceLock::new();
+    static KNOWN: OnceLock<regex::Regex> = OnceLock::new();
+    static WORDS: OnceLock<regex::Regex> = OnceLock::new();
+    static NAMED: OnceLock<regex::Regex> = OnceLock::new();
+    let mut out = pattern(&DB, DB_URL).replace_all(text, MASK).into_owned();
+    out = pattern(&LOGIN, URL_LOGIN).replace_all(&out, MASK).into_owned();
+    out = pattern(&KEYS, SECRET_KEYS).replace_all(&out, |c: &regex::Captures| format!("{}{}{MASK}", &c[1], &c[2])).into_owned();
+    out = pattern(&IP, IPV4).replace_all(&out, MASK).into_owned();
+    out = pattern(&KNOWN, HOST).replace_all(&out, MASK).into_owned();
+    if pattern(&WORDS, HOST_WORDS).is_match(&out) {
+        out = pattern(&NAMED, NAMED_HOST)
+            .replace_all(&out, |c: &regex::Captures| {
+                let host = &c[0];
+                let end = host.rsplit('.').next().unwrap_or("").split(':').next().unwrap_or("").to_ascii_lowercase();
+                if FILE_ENDINGS.contains(&end.as_str()) { host.to_string() } else { MASK.to_string() }
+            })
+            .into_owned();
+    }
+    out
+}
+
+/// The line names a host, a login or a secret value.
+pub fn sensitive(text: &str) -> bool {
+    redact(text) != text
 }
 
 /// A rule file's key rules: its strongest instructions in the order written, then headings when there are few.
@@ -1021,7 +1085,9 @@ pub fn build(inputs: Inputs) -> Built {
             }
         }
         let scoped = !applies.is_empty();
+        let mut mentions: Vec<String> = Vec::new();
         if !scoped {
+            let applies = &mut mentions;
             let m = crate::doc_index::mentions(rel.unwrap_or("x.md"), &read.text);
             let doc = rel.unwrap_or("x.md");
             for (found, is_file) in m.paths.iter().filter_map(|p| index.resolve(doc, p)).filter(|(found, _)| found != doc) {
@@ -1041,7 +1107,7 @@ pub fn build(inputs: Inputs) -> Built {
         let mut in_areas: Vec<String> = Vec::new();
         for a in &all_areas {
             let k = key(&a.name);
-            let by_path = applies.iter().any(|s| a.paths.iter().any(|p| covers(s, p)));
+            let by_path = applies.iter().chain(&mentions).any(|s| a.paths.iter().any(|p| covers(s, p)));
             let by_name = k.len() >= 3 && segments.contains(&k);
             if (by_path || by_name) && !in_areas.contains(&a.name) && in_areas.len() < 12 {
                 in_areas.push(a.name.clone());
@@ -1065,6 +1131,7 @@ pub fn build(inputs: Inputs) -> Built {
         {
             summary = text.clone();
         }
+        let summary = redact(&summary);
         if v.kind == RuleKind::Instructions {
             stated.push((shown.clone(), v.layer, statements(&read.text)));
         }
@@ -1075,13 +1142,14 @@ pub fn build(inputs: Inputs) -> Built {
             kind: v.kind,
             title,
             summary,
-            rules: key_rules(&read.text),
+            rules: key_rules(&read.text).iter().map(|r| redact(r)).collect(),
             links,
             linked_from: v.from.clone().into_iter().collect(),
             hops: v.hops,
             changed_ms: read.changed_ms,
             applies,
             scoped,
+            mentions,
             areas: in_areas,
             agent: v.agent.to_string(),
             in_docs: rel.is_some_and(|r| crate::docs::is_markdown(r) && (is_team_rule(r) || !r.split('/').any(|p| p.starts_with('.')))),
@@ -1177,7 +1245,7 @@ pub fn rules_for(files: &[RuleFile], paths: &[String], area: Option<&str>) -> Ve
         }
         let fit = if f.scoped && f.applies.iter().any(touches) {
             Fit::Scope
-        } else if !f.scoped && f.applies.iter().any(touches) {
+        } else if f.mentions.iter().any(touches) {
             Fit::Path
         } else if area.is_some_and(|a| f.areas.iter().any(|x| key(x) == key(a))) {
             Fit::Area
@@ -1422,7 +1490,8 @@ mod tests {
         ]);
         let b = run(&w, &RulesLocal::default());
         assert_eq!(b.areas.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), vec!["billing", "notification"]);
-        assert_eq!(file(&b, "AGENTS.md").applies, vec!["docs/", "tests/docs_layout_test.py"]);
+        assert_eq!(file(&b, "AGENTS.md").mentions, vec!["docs/", "tests/docs_layout_test.py"]);
+        assert!(file(&b, "AGENTS.md").applies.is_empty() && !file(&b, "AGENTS.md").scoped, "what a file mentions is not its scope");
         assert_eq!((file(&b, "mobile/CLAUDE.md").applies.clone(), file(&b, "mobile/CLAUDE.md").scoped), (vec!["mobile/".to_string()], true));
         assert_eq!(file(&b, ".cursor/rules/api.mdc").applies, vec!["app/billing/**", "api/**/*.py"]);
         assert_eq!(file(&b, ".cursor/rules/api.mdc").areas, vec!["billing"]);
@@ -1434,5 +1503,31 @@ mod tests {
         assert_eq!(here(&["docs/new.md"], None), vec![("AGENTS.md".to_string(), Fit::Path)]);
         assert_eq!(here(&["mobile/src/x.tsx"], None)[0], ("mobile/CLAUDE.md".to_string(), Fit::Scope));
         assert!(covers("api/**/*.py", "api/v1/users.py") && covers("app/billing/**", "app/billing") && !covers("api/**/*.py", "api/v1/users.ts") && covers("docs/", "docs/a.md"));
+    }
+
+    #[test]
+    fn key_rules_keep_code_spans_nested_definitions_and_skip_link_lines() {
+        let text = "# Guide\n\n1. **`__init__.py` stays an empty file** - use explicit imports\n2. **Name lookups by what they return**\n   - `find_*`: returns None when nothing matches\n   - `get_*`: raises when nothing matches\n\n## More\n\n- **Warehouse sync**: [`docs/warehouse-sync.md`](../docs/warehouse-sync.md)\n  - copied twice a day\n- Never commit to main\n";
+        let rules = key_rules(text);
+        assert!(rules.iter().any(|r| r.starts_with("__init__.py stays an empty file")), "{rules:?}");
+        assert!(rules.contains(&"find_*: returns None when nothing matches".to_string()), "{rules:?}");
+        assert!(rules.contains(&"get_*: raises when nothing matches".to_string()), "{rules:?}");
+        assert!(!rules.iter().any(|r| r.contains("Warehouse") || r.contains("twice a day")), "{rules:?}");
+        assert!(rules.contains(&"Never commit to main".to_string()));
+        assert_eq!(crate::doc_index::summary("The file `__init__.py` stays empty so that imports are always explicit in this codebase."), "The file __init__.py stays empty so that imports are always explicit in this codebase.");
+        assert!(says("never use it", "use ") && !says("warehouse sync", "use "));
+    }
+
+    #[test]
+    fn connection_details_are_masked_and_ordinary_text_is_not() {
+        assert_eq!(redact("Connect to db.internal.example:3306 as report_user"), format!("Connect to {MASK} as report_user"));
+        assert_eq!(redact("DB host: reports.acme-data.com, port 5432"), format!("DB host: {MASK}, port 5432"));
+        assert_eq!(redact("mysql://report:pw@10.0.0.4/main"), MASK);
+        assert_eq!(redact("password: hunter2"), format!("password: {MASK}"));
+        assert_eq!(redact("Bastion is 10.20.30.40:22"), format!("Bastion is {MASK}"));
+        for plain in ["Docs live in docs/architecture.md", "See https://example.org/guide for the style", "Use app.orders.service for lookups", "The server reads config.settings.json on start", "Keep version 1.2.3 pinned"] {
+            assert_eq!(redact(plain), plain);
+            assert!(!sensitive(plain));
+        }
     }
 }

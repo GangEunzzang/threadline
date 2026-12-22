@@ -136,7 +136,7 @@ impl App {
         let private = self.record_private();
         let config = if private { ports.records.path(self.repo(), CONFIG).to_string_lossy().into_owned() } else { CONFIG.to_string() };
         let naming = self.inner.enforce.lock().map(|s| s.naming.clone()).unwrap_or_default();
-        Ok(EnforceView { checks: rows, hooks: ports.vcs.rule_hooks(self.repo()), corrections, config, private, error, naming, ready: false })
+        Ok(EnforceView { checks: rows, hooks: ports.vcs.rule_hooks(self.repo()), corrections, config, private, error, naming, ready: false, density_min: rule_checks::DENSITY_MIN as u32 })
     }
 
     /// Adds a check, or changes the one with the same id.
@@ -148,12 +148,24 @@ impl App {
         match file.checks.iter_mut().find(|c| !check.id.is_empty() && c.id == check.id) {
             Some(c) => *c = check,
             None => {
-                check.id = rule_checks::new_id(&check.rule, &taken);
+                let asked = rule_checks::id_from(&check.id);
+                check.id = if asked.is_empty() { rule_checks::new_id(&check.rule, &check.check, &taken) } else { asked };
+                if taken.contains(&check.id) {
+                    let id = &check.id;
+                    return Err(AppError::Rejected(t!("Another check already has the id {id}. Pick a different one.", "{id}는 다른 검사가 쓰고 있는 id예요. 다른 이름을 골라 주세요.")));
+                }
                 file.checks.push(check);
             }
         }
         self.write_checks(&file)?;
         self.enforce_view()
+    }
+
+    /// The id a new check for `rule` would get, for the person to keep or change.
+    pub fn check_id(&self, rule: &str) -> String {
+        let taken: Vec<String> = self.read_checks().map(|f| f.checks.into_iter().map(|c| c.id).collect()).unwrap_or_default();
+        let kind = rule_checks::suggest(rule).unwrap_or(rule_checks::CheckKind::DiffPattern { pattern: String::new(), paths: Vec::new() });
+        rule_checks::new_id(rule, &kind, &taken)
     }
 
     pub fn remove_check(&self, id: &str) -> AppResult<EnforceView> {

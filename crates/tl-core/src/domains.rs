@@ -21,6 +21,22 @@ impl Domain {
     }
 }
 
+/// How many letters must change, come or go to turn `a` into `b`.
+fn edits(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.iter().enumerate() {
+        let mut last = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let next = (last + usize::from(ca != cb)).min(row[j] + 1).min(row[j + 1] + 1);
+            last = row[j + 1];
+            row[j + 1] = next;
+        }
+    }
+    row[b.len()]
+}
+
 fn under(path: &str, dir: &str) -> bool {
     let dir = dir.trim_end_matches('/');
     path == dir || path.strip_prefix(dir).is_some_and(|rest| rest.starts_with('/'))
@@ -49,6 +65,36 @@ impl DomainMap {
 
     pub fn find(&self, id: &str) -> Option<(&DomainArea, &Domain)> {
         self.domains().find(|(_, d)| d.id == id)
+    }
+
+    /// The domain a person means by `asked`: its id, or its id, name or folder written with other separators or in another case (`order_items` for `order-items`).
+    pub fn resolve(&self, asked: &str) -> Option<(&DomainArea, &Domain)> {
+        let key = crate::doc_index::name_key(asked);
+        self.find(asked)
+            .or_else(|| self.domains().find(|(_, d)| crate::doc_index::name_key(&d.id) == key))
+            .or_else(|| self.domains().find(|(_, d)| crate::doc_index::name_key(&d.name) == key))
+            .or_else(|| self.domains().find(|(_, d)| d.dirs.iter().any(|dir| dir.trim_end_matches('/') == asked.trim_end_matches('/') || crate::doc_index::name_key(dir.trim_end_matches('/').rsplit('/').next().unwrap_or(dir)) == key)))
+    }
+
+    /// Up to `max` ids close to `asked`: sharing a word with it, or a few letters off.
+    pub fn closest(&self, asked: &str, max: usize) -> Vec<String> {
+        let key = crate::doc_index::name_key(asked);
+        let words: Vec<&str> = key.split(' ').filter(|w| w.len() >= 3).collect();
+        let mut scored: Vec<(usize, &str)> = self
+            .domains()
+            .filter_map(|(_, d)| {
+                let id = crate::doc_index::name_key(&d.id);
+                let shared = words.iter().filter(|w| id.split(' ').any(|x| x == **w || x.starts_with(**w) || (w.starts_with(x) && x.len() >= 3))).count();
+                let off = edits(&key, &id);
+                if shared > 0 {
+                    Some((off.min(9) + 10 * (words.len() - shared), d.id.as_str()))
+                } else {
+                    (off <= 2.max(key.chars().count() / 4)).then_some((off + 20, d.id.as_str()))
+                }
+            })
+            .collect();
+        scored.sort();
+        scored.into_iter().take(max).map(|(_, id)| id.to_string()).collect()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -1489,6 +1535,19 @@ mod tests {
 
     fn ids(a: &Assembled) -> Vec<(String, String, Vec<String>)> {
         a.map.areas.iter().flat_map(|area| area.domains.iter().map(move |d| (area.name.clone(), d.id.clone(), d.dirs.clone()))).collect()
+    }
+
+    #[test]
+    fn a_domain_is_found_by_its_folder_name_and_near_misses_are_suggested() {
+        let d = |id: &str, dir: &str| Domain { id: id.into(), name: id.replace('-', " "), dirs: vec![dir.into()], locked: false };
+        let map = DomainMap { areas: vec![DomainArea { name: "Core".into(), domains: vec![d("order-items", "app/order_items"), d("billing", "app/billing"), d("order-refunds", "app/order_refunds")] }] };
+        for asked in ["order-items", "order_items", "Order Items", "ORDER_ITEMS", "app/order_items"] {
+            assert_eq!(map.resolve(asked).map(|(_, d)| d.id.as_str()), Some("order-items"), "{asked}");
+        }
+        assert!(map.resolve("orders").is_none());
+        assert_eq!(map.closest("order", 3), vec!["order-items", "order-refunds"]);
+        assert_eq!(map.closest("biling", 3), vec!["billing"]);
+        assert!(map.closest("zzz", 3).is_empty());
     }
 
     #[test]
