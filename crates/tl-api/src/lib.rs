@@ -549,6 +549,48 @@ pub enum Request {
     /// Turns these proposals down for good.
     #[serde(rename = "tidy.reject")]
     TidyReject { repo: String, ids: Vec<String> },
+    /// A backend's domain map: areas of domains with their endpoint, table, doc and recent-work counts.
+    #[serde(rename = "domains.get")]
+    DomainsGet { repo: String },
+    /// One domain with a page of 100 endpoints from `offset`, filtered by text and HTTP method.
+    #[serde(rename = "domains.domain")]
+    DomainsDomain {
+        repo: String,
+        id: String,
+        #[serde(default)]
+        #[ts(optional)]
+        query: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        method: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        offset: Option<u32>,
+    },
+    /// One endpoint by method and full path.
+    #[serde(rename = "domains.endpoint")]
+    DomainsEndpoint { repo: String, method: String, path: String },
+    /// The lines of a repository file around a line: a handler, an entity or a task.
+    #[serde(rename = "domains.source")]
+    DomainsSource { repo: String, path: String, line: u32 },
+    /// Domains by name, endpoints by path and tables by name.
+    #[serde(rename = "domains.search")]
+    DomainsSearch {
+        repo: String,
+        query: String,
+        #[serde(default)]
+        #[ts(optional)]
+        limit: Option<u32>,
+    },
+    /// Renames, moves, merges or splits a domain by hand.
+    #[serde(rename = "domains.edit")]
+    DomainsEdit { repo: String, edit: tl_core::domains::DomainEdit },
+    /// Reads the code again now.
+    #[serde(rename = "domains.rescan")]
+    DomainsRescan { repo: String },
+    /// Closes an update's note; 0 closes all of them.
+    #[serde(rename = "domains.seen")]
+    DomainsSeen { repo: String, id: u32 },
     /// Drafts starter docs for a repository with none.
     #[serde(rename = "docs.start")]
     DocsStart { repo: String },

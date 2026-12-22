@@ -435,6 +435,19 @@ For every bot: **Ask me before an agent starts** holds new requests under **Wait
 - **Screens link to each other.** When a journey step reports its `route` and the next step's route is another map screen, the step's tap leads there: the frame says "Opens Cart", clicking its hotspot opens that screen, and **Leads to** and **Reached from** under the frame list the screens it connects to. Full addresses such as `http://localhost:5173/cart?x=1` match the route `/cart`, and `:id` or `[id]` in a route match any one part.
 - **Export HTML** saves the prototype as one HTML file with every screenshot inside, to open in any browser or send to someone. It follows the system's light or dark mode.
 
+### Backends: the domain map
+
+A repository with no screens still gets a map. Threadline reads the code, without running it, and groups what it finds into **domains**: usually one per folder of routers and the code behind them (`api/orders` and `app/orders` are Orders).
+
+- **Which map shows.** A repository with screens shows the screen map as before. A backend shows the domain map. One with both gets a **Screens / Domains** switch in the Map header, and remembers the one you looked at last.
+- **What is read.** Routes of FastAPI and Starlette, Django and Django REST framework, Flask, Express, Fastify, Koa, NestJS, Spring and JAX-RS, Rails, and Go (net/http, chi, gin, echo, gorilla/mux, fiber), with every router prefix above them, so paths are the ones clients call. Tables and their relations from SQLAlchemy, SQLModel, Django models, Prisma, TypeORM, Drizzle, JPA, ActiveRecord and GORM. Tasks, schedules and consumers (Celery and the like), and calls out to other services. An OpenAPI or Swagger file is matched with the code: a route found in both keeps its handler and takes the file's tags, summary and models; an operation with no handler is listed from the file.
+- **The map.** Areas hold domain cards: endpoints, tables and files, a meter of how much of the domain its docs mention, and how many commits touched it in the last 30 days. **Changed in 30 days** and **No docs** narrow the cards, and the area menu shows one area.
+- **A domain's page** lists its endpoints with search and method chips (100 at a time), its tables with a small picture of their relations and which other domains read them, its docs, the rules that cover it, recent commits, collected threads and tests, its jobs and its outside calls. Click an endpoint for its handler's source at the right line, its guards, the models it takes and returns with where they are defined, the docs that mention it, and **Called by**, which fills in once repositories are connected.
+- **It follows the code.** After each commit that touches source, the code is read again and a note says what the map took in: new, removed and changed endpoints and tables, with the commit that brought them. New ones are marked on their domain until you close the note. Each update is written to `threadline/map-changelog.md` like the screen map's.
+- **Your names stay.** **Rename** on a domain's page changes its name or area and locks it: reading the code again keeps it, and so do merges and splits. **Tidy** asks the agent for better names and groups, merges of folders that are one domain and splits of ones that hold unrelated parts; a clean-up never touches a locked domain.
+- **What is saved.** `threadline/domains.json` holds areas, names and folders only, so it stays a few kilobytes on a backend with thousands of endpoints. Endpoints and tables are always read from the code.
+- **Search.** ⌘K finds domains by name, endpoints by path and tables by name. From a terminal: `threadline domains`, `threadline domains show <id>`, `threadline domains find <text>` and `threadline endpoint POST /orders/{id}/refund` (the parameter can be called anything).
+
 ## Releases
 
 Threadline runs your own build and deploy commands. It never hosts your app.
@@ -566,6 +579,7 @@ Threadline speaks English and Korean. It follows your Mac's language until you p
 - Below that, the rest of the features, filtered by Others in progress, Shipped or All.
 - On a feature, one stepper (Spec, Design, Build, Checks, Ship) shows every stage, and the Next step line above the panel says what to do now.
 - When Threadline isn't the window you're using, it sends a notification when an agent finishes, an automation run ends, asks you something or needs permission to run a command, designs are ready, checks finish, CI fails on a pull request, a pull request is merged or closed, or a feature ships. The Dock icon shows how many features are waiting on you in every repository.
+- The menu bar shows the same at a glance: Threadline's mark with the number of features waiting on you. Its menu lists what is waiting, running and failed in every repository (agents in Threadline's terminals and sessions outside it count too), the first five things waiting on you, **New feature…**, **Open Threadline**, **Pause notifications for 1 hour** and **Quit Threadline**. Clicking an item opens it; nothing comes forward by itself. While notifications are paused or quiet hours are on, the number hides (the menu still tells you everything), and features you muted don't count toward it. A pause holds every ping, also to Discord and Slack, and Settings → Notifications → **Pause notifications** shows and ends it. Turn the item off with Settings → Notifications → **Show in the menu bar**. Closing the window quits Threadline, and the item goes with it; agents keep running in the background service.
 - Threadline reopens the screen you were on for each repository.
 
 ## Your phone
@@ -720,6 +734,7 @@ Change anything that looks wrong and continue. You can reopen this screen at any
 | `threadline/designs/<screen>/vN/*.timeline.json` | How each option was made, for Replay: when the agent had written how much of the file, and each hand edit as a small change to the HTML before it | Yes, with the feature |
 | `docs/features/FEAT-n.md` | A short doc of the shipped feature (turn off in Repository setup) | Yes, with the feature |
 | `threadline/map.json`, `threadline/map-changelog.md` | The map, updated as the code moves, and the log of those updates | Yes, if you commit them |
+| `threadline/domains.json` | A backend's domains: areas, names and the folders of each. Endpoints and tables are read from the code, not saved | Yes, if you commit it |
 | Your docs (`README.md`, `docs/**`) | Changed only through an "Update docs" feature you ship | Yes, with that feature |
 | `.threadline/worktrees/FEAT-n/` | Each feature's working folder | No. Ignored locally through `.git/info/exclude` |
 | `.threadline/attachments/FEAT-n/` | Images pasted into the chat, for the agent to read | No |

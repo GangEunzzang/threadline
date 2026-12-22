@@ -9,5 +9,7 @@ describe("threadline:// links", () => {
     expect(parseLink("https://example.com/?repo=x")).toBeNull();
     expect(parseLink("threadline://open")).toBeNull();
     expect(parseLink("threadline://brief")).toEqual({ brief: true });
+    expect(parseLink("threadline://new")).toEqual({ fresh: true });
+    expect(parseLink("threadline://open?repo=%2Fr&thread=issue%3AABC-123")).toEqual({ repo: "/r", feature: null, thread: "issue:ABC-123" });
   });
 });
