@@ -470,9 +470,38 @@
             "apps/desktop/src/features/new-feature",
             "apps/desktop/src/entities/feature",
             "apps/desktop/src/app/Sidebar.tsx",
-            "apps/desktop/src/app/PinnedList.tsx"
+            "apps/desktop/src/app/PinnedList.tsx",
+            "apps/desktop/src/entities/link",
+            "crates/tl-core/src/links.rs",
+            "crates/tl-app/src/links/mod.rs"
           ],
           "journeys": [
+            {
+              "name": "Start from a pull request link",
+              "steps": [
+                "A repository whose origin has the pull request's branch; gh is a stand-in",
+                "⌘K → paste the pull request's address → Enter",
+                "Start from this pull request",
+                "Links on the feature: attach and detach an address",
+                "⌘K → paste the address again",
+                "New feature → paste an issue's address"
+              ],
+              "pass_when": "The feature starts on top of the pull request's branch with its text and failing checks in the spec, the address is on its Links, pasting it again jumps to the feature, and an issue address starts one from the issue",
+              "watch_out": "gh answers from $TL_FAKE_DIR/gh.json; the pull request's review threads are not scripted, so the spec has no review comments here",
+              "command": "node apps/desktop/e2e/run.mjs features"
+            },
+            {
+              "name": "A link with nothing behind it",
+              "steps": [
+                "The sparse pocket repository → New feature",
+                "Type ABC-123",
+                "Start from this issue with no tracker connected",
+                "A feature → Links"
+              ],
+              "pass_when": "The card names the issue, the failed start says what to connect with a way to Settings, and a feature without links says so",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs features"
+            },
             {
               "name": "Start a feature from the list",
               "steps": [
@@ -2580,7 +2609,10 @@
           "files": [
             "apps/desktop/src/features/session-history",
             "apps/desktop/src/features/session/RewindPanel.tsx",
-            "apps/desktop/src/features/session/ChatRows.tsx"
+            "apps/desktop/src/features/session/ChatRows.tsx",
+            "crates/tl-core/src/session_search.rs",
+            "crates/tl-store/src/session_index.rs",
+            "crates/tl-daemon/src/session_search.rs"
           ],
           "journeys": [
             {
@@ -2594,6 +2626,31 @@
               ],
               "pass_when": "The transcript reads back and a feature is made from it",
               "watch_out": "Sessions are read from CLAUDE_CONFIG_DIR / CODEX_HOME; the harness points both at its own home",
+              "command": "node apps/desktop/e2e/run.mjs sessions"
+            },
+            {
+              "name": "Search every session",
+              "steps": [
+                "Claude Code sessions for two repositories in ~/.claude/projects",
+                "Sessions → search free shipping",
+                "Click the agent's reply",
+                "I asked, then Tool calls",
+                "All repositories",
+                "⌘K → threshold lives"
+              ],
+              "pass_when": "Matches are grouped by session with the words marked, a click opens the transcript at that message, the role and repository filters narrow them, and ⌘K opens the same message",
+              "watch_out": "The index lives in the app data (search/sessions.db) and is filled by the search itself; a first search over large histories answers while it is still reading",
+              "command": "node apps/desktop/e2e/run.mjs sessions"
+            },
+            {
+              "name": "Search with no sessions",
+              "steps": [
+                "The sparse pocket repository",
+                "Sessions",
+                "Search free shipping"
+              ],
+              "pass_when": "The empty state says there is nothing to search yet, in light and dark",
+              "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs sessions"
             },
             {

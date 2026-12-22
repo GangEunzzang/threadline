@@ -168,6 +168,56 @@ impl IssueTrackers for Trackers {
         jira.get("site").filter(|s| !s.is_empty()).map(|site| format!("https://{site}/browse/{{key}}"))
     }
 
+    fn get(&self, repo: &Path, source: Option<IssueSource>, key: &str) -> PortResult<Issue> {
+        let key = key.trim();
+        let numbered = key.trim_start_matches('#').chars().all(|c| c.is_ascii_digit()) || key.contains("://github.com/");
+        let source = source.unwrap_or(if numbered {
+            IssueSource::Github
+        } else if secret(IssueSource::Linear).is_some() {
+            IssueSource::Linear
+        } else {
+            IssueSource::Jira
+        });
+        let missing = || PortError(t!("There is no issue {key} in {}.", "{}에 {key} 이슈가 없어요.", source.label()));
+        match source {
+            IssueSource::Github => {
+                let out = Command::new("gh").args(["issue", "view", key.trim_start_matches('#'), "--json", "number,title,body,labels,url"]).current_dir(repo).output().map_err(|e| PortError(format!("gh: {e}")))?;
+                if !out.status.success() {
+                    return Err(PortError(String::from_utf8_lossy(&out.stderr).trim().to_string()));
+                }
+                let v: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| PortError(e.to_string()))?;
+                parse_github(&serde_json::json!([v])).into_iter().next().ok_or_else(missing)
+            }
+            IssueSource::Linear => {
+                let token = secret(source).ok_or_else(|| PortError(t!("Connect Linear in Settings first.", "먼저 설정에서 Linear를 연결해 주세요.")))?;
+                let query = format!("{{ issue(id: {}) {{ identifier title description url labels {{ nodes {{ name }} }} }} }}", quoted(key));
+                let body = serde_json::json!({ "query": query }).to_string();
+                let config = format!("url = \"https://api.linear.app/graphql\"\nheader = {}\nheader = \"Content-Type: application/json\"\nmax-time = 15\n", quoted(&format!("Authorization: {token}")));
+                let v = curl(&config, Some(&body))?;
+                if let Some(err) = v["errors"][0]["message"].as_str() {
+                    return Err(PortError(format!("Linear: {err}")));
+                }
+                parse_linear(&serde_json::json!({ "data": { "issues": { "nodes": [v["data"]["issue"].clone()] } } })).into_iter().find(|i| !i.key.is_empty()).ok_or_else(missing)
+            }
+            IssueSource::Jira => {
+                let saved = secret(source).ok_or_else(|| PortError(t!("Connect Jira in Settings first.", "먼저 설정에서 Jira를 연결해 주세요.")))?;
+                let j: BTreeMap<String, String> = serde_json::from_str(&saved).map_err(|e| PortError(e.to_string()))?;
+                let (site, email, token) = (j.get("site").cloned().unwrap_or_default(), j.get("email").cloned().unwrap_or_default(), j.get("token").cloned().unwrap_or_default());
+                let safe: String = key.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+                let path = format!("/rest/api/3/issue/{safe}?fields=summary,description,labels");
+                let config = match (j.get("cloud"), j.get("bearer")) {
+                    (Some(cloud), Some(bearer)) => format!(
+                        "url = {}\nheader = {}\nheader = \"Accept: application/json\"\nmax-time = 15\n",
+                        quoted(&format!("https://api.atlassian.com/ex/jira/{cloud}{path}")),
+                        quoted(&format!("Authorization: Bearer {bearer}"))
+                    ),
+                    _ => format!("url = {}\nuser = {}\nheader = \"Accept: application/json\"\nmax-time = 15\n", quoted(&format!("https://{site}{path}")), quoted(&format!("{email}:{token}"))),
+                };
+                parse_jira(&site, &serde_json::json!({ "issues": [curl(&config, None)?] })).into_iter().next().ok_or_else(missing)
+            }
+        }
+    }
+
     fn list(&self, repo: &Path, source: IssueSource, query: &str) -> PortResult<Vec<Issue>> {
         let issues = match source {
             IssueSource::Github => {

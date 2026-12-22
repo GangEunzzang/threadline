@@ -338,6 +338,9 @@ pub struct FeatureView {
     pub design_to_build: bool,
     pub worktree_kept: bool,
     pub issue: Option<crate::issues::Issue>,
+    /// Addresses attached to the feature, oldest first.
+    #[serde(default)]
+    pub references: Vec<crate::links::Reference>,
     pub criteria: Vec<String>,
     pub questions: Vec<QuestionView>,
     pub queued: Vec<QueuedMessage>,
@@ -414,6 +417,7 @@ impl FeatureView {
         let mut progress: Option<CriteriaView> = None;
         let mut worktree_kept = false;
         let mut issue = None;
+        let mut references: Vec<crate::links::Reference> = Vec::new();
         let mut shipped: Option<ShipView> = None;
         let mut branch_from = None;
         let mut adopted_thread = None;
@@ -622,6 +626,16 @@ impl FeatureView {
                 }
                 EventKind::WorktreeKept { keep } => worktree_kept = *keep,
                 EventKind::IssueLinked { issue: i } => issue = Some(i.clone()),
+                EventKind::ReferenceAdded { url, title } => {
+                    if let Some(r) = crate::links::Reference::new(url, title.clone(), e.at_ms) {
+                        references.retain(|x| x.url != r.url);
+                        references.push(r);
+                    }
+                }
+                EventKind::ReferenceRemoved { url } => {
+                    let url = crate::links::normalize(url);
+                    references.retain(|x| x.url != url);
+                }
                 EventKind::DesignReopened => {
                     facts.design_approved = None;
                     facts.design_skipped = false;
@@ -965,6 +979,7 @@ impl FeatureView {
             design_to_build: facts.design_to_build,
             worktree_kept,
             issue,
+            references,
             criteria,
             reviewing: facts.run_running && facts.run_purpose == RunPurpose::SpecReview,
             questions,

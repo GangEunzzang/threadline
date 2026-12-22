@@ -348,6 +348,9 @@ pub struct Transcript {
     pub turns: Vec<SessionTurn>,
     /// Older turns left out of `turns`.
     pub omitted: u32,
+    /// Newer turns left out, when the transcript was opened around an older message.
+    #[serde(default)]
+    pub later: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
