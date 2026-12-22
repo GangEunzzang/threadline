@@ -41,7 +41,11 @@ references: Array<Reference>, criteria: Array<string>, questions: Array<Question
 /**
  * Claude's prompt cache after the latest run; sending before it lapses reuses it.
  */
-prompt_cache: PromptCacheView | null, reviewing: boolean, progress: CriteriaView | null, design: DesignView | null, checks: ChecksView | null, 
+prompt_cache: PromptCacheView | null, reviewing: boolean, progress: CriteriaView | null, design: DesignView | null, 
+/**
+ * The design set someone picked for this feature; without one it follows its app folder, then the repository's default.
+ */
+design_set: string | null, checks: ChecksView | null, 
 /**
  * Map screens this feature's runs checked, latest run per screen.
  */

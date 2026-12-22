@@ -1,3 +1,5 @@
+mod enforce;
+
 use crate::{App, AppError, AppResult};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -5,6 +7,8 @@ use tl_core::context::{self, BriefItem, Briefing};
 use tl_core::ports::{AgentEvent, DocFiles, RunRequest};
 use tl_core::rules::{self, Built, FileText, FindingKind, Roots, RuleHere, RulePlace, RulesLocal, RulesView, Stat, World};
 use tl_core::{t, FeatureId, FeatureView};
+
+pub(crate) use enforce::EnforceState;
 
 /// The rule files as read are reused this long without looking; the screen asks in bursts.
 const FRESH: Duration = Duration::from_secs(3);

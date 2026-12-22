@@ -10,6 +10,13 @@ fn json<T: Serialize>(v: T) -> Result<Value, String> {
     serde_json::to_value(v).map_err(|e| e.to_string())
 }
 
+/// An enforcement view, saying whether the git hooks have a command-line tool to call.
+fn enforce(v: tl_app::AppResult<tl_core::rule_checks::EnforceView>) -> Result<Value, String> {
+    let mut v = v.map_err(|e| e.to_string())?;
+    v.ready = crate::cli::bundled().is_some();
+    json(v)
+}
+
 pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
     let e = |err: tl_app::AppError| err.to_string();
     match req {
@@ -86,7 +93,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::TermWrite { repo, pane, data } => json(repos.get(&repo)?.write_pane(&pane, &data).map_err(e)?),
         Request::TermResize { repo, pane, cols, rows } => json(repos.get(&repo)?.resize_pane(&pane, cols, rows).map_err(e)?),
         Request::MessageSend { repo, id, text, agent, allow_commands, attachments, target, model } => {
-            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target, model, account: None, fresh: false, handoff: false };
+            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target, model, account: None, fresh: false, handoff: false, design_set: None };
             json(repos.get(&repo)?.send_message(&id, &text, options).map_err(e)?)
         }
         Request::MessageEditQueued { repo, id, seq, text } => json(repos.get(&repo)?.edit_queued(&id, seq, &text).map_err(e)?),
@@ -121,7 +128,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ChecksRun { repo, id, command } => json(repos.get(&repo)?.run_checks(&id, &command).map_err(e)?),
         Request::QaVerify { repo, id } => json(repos.get(&repo)?.verify_qa(&id).map_err(e)?),
         Request::ShipOptions { repo, id } => json(repos.get(&repo)?.ship_options(&id).map_err(e)?),
-        Request::ShipRun { repo, id, method, text, draft } => json(repos.get(&repo)?.ship_as(&id, method, text, draft.unwrap_or(false)).map_err(e)?),
+        Request::ShipRun { repo, id, method, text, draft, allow_rules } => json(repos.get(&repo)?.ship_allowing(&id, method, text, draft.unwrap_or(false), &allow_rules.unwrap_or_default()).map_err(e)?),
         Request::WorktreesList { repo } => json(repos.get(&repo)?.worktrees().map_err(e)?),
         Request::WorktreeCheckouts { repo } => {
             let choices = repos.get(&repo)?.checkout_choices().map_err(e)?.into_iter().map(|(path, branch, dirty)| serde_json::json!({ "path": path, "branch": branch, "dirty": dirty })).collect::<Vec<_>>();
@@ -385,8 +392,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::EnvNeeds { repo } => json(repos.get(&repo)?.env_needs()),
         Request::EnvLend { repo, keychain, refs } => json(repos.get(&repo)?.env_lend(&keychain, &refs).map_err(e)?),
         Request::PreviewSavePick { repo, id, png_base64 } => json(repos.get(&repo)?.save_pick(&id, &png_base64).map_err(e)?),
-        Request::DesignStart { repo, id, brief, allow_commands, references } => {
-            let options = SendOptions { allow_commands: allow_commands.unwrap_or(true), attachments: references.unwrap_or_default(), ..SendOptions::default() };
+        Request::DesignSetPick { repo, id, set } => json(repos.get(&repo)?.pick_design_set(&id, &set).map_err(e)?),
+        Request::DesignStart { repo, id, brief, allow_commands, references, set } => {
+            let options = SendOptions { allow_commands: allow_commands.unwrap_or(true), attachments: references.unwrap_or_default(), design_set: set, ..SendOptions::default() };
             json(repos.get(&repo)?.request_design(&id, &brief, options).map_err(e)?)
         }
         Request::DesignVariants { repo, id, round } => json(repos.get(&repo)?.design_variants(&id, round).map_err(e)?),
@@ -398,7 +406,17 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DesignCapture { repo, id, url, reference } => json(repos.get(&repo)?.capture_feature(&id, &url, reference.unwrap_or(false)).map_err(e)?),
         Request::DesignsSignIn { repo, url } => json(repos.get(&repo)?.sign_in_for_captures(&url).map_err(e)?),
         Request::DesignsLastCapture { repo, screen } => json(repos.get(&repo)?.last_capture(&screen)),
-        Request::DsGet { repo } => json(repos.get(&repo)?.design_system()),
+        Request::DsGet { repo, set } => json(repos.get(&repo)?.design_set(set.as_deref()).map_err(e)?),
+        Request::DsSets { repo, feature } => json(repos.get(&repo)?.design_sets(feature.as_ref())),
+        Request::DsSetCreate { repo, name, from } => json(repos.get(&repo)?.create_design_set(&name, &from).map_err(e)?),
+        Request::DsSetRename { repo, set, name } => json(repos.get(&repo)?.rename_design_set(&set, &name).map_err(e)?),
+        Request::DsSetDelete { repo, set } => json(repos.get(&repo)?.delete_design_set(&set).map_err(e)?),
+        Request::DsSetDefault { repo, set } => json(repos.get(&repo)?.default_design_set(&set).map_err(e)?),
+        Request::DsSetApp { repo, set, app } => json(repos.get(&repo)?.design_set_app(&set, app.as_deref()).map_err(e)?),
+        Request::DsSetNotes { repo, set, notes } => json(repos.get(&repo)?.design_set_notes(&set, &notes).map_err(e)?),
+        Request::DsSetSave { repo, set, theme, tokens } => json(repos.get(&repo)?.save_design_set(&set, theme.as_deref(), &tokens).map_err(e)?),
+        Request::DsSetExport { repo, set, file } => json(repos.get(&repo)?.export_design_set(&set, &file).map_err(e)?),
+        Request::DsSetMap { repo, from, to, token, target } => json(repos.get(&repo)?.map_design_token(&from, &to, &token, target.as_deref()).map_err(e)?),
         Request::DsPresets => json(tl_project::design_presets()),
         Request::DsFork { repo, preset, name } => json(repos.get(&repo)?.fork_design_system(&preset, &name).map_err(e)?),
         Request::DsSave { repo, tokens } => json(repos.get(&repo)?.save_design_tokens(&tokens).map_err(e)?),
@@ -431,6 +449,20 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::RulesHere { repo, area, screen, doc, feature } => json(repos.get(&repo)?.rules_here(area.as_deref(), screen.as_deref(), doc.as_deref(), feature.as_ref()).map_err(e)?),
         Request::RulesSummarise { repo, path } => json(repos.get(&repo)?.rules_summarise(&path).map_err(e)?),
         Request::RulesDraft { repo } => json(repos.get(&repo)?.rules_draft().map_err(e)?),
+        Request::RulesEnforce { repo } => enforce(repos.get(&repo)?.enforce_view()),
+        Request::RulesCheckSave { repo, check } => enforce(repos.get(&repo)?.save_check(check)),
+        Request::RulesCheckRemove { repo, id } => enforce(repos.get(&repo)?.remove_check(&id)),
+        Request::RulesCheckSuggest { repo, rule } => {
+            repos.get(&repo)?;
+            json(tl_core::rule_checks::suggest(&rule))
+        }
+        Request::RulesHooks { repo, on } => {
+            let cli = crate::cli::bundled().map(|p| p.to_string_lossy().into_owned());
+            enforce(repos.get(&repo)?.set_rule_hooks(on, cli.as_deref()))
+        }
+        Request::RulesCorrectionAccept { repo, id, layer, line } => enforce(repos.get(&repo)?.accept_correction(&id, layer, line.as_deref())),
+        Request::RulesCorrectionDismiss { repo, id } => enforce(repos.get(&repo)?.dismiss_correction(&id)),
+        Request::RulesCorrectionName { repo, id } => enforce(repos.get(&repo)?.name_correction(&id)),
         Request::ContextGet { repo, query, budget } => json(repos.get(&repo)?.context(&query, budget).map_err(e)?),
         Request::ContextPointer { repo } => {
             let app = repos.get(&repo)?;
@@ -521,6 +553,8 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ResourcesWake { repo, id } => json(repos.get(&repo)?.wake(&id).map_err(e)?),
         Request::MemoryGet => json(repos.monitor.memory(repos)),
         Request::ResourcesSleepIdle => json(repos.apps().iter().map(|a| a.sleep_idle(60_000)).sum::<usize>()),
+        Request::PortsGet { repo, id } => json(tl_app::resources::ports_view(&repos.apps(), std::process::id()).only(repo.as_deref(), id.as_ref())),
+        Request::PortsStop { repo, id, pid, port } => json(tl_app::resources::stop_port(&repos.apps(), std::process::id(), &repo, id.as_ref(), pid, port).map_err(e)?),
         Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
         Request::CrashDelete { id } => json(crate::crashes::delete(&repos.data_dir, &id)?),
         Request::CloudProviders { repo } => json(repos.get(&repo)?.cloud_providers()),
@@ -647,7 +681,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         }
         Request::AgentBrowserRun { repo, id, cmd, you } => {
             let start = matches!(&cmd, tl_core::agent_browser::BrowserCmd::Open { url: None });
-            let preview = browser_preview(repos, &repo, &id, start)?;
+            let mut preview = browser_preview(repos, &repo, &id, start)?;
+            if repos.browsers.preview_cookies(&repo) {
+                preview.cookies = repos.get(&repo)?.preview_cookies();
+            }
             let by = if you.unwrap_or(false) { tl_core::agent_browser::BrowserActor::You } else { tl_core::agent_browser::BrowserActor::Agent };
             json(repos.browsers.run(&repo, id.as_str(), &cmd, by, &preview)?)
         }
@@ -657,6 +694,11 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             json(())
         }
         Request::AgentBrowserFrame { repo, id, after } => json(repos.browsers.frame(&repo, id.as_str(), after)),
+        Request::AgentBrowserPreviewCookies { repo, id, on } => {
+            repos.browsers.set_preview_cookies(&repo, on)?;
+            let preview = browser_preview(repos, &repo, &id, false)?;
+            json(repos.browsers.state(&repo, id.as_str(), &preview))
+        }
         Request::DeviceGet { repo, id, look } => {
             let dir = repos.get(&repo)?.files_dir(&id).map_err(e)?;
             let mut state = repos.devices.state(&repo, id.as_str(), &dir, look.unwrap_or(false));
@@ -740,7 +782,7 @@ fn browser_preview(repos: &Repos, repo: &str, id: &tl_core::FeatureId, start: bo
         }
     }
     let url = Some(view.url.clone()).filter(|u| !u.trim().is_empty() && view.configured);
-    Ok(tl_browser::Preview { url, running: view.ready, configured: view.configured })
+    Ok(tl_browser::Preview { url, running: view.ready, configured: view.configured, cookies: Vec::new() })
 }
 
 /// Starts a new feature from a branch, a commit, or on top of another feature.

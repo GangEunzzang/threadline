@@ -109,15 +109,22 @@ pub fn pick_simulator(list: &str) -> Option<(String, String)> {
 }
 
 fn listening(port: u16) -> Option<(u32, String)> {
-    let lsof = ["/usr/sbin/lsof", "/usr/bin/lsof"].iter().map(PathBuf::from).find(|p| p.is_file())?;
-    let (_, out) = run(&lsof, &["-nP", &format!("-iTCP:{port}"), "-sTCP:LISTEN", "-Fpc"])?;
+    let (_, out) = run(&lsof()?, &["-nP", &format!("-iTCP:{port}"), "-sTCP:LISTEN", "-Fpc"])?;
     let pid = out.lines().find_map(|l| l.strip_prefix('p')).and_then(|p| p.parse().ok())?;
     let process = out.lines().find_map(|l| l.strip_prefix('c')).unwrap_or("another program").to_string();
     Some((pid, process))
 }
 
+/// `THREADLINE_LSOF` names another one, or none at all.
 fn lsof() -> Option<PathBuf> {
-    ["/usr/sbin/lsof", "/usr/bin/lsof"].iter().map(PathBuf::from).find(|p| p.is_file())
+    match std::env::var_os("THREADLINE_LSOF") {
+        Some(given) => Some(PathBuf::from(given)).filter(|p| p.is_file()),
+        None => ["/usr/sbin/lsof", "/usr/bin/lsof"].iter().map(PathBuf::from).find(|p| p.is_file()),
+    }
+}
+
+fn ps() -> PathBuf {
+    locate("ps").unwrap_or_else(|| PathBuf::from("/bin/ps"))
 }
 
 /// A process's working folder, from `lsof -d cwd`.
@@ -231,7 +238,7 @@ impl MachineProbes for LocalProbes {
 
     fn port_holder(&self, port: u16) -> Option<tl_core::ready::PortHolder> {
         let (pid, process) = listening(port)?;
-        let command = locate("ps").or_else(|| Some(PathBuf::from("/bin/ps"))).and_then(|ps| run(&ps, &["-o", "command=", "-p", &pid.to_string()])).map(|(_, o)| o.trim().to_string()).unwrap_or_default();
+        let command = run(&ps(), &["-o", "command=", "-p", &pid.to_string()]).map(|(_, o)| o.trim().to_string()).unwrap_or_default();
         let dir = cwd_of(pid).map(|cwd| git(Path::new(&cwd), &["rev-parse", "--show-toplevel"]).unwrap_or(cwd));
         Some(tl_core::ready::PortHolder { pid, process, command, dir })
     }
@@ -241,6 +248,21 @@ impl MachineProbes for LocalProbes {
             && run(Path::new("/usr/sbin/sysctl"), &["-n", "kern.memorystatus_vm_pressure_level"])
                 .and_then(|(ok, out)| ok.then(|| out.trim().parse().ok()).flatten())
                 .is_some_and(|level| tl_core::Pressure::from_level(level) == tl_core::Pressure::Critical)
+    }
+
+    fn listening(&self) -> Option<tl_core::listening::Reading> {
+        let lsof = lsof()?;
+        let procs = run(&ps(), &["-axo", "pid=,ppid=,etime=,command="]).map(|(_, out)| tl_core::listening::parse_procs(&out)).unwrap_or_default();
+        let sockets = run(&lsof, &["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcn"]).map(|(_, out)| tl_core::listening::parse_lsof(&out)).unwrap_or_default();
+        Some(tl_core::listening::Reading { procs, sockets })
+    }
+
+    fn working_dirs(&self, pids: &[u32]) -> std::collections::HashMap<u32, String> {
+        if pids.is_empty() {
+            return Default::default();
+        }
+        let list = pids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+        lsof().and_then(|lsof| run(&lsof, &["-a", "-d", "cwd", "-p", &list, "-Fpn"])).map(|(_, out)| tl_core::listening::parse_cwds(&out)).unwrap_or_default()
     }
 
     fn same_project(&self, repo: &Path, dir: &Path) -> bool {

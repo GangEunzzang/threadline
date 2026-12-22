@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import { headline, statusOf, type NeedTab } from "../../entities/feature";
 import { mapKey } from "../../entities/ia/useIa";
 import { useLiveSessions } from "../../entities/outside";
+import { PortsLink } from "../../entities/ports";
 import { TermAgentDot } from "../../entities/term-agent";
 import { agentName } from "../../shared/agentName";
 import { useT, type Dict } from "../../shared/i18n";
@@ -406,6 +407,7 @@ export function BriefScreen() {
         crumbs={[{ label: t("title") }]}
         right={
           <span className={styles.headActions}>
+            <PortsLink />
             <Button kind="ghost" icon={<Icon name="docs" size={14} />} onClick={() => go({ name: "report" })}>
               {t("writeReport")}
             </Button>

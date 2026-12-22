@@ -131,7 +131,16 @@ pub enum EventKind {
         duration_ms: u64,
     },
     QaVerified,
-    DesignRequested { round: u32, screen: String, brief: String },
+    DesignRequested {
+        round: u32,
+        screen: String,
+        brief: String,
+        /// The design set the round is drawn with.
+        #[serde(default)]
+        set: Option<String>,
+    },
+    /// A person picked the design set this feature designs with.
+    DesignSetPicked { set: String },
     DesignRoundFinished { round: u32, variants: Vec<DesignVariant> },
     DesignApproved { round: u32, key: String },
     DesignSkipped,

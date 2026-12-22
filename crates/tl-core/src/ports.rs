@@ -144,6 +144,13 @@ pub trait Records: Send + Sync {
     }
     /// The repository's folder moved: its record on this Mac goes with it.
     fn moved(&self, _from: &Path, _to: &Path) {}
+    /// A record file's text, wherever the record is kept.
+    fn read_text(&self, _checkout: &Path, _rel: &str) -> Option<String> {
+        None
+    }
+    fn write_text(&self, _checkout: &Path, _rel: &str, _text: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
 }
 
 /// Records that are always in the repository.
@@ -238,6 +245,31 @@ pub trait Vcs: Send + Sync {
     /// Deletes committed files in a commit of their own. False when there was nothing to commit or no branch to commit on.
     fn remove_committed(&self, _repo: &Path, _paths: &[String], _message: &str) -> PortResult<bool> {
         Err(PortError::new("not supported"))
+    }
+    /// What the folder changes against `base`, uncommitted and untracked files included, for rule checks.
+    fn rule_changes(&self, _dir: &Path, _base: &str) -> Vec<crate::rule_checks::Changed> {
+        Vec::new()
+    }
+    /// Messages of the commits on the folder's branch since `base`.
+    fn messages_since(&self, _dir: &Path, _base: &str) -> Vec<String> {
+        Vec::new()
+    }
+    /// The git hooks that run the rule checks.
+    fn rule_hooks(&self, _repo: &Path) -> crate::rule_checks::HooksView {
+        crate::rule_checks::HooksView::default()
+    }
+    /// Adds the rule checks to the repository's git hooks (calling `cli`), or takes them out.
+    fn set_rule_hooks(&self, _repo: &Path, _cli: Option<&str>, _on: bool) -> PortResult<crate::rule_checks::HooksView> {
+        Err(PortError::new("not supported"))
+    }
+    /// Blocks and overrides the rule checks logged, oldest first.
+    fn check_log(&self, _repo: &Path) -> Vec<crate::rule_checks::CheckEvent> {
+        Vec::new()
+    }
+    fn log_checks(&self, _repo: &Path, _events: &[crate::rule_checks::CheckEvent]) {}
+    /// `commit_all` with extra environment for the commit's hooks.
+    fn commit_all_with(&self, worktree: &Path, message: &str, _env: &[(&str, &str)]) -> PortResult<()> {
+        self.commit_all(worktree, message)
     }
     fn file_diff(&self, worktree: &Path, base: &str, path: &str) -> PortResult<String>;
     fn current_branch(&self, repo: &Path) -> PortResult<String>;
@@ -605,11 +637,58 @@ pub trait Captures: Send + Sync {
 }
 
 pub trait DesignSystems: Send + Sync {
+    /// The repository's default design set.
     fn read(&self, repo: &Path, scope: &crate::setup::ScanScope) -> crate::design_system::DesignSystemView;
     fn presets(&self) -> Vec<crate::design_system::PresetInfo>;
     fn fork(&self, repo: &Path, preset: &str, name: &str) -> PortResult<()>;
     fn save(&self, repo: &Path, tokens: &[crate::design_system::TokenValue]) -> PortResult<()>;
     fn import(&self, repo: &Path, file: &Path) -> PortResult<()>;
+    /// Every design set of the repository. One that had a single design system before sets has that as its only set.
+    fn sets(&self, repo: &Path, scope: &crate::setup::ScanScope) -> crate::design_system::DesignSetsView {
+        let one = self.read(repo, scope);
+        let info = crate::design_system::SetInfo { id: one.id.clone(), name: one.source.name.clone(), tokens: one.tokens.len() as u32, ..Default::default() };
+        crate::design_system::DesignSetsView { default: one.id, sets: vec![info], ..Default::default() }
+    }
+    /// One set in full, when it exists.
+    fn read_set(&self, repo: &Path, scope: &crate::setup::ScanScope, _set: &str) -> Option<crate::design_system::DesignSystemView> {
+        Some(self.read(repo, scope))
+    }
+    /// Makes a set and returns its id.
+    fn create(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _name: &str, _from: &crate::design_system::SetFrom) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    fn rename(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str, _name: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    fn delete(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    fn set_default(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// The app folder a set belongs to, or none.
+    fn set_app(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str, _app: Option<&str>) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    fn set_notes(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str, _notes: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Saves one set's tokens: its own, or the values that differ in `theme`. An empty theme list removes the theme.
+    fn save_set(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str, _theme: Option<&str>, _tokens: &[crate::design_system::TokenValue]) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Writes a set to `file` as design-tokens JSON.
+    fn export(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str, _file: &Path) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Remembers which token of `to` stands in for `token` of a design drawn with `from`; `None` forgets it.
+    fn map_token(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _from: &str, _to: &str, _token: &str, _target: Option<&str>) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// The token files an agent reads for a set: paths in the repository, or whole paths when the record is kept elsewhere.
+    fn token_files(&self, repo: &Path, scope: &crate::setup::ScanScope, set: &str) -> Vec<String> {
+        self.read_set(repo, scope, set).map(|v| v.files).unwrap_or_default()
+    }
 }
 
 pub trait ConfigFile: Send + Sync {
@@ -840,6 +919,10 @@ pub trait Processes: Send + Sync {
     fn service_alive(&self, _pid: u32) -> bool {
         false
     }
+    /// Asks process `pid` to end, and ends it when it hasn't after a moment.
+    fn terminate(&self, _pid: u32) -> PortResult<()> {
+        Err(PortError::new("stopping a process isn't supported here"))
+    }
     fn open_terminal(&self, dir: &Path, command: Option<&str>) -> PortResult<()>;
     /// The apps from `OpenApp::ALL` installed on this Mac.
     fn installed_apps(&self) -> Vec<crate::machine::OpenApp> {
@@ -876,6 +959,10 @@ pub trait Browser: Send + Sync {
     fn jar(&self, repo: &Path, id: &str) -> Option<Arc<dyn CookieJar>>;
     /// Copies the cookies of `domain` and its subdomains from another browser (one of its profiles) into a profile. Returns how many.
     fn import(&self, repo: &Path, id: &str, source: &str, from_profile: Option<&str>, domain: &str) -> PortResult<u32>;
+    /// The profile's cookies that haven't expired.
+    fn cookies(&self, _repo: &Path, _id: &str) -> Vec<crate::browser::Cookie> {
+        Vec::new()
+    }
 }
 
 /// Environment settings, keychain secrets and the 1Password CLI.
@@ -1217,6 +1304,14 @@ pub trait MachineProbes: Send + Sync {
     /// The Mac is short on memory, so work that can wait should.
     fn strained(&self) -> bool {
         false
+    }
+    /// The process table and every listening TCP socket; `None` when the tool that lists sockets wasn't found.
+    fn listening(&self) -> Option<crate::listening::Reading> {
+        None
+    }
+    /// The working folder of each of these processes that could be read.
+    fn working_dirs(&self, _pids: &[u32]) -> std::collections::HashMap<u32, String> {
+        std::collections::HashMap::new()
     }
 }
 

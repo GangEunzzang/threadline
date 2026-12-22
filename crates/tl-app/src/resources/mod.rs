@@ -1,4 +1,7 @@
 //! What this repository runs (agent runs, terminals, previews, commands, journeys) and putting idle parts to sleep.
+mod listening;
+pub use listening::{ports_view, stop_port};
+
 use crate::{App, AppError, AppResult};
 use std::collections::HashMap;
 use tl_core::resources::{should_sleep, AsleepPart, ResourceKind, Sleeper};
