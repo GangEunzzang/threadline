@@ -3275,6 +3275,11 @@
             "apps/desktop/src/features/settings/Notifications.module.css",
             "apps/desktop/src/app/notify.ts",
             "apps/desktop/src/app/links.ts",
+            "apps/desktop/src/features/agent-tools/AgentToolsScreen.tsx",
+            "apps/desktop/src/features/agent-tools/ServerDialogs.tsx",
+            "apps/desktop/src/features/agent-tools/SkillDialogs.tsx",
+            "apps/desktop/src/features/agent-tools/AgentTools.module.css",
+            "crates/tl-daemon/src/tools_hub.rs",
             "apps/desktop/src/app/tray.ts",
             "apps/desktop/src/app/useTray.ts"
           ],
@@ -3410,6 +3415,32 @@
               "command": "node apps/desktop/e2e/run.mjs settings --journey \"A webhook that isn't one is turned down\""
             },
             {
+              "name": "Tools for agents: one server for several agents",
+              "steps": [
+                "Sidebar → Settings → Agents → Tools for agents (Open)",
+                "Hover the github row and press + under Codex; look at the diff and Apply",
+                "Undo",
+                "Add server: search, npx -y @acme/search-mcp, SEARCH_API_KEY and REGION, for Claude Code, Codex and Cursor; Preview changes; Apply",
+                "Press the check under Cursor on search and Apply",
+                "Run threadline tools servers"
+              ],
+              "pass_when": "The matrix shows which agent has which server; each agent's own file gets the server with everything else kept (Codex's comments too), Undo puts the file back byte for byte, the API key is in the Keychain and in no file, and the command line lists the same",
+              "watch_out": "Runs in its own home folder with fake Claude Code, Codex and Cursor settings, never the real ones",
+              "command": "node apps/desktop/e2e/run.mjs settings --journey \"Tools for agents: one server for several agents\""
+            },
+            {
+              "name": "Tools for agents: install and export skills",
+              "steps": [
+                "Sidebar → Settings → Tools for agents → Skills",
+                "Install skill → a folder with a script → Review → Install",
+                "Install skill → a Git address holding two skills, then the same address with #skills/changelog → Install for Claude Code only",
+                "Select two skills → Export → a folder, as a zip"
+              ],
+              "pass_when": "Each agent's skills are listed; the review shows every file and marks the script, which is copied and never run; a repository with two skills asks which one; the zip holds both skills",
+              "watch_out": "The Git address is a local file:// repository; nothing reaches the network",
+              "command": "node apps/desktop/e2e/run.mjs settings --journey \"Tools for agents: install and export skills\""
+              },
+              {
               "name": "Memory on This Mac with a report to copy",
               "steps": [
                 "Open a terminal on a pocket feature",
