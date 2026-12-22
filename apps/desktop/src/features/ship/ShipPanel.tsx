@@ -287,7 +287,7 @@ function NoOrigin({ repo, target }: { repo: string; target: string }) {
   const ways = (
     <>
       <div className={styles.originRow}>
-        <Button icon={<Icon name="release" size={13} />} disabled={busy} onClick={() => (signedOut ? setNeedsSignIn(true) : setAsking(true))}>
+        <Button icon={<Icon name="release" size={13} />} disabled={busy || !github} onClick={() => (signedOut ? setNeedsSignIn(true) : setAsking(true))}>
           {busy && add.variables === undefined ? t("publishing") : t("publish")}
         </Button>
         <span className={styles.help}>{t("publishHelp", { name, target })}</span>
