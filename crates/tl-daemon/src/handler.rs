@@ -469,7 +469,17 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             json(repos.confluence.read(app.as_ref(), &target)?)
         }
         Request::LinearGet { repo } => json(repos.linear.view(&repo)),
-        Request::LinearSync { repo, force } => json(repos.linear.sync(&repo, force.unwrap_or(false))),
+        Request::LinearSync { repo, force } => {
+            let force = force.unwrap_or(false);
+            if let Ok(app) = repos.get(&repo) {
+                repos.linear.follow(&repo, || crate::linear::facts(&app), force);
+            }
+            json(repos.linear.sync(&repo, force))
+        }
+        Request::LinearAuto { repo, team, auto } => {
+            let facts = if auto.any() { crate::linear::facts(&repos.get(&repo)?) } else { Vec::new() };
+            json(repos.linear.set_auto(&repo, &team, auto, &facts))
+        }
         Request::LinearConnect { repo, key } => json(repos.linear.connect(&repo, &key)?),
         Request::LinearDisconnect { repo } => json(repos.linear.disconnect(&repo)?),
         Request::LinearTeams { repo, teams } => json(repos.linear.pick(&repo, teams)?),

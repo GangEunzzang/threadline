@@ -126,3 +126,14 @@ export function labelsFor(view: LinearView, team: string) {
 export function labelOf(view: LinearView, id: string) {
   return view.labels.find((l) => l.id === id) ?? view.teams.flatMap((t) => t.labels).find((l) => l.id === id);
 }
+
+/** Where a team's issue goes when its pull request opens: a started status named for review, else the last started one. Mirrors the daemon's rule. */
+export function reviewState(team: LinearTeam): LinearState | undefined {
+  const started = team.states.filter((s) => s.kind === "started");
+  return started.find((s) => s.name.toLowerCase().includes("review")) ?? [...started].sort((a, b) => b.position - a.position)[0];
+}
+
+/** Where it goes when its work merged: the first completed status. */
+export function doneState(team: LinearTeam): LinearState | undefined {
+  return team.states.filter((s) => s.kind === "completed").sort((a, b) => a.position - b.position)[0];
+}

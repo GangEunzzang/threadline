@@ -6,12 +6,46 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tl_core::linear::{
-    LinearCache, LinearComment, LinearDraft, LinearIssue, LinearIssuePage, LinearLink, LinearPatch, LinearProblem, LinearRead, LinearRelationKind, LinearRepo, LinearTemplate, LinearView, META_MS, POLL_MS,
+    auto_move, LinearAuto, LinearAutoMove, LinearCache, LinearComment, LinearDraft, LinearIssue, LinearIssuePage, LinearLink, LinearPatch, LinearProblem, LinearRead, LinearRelationKind, LinearRepo, LinearSignal, LinearTemplate, LinearView,
+    META_MS, POLL_MS,
 };
+use tl_core::report::{IssuePlace, Places};
 use tl_core::ports::Clock;
 use tl_integrations::linear::{Fail, Linear};
 
 const KEY_SEEN_FOR: Duration = Duration::from_secs(5);
+/// Work is looked at for status moves no more often than this.
+const FOLLOW_MS: i64 = 60_000;
+const MOVES_KEPT: usize = 20;
+
+/// What the work on an issue says, by issue key.
+pub type Facts = Vec<(String, LinearSignal)>;
+
+/// What a repository's features and collected threads say about their issues: a pull request is open, or all of them merged.
+pub fn facts(app: &tl_app::App) -> Facts {
+    use tl_core::capture::PrState;
+    let mut by_key: BTreeMap<String, Vec<PrState>> = BTreeMap::new();
+    for thread in app.work_threads() {
+        if let Some(key) = &thread.issue_key {
+            by_key.entry(key.to_uppercase()).or_default().extend(thread.prs.iter().map(|p| p.state));
+        }
+    }
+    for feature in app.list_features().unwrap_or_default() {
+        let (Some(issue), Some(shipped)) = (&feature.issue, &feature.shipped) else { continue };
+        if issue.source != tl_core::IssueSource::Linear || shipped.url.is_none() {
+            continue;
+        }
+        let state = if shipped.merged_ms.is_some() {
+            PrState::Merged
+        } else if shipped.closed {
+            PrState::Closed
+        } else {
+            PrState::Open
+        };
+        by_key.entry(issue.key.to_uppercase()).or_default().push(state);
+    }
+    by_key.into_iter().filter_map(|(key, states)| LinearSignal::of(states).map(|s| (key, s))).collect()
+}
 
 pub struct LinearDesk {
     pub link: Linear,
@@ -24,6 +58,7 @@ pub struct LinearDesk {
     revoked: AtomicBool,
     asked_ms: AtomicI64,
     hold_until_ms: AtomicI64,
+    followed: Mutex<BTreeMap<String, i64>>,
 }
 
 fn now() -> i64 {
@@ -63,6 +98,7 @@ impl LinearDesk {
             revoked: AtomicBool::new(false),
             asked_ms: AtomicI64::new(0),
             hold_until_ms: AtomicI64::new(0),
+            followed: Mutex::default(),
         }
     }
 
@@ -130,7 +166,8 @@ impl LinearDesk {
             return LinearView::default();
         }
         let cache = self.cache();
-        let picked = self.settings(repo).teams;
+        let settings = self.settings(repo);
+        let picked = settings.teams;
         let mut issues: Vec<LinearIssue> = cache.issues.values().filter(|i| !i.archived && picked.contains(&i.team)).cloned().collect();
         issues.sort_by(|a, b| a.sort_order.total_cmp(&b.sort_order).then(b.number.cmp(&a.number)));
         LinearView {
@@ -146,7 +183,88 @@ impl LinearDesk {
             syncing: self.busy.load(Ordering::SeqCst),
             problem: self.problem.lock().ok().and_then(|p| p.clone()),
             github: cache.github,
+            auto: settings.auto,
+            moves: settings.moves,
         }
+    }
+
+    /// Switches a team's own status moves. What the work says right now is taken as seen, so only what happens from here on moves an issue.
+    pub fn set_auto(&self, repo: &str, team: &str, auto: LinearAuto, facts: &Facts) -> LinearView {
+        let cache = self.cache();
+        if let Ok(mut repos) = self.repos.lock() {
+            let settings = repos.entry(repo.to_string()).or_default();
+            settings.auto.insert(team.to_string(), auto);
+            for (key, signal) in facts {
+                if let Some(issue) = cache.find(key).filter(|i| i.team == team) {
+                    let seen = settings.applied.entry(issue.id.clone()).or_insert(*signal);
+                    *seen = (*seen).max(*signal);
+                }
+            }
+            save(&self.dir.join("repos.json"), &*repos);
+        }
+        self.view(repo)
+    }
+
+    /// Moves issues whose work just opened a pull request or merged, for the teams that have that move switched on. Each signal moves an issue once.
+    pub fn follow(&self, repo: &str, facts: impl FnOnce() -> Facts, force: bool) {
+        let settings = self.settings(repo);
+        if !settings.auto.values().any(LinearAuto::any) || !self.connected() || self.revoked.load(Ordering::SeqCst) || now() < self.hold_until_ms.load(Ordering::SeqCst) {
+            return;
+        }
+        {
+            let Ok(mut followed) = self.followed.lock() else { return };
+            let last = followed.get(repo).copied().unwrap_or(0);
+            if !force && now() - last < FOLLOW_MS {
+                return;
+            }
+            followed.insert(repo.to_string(), now());
+        }
+        let cache = self.cache();
+        for (key, signal) in facts() {
+            let Some(issue) = cache.find(&key) else { continue };
+            let (Some(team), Some(auto)) = (cache.team(&issue.team), settings.auto.get(&issue.team)) else { continue };
+            let applied = self.settings(repo).applied.get(&issue.id).copied();
+            if applied.is_some_and(|a| a >= signal) {
+                continue;
+            }
+            let moved = match auto_move(auto, team, issue, signal, applied) {
+                Some(state) => match self.link.update(&issue.id, &LinearPatch { state: Some(state.clone()), ..Default::default() }) {
+                    Ok((saved, _)) => {
+                        self.edit(|c| c.put(saved));
+                        team.states.iter().find(|s| s.id == state).map(|s| s.name.clone())
+                    }
+                    Err(f) => {
+                        self.note(&f);
+                        return;
+                    }
+                },
+                None => None,
+            };
+            if let Ok(mut repos) = self.repos.lock() {
+                let s = repos.entry(repo.to_string()).or_default();
+                s.applied.insert(issue.id.clone(), signal);
+                if let Some(to) = moved {
+                    s.moves.insert(0, LinearAutoMove { key: issue.key.clone(), title: issue.title.clone(), to, signal, at_ms: now() });
+                    s.moves.truncate(MOVES_KEPT);
+                }
+                save(&self.dir.join("repos.json"), &*repos);
+            }
+        }
+    }
+
+    /// Each issue's cycle and project by name, for a report grouped by them.
+    pub fn places(&self) -> Places {
+        let cache = self.cache();
+        let cycles: BTreeMap<&str, String> = cache.teams.iter().flat_map(|t| t.cycles.iter()).map(|c| (c.id.as_str(), c.name.clone().unwrap_or_else(|| tl_core::t!("Cycle {}", "사이클 {}", c.number)))).collect();
+        let projects: BTreeMap<&str, &str> = cache.projects.iter().map(|p| (p.id.as_str(), p.name.as_str())).collect();
+        cache
+            .issues
+            .values()
+            .map(|i| {
+                let place = IssuePlace { cycle: i.cycle.as_deref().and_then(|c| cycles.get(c).cloned()), project: i.project.as_deref().and_then(|p| projects.get(p).map(|n| n.to_string())) };
+                (i.key.to_uppercase(), place)
+            })
+            .collect()
     }
 
     /// Checks a pasted key, keeps it in the keychain and reads the workspace.

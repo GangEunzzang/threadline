@@ -50,8 +50,8 @@ const SEED = [
 
 const iso = (ms) => new Date(ms).toISOString();
 
-/** `key` is the first team's key and `startAt` the number its issues start at, for journeys whose branches already name an issue. */
-export function seed({ key = "ABC", startAt = 1 } = {}) {
+/** `key` is the first team's key and `startAt` the number its issues start at, for journeys whose branches already name an issue; `github` says the workspace has Linear's own GitHub integration. */
+export function seed({ key = "ABC", startAt = 1, github = false } = {}) {
   const t0 = Date.now() - 2 * 86400e3;
   const world = {
     clock: t0,
@@ -81,7 +81,7 @@ export function seed({ key = "ABC", startAt = 1 } = {}) {
       { id: "p1", name: "Exports", color: "#4ea7fc", url: "https://linear.app/acme/project/exports", teams: ["t1"], status: { name: "In Progress", type: "started" } },
       { id: "p2", name: "Customers", color: "#f2c94c", url: "https://linear.app/acme/project/customers", teams: ["t1"], status: { name: "Planned", type: "planned" } },
     ],
-    integrations: [],
+    integrations: github ? [{ service: "github" }] : [],
     templates: [
       { id: "tpl1", name: "Bug report", type: "issue", team: { id: "t1" }, templateData: JSON.stringify({ title: "Bug: ", description: "## What happened\n\n## Steps to reproduce\n\n1. \n\n## Expected\n", priority: 2, labelIds: ["l-bug"] }) },
       { id: "tpl2", name: "Feature request", type: "issue", team: null, templateData: JSON.stringify({ title: "", description: "## Problem\n\n## Proposal\n", labelIds: ["l-feat"] }) },

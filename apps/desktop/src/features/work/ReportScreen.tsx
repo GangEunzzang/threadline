@@ -8,6 +8,7 @@ import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
 import { resetTime } from "../../shared/time";
+import { useLinearView } from "../../entities/linear";
 import { clockOf, dayOf, minuteOf, mondayOf, reportBlocks, type ReportBlock } from "./report";
 import styles from "./Report.module.css";
 
@@ -19,7 +20,7 @@ const text: Dict<
   | "copy" | "copied" | "polish" | "polishing" | "polishTitle" | "polished" | "undo" | "template" | "loading" | "loadFailed" | "retry"
   | "emptyTitle" | "emptyBody" | "tryLastWeek" | "collect" | "notCollected" | "notCollectedOne" | "setUp" | "plainLabel"
   | "prepared" | "showPrepared" | "showLive" | "preparedShown"
-  | "headings" | "headingsMeta" | "h_done" | "h_doing" | "h_next" | "group" | "groupMeta" | "g_issue" | "g_area" | "g_day" | "commits" | "commitsMeta" | "everyone" | "everyoneMeta" | "schedule" | "scheduleMeta" | "scheduleAt" | "day_0" | "day_1" | "day_2" | "day_3" | "day_4" | "day_5" | "day_6" | "weekday" | "time"
+  | "headings" | "headingsMeta" | "h_done" | "h_doing" | "h_next" | "group" | "groupMeta" | "g_issue" | "g_area" | "g_day" | "g_cycle" | "g_project" | "commits" | "commitsMeta" | "everyone" | "everyoneMeta" | "schedule" | "scheduleMeta" | "scheduleAt" | "day_0" | "day_1" | "day_2" | "day_3" | "day_4" | "day_5" | "day_6" | "weekday" | "time"
 > = {
   en: {
     allWork: "All work",
@@ -66,10 +67,12 @@ const text: Dict<
     h_doing: "In progress",
     h_next: "Next",
     group: "Group by",
-    groupMeta: "Issue keeps one entry per issue key, feature or thread.",
+    groupMeta: "Issue keeps one entry per issue key, feature or thread. Cycle and Project come from Linear when it is connected.",
     g_issue: "Issue",
     g_area: "Area",
     g_day: "Day",
+    g_cycle: "Cycle",
+    g_project: "Project",
     commits: "List commits",
     commitsMeta: "Each entry’s commits under its pull requests.",
     everyone: "Everyone’s work",
@@ -132,10 +135,12 @@ const text: Dict<
     h_doing: "진행 중",
     h_next: "할 일",
     group: "묶는 기준",
-    groupMeta: "이슈는 이슈 키·기능·스레드마다 한 항목이에요.",
+    groupMeta: "이슈는 이슈 키·기능·스레드마다 한 항목이에요. 사이클과 프로젝트는 Linear가 연결돼 있을 때 Linear에서 가져와요.",
     g_issue: "이슈",
     g_area: "영역",
     g_day: "날짜",
+    g_cycle: "사이클",
+    g_project: "프로젝트",
     commits: "커밋 목록",
     commitsMeta: "항목마다 PR 아래에 커밋을 적어요.",
     everyone: "모두의 작업",
@@ -157,6 +162,7 @@ const text: Dict<
 
 const CHOICES: Choice[] = ["this_week", "last_week", "since_last", "custom"];
 const GROUPS: GroupBy[] = ["issue", "area", "day"];
+const TRACKER_GROUPS: GroupBy[] = ["cycle", "project"];
 const MERGED = new Set(["merged", "병합됨"]);
 const OPEN = new Set(["open", "draft", "열림", "초안"]);
 const settingsKey = (repo: string) => ["report-settings", repo] as const;
@@ -225,7 +231,8 @@ function Block({ block }: { block: ReportBlock }) {
   }
 }
 
-function TemplatePanel({ settings, onSave, busy }: { settings: ReportSettings; onSave: (next: ReportSettings) => void; busy: boolean }) {
+function TemplatePanel({ repo, settings, onSave, busy }: { repo: string; settings: ReportSettings; onSave: (next: ReportSettings) => void; busy: boolean }) {
+  const tracker = useLinearView(repo).data?.link === "connected";
   const t = useT(text);
   const [draft, setDraft] = useState<Partial<Record<"done" | "doing" | "next", string>>>({});
   const template = settings.template;
@@ -267,7 +274,7 @@ function TemplatePanel({ settings, onSave, busy }: { settings: ReportSettings; o
           <span className={styles.rowMeta}>{t("groupMeta")}</span>
         </span>
         <span className={styles.segment} role="radiogroup" aria-label={t("group")}>
-          {GROUPS.map((g) => (
+          {[...GROUPS, ...(tracker || TRACKER_GROUPS.includes(template.group_by) ? TRACKER_GROUPS : [])].map((g) => (
             <button key={g} role="radio" aria-checked={template.group_by === g} className={template.group_by === g ? styles.segOn : styles.seg} disabled={busy} onClick={() => set({ group_by: g })}>
               {t(`g_${g}`)}
             </button>
@@ -433,7 +440,7 @@ export function ReportScreen({ repo }: { repo: RepoInfo }) {
           </div>
         </div>
 
-        {editing && settings.data && <TemplatePanel settings={settings.data} onSave={(next) => save.mutate(next)} busy={save.isPending} />}
+        {editing && settings.data && <TemplatePanel repo={repo.path} settings={settings.data} onSave={(next) => save.mutate(next)} busy={save.isPending} />}
         {save.error && <Notice onDismiss={() => save.reset()}>{save.error.message}</Notice>}
         {polish.error && <Notice onDismiss={() => polish.reset()}>{polish.error.message}</Notice>}
 
