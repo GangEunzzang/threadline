@@ -101,7 +101,7 @@ pub use secrets::{EnvFileView, EnvNeeds, EnvRow, EnvSource, ProviderStatus, Reda
 pub use model::{AgentModels, ContextView, ModelChoice, ModelOption, ModelsView};
 pub use machine::{AgentTool, AgentToolsView, KeepAwake, MachinePrefs, MachineView, OpenApp, ToolOrigin, UserTools};
 pub use library::{Capture, ScreenStatus, ScreenVersion, ScreenView};
-pub use setup::{DesignSources, Preview, RepoConfig, ScanScope, SetupReport};
+pub use setup::{DesignSources, FolderCount, Preview, RepoConfig, RepoLayout, ScanScope, SetupReport};
 pub use issues::{Issue, IssueSource, TrackerStatus};
 pub use connect::{Connection, FoundLogin, LinkState, LinkVia, LinkedAccount, RegisterHelp, Service, SignInStarted, SignInStatus, SignInWay};
 pub use bot::{BotAccess, BotAction, BotActivity, BotButton, BotConfig, BotHealth, BotInbound, BotKind, BotLanguage, BotLink, BotMessage, BotOutcome, BotPending, BotPerson, BotPlace, BotSettings, BotTopic, BotsView};

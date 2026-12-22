@@ -46,6 +46,7 @@ pub const COMMANDS: &[Cmd] = &[
             opt("agent", Some("claude|codex"), "Agent for the first message"),
             opt("after", Some("FEAT-a,FEAT-b"), "Start the worker once these are done"),
             opt("input-from", Some("FEAT-a"), "Start the worker from this worker's saved result"),
+            opt("only", Some("<folder,folder>"), "Check out only these folders in the feature's folder (git sparse-checkout)"),
             REPO,
         ],
         result: "The feature: {id, title, spec, spec_approved, questions, last_run, …}",
