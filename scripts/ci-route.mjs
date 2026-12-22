@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Decides which CI jobs a change needs, from the files it touches. Anything it can't place runs everything.
 //   node scripts/ci-route.mjs --base <sha> --head <sha>     a pull request (writes to $GITHUB_OUTPUT when set)
-//   node scripts/ci-route.mjs --main --base <sha> --head <sha>   a push to main: the same, plus the Mac and Linux static builds for Rust
+//   node scripts/ci-route.mjs --main --base <sha> --head <sha>   a push to main: the same, plus the Linux static builds for Rust and the WebKit journeys for UI
 //   node scripts/ci-route.mjs --all                          nightly, or by hand
 //   node scripts/ci-route.mjs --files a.md,b.rs              what a list of paths would run
 //   node scripts/ci-route.mjs --self-test
@@ -107,9 +107,9 @@ export function route(changed, { screens, timings, macCode = () => false, all = 
   return { reason: parts.length ? parts.join(", ") : "guards only", rust, mac, web, docs, release, e2e, webkit: ui && e2e.length ? "smoke" : "none", musl: false };
 }
 
-/** main also checks what pull requests leave out: the Mac build and the Linux static builds when Rust changed, and the WebKit journeys when the UI did. */
+/** main also checks what pull requests leave out: the Linux static builds when Rust changed and the WebKit journeys when the UI did. The Mac build runs as on pull requests, and every night. */
 export function onMain(r) {
-  return { ...r, mac: r.mac || r.rust, musl: r.rust, webkit: r.webkit === "smoke" ? "full" : r.webkit, reason: `${r.reason} (on main)` };
+  return { ...r, musl: r.rust, webkit: r.webkit === "smoke" ? "full" : r.webkit, reason: `${r.reason} (on main)` };
 }
 
 function selfTest() {
@@ -135,7 +135,8 @@ function selfTest() {
     ["a workflow", run([".github/workflows/ci.yml"]), (r) => r.rust && r.mac && r.web && ids(r).join() === every.join()],
     ["ratchet baseline", run(["scripts/ratchets.json"]), (r) => !r.rust && !r.web && !r.e2e.length],
     ["release scripts", run(["scripts/upgrade-check.mjs"]), (r) => r.release && !r.rust && !r.e2e.length],
-    ["rust on main", onMain(run(["crates/tl-core/src/lib.rs"])), (r) => r.mac && r.musl],
+    ["rust on main", onMain(run(["crates/tl-core/src/lib.rs"])), (r) => !r.mac && r.musl],
+    ["the Mac shell on main", onMain(run(["apps/desktop/src-tauri/src/lib.rs"])), (r) => r.mac && r.musl],
     ["docs on main", onMain(run(["docs/guide.md"])), (r) => !r.mac && !r.musl && !r.rust && !r.e2e.length],
     ["everything", route([], { screens, timings, all: true }), (r) => r.rust && r.mac && r.web && r.musl && r.webkit === "full" && ids(r).join() === every.join()],
   ];
