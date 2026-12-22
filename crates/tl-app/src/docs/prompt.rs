@@ -89,3 +89,80 @@ pub fn sort(docs: &[(&DocEntry, &str)], map: &tl_core::map::FeatureMap) -> Strin
          Use null for the area when none fits.",
     )
 }
+
+pub struct GapAsk<'a> {
+    pub area: &'a str,
+    pub need: tl_core::doc_health::GapKind,
+    pub dirs: &'a [String],
+    pub screens: Vec<String>,
+    /// The area's docs, and every doc's path.
+    pub mine: Vec<&'a DocEntry>,
+    pub all: Vec<&'a str>,
+    /// For stale docs: the files that changed; for broken links: the links.
+    pub details: Vec<String>,
+}
+
+pub fn gap(ask: &GapAsk) -> String {
+    use tl_core::doc_health::GapKind;
+    let slug: String = ask.area.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect::<String>().split('-').filter(|s| !s.is_empty()).collect::<Vec<_>>().join("-");
+    let task = match ask.need {
+        GapKind::NoDocs | GapKind::NoOverview => format!(
+            "Write an explanation page for the \"{area}\" area: what it is for, the main ideas and how its parts fit together, and why it works the way it does. \
+             Suggested path: docs/{slug}/overview.md (or next to the docs already there).",
+            area = ask.area
+        ),
+        GapKind::NoReference => format!(
+            "Write a reference page for the \"{area}\" area: the facts someone looks up while working, such as its endpoints, settings, data fields, \
+             commands or public functions, as tables and short lists. No tutorials, no opinions. Suggested path: docs/{slug}/reference.md.",
+            area = ask.area
+        ),
+        GapKind::NoHowTo => format!(
+            "Write a how-to page for the main task people do in the \"{area}\" area: a goal in the title (\"How to …\"), prerequisites, \
+             then numbered steps. Suggested path: docs/{slug}/how-to.md.",
+            area = ask.area
+        ),
+        GapKind::Stale => format!("Bring these docs of the \"{area}\" area up to date with the code. Edit only what the code now does differently.", area = ask.area),
+        GapKind::Broken => format!("Fix the broken links in these docs of the \"{area}\" area: point each at the file or heading it meant, or drop the link and keep the text.", area = ask.area),
+        GapKind::Duplicates => format!("These docs of the \"{area}\" area repeat each other. Keep the fuller one and turn the other into a short page that links to it.", area = ask.area),
+    };
+    let dirs = if ask.dirs.is_empty() { "-".to_string() } else { ask.dirs.iter().take(30).map(|d| format!("- {d}")).collect::<Vec<_>>().join("\n") };
+    let screens = if ask.screens.is_empty() { "-".to_string() } else { ask.screens.iter().take(30).map(|s| format!("- {s}")).collect::<Vec<_>>().join("\n") };
+    let mine = if ask.mine.is_empty() { "-".to_string() } else { ask.mine.iter().map(|d| format!("- {} · {}", d.path, d.title)).collect::<Vec<_>>().join("\n") };
+    let details = if ask.details.is_empty() { String::new() } else { format!("Details:\n{}\n\n", ask.details.iter().map(|d| format!("- {d}")).collect::<Vec<_>>().join("\n")) };
+    let all = ask.all.iter().take(120).map(|p| format!("- {p}")).collect::<Vec<_>>().join("\n");
+    format!(
+        "{task}\n\n\
+         Code of this area:\n{dirs}\n\n\
+         Screens of this area:\n{screens}\n\n\
+         The area's docs now:\n{mine}\n\n\
+         {details}\
+         Every doc in the repository:\n{all}\n\n\
+         Read the code in this checkout and base every sentence on it. Do not change any files: only reply with the proposed docs. \
+         Keep it short and plain, in the language the other docs use; link to the area's other docs where it helps.\n\n\
+         {REPLY}",
+    )
+}
+
+pub fn rewrite(doc: &DocEntry, pin: &tl_core::doc_pins::PinView) -> String {
+    let target = match &pin.symbol {
+        Some(s) => format!("{} ({s})", pin.now_file.as_deref().unwrap_or(&pin.file)),
+        None => format!("{} lines {}-{}", pin.now_file.as_deref().unwrap_or(&pin.file), pin.now_start, pin.now_end),
+    };
+    format!(
+        "One paragraph of the doc {path} (\"{title}\") is pinned to code that changed: {target}. Rewrite only that paragraph so it is true of the code now.\n\n\
+         The paragraph:\n~~~\n{block}\n~~~\n\n\
+         The code when the paragraph was written:\n~~~\n{before}\n~~~\n\n\
+         The code now:\n~~~\n{after}\n~~~\n\n\
+         Read {path} and that code in this checkout. Do not change any files: only reply with the proposed edit.\n\n\
+         Rules:\n\
+         - Edit only that paragraph of {path}; its \"find\" is text from the paragraph as it is in the file.\n\
+         - Keep the doc's voice, language and formatting. Change only what the code now does differently.\n\
+         - If the paragraph is still right, return an empty list.\n\n\
+         {REPLY}",
+        path = doc.path,
+        title = doc.title,
+        block = pin.block,
+        before = pin.before.as_deref().unwrap_or("-"),
+        after = pin.after.as_deref().unwrap_or("-"),
+    )
+}

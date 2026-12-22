@@ -579,7 +579,22 @@ pub enum Request {
     DocsSearch { repo: String, query: String },
     /// Files a doc under a kind and/or a map screen by hand; saved in `threadline/docs.json`.
     #[serde(rename = "docs.file")]
-    DocsFile { repo: String, path: String, #[serde(default)] kind: Option<tl_core::doc_index::DocKind>, #[serde(default)] screen: Option<String> },
+    DocsFile { repo: String, path: String, #[serde(default)] kind: Option<tl_core::doc_index::DocKind>, #[serde(default)] screen: Option<String>, #[serde(default)] purpose: Option<tl_core::doc_health::Purpose> },
+    /// Reads the code again and rewrites the generated reference pages (API, database, environment, commands).
+    /// Pins a paragraph to code, unpins it, keeps it as still true, or drafts a rewrite of just that paragraph.
+    #[serde(rename = "docs.pin")]
+    DocsPin { repo: String, path: String, op: tl_core::doc_pins::PinOp },
+    /// Stale pinned paragraphs, broken links and anchors, references to code that is gone and the style rules, over every doc.
+    #[serde(rename = "docs.check")]
+    DocsCheck { repo: String },
+    /// The same check as a feature's change leaves the docs: its pinned code and the docs it touches.
+    #[serde(rename = "docs.check_feature")]
+    DocsCheckFeature { repo: String, id: FeatureId },
+    #[serde(rename = "docs.regenerate")]
+    DocsRegenerate { repo: String },
+    /// Drafts docs for one gap of an area: a missing overview, reference or how-to, its stale docs or its broken links.
+    #[serde(rename = "docs.gap")]
+    DocsGap { repo: String, area: String, need: tl_core::doc_health::GapKind },
     /// Marks a doc as checked against the current commit.
     #[serde(rename = "docs.reviewed")]
     DocsReviewed { repo: String, path: String },

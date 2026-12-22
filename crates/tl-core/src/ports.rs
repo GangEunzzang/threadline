@@ -845,6 +845,10 @@ pub trait DocFiles: Send + Sync {
     fn stamp(&self, _root: &Path, _paths: &[String]) -> u64 {
         0
     }
+    /// What the code at `root` says for generated reference pages: API operations, tables, environment variables and commands.
+    fn reference(&self, _root: &Path, _scope: &crate::setup::ScanScope) -> crate::reference::ReferenceScan {
+        Default::default()
+    }
     /// `threadline/docs.json`, when the repository has one.
     fn load_index(&self, _root: &Path) -> Option<crate::doc_index::DocIndex> {
         None

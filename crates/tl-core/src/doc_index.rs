@@ -124,6 +124,14 @@ pub struct IndexEntry {
     /// The text (by hash) an agent last sorted, so the same text isn't sent twice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sorted_hash: Option<String>,
+    /// A purpose a person or Tidy set; read from the doc when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<crate::doc_health::Purpose>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose_by: Option<Placed>,
+    /// Paragraphs held to code.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pins: Vec<crate::doc_pins::DocPin>,
 }
 
 /// A stable hash of a doc's text.
@@ -766,7 +774,7 @@ pub fn build(inputs: Inputs) -> (Vec<DocEntry>, DocsHealth) {
     let repo = Repo::new(inputs.files);
     let screen_ids: HashSet<&str> = inputs.map.areas.iter().flat_map(|a| a.screens.iter().map(|s| s.id.as_str())).collect();
     let area_of: HashMap<&str, &str> = inputs.map.areas.iter().flat_map(|a| a.screens.iter().map(move |s| (s.id.as_str(), a.name.as_str()))).collect();
-    let prose: Vec<(&str, &str)> = inputs.docs.iter().filter(|(d, t)| classify(&d.path, &frontmatter(t).0, &[]).0 != DocKind::Changelog).map(|(d, t)| (d.path.as_str(), t.as_str())).collect();
+    let prose: Vec<(&str, &str)> = inputs.docs.iter().filter(|(d, t)| !crate::reference::is_generated_path(&d.path) && classify(&d.path, &frontmatter(t).0, &[]).0 != DocKind::Changelog).map(|(d, t)| (d.path.as_str(), t.as_str())).collect();
     let dupes = duplicates(&prose);
     let paths: HashSet<String> = inputs.docs.iter().map(|(d, _)| d.path.clone()).collect();
     let saved: HashMap<&str, &IndexEntry> = inputs.saved.map(|i| i.docs.iter().map(|e| (e.path.as_str(), e)).collect()).unwrap_or_default();
@@ -818,9 +826,12 @@ pub fn build(inputs: Inputs) -> (Vec<DocEntry>, DocsHealth) {
             }
         }
         doc.obsolete = kept.is_some_and(|e| e.obsolete);
+        let set = kept.and_then(|e| e.purpose.zip(e.purpose_by)).filter(|(_, by)| matches!(by, Placed::Hand | Placed::Agent));
+        crate::doc_health::place(&mut doc, &text, set);
         let marked = kept.and_then(|e| e.same_as.clone()).filter(|p| p != &doc.path && paths.contains(p.as_str()));
         doc.dup_of = marked.or_else(|| dupes.get(&doc.path).cloned());
-        doc.stale = if doc.kind == DocKind::Changelog || doc.obsolete { None } else { staleness(&doc.path, &linked.files, inputs.history, kept.and_then(|e| e.reviewed_commit.as_deref()), inputs.dirty.contains(&doc.path)) };
+        doc.generated = crate::reference::is_generated(&text) && crate::reference::is_generated_path(&doc.path);
+        doc.stale = if doc.kind == DocKind::Changelog || doc.obsolete || doc.generated { None } else { staleness(&doc.path, &linked.files, inputs.history, kept.and_then(|e| e.reviewed_commit.as_deref()), inputs.dirty.contains(&doc.path)) };
         out.push(doc);
     }
     let covered: HashSet<&str> = out.iter().flat_map(|d| d.screens.iter().map(String::as_str)).collect();
@@ -869,6 +880,9 @@ pub fn index_of(docs: &[DocEntry], before: Option<&DocIndex>) -> DocIndex {
                 same_as: old.get(d.path.as_str()).and_then(|e| e.same_as.clone()),
                 hash: (!d.hash.is_empty()).then(|| d.hash.clone()),
                 sorted_hash: old.get(d.path.as_str()).and_then(|e| e.sorted_hash.clone()),
+                purpose: d.purpose.filter(|_| matches!(d.purpose_placed, Placed::Hand | Placed::Agent)),
+                purpose_by: matches!(d.purpose_placed, Placed::Hand | Placed::Agent).then_some(d.purpose_placed),
+                pins: old.get(d.path.as_str()).map(|e| e.pins.clone()).unwrap_or_default(),
             })
             .collect(),
     }

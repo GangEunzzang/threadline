@@ -136,6 +136,7 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `merge_pr` | Merge the open pull request (needs `confirm: true`) | — |
 | `get_context` | One briefing for an area, path, issue key or words: rules that apply, linked docs, recent changes, decisions, open work, failing checks | `threadline context <query>` |
 | `list_rules` | The agent rule files by layer, with their key rules and where they apply | `threadline rules` |
+| `docs_check` | Stale paragraphs pinned to code, broken links and anchors, references to code that is gone, style; `feature` limits it to one change | `threadline docs check [FEAT-n]` |
 | `guide` | This manual | `threadline guide` |
 
 Every tool answers with a short summary for you to read and the same facts as compact JSON (`structuredContent`).

@@ -325,6 +325,15 @@ pub const TOOLS: &[Tool] = &[
         run: get_context,
     },
     Tool {
+        name: "docs_check",
+        title: "Check the docs",
+        description: "Checks the repository's docs: paragraphs pinned to code that changed since they were written (with the pin id), broken links and heading anchors, references to files and symbols that no longer exist, and the team's style rules (terms, banned words, heading case). `feature` limits it to what that feature's change touches. Each finding has doc, line, rule, level and message.",
+        schema: || schema(json!({ "feature": { "type": "string", "description": "A feature id such as FEAT-3" } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: docs_check,
+    },
+    Tool {
         name: "list_rules",
         title: "List rules",
         description: "The repository's agent rule files by layer (global, team, personal): instruction files, skills, subagents, commands and the docs they point to, each with its key rules and the areas it applies to.",
@@ -1854,6 +1863,19 @@ fn get_context(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     let v = s.call(Request::ContextGet { repo, query, budget })?;
     let brief: tl_core::context::Briefing = serde_json::from_value(v.clone()).map_err(|e| Fail::from(e.to_string()))?;
     Ok(Reply::new(tl_core::context::markdown(&brief), v))
+}
+
+fn docs_check(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let v = match args["feature"].as_str().filter(|f| !f.is_empty()) {
+        Some(f) => {
+            let id = tl_core::FeatureId::parse(f).ok_or_else(|| Fail::usage(format!("{f} isn't a feature id.")))?;
+            s.call(Request::DocsCheckFeature { repo, id })?
+        }
+        None => s.call(Request::DocsCheck { repo })?,
+    };
+    let report: tl_core::doc_check::CheckReport = serde_json::from_value(v.clone()).map_err(|e| Fail::usage(e.to_string()))?;
+    Ok(Reply::new(report.compact().trim_end().to_string(), v))
 }
 
 fn list_agent_tools(s: &mut Session, args: &Value) -> Result<Reply, Fail> {

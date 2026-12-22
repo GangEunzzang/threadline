@@ -164,10 +164,14 @@ impl DocFiles for LocalDocs {
             .collect();
         if self.records.mode(root) == tl_core::RecordMode::Private {
             docs.retain(|d| !tl_core::record::is_record_path(&d.path));
-            let file = self.records.path(root, MAP_CHANGELOG);
-            if let Ok(text) = fs::read_to_string(&file) {
-                let changed_ms = fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64);
-                docs.push(DocEntry { title: title_with(MAP_CHANGELOG, &text, None), path: MAP_CHANGELOG.into(), changed_ms, ..DocEntry::default() });
+            let mut kept: Vec<String> = vec![MAP_CHANGELOG.into()];
+            kept.extend(tl_core::reference::RefPage::ALL.iter().map(|p| p.path()));
+            for rel in kept {
+                let file = self.records.path(root, &rel);
+                if let Ok(text) = fs::read_to_string(&file) {
+                    let changed_ms = fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64);
+                    docs.push(DocEntry { title: title_with(&rel, &text, None), path: rel, changed_ms, ..DocEntry::default() });
+                }
             }
         }
         docs.sort_by(|a, b| a.path.cmp(&b.path));
@@ -297,6 +301,10 @@ impl DocFiles for LocalDocs {
         let mut names: Vec<String> = fs::read_dir(path).map(|d| d.flatten().filter(|e| e.path().is_file()).map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
         names.sort();
         names
+    }
+
+    fn reference(&self, root: &Path, scope: &ScanScope) -> tl_core::reference::ReferenceScan {
+        crate::reference::scan(root, scope)
     }
 
     fn load_index(&self, root: &Path) -> Option<DocIndex> {

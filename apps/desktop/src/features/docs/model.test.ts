@@ -1,8 +1,8 @@
 import type { DocEntry, PendingDocChange } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { buildTree, byKind, changeKey, countChanges, diffBlocks, docBody, filterDocs, withTitle, navPaths, openChanges, resolveLink, uniqueSlugger } from "./model";
+import { band, buildTree, lineDiff, byKind, byPurpose, draftArea, changeKey, countChanges, diffBlocks, docBody, filterDocs, withTitle, navPaths, openChanges, resolveLink, uniqueSlugger } from "./model";
 
-const doc = (path: string, title: string, more: Partial<DocEntry> = {}): DocEntry => ({ path, title, changed_ms: null, kind: "guide", summary: "", areas: [], screens: [], features: [], refs: [], stale: null, dup_of: null, placed: "rules", obsolete: false, ...more });
+const doc = (path: string, title: string, more: Partial<DocEntry> = {}): DocEntry => ({ path, title, changed_ms: null, kind: "guide", summary: "", areas: [], screens: [], features: [], refs: [], stale: null, dup_of: null, placed: "rules", obsolete: false, purpose: null, purpose_reason: "", purpose_placed: "rules", stale_pins: 0, generated: false, ...more });
 
 describe("buildTree", () => {
   it("puts root docs first with README on top, then folders", () => {
@@ -106,5 +106,31 @@ describe("docBody", () => {
     expect(docBody("<Steps>\n  <Step>\n    Go to **Settings**.\n  </Step>\n</Steps>").trim()).toBe("Go to **Settings**.");
     expect(withTitle("Body", "Profile")).toBe("# Profile\n\nBody");
     expect(withTitle("# Own\nBody", "Profile")).toBe("# Own\nBody");
+  });
+});
+
+describe("byPurpose", () => {
+  it("groups docs by what readers come for, split by area, with the rest last", () => {
+    const groups = byPurpose([
+      doc("docs/b.md", "B", { purpose: "how_to", areas: ["Checkout"] }),
+      doc("docs/a.md", "A", { purpose: "how_to" }),
+      doc("docs/concepts.md", "Concepts", { purpose: "explanation" }),
+      doc("CHANGELOG.md", "Changelog", { kind: "changelog" }),
+      doc("docs/old.md", "Old", { purpose: "tutorial", obsolete: true }),
+    ]);
+    expect(groups.map((g) => [g.key, g.docs.length])).toEqual([["how_to", 2], ["explanation", 1], ["other", 1]]);
+    expect(groups[0]?.blocks.map((b) => b.area)).toEqual(["Checkout", null]);
+  });
+
+  it("bands scores and reads area draft markers", () => {
+    expect([band(92), band(64), band(12)]).toEqual(["ok", "you", "bad"]);
+    expect(draftArea("area:Checkout")).toBe("Checkout");
+    expect(draftArea("docs/a.md")).toBeNull();
+  });
+});
+
+describe("lineDiff", () => {
+  it("lines up kept, removed and added lines, removals first", () => {
+    expect(lineDiff("a\nb\nc", "a\nB\nc").map((l) => `${l.kind}:${l.text}`)).toEqual(["same:a", "remove:b", "add:B", "same:c"]);
   });
 });

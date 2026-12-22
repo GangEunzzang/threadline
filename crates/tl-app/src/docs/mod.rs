@@ -1,8 +1,11 @@
+mod pins;
 mod prompt;
 
 use crate::{App, AppError, AppResult};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use tl_core::doc_health::{self, GapKind, Purpose};
+use tl_core::reference::{self, GeneratedPage};
 use tl_core::doc_index::{self, DocIndex, DocKind, DocsHealth, Placed};
 use tl_core::docs::{self, DocChange, DocEntry, DocHit, DocsView, PendingDocChange};
 use tl_core::search::{HitKind, Item, SearchHit};
@@ -52,7 +55,7 @@ impl App {
         let sources = docs::sources(&threads);
         let ready = docs::ready(&threads, &|id| self.load(id).map(|f| f.shipped.is_some()).unwrap_or(true));
         let sorting = self.inner.docs_sorting.lock().is_ok_and(|s| *s);
-        Ok(DocsView { docs: built.docs.clone(), pending, drafts, sources, health: built.health.clone(), site: built.site.clone(), sorting, ready })
+        Ok(DocsView { docs: built.docs.clone(), pending, drafts, sources, health: built.health.clone(), site: built.site.clone(), sorting, ready, score: built.score.clone(), generated: built.generated.clone(), pins: built.pins.clone(), reading_code: self.inner.reference.lock().is_ok_and(|s| s.running || s.head != built.ref_head) })
     }
 
     /// Every doc with its text, as listed now.
@@ -91,11 +94,14 @@ impl App {
         let root = self.repo();
         let features_n = ports.store.feature_ids().map(|v| v.len()).unwrap_or(0);
         let cached = self.inner.docs_cache.lock().ok().and_then(|c| c.clone());
-        if let Some(c) = cached.as_ref().filter(|c| c.head == ports.vcs.head(root).unwrap_or_default() && c.features == features_n)
+        let read_at = self.inner.reference.lock().ok().and_then(|s| s.head.clone());
+        if let Some(c) = cached.as_ref().filter(|c| c.head == ports.vcs.head(root).unwrap_or_default() && c.features == features_n && c.built.ref_head == read_at)
             && (c.at.elapsed() < FRESH || (c.at.elapsed() < STILL && ports.docs.stamp(root, &c.paths) == c.stamp))
         {
             return Ok(c.built.clone());
         }
+        let head_now = ports.vcs.head(root).unwrap_or_default();
+        let (generated, scan, ref_head) = self.reference_for(&head_now);
         let texts = self.doc_texts();
         let titles: Vec<(String, String)> = texts.iter().map(|(d, _)| (d.path.clone(), d.title.clone())).collect();
         let raw: Vec<(String, String)> = texts.iter().map(|(d, t)| (d.path.clone(), t.clone())).collect();
@@ -106,11 +112,26 @@ impl App {
         let config = self.repo_config().ok().flatten();
         let filed = config.as_ref().map(|c| c.filed.clone()).unwrap_or_default();
         let features: Vec<(String, Vec<String>)> = self.list_features()?.into_iter().map(|f| (f.id.to_string(), f.files.into_iter().map(|c| c.path).collect())).collect();
-        let (docs, health) = doc_index::build(doc_index::Inputs { docs: texts, map: &map, files: &files, history: &history, dirty: &dirty, saved: saved.as_ref(), filed: &filed, features: &features });
+        let (mut docs, health) = doc_index::build(doc_index::Inputs { docs: texts, map: &map, files: &files, history: &history, dirty: &dirty, saved: saved.as_ref(), filed: &filed, features: &features });
+        let (pins, settled) = pins::all_pins(self, &docs, &raw, saved.as_ref(), &scan);
+        for d in docs.iter_mut() {
+            d.stale_pins = pins.iter().find(|p| p.path == d.path).map(|p| p.pins.iter().filter(|v| matches!(v.state, tl_core::doc_pins::PinState::Changed | tl_core::doc_pins::PinState::Missing)).count() as u32).unwrap_or(0);
+        }
+        let saved = match settled {
+            Some(index) if config.as_ref().is_some_and(|c| c.docs_auto()) && ports.docs.save_index(root, &index).is_ok() => Some(index),
+            _ => saved,
+        };
         let site = tl_core::doc_nav::site_nav(&ports.docs.site_configs(root), &titles);
         let head = ports.vcs.head(root).unwrap_or_default();
         let paths: Vec<String> = docs.iter().map(|d| d.path.clone()).collect();
-        let built = Arc::new(Built { docs, health, site, saved, head: history.first().map(|c| c.sha.clone()), history, texts: raw, map });
+        let domains = ports.maps.read_domains(root).ok().flatten();
+        let (areas, source) = health_areas(&map, domains.as_ref(), &files);
+        let mut listed = std::collections::HashSet::new();
+        if let Some(s) = &site {
+            listed_paths(&s.items, &mut listed);
+        }
+        let score = doc_health::score(doc_health::ScoreInputs { docs: &docs, texts: &raw, files: &files, areas: &areas, source, listed: &listed });
+        let built = Arc::new(Built { docs, health, site, saved, head: history.first().map(|c| c.sha.clone()), history, texts: raw, map, score, areas, generated, scan, pins, ref_head });
         let moved = cached.as_ref().is_none_or(|c| c.head != head);
         let guessed: Vec<String> = built.docs.iter().filter(|d| d.placed == Placed::Guess).map(|d| d.path.clone()).collect();
         if let Ok(mut c) = self.inner.docs_cache.lock() {
@@ -153,6 +174,55 @@ impl App {
         }
     }
 
+    /// Writes the reference pages the code can fill into `threadline/reference/`, keeping text outside their markers and pages written by hand.
+    fn write_reference(&self, scan: &reference::ReferenceScan) -> Vec<GeneratedPage> {
+        let ports = &self.inner.ports;
+        let mut out = Vec::new();
+        for r in reference::render(scan) {
+            let path = r.page.path();
+            let old = ports.docs.read(self.repo(), &path).ok().flatten();
+            let by_hand = old.as_deref().is_some_and(|o| !o.contains(reference::START));
+            if !by_hand && let Some(text) = reference::merge(old.as_deref(), &r) {
+                let _ = ports.docs.write(self.repo(), &path, &text);
+            }
+            out.push(GeneratedPage { page: r.page, path, source: r.source.clone(), items: reference::items(scan, r.page), by_hand });
+        }
+        out
+    }
+
+    /// The reference pages for `head`: as read for it, else as last read while the code is read again in the background.
+    fn reference_for(&self, head: &str) -> (Vec<GeneratedPage>, Arc<reference::ReferenceScan>, Option<String>) {
+        let Ok(mut state) = self.inner.reference.lock() else { return Default::default() };
+        if state.head.as_deref() == Some(head) || state.running {
+            return (state.generated.clone(), state.scan.clone(), state.head.clone());
+        }
+        state.running = true;
+        let app = self.clone();
+        let head = head.to_string();
+        std::thread::spawn(move || {
+            app.read_reference(&head);
+            app.forget_doc_index();
+        });
+        (state.generated.clone(), state.scan.clone(), state.head.clone())
+    }
+
+    /// Reads the code for reference pages and writes them when docs keep themselves.
+    fn read_reference(&self, head: &str) {
+        let scan = Arc::new(self.inner.ports.docs.reference(self.repo(), &self.scan_scope()));
+        let pages = if self.repo_config().ok().flatten().is_some_and(|c| c.docs_auto()) { self.write_reference(&scan) } else { Vec::new() };
+        if let Ok(mut state) = self.inner.reference.lock() {
+            *state = RefState { head: Some(head.to_string()), running: false, generated: pages, scan };
+        }
+    }
+
+    /// Reads the code again and rewrites the reference pages now.
+    pub fn regenerate_reference(&self) -> AppResult<DocsView> {
+        let head = self.inner.ports.vcs.head(self.repo()).unwrap_or_default();
+        self.read_reference(&head);
+        self.forget_doc_index();
+        self.docs_view()
+    }
+
     /// Every doc as the Docs screen places it now.
     pub(crate) fn doc_entries(&self) -> AppResult<Vec<DocEntry>> {
         Ok(self.doc_index()?.docs.clone())
@@ -190,13 +260,26 @@ impl App {
 
     /// Files a doc under a kind or a map screen by hand.
     pub fn file_doc(&self, path: &str, kind: Option<DocKind>, screen: Option<String>) -> AppResult<DocsView> {
+        self.place_doc(path, kind, screen, None)
+    }
+
+    /// Files a doc under a kind, a map screen or a purpose by hand.
+    pub fn place_doc(&self, path: &str, kind: Option<DocKind>, screen: Option<String>, purpose: Option<Purpose>) -> AppResult<DocsView> {
         if let Some(s) = &screen {
             let map = self.inner.ports.maps.read(self.repo()).ok().flatten().unwrap_or_default();
             if !map.areas.iter().any(|a| a.screens.iter().any(|x| &x.id == s)) {
                 return Err(AppError::Rejected(t!("{s} isn't a screen on the map.", "{s} 화면이 지도에 없어요.")));
             }
         }
+        let only_purpose = kind.is_none() && screen.is_none() && purpose.is_some();
         self.save_doc_index(path, |e| {
+            if let Some(p) = purpose {
+                e.purpose = Some(p);
+                e.purpose_by = Some(Placed::Hand);
+            }
+            if only_purpose {
+                return;
+            }
             if let Some(k) = kind {
                 e.kind = k;
             }
@@ -505,6 +588,14 @@ const FRESH: std::time::Duration = std::time::Duration::from_secs(2);
 /// After this the index is rebuilt anyway, to pick up new docs that aren't committed yet.
 const STILL: std::time::Duration = std::time::Duration::from_secs(60);
 
+#[derive(Default)]
+pub(crate) struct RefState {
+    head: Option<String>,
+    running: bool,
+    generated: Vec<GeneratedPage>,
+    scan: Arc<reference::ReferenceScan>,
+}
+
 pub(crate) struct Built {
     docs: Vec<DocEntry>,
     health: DocsHealth,
@@ -515,6 +606,40 @@ pub(crate) struct Built {
     /// Each doc's text, in the order of `docs`.
     texts: Vec<(String, String)>,
     map: tl_core::map::FeatureMap,
+    score: doc_health::DocsScore,
+    areas: Vec<doc_health::HealthArea>,
+    generated: Vec<GeneratedPage>,
+    scan: Arc<reference::ReferenceScan>,
+    pins: Vec<tl_core::doc_pins::DocPins>,
+    /// The commit the reference pages were read at.
+    ref_head: Option<String>,
+}
+
+/// The parts of the code docs are scored per: the map's areas, else the backend's domains, else the code's folders.
+fn health_areas(map: &tl_core::map::FeatureMap, domains: Option<&tl_core::domains::DomainMap>, files: &[String]) -> (Vec<doc_health::HealthArea>, &'static str) {
+    if map.areas.is_empty()
+        && let Some(d) = domains.filter(|d| !d.is_empty())
+    {
+        return (d.domains().map(|(_, x)| doc_health::HealthArea { name: x.name.clone(), dirs: x.dirs.clone() }).collect(), "domains");
+    }
+    if !map.areas.is_empty() {
+        let areas = map
+            .areas
+            .iter()
+            .map(|a| doc_health::HealthArea { name: a.name.clone(), dirs: a.screens.iter().flat_map(|s| s.files.iter().filter(|f| f.contains('/')).cloned()).collect() })
+            .collect();
+        return (areas, "map");
+    }
+    (doc_health::code_areas(files), "folders")
+}
+
+fn listed_paths(items: &[tl_core::doc_nav::NavItem], out: &mut std::collections::HashSet<String>) {
+    for i in items {
+        if let Some(p) = &i.path {
+            out.insert(p.clone());
+        }
+        listed_paths(&i.items, out);
+    }
 }
 
 #[derive(Clone)]
@@ -653,6 +778,41 @@ impl App {
         let text = prompt::update(doc, &changed, &commits);
         let id = self.docs_round(&t!("Update {title}", "{title} 문서 고치기", title = doc.title), &format!("Bring {path} up to date with the code it describes."), path)?;
         self.run_docs_agent(&id, self.repo().to_string_lossy().into_owned(), text, false)?;
+        self.docs_view()
+    }
+
+    /// Starts a docs round scoped to one area's gap: a missing overview, reference or how-to, its stale docs, or its broken links.
+    pub fn draft_gap(&self, area: &str, need: GapKind) -> AppResult<DocsView> {
+        let built = self.doc_index()?;
+        let Some(health) = built.score.areas.iter().find(|a| a.name == area) else {
+            return Err(AppError::Rejected(t!("{area} isn't an area anymore.", "{area} 영역이 더 이상 없어요.")));
+        };
+        if need == GapKind::Duplicates {
+            return Err(AppError::Rejected(t!("Copies are merged with Tidy.", "중복 문서는 정리에서 합쳐요.")));
+        }
+        let key = format!("area:{area}");
+        if self.updating(&key) {
+            return Err(AppError::Rejected(t!("Docs for {area} are already being drafted.", "{area} 문서를 이미 만들고 있어요.")));
+        }
+        let gap_docs: Vec<String> = health.gaps.iter().find(|g| g.kind == need).map(|g| g.docs.clone()).unwrap_or_default();
+        let details: Vec<String> = match need {
+            GapKind::Stale => built.docs.iter().filter(|d| gap_docs.contains(&d.path)).map(|d| format!("{}: {}", d.path, d.stale.as_ref().map(|s| s.files.join(", ")).unwrap_or_default())).collect(),
+            GapKind::Broken => built.score.broken.iter().filter(|b| gap_docs.contains(&b.doc)).map(|b| format!("{}:{} → {}", b.doc, b.line, b.target)).collect(),
+            _ => Vec::new(),
+        };
+        let dirs = built.areas.iter().find(|a| a.name == area).map(|a| a.dirs.clone()).unwrap_or_default();
+        let screens: Vec<String> = built.map.areas.iter().filter(|a| a.name == area).flat_map(|a| a.screens.iter().map(|s| format!("{} ({})", s.name, s.route))).collect();
+        let mine: Vec<&DocEntry> = built.docs.iter().filter(|d| health.docs.contains(&d.path)).collect();
+        let ask = prompt::GapAsk { area, need, dirs: &dirs, screens, mine, all: built.docs.iter().map(|d| d.path.as_str()).collect(), details };
+        let title = match need {
+            GapKind::NoDocs | GapKind::NoOverview => t!("Write the {area} overview", "{area} 설명 쓰기"),
+            GapKind::NoReference => t!("Write the {area} reference", "{area} 레퍼런스 쓰기"),
+            GapKind::NoHowTo => t!("Write a {area} how-to", "{area} 방법 안내 쓰기"),
+            GapKind::Stale => t!("Update the {area} docs", "{area} 문서 고치기"),
+            _ => t!("Fix the {area} doc links", "{area} 문서 링크 고치기"),
+        };
+        let id = self.docs_round(&title, &format!("Docs for the {area} area, drafted from its code. Reviewed on the Docs screen."), &key)?;
+        self.run_docs_agent(&id, self.repo().to_string_lossy().into_owned(), prompt::gap(&ask), false)?;
         self.docs_view()
     }
 

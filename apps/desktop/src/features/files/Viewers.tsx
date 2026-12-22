@@ -1,7 +1,7 @@
 import { Button } from "@threadline/ui";
 import { useEffect, useMemo, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
-import { useTheme } from "../../shared/theme";
+import { useMermaid } from "../../shared/mermaid";
 import { detectDelimiter, parseCsv } from "./csv";
 import { PanZoom } from "./Inspect";
 import { sized } from "./panzoom";
@@ -45,58 +45,10 @@ export function PdfView({ src }: { src: string }) {
   return <iframe className={styles.pdf} src={url} title={t("pdf")} />;
 }
 
-function cssVar(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
-
-let diagrams = 0;
-
-
 export function MermaidView({ source }: { source: string }) {
   const t = useT(text);
-  const theme = useTheme((s) => s.theme);
-  const [result, setResult] = useState<{ svg: string } | { error: string } | null>(null);
-  const [scheme, setScheme] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
-  useEffect(() => {
-    const q = matchMedia("(prefers-color-scheme: dark)");
-    const on = () => setScheme(q.matches);
-    q.addEventListener("change", on);
-    return () => q.removeEventListener("change", on);
-  }, []);
-  useEffect(() => {
-    let alive = true;
-    void import("mermaid")
-      .then(async ({ default: mermaid }) => {
-        mermaid.initialize({
-          startOnLoad: false,
-          securityLevel: "strict",
-          theme: "base",
-          fontFamily: cssVar("--tl-font"),
-          themeVariables: {
-            background: cssVar("--tl-panel"),
-            primaryColor: cssVar("--tl-panel"),
-            primaryTextColor: cssVar("--tl-ink"),
-            primaryBorderColor: cssVar("--tl-line-strong"),
-            secondaryColor: cssVar("--tl-accent-soft"),
-            tertiaryColor: cssVar("--tl-sunken"),
-            lineColor: cssVar("--tl-muted"),
-            textColor: cssVar("--tl-ink"),
-            mainBkg: cssVar("--tl-panel"),
-            nodeBorder: cssVar("--tl-line-strong"),
-            clusterBkg: cssVar("--tl-sunken"),
-            edgeLabelBackground: cssVar("--tl-panel"),
-          },
-        });
-        const { svg } = await mermaid.render(`tl-diagram-${++diagrams}`, source);
-        if (alive) setResult({ svg: sized(svg) });
-      })
-      .catch((e: unknown) => {
-        if (alive) setResult({ error: e instanceof Error ? e.message : String(e) });
-      });
-    return () => {
-      alive = false;
-    };
-  }, [source, theme, scheme]);
+  const drawn = useMermaid(source);
+  const result = drawn && "svg" in drawn ? { svg: sized(drawn.svg) } : drawn;
   if (!result) return <p className={styles.viewerNote}>{t("drawing")}</p>;
   if ("error" in result) return <p className={styles.viewerError}>{t("diagramFailed", { error: result.error.split("\n")[0] ?? "" })}</p>;
   return (

@@ -71,6 +71,9 @@ pub fn tidy(map: &FeatureMap, docs: &[DocEntry], found: Option<&Assembled>) -> S
             .take(DOCS)
             .map(|d| {
                 let mut line = format!("- {} · \"{}\" · {}", d.path, d.title, format!("{:?}", d.kind).to_lowercase());
+                if let Some(p) = d.purpose {
+                    line.push_str(&format!(" · purpose {}", p.key()));
+                }
                 if let Some(a) = d.areas.first() {
                     line.push_str(&format!(" · area {a}"));
                 }
@@ -104,6 +107,8 @@ pub fn tidy(map: &FeatureMap, docs: &[DocEntry], found: Option<&Assembled>) -> S
          - Never touch a screen marked locked or a doc filed by hand.\n\
          - Use the ids, area names and paths exactly as listed. Screen names are short, in the app's own words.\n\
          - Doc types: guide, reference, spec, decision, runbook, changelog, agent, meta.\n\
+         - Doc purposes (Diátaxis): tutorial (learning by doing), how_to (steps for one task), reference (facts to look up), explanation (why and how it fits). \
+         Propose repurpose_doc only when the doc's text clearly serves another purpose than listed.\n\
          - Domains: group them into areas people would recognise, merge folders that are one domain, split one that holds unrelated sub-folders, and never touch a domain marked locked. A split names sub-folders exactly as listed.\n\n\
          Reply with one sentence, then end with a ```tidy block holding a JSON array. Each item has \"op\", its fields and a one-line \"reason\":\n\
          ```tidy\n\
@@ -117,6 +122,7 @@ pub fn tidy(map: &FeatureMap, docs: &[DocEntry], found: Option<&Assembled>) -> S
          {{\"op\": \"mark_duplicate\", \"path\": \"<path>\", \"of\": \"<path it repeats>\", \"reason\": \"…\"}},\n \
          {{\"op\": \"move_doc\", \"path\": \"<path>\", \"area\": \"<map area it is about>\", \"reason\": \"…\"}},\n \
          {{\"op\": \"obsolete_doc\", \"path\": \"<path>\", \"reason\": \"…\"}},\n \
+         {{\"op\": \"repurpose_doc\", \"path\": \"<path>\", \"purpose\": \"<tutorial|how_to|reference|explanation>\", \"reason\": \"…\"}},\n \
          {{\"op\": \"rename_domain\", \"domain\": \"<id>\", \"name\": \"<new name>\", \"reason\": \"…\"}},\n \
          {{\"op\": \"move_domain\", \"domain\": \"<id>\", \"area\": \"<area, new or existing>\", \"reason\": \"…\"}},\n \
          {{\"op\": \"merge_domains\", \"from\": \"<id>\", \"into\": \"<id>\", \"reason\": \"…\"}},\n \

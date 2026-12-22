@@ -2,7 +2,10 @@
 name = "orders-api"
 version = "0.3.0"
 requires-python = ">=3.12"
-dependencies = ["fastapi>=0.115", "uvicorn>=0.30"]
+dependencies = ["fastapi>=0.115", "uvicorn>=0.30", "sqlalchemy>=2", "pydantic-settings>=2", "typer>=0.12"]
+
+[project.scripts]
+orders = "app.cli:app"
 
 [dependency-groups]
 dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.6"]

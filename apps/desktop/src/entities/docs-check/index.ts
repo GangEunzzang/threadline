@@ -1,0 +1,1 @@
+export { DocsCheckCard } from "./DocsCheckCard";

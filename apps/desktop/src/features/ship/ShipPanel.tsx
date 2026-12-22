@@ -13,6 +13,7 @@ import { PrPanel } from "./PrPanel";
 import { Timeline } from "./Timeline";
 import { StackCard } from "./StackCard";
 import { Threads } from "./Threads";
+import { DocsCheckCard } from "../../entities/docs-check";
 import { HOST_LABEL } from "../../shared/hosts";
 import { ServiceConnect, useConnections } from "../../shared/connect/Connect";
 import styles from "./Ship.module.css";
@@ -397,6 +398,7 @@ export function ShipPanel({ repo, feature }: { repo: string; feature: FeatureVie
       <StackCard repo={repo} feature={feature} />
       <PrPanel repo={repo} feature={feature} status={pr.data} loading={pr.isFetching} error={pr.error} onRefresh={() => void pr.refetch()} />
       <Threads repo={repo} feature={feature} />
+      <DocsCheckCard repo={repo} feature={feature} />
       <Checklist items={checklist(feature, pr.data)} />
       {options.error && <Notice>{options.error.message}</Notice>}
       {options.data && <Options repo={repo} feature={feature} options={options.data} />}

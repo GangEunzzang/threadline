@@ -1,4 +1,4 @@
-import type { DocEntry, DocKind, NavItem, PendingDocChange } from "@threadline/api-client";
+import type { AreaHealth, DocEntry, DocKind, GapKind, NavItem, PendingDocChange, Purpose } from "@threadline/api-client";
 import { Lexer } from "marked";
 import { KINDS } from "../../entities/ia";
 
@@ -223,11 +223,86 @@ export function navPaths(items: NavItem[], out = new Set<string>()): Set<string>
   return out;
 }
 
-export type DocFilter = "all" | "stale" | "unsorted" | "dup";
+export type DocFilter = "all" | "stale" | "unsorted" | "dup" | "pins";
 
 export function filterDocs(docs: DocEntry[], f: DocFilter): DocEntry[] {
   if (f === "stale") return docs.filter((d) => d.stale);
+  if (f === "pins") return docs.filter((d) => d.stale_pins > 0);
   if (f === "unsorted") return docs.filter((d) => d.placed === "guess");
   if (f === "dup") return docs.filter((d) => d.dup_of);
   return docs;
+}
+
+export const PURPOSES: Purpose[] = ["tutorial", "how_to", "reference", "explanation"];
+
+export type PurposeGroup = { key: Purpose | "other"; docs: DocEntry[]; blocks: AreaBlock[] };
+
+function areaBlocks(list: DocEntry[]): AreaBlock[] {
+  const areas = new Map<string | null, DocEntry[]>();
+  for (const d of list) {
+    const a = d.areas[0] ?? null;
+    areas.set(a, [...(areas.get(a) ?? []), d]);
+  }
+  const named = [...areas.keys()].filter((a): a is string => a !== null).sort((a, b) => a.localeCompare(b));
+  if (named.length === 0) return [{ area: null, docs: [...list].sort(byTitle) }];
+  return [...named.map((a) => ({ area: a, docs: (areas.get(a) ?? []).sort(byTitle) })), ...(areas.has(null) ? [{ area: null, docs: (areas.get(null) ?? []).sort(byTitle) }] : [])];
+}
+
+/** Docs by what a reader comes for (Diátaxis), each split by area; changelogs, agent files and repo meta last. */
+export function byPurpose(docs: DocEntry[]): PurposeGroup[] {
+  const live = docs.filter((d) => !d.obsolete);
+  const groups: PurposeGroup[] = [];
+  for (const p of PURPOSES) {
+    const list = live.filter((d) => d.purpose === p);
+    if (list.length) groups.push({ key: p, docs: list, blocks: areaBlocks(list) });
+  }
+  const other = live.filter((d) => !d.purpose);
+  if (other.length) groups.push({ key: "other", docs: other, blocks: [{ area: null, docs: [...other].sort(byTitle) }] });
+  return groups;
+}
+
+export type Band = "ok" | "you" | "bad";
+
+export function band(score: number): Band {
+  return score >= 80 ? "ok" : score >= 50 ? "you" : "bad";
+}
+
+/** Gaps a docs round can draft; copies go to Tidy instead. */
+export const DRAFTABLE: GapKind[] = ["no_docs", "no_overview", "no_reference", "no_how_to", "stale", "broken"];
+
+/** The area a docs round started from the health view is for, from its marker. */
+export function draftArea(doc: string | null | undefined): string | null {
+  return doc?.startsWith("area:") ? doc.slice(5) : null;
+}
+
+/** Areas with something to fix, weakest first. */
+export function withGaps(areas: AreaHealth[]): AreaHealth[] {
+  return areas.filter((a) => a.gaps.length > 0);
+}
+
+export type DiffLine = { kind: "same" | "add" | "remove"; text: string };
+
+/** Lines of `before` and `after`, lined up so each is kept, removed or added. */
+export function lineDiff(before: string, after: string): DiffLine[] {
+  const a = before.split("\n");
+  const b = after.split("\n");
+  const lcs: number[][] = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) lcs[i]![j] = a[i] === b[j] ? lcs[i + 1]![j + 1]! + 1 : Math.max(lcs[i + 1]![j]!, lcs[i]![j + 1]!);
+  const out: DiffLine[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) {
+      out.push({ kind: "same", text: a[i]! });
+      i++;
+      j++;
+    } else if (i < a.length && (j === b.length || lcs[i + 1]![j]! >= lcs[i]![j + 1]!)) {
+      out.push({ kind: "remove", text: a[i]! });
+      i++;
+    } else {
+      out.push({ kind: "add", text: b[j]! });
+      j++;
+    }
+  }
+  return out;
 }
