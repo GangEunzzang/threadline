@@ -74,6 +74,9 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `work_threads` | Work collected outside Threadline (agent sessions in other terminals, commits, pull requests), grouped by issue key, branch or pull request; `find` narrows it to an issue key, a pull request number or address, or text | `threadline threads` / `threads find <key>` |
 | `list_ports` | Listening TCP ports of the servers features run (port, url, command, pid, who started it, uptime) and ports two features want at once; every repository, or `repo`, or one feature with `id` | `threadline ports [FEAT-3]` / `--all` |
 | `work_thread` | One collected thread: what was asked in each session, its commits, pull requests, changed folders and timeline | `threadline threads show <key>` |
+| `list_domains` | A backend's domain map read from its code: areas of domains with their folders and endpoint, table, doc and recent-commit counts; `find` searches domains by name, endpoints by path and tables by name | `threadline domains`, `threadline domains find <text>` |
+| `get_domain` | One domain: endpoints (method, full path, handler file and line, guards, models; 100 a page, narrowed by `find` and `method`), tables with relations, jobs, docs, recent commits and tests | `threadline domains show <id>` |
+| `find_endpoint` | The endpoint that answers a path, whatever its parameters are called: its domain, handler, guards, models with where they are defined, and docs that mention it | `threadline endpoint [METHOD] <path>` |
 | `work_report` | A report of what was done, what is in progress and what is next for a period (`this_week`, `last_week`, `since_last`, or `from` and `to` days), for one repository or `all`, as Markdown: Threadline's features and collected work together, each with a sentence, its pull requests and state | `threadline report last-week` |
 | `pr_checks` | Remote CI of a pull request: its checks and, when one failed, the failing step, the failed tests and the end of the job's log; without `pr`, your open pull requests with their state | `threadline ci <pr>` |
 | `tidy_suggestions` | Clean-ups of the map and docs index waiting for review | `threadline tidy` |
@@ -327,6 +330,8 @@ arrives as your next message. When you are done, end with a short summary of wha
     threadline map run --all --wait    run every screen, one after another (--failing, --out-of-date)
     threadline threads find ENG-12     work collected outside Threadline for an issue key, #pr, a pull request address or text (threadline threads lists all)
     threadline threads show ENG-12     one collected thread: sessions with what was asked, commits, pull requests, changed folders
+    threadline domains                 a backend's domains with endpoint, table and doc counts (domains show <id>, domains find <text>)
+    threadline endpoint POST /orders   the endpoint behind a path: handler file and line, guards, models
     threadline report last-week        done, in progress and next from features and collected work, as Markdown (--plain, --all, --from 2026-03-02 --to 2026-03-08; --mark remembers where it ended for since-last)
     threadline ci 214                  remote CI of a pull request: what failed, the failing step and the end of its log (exit 1 when it failed; without a number: the pull request of the branch you are on)
     threadline tidy run --wait         ask the agent for clean-ups of the map and docs index, then list them (threadline tidy)

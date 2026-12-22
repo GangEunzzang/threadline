@@ -28,7 +28,7 @@ Threadline is a Tauri 2 desktop app (Rust + React) that runs agent CLIs on git w
   - A crash in the UI cannot kill a run.
   - This avoids Orca's "reboot ends agents" and "frozen main process" problems.
 - **One contract for every client:** JSON-RPC over a local socket (Unix socket, or a named pipe on Windows). Requests are typed, and events stream over the same connection. The desktop app, a future CLI, and future plugins all speak it.
-- **The Tauri process stays thin:** windows, tray, menus, OS notifications, the updater and deep links (`threadline://feat-24`). It holds no business logic.
+- **The Tauri process stays thin:** windows, tray, menus, OS notifications, the updater and deep links (`threadline://feat-24`). It holds no business logic. The menu bar item follows the same rule: the window builds the menu (`app/tray.ts`) and the shell draws it and reports clicks (`src-tauri/src/tray.rs`).
 - The daemon is a Tauri sidecar binary. The app starts it, and it exits after 10 minutes with no window open and no runs.
 
 ## 2. Repository layout

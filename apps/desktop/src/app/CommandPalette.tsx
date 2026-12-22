@@ -4,12 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useT, type Dict } from "../shared/i18n";
 import { useRoute } from "../shared/route";
 import styles from "./CommandPalette.module.css";
-import { filterCommands, hitTarget, mergeResults, score, type Command } from "./palette";
+import { domainHit, filterCommands, hitTarget, mergeResults, score, type Command } from "./palette";
 
-const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "none" | "move" | "open" | "close" | "Features" | "Screens" | "Docs" | "Designs" | "Go to" | "Actions" | "screen" | "doc" | "heading" | "design" | "inDoc"> = {
+const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "none" | "move" | "open" | "close" | "Features" | "Screens" | "Domains" | "Docs" | "Designs" | "Go to" | "Actions" | "screen" | "doc" | "heading" | "design" | "inDoc" | "domain" | "endpoint" | "table"> = {
   en: {
     palette: "Command palette",
-    placeholder: "Search features, screens, docs, pages and actions…",
+    placeholder: "Search features, screens, endpoints, docs, pages and actions…",
     jumpPlaceholder: "Jump to a feature…",
     search: "Search commands",
     none: "Nothing matches “{query}”.",
@@ -18,6 +18,7 @@ const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "non
     close: "Esc to close",
     Features: "Features",
     Screens: "Screens",
+    Domains: "Domains",
     Docs: "Docs",
     Designs: "Designs",
     "Go to": "Go to",
@@ -27,10 +28,13 @@ const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "non
     heading: "Section",
     design: "Design",
     inDoc: "in {title}",
+    domain: "Domain",
+    endpoint: "Endpoint",
+    table: "Table",
   },
   ko: {
     palette: "명령 팔레트",
-    placeholder: "기능, 화면, 문서, 페이지, 동작 검색…",
+    placeholder: "기능, 화면, API, 문서, 페이지, 동작 검색…",
     jumpPlaceholder: "기능으로 바로 가기…",
     search: "명령 검색",
     none: "“{query}”와 맞는 항목이 없어요.",
@@ -39,6 +43,7 @@ const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "non
     close: "Esc 닫기",
     Features: "기능",
     Screens: "화면",
+    Domains: "도메인",
     Docs: "문서",
     Designs: "디자인",
     "Go to": "이동",
@@ -48,6 +53,9 @@ const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "non
     heading: "문단",
     design: "디자인",
     inDoc: "{title} 안",
+    domain: "도메인",
+    endpoint: "API",
+    table: "테이블",
   },
 };
 
@@ -70,6 +78,20 @@ export function CommandPalette({ commands, only, onClose }: { commands: Command[
     placeholderData: keepPreviousData,
     staleTime: 10_000,
   });
+  const domains = useQuery({
+    queryKey: ["search-domains", repo?.path ?? "", asked],
+    queryFn: () => call("domains.search", { repo: repo?.path ?? "", query: asked, limit: 12 }),
+    enabled: !only && !!repo && asked.length > 1,
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
+  });
+  const domainHits = useMemo((): Command[] => {
+    if (!query.trim() || only || asked !== query.trim() || domains.isPlaceholderData) return [];
+    return (domains.data ?? []).map((h, i) => {
+      const hit = domainHit(h, i);
+      return { id: `domain-${h.kind}-${h.domain}-${h.label}`, label: hit.label, hint: hit.hint, tag: t(h.kind), group: "Domains", rank: hit.rank, run: () => go(hit.to) };
+    });
+  }, [domains.data, domains.isPlaceholderData, asked, query, only, go, t]);
   const hits = useMemo(() => {
     if (!query.trim() || only) return [];
     const fresh = !search.isPlaceholderData && asked === query.trim();
@@ -82,8 +104,8 @@ export function CommandPalette({ commands, only, onClose }: { commands: Command[
   }, [search.data, search.isPlaceholderData, asked, query, only, go, t]);
   const results = useMemo(() => {
     const local = only ? commands.filter((c) => c.group === only) : commands;
-    return (query.trim() ? mergeResults(local, hits, query) : filterCommands(local, query)).slice(0, 40);
-  }, [commands, only, query, hits]);
+    return (query.trim() ? mergeResults(local, [...hits, ...domainHits], query) : filterCommands(local, query)).slice(0, 40);
+  }, [commands, only, query, hits, domainHits]);
   useEffect(() => {
     ref.current?.showModal();
   }, []);

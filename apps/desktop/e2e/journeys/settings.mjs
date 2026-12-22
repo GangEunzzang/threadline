@@ -392,4 +392,76 @@ export default {
       await t.see(h);
     });
   },
+
+  "Menu bar item: the switch and what the window sends": async (t) => {
+    const tray = () => t.page.evaluate(() => window.__tl.tray ?? null);
+    const sent = (ok, what) => t.until(async () => { const m = await tray(); return m && ok(m) ? m : null; }, { what });
+    const labels = (m) => m.entries.filter((e) => e.kind !== "separator").map((e) => e.label);
+    const sw = () => t.page.getByRole("switch", { name: "Show in the menu bar" });
+    await t.step("A repository with nothing waiting sends the calm menu", async () => {
+      await t.open(t.fixture("pocket"));
+      const m = await sent((m) => m.show && m.entries[0]?.label === "Nothing is waiting on you", "the calm menu");
+      if (m.title !== "") throw new Error(`a count of "${m.title}" with nothing waiting`);
+      const got = labels(m).join(" | ");
+      if (got !== "Nothing is waiting on you | New feature… | Open Threadline | Pause notifications for 1 hour | Quit Threadline") throw new Error(`the menu is ${got}`);
+    });
+    let asked;
+    await t.step("Two repositories, a question and a spec waiting: the count and the top items", async () => {
+      const [, pocket] = await t.openAll([t.fixture("shop"), t.fixture("pocket")]);
+      await t.rpc("feature.create", { repo: pocket.path, description: "Savings goal on Home\nShow how close this month is to the goal." });
+      asked = await t.feature("Show the cart count in the header", { build: false });
+      t.scenario([{ mode: "edit", once: true, match: "cart count", ask: "Should the count include saved-for-later items?", result: "Should the count include saved-for-later items?" }]);
+      await t.rpc("message.send", { repo: t.repo, id: asked.id, text: "Build the cart count", agent: null, allow_commands: null, attachments: [] });
+      await t.idle(asked.id);
+      const m = await sent((m) => m.title === "2", "a count of 2");
+      if (m.counts.waiting !== 2 || m.counts.failed !== 0) throw new Error(`counts ${JSON.stringify(m.counts)}`);
+      const items = m.entries.filter((e) => e.kind === "link" && e.url.includes("feature="));
+      if (!/^shop-.* · FEAT-\d+ · Show the cart count in the header — The agent asked: Should the count include/.test(items[0]?.label ?? "")) throw new Error(`the question isn't first: ${items.map((i) => i.label).join(" | ")}`);
+      if (!/^pocket-.* · FEAT-\d+ · Savings goal on Home — /.test(items[1]?.label ?? "")) throw new Error(`second is ${items[1]?.label}`);
+      await t.see(t.page.locator("aside").getByLabel("2 waiting on you, every repository"));
+    });
+    await t.step("Clicking an item opens its feature", async () => {
+      const m = await tray();
+      await t.page.evaluate((url) => {
+        window.__tl.links.push(url);
+        window.__tlEmit("threadline://link", null);
+      }, m.entries.find((e) => e.kind === "link").url);
+      await t.until(async () => (await t.page.evaluate((repo) => localStorage.getItem(`threadline.view.${repo}`), t.repo))?.includes(asked.id), { what: "the feature to open" });
+    });
+    await t.step("Settings → Notifications → Show in the menu bar is on", async () => {
+      await t.nav("Settings");
+      await sw().scrollIntoViewIfNeeded();
+      if ((await sw().getAttribute("aria-checked")) !== "true") throw new Error("the switch starts off");
+    });
+    await t.step("Pause for 1 hour hides the count everywhere it is read", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Pause for 1 hour" }));
+      await t.see(t.page.getByText(/^Paused until (\S+ )?\d\d:\d\d$/));
+      const m = await sent((m) => m.held === "paused", "the paused menu");
+      if (m.title !== "" || m.counts.waiting !== 2) throw new Error(`paused: title "${m.title}", counts ${JSON.stringify(m.counts)}`);
+      if (!labels(m).some((l) => /^Notifications paused until (\S+ )?\d\d:\d\d$/.test(l)) || !labels(m).includes("Resume notifications")) throw new Error(`the menu is ${labels(m).join(" | ")}`);
+      const until = (await t.rpc("pings.get")).prefs.paused_until_ms;
+      if (!(until > Date.now() + 50 * 60_000)) throw new Error(`the service has ${until}`);
+    });
+    await t.step("Resume from the menu brings it back", async () => {
+      await t.page.evaluate(() => window.__tlEmit("tray://action", "resume"));
+      await sent((m) => m.held === null && m.title === "2", "the count again");
+      await t.see(t.page.getByRole("button", { name: "Pause for 1 hour" }));
+      if ((await t.rpc("pings.get")).prefs.paused_until_ms !== null) throw new Error("the service is still paused");
+    });
+    await t.step("Turned off, the window asks for no menu bar item, also after a restart", async () => {
+      await t.tap(sw());
+      await sent((m) => m.show === false && m.entries.length === 0, "the item to go");
+      await t.page.reload();
+      await sent((m) => m.show === false, "no item after a restart");
+      await sw().scrollIntoViewIfNeeded();
+      if ((await sw().getAttribute("aria-checked")) !== "false") throw new Error("the switch came back on");
+    });
+    await t.step("Back on in dark", async () => {
+      await t.theme("dark");
+      await t.nav("Settings");
+      await sw().scrollIntoViewIfNeeded();
+      await t.tap(sw());
+      await sent((m) => m.show && m.title === "2", "the item again");
+    });
+  },
 };

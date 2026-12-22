@@ -109,7 +109,8 @@ impl Hangs {
 }
 
 #[tauri::command]
-pub fn heartbeat(awake: bool, screen: String, first: bool, hangs: tauri::State<'_, Arc<Hangs>>) {
+pub fn heartbeat(awake: bool, screen: String, first: bool, hangs: tauri::State<'_, Arc<Hangs>>, tray: tauri::State<'_, Arc<crate::tray::Tray>>) {
+    tray.alive();
     let action = hangs.dog.lock().ok().and_then(|mut d| d.beat(Instant::now(), awake));
     hangs.apply(action, first);
     if let Ok(mut s) = hangs.screen.lock() {

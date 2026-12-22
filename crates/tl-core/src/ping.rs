@@ -72,6 +72,10 @@ pub struct PingPrefs {
     /// A daily brief at this many minutes after local midnight, to the same places.
     #[serde(default)]
     pub brief_at: Option<u16>,
+    /// Nothing is sent until this time, like quiet hours you start by hand.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub paused_until_ms: Option<i64>,
 }
 
 fn yes() -> bool {
@@ -84,7 +88,7 @@ fn default_debounce() -> u32 {
 
 impl Default for PingPrefs {
     fn default() -> Self {
-        Self { mac: true, discord: false, slack: false, slack_via: SlackVia::Webhook, slack_channel: String::new(), off: Vec::new(), quiet: None, debounce_secs: default_debounce(), brief_at: None }
+        Self { mac: true, discord: false, slack: false, slack_via: SlackVia::Webhook, slack_channel: String::new(), off: Vec::new(), quiet: None, debounce_secs: default_debounce(), brief_at: None, paused_until_ms: None }
     }
 }
 
@@ -95,6 +99,10 @@ impl PingPrefs {
 
     pub fn quiet_at(&self, minute: u16) -> bool {
         self.quiet.is_some_and(|q| q.covers(minute))
+    }
+
+    pub fn paused_at(&self, now_ms: i64) -> bool {
+        self.paused_until_ms.is_some_and(|until| now_ms < until)
     }
 
     pub fn normalized(mut self) -> Self {
@@ -381,5 +389,15 @@ mod tests {
         assert!(p.wants(PingKind::Failed));
         let old: PingPrefs = serde_json::from_str("{}").expect("defaults");
         assert!(old.mac && old.debounce_secs == 20);
+    }
+
+    #[test]
+    fn a_pause_holds_pings_until_its_time() {
+        let p = PingPrefs { paused_until_ms: Some(5_000), ..Default::default() };
+        assert!(p.paused_at(4_999));
+        assert!(!p.paused_at(5_000));
+        assert!(!PingPrefs::default().paused_at(0));
+        let old: PingPrefs = serde_json::from_str(r#"{"mac":true}"#).expect("no pause saved");
+        assert_eq!(old.paused_until_ms, None);
     }
 }

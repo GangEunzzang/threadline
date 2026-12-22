@@ -315,6 +315,43 @@ pub const TOOLS: &[Tool] = &[
         run: tidy,
     },
     Tool {
+        name: "list_domains",
+        title: "Backend domains",
+        description: "A backend repository's domain map, read from its code without running it: areas of domains, each with its folders and how many endpoints, tables, jobs, docs and recent commits it has. Pass `find` to search instead: domains by name, endpoints by path (`GET /orders/{id}` narrows to a method) and tables by name. Empty for a repository with no endpoints or tables.",
+        schema: || schema(json!({ "find": { "type": "string", "description": "A domain name, a path or part of one, or a table name." } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: list_domains,
+    },
+    Tool {
+        name: "get_domain",
+        title: "One backend domain",
+        description: "One domain from list_domains by id: its endpoints (method, full path, handler file and line, guards, request and response models; 100 a page), tables with relations, jobs, outside calls, docs, recent commits and tests. Narrow endpoints with `find` and `method`, page with `offset`.",
+        schema: || {
+            schema(
+                json!({
+                    "domain": { "type": "string", "description": "The domain's id from list_domains." },
+                    "find": { "type": "string", "description": "Only endpoints whose path, handler or file has this text." },
+                    "method": { "type": "string", "description": "Only this HTTP method." },
+                    "offset": { "type": "integer", "minimum": 0 }
+                }),
+                &["domain"],
+            )
+        },
+        read_only: true,
+        destructive: false,
+        run: get_domain,
+    },
+    Tool {
+        name: "find_endpoint",
+        title: "Find an endpoint by path",
+        description: "The endpoint that answers a path: its domain, handler file and line, guards, request and response models with where they are defined, and docs that mention it. Path parameters match whatever they are called. When several endpoints fit, lists them.",
+        schema: || schema(json!({ "path": { "type": "string", "description": "A full path like /orders/{id}, or part of one." }, "method": { "type": "string", "description": "GET, POST, … when several methods share the path." } }), &["path"]),
+        read_only: true,
+        destructive: false,
+        run: find_endpoint,
+    },
+    Tool {
         name: "work_threads",
         title: "Work collected outside Threadline",
         description: "Threads of work done outside Threadline (Claude Code and Codex sessions in other terminals, commits, pull requests), grouped by issue key, else branch, else pull request. Pass `find` (an issue key like ENG-482, a pull request number like #32 or its address, or text) to narrow it. Each thread has id, title, issue_key, state (waiting, working, in_review, local, merged, quiet), its sessions, pull requests, commit count and the folders it changed. Empty until collecting is turned on for the repository in Settings.",
@@ -1417,6 +1454,50 @@ fn tidy_lines(v: &Value) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+fn list_domains(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    match args["find"].as_str().map(str::trim).filter(|q| !q.is_empty()) {
+        Some(query) => {
+            let v = s.call(Request::DomainsSearch { repo, query: query.to_string(), limit: Some(30) })?;
+            Ok(Reply::new(show::domain_hits(&v, "Nothing on the domain map matches."), v))
+        }
+        None => {
+            let v = s.call(Request::DomainsGet { repo })?;
+            Ok(Reply::new(show::domains(&v), v))
+        }
+    }
+}
+
+fn get_domain(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let text = |key: &str| args[key].as_str().map(str::trim).filter(|v| !v.is_empty()).map(String::from);
+    let v = s.call(Request::DomainsDomain { repo, id: text("domain").unwrap_or_default(), query: text("find"), method: text("method"), offset: args["offset"].as_u64().map(|o| o as u32) })?;
+    Ok(Reply::new(show::domain(&v), v))
+}
+
+fn find_endpoint(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let path = args["path"].as_str().unwrap_or_default().trim().to_string();
+    let method = args["method"].as_str().map(|m| m.trim().to_uppercase()).filter(|m| !m.is_empty());
+    let query = match &method {
+        Some(m) => format!("{m} {path}"),
+        None => path.clone(),
+    };
+    let hits = s.call(Request::DomainsSearch { repo: repo.clone(), query, limit: Some(30) })?;
+    let endpoints: Vec<&Value> = hits.as_array().into_iter().flatten().filter(|h| h["kind"] == "endpoint").collect();
+    let exact: Vec<&Value> = endpoints.iter().copied().filter(|h| h["path"].as_str().is_some_and(|p| p.trim_end_matches('/').eq_ignore_ascii_case(path.trim_end_matches('/')))).collect();
+    match (exact.as_slice(), endpoints.as_slice()) {
+        ([one], _) | ([], [one]) => {
+            let v = s.call(Request::DomainsEndpoint { repo, method: one["method"].as_str().unwrap_or_default().to_string(), path: one["path"].as_str().unwrap_or_default().to_string() })?;
+            Ok(Reply::new(show::endpoint(&v), v))
+        }
+        _ => {
+            let list = json!(endpoints);
+            Ok(Reply::new(show::domain_hits(&list, "No endpoint has that path."), list))
+        }
+    }
 }
 
 fn get_context(s: &mut Session, args: &Value) -> Result<Reply, Fail> {

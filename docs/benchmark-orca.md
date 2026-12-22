@@ -25,6 +25,7 @@ Feature IDs point to [features.md](features.md).
 | Command palette and quick jump (⌘K) | APP-9 |
 | Show each agent account's rate limit and reset time | APP-10 |
 | Listening ports per worktree: what a workspace's dev servers listen on, with a `ports` command for agents | APP-31 (covered; tied to features by process tree, with stop, open in the Browser pane and a notice when two features want one port) |
+| A menu bar item with what waits on you, what runs and what failed, and a way to pause notifications | APP-32 (covered; a native menu, no popover window) |
 | Know what agent CLIs started by hand in the app's terminals are doing (working, waiting, done) through per-agent hooks that report to the app | APP-28 (covered) |
 | A browser agents drive from the CLI (snapshot with element refs, click, fill, screenshot, console, tabs, eval), shown live in the app where you can take over | WK-24 (covered; headless Chromium driven over the DevTools protocol, so it also works with no window) |
 | A simulator or emulator pane people and agents drive (`emulator list/attach/tap/type/gesture/button/rotate`), with an accessibility tree for agents | WK-28, CLI-14 (covered with `simctl`, `idb` and `adb`, so there is no helper to install; Orca's own helper can also turn a simulator and send two fingers, which these tools can't) |
