@@ -227,6 +227,44 @@ fn short(text: &str, max: usize) -> String {
     if flat.chars().count() <= max { flat } else { format!("{}…", flat.chars().take(max).collect::<String>().trim_end()) }
 }
 
+const TITLE_CHARS: usize = 64;
+
+/// As many whole words as fit in `max` characters: nothing cut mid-word, no ellipsis.
+fn whole_words(text: &str, max: usize) -> String {
+    let mut out = String::new();
+    for w in text.split_whitespace() {
+        if !out.is_empty() && out.chars().count() + 1 + w.chars().count() > max {
+            break;
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(w);
+    }
+    let cut: String = out.chars().take(max).collect();
+    cut.trim_end_matches([',', ';', ':', '.', '-', '—', ' ']).to_string()
+}
+
+/// A title for an answered spec question: what was chosen, with the question in front only when the answer says too little alone.
+fn spec_title(question: &str, answer: &str) -> String {
+    let first = sentences(answer).into_iter().next().unwrap_or(answer);
+    let mut end = first.len();
+    for stop in [", so ", " so that ", ", because ", " because ", ", which ", "; ", " (", " — ", " - "] {
+        if let Some(at) = first.find(stop).filter(|at| *at > 0) {
+            end = end.min(at);
+        }
+    }
+    let chosen = whole_words(&first[..end], TITLE_CHARS);
+    if chosen.split_whitespace().count() >= 3 {
+        return upper_first(&chosen);
+    }
+    let mut asked = whole_words(question.trim().trim_end_matches(['?', '？']), TITLE_CHARS.saturating_sub(chosen.chars().count() + 2).max(24));
+    while let Some((rest, _)) = asked.rsplit_once(' ').filter(|(_, last)| ["and", "or", "the", "a", "an", "of", "to", "per", "in", "for", "with"].contains(last)) {
+        asked = rest.trim_end_matches([',', ';', ':']).to_string();
+    }
+    if asked.is_empty() { upper_first(&chosen) } else { format!("{asked}: {chosen}") }
+}
+
 /// A draft record from what was said.
 pub fn draft(s: &Source) -> Option<DecisionDraft> {
     let kind = s.kind.unwrap_or(SourceKind::Session);
@@ -256,7 +294,7 @@ pub fn draft(s: &Source) -> Option<DecisionDraft> {
         })
         .collect();
     let title = match (&kind, &s.before) {
-        (SourceKind::Spec, Some(q)) => format!("{}: {}", short(q.trim_end_matches('?'), 60), short(&sentence, 40)),
+        (SourceKind::Spec, Some(q)) => spec_title(q, &sentence),
         _ => title_of(&sentence),
     };
     let context = match (&kind, &s.before) {
@@ -618,7 +656,18 @@ mod tests {
         assert_eq!(d.area.as_deref(), Some("Notification"));
         let spec = Source { kind: Some(SourceKind::Spec), text: "Server-side, in the export job".into(), before: Some("Where should the export be built?".into()), from: "FEAT-2".into(), ..Source::default() };
         let d = draft(&spec).expect("spec draft");
-        assert_eq!(d.title, "Where should the export be built: Server-side, in the export job");
+        assert_eq!(d.title, "Server-side, in the export job");
+        let long = Source { text: "Change every caller and leave no re-exports behind, so there is exactly one place each helper is imported from.".into(), before: Some("Should the old import paths keep working through re-exports from the root module, or should every caller be changed?".into()), ..spec.clone() };
+        let d = draft(&long).expect("long draft");
+        assert_eq!(d.title, "Change every caller and leave no re-exports behind");
+        assert!(d.context.contains("or should every caller be changed?") && d.decision.starts_with("Change every caller"), "the whole question and answer stay in the record");
+        assert_eq!(next_path(&Convention { dir: "doc/adr".into(), found: true, digits: 4, ..Convention::default() }, &[], &d.title, &d.date).0, "doc/adr/0001-change-every-caller-and-leave-no-re-exports-behind.md");
+        let brief = Source { text: "In total".into(), before: Some("Should the header count items per size, per colour and per warehouse, or only in total across everything?".into()), ..spec.clone() };
+        let title = draft(&brief).expect("brief draft").title;
+        assert_eq!(title, "Should the header count items per size, per colour: In total");
+        assert!(title.chars().count() <= TITLE_CHARS + 2 && !title.contains('…'));
+        let korean = Source { text: "재수출 없이 호출부를 직접 수정".into(), before: Some("기존 import 경로를 유지할까요?".into()), ..spec.clone() };
+        assert_eq!(draft(&korean).expect("korean draft").title, "재수출 없이 호출부를 직접 수정");
         assert!(d.context.starts_with("The spec for FEAT-2 asked"));
     }
 

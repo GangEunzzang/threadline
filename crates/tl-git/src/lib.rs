@@ -207,6 +207,11 @@ impl Vcs for GitCli {
         git(dir, &["log", "-1", "--format=%s", commit])
     }
 
+    fn recent_subjects(&self, dir: &Path, from: &str, count: u32) -> PortResult<Vec<String>> {
+        let out = git(dir, &["log", "-n", &count.to_string(), "--no-merges", "--format=%s", from])?;
+        Ok(out.lines().map(str::to_string).collect())
+    }
+
     fn message(&self, dir: &Path, commit: &str) -> PortResult<String> {
         git(dir, &["log", "-1", "--format=%B", commit])
     }

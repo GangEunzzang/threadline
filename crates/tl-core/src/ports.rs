@@ -403,6 +403,10 @@ pub trait Vcs: Send + Sync {
     fn commits_since(&self, _dir: &Path, _since: &str) -> PortResult<Vec<CommitFiles>> {
         Err(PortError::new("not supported"))
     }
+    /// Subject lines of the newest commits reachable from `from`, newest first.
+    fn recent_subjects(&self, _dir: &Path, _from: &str, _count: u32) -> PortResult<Vec<String>> {
+        Ok(Vec::new())
+    }
     /// The subject line of a commit.
     fn subject(&self, _dir: &Path, _commit: &str) -> PortResult<String> {
         Err(PortError::new("not supported"))

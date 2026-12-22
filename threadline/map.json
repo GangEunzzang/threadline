@@ -1438,6 +1438,18 @@
               "pass_when": "The footer shows 3 runs, 1 retry, the summed tokens and the $0.84 Claude Code reported, and says the two Codex runs have no cost and why; Details lists the runs newest first with the retry marked and Time only for the run that reported nothing",
               "watch_out": "The fake Codex doesn't name its model, so its tokens have no price; that is the case being tested",
               "command": "node apps/desktop/e2e/run.mjs changes"
+            },
+            {
+              "name": "The commit message and the report tell what changed",
+              "steps": [
+                "Build a three-file backend change in a repository whose commits read feat:/fix:/refactor:",
+                "Send a second message that only runs the tests and answers with a results table",
+                "Build tab → Commit → Stage all → Write it for me",
+                "All work → Write a report"
+              ],
+              "pass_when": "The subject is refactor: split the order helpers into modules, the body is the spec's problem and \"3 files changed (2 added, 1 modified) in app/orders\", and the report says what the build did with its three files; neither repeats the test table or \"no code was changed\"",
+              "watch_out": "Only a run that changed the files speaks for the feature; a later run that changed nothing is ignored",
+              "command": "node apps/desktop/e2e/run.mjs changes"
             }
           ]
         },
@@ -1779,10 +1791,23 @@
               "steps": [
                 "Open Ship in a repository without origin",
                 "Press Publish to GitHub while signed out of the GitHub CLI, then Sign in with GitHub",
-                "Press Publish to GitHub"
+                "Press Publish to GitHub, read the dialog, Cancel",
+                "Press it again, then Publish privately"
               ],
-              "pass_when": "Instead of a red error, the pull request option offers Publish to GitHub; gh repo create --private runs, origin is set and main is pushed, and Open pull request turns on",
+              "pass_when": "Instead of a red error, the pull request option offers Publish to GitHub; the dialog names the account, the repository, Private and the branch pushed, and Cancel runs nothing; after Publish privately gh repo create --private runs, origin is set and main is pushed, and Open pull request turns on",
               "watch_out": "The gh stand-in makes a bare folder for the new repository",
+              "command": "node apps/desktop/e2e/run.mjs ship"
+            },
+            {
+              "name": "A record kept on this Mac folds publishing away",
+              "steps": [
+                "Open a sparse repository with no remote and keep its record on this Mac",
+                "Build a feature and open Ship",
+                "Open \"Put this repository on GitHub or add a remote\"",
+                "Press Publish to GitHub, then Cancel"
+              ],
+              "pass_when": "Publish to GitHub isn't visible until the fold is opened, the dialog says the record stays on this Mac, and gh repo create never runs",
+              "watch_out": "Runs on the pocket fixture",
               "command": "node apps/desktop/e2e/run.mjs ship"
             },
             {
@@ -2835,6 +2860,17 @@
               ],
               "pass_when": "The proposal quotes the sentence with the question before it; the thread lists it under Decisions caught here; keeping it writes doc/adr/0003-… in adr-tools style with Supersedes, and marks 0002 Superseded by 0003; the timeline filters and finds it; the briefing lists it under Decisions",
               "watch_out": "Nothing is written until Keep; dismissing hides a proposal on this Mac only. Decisions are caught by phrases, without an agent.",
+              "command": "node apps/desktop/e2e/run.mjs decisions"
+            },
+            {
+              "name": "A spec answer becomes a decision with a short title",
+              "steps": [
+                "Let the agent ask a long question about a spec and answer it",
+                "Open Decisions",
+                "Keep as a decision"
+              ],
+              "pass_when": "The proposal is titled by what was chosen (\"Change every caller and leave no re-exports behind\"), with the question as its context, and the record is doc/adr/0003-change-every-caller-and-leave-no-re-exports-behind.md",
+              "watch_out": "The title never ends in an ellipsis",
               "command": "node apps/desktop/e2e/run.mjs decisions"
             },
             {
