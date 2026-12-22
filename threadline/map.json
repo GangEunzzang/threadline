@@ -1800,6 +1800,19 @@
               "pass_when": "Release 1 reaches production after approval; a rollback release puts release 1's commit live again as release 3",
               "watch_out": "Production always waits for approval. Roll back only shows for a release whose commit isn't the one live on production, so release 2 needs a new commit.",
               "command": "node apps/desktop/e2e/run.mjs releases"
+            },
+            {
+              "name": "Release notes from shipped work",
+              "steps": [
+                "A tag, then a shipped feature and a fix",
+                "Releases → Draft notes",
+                "Edit, then write the changelog",
+                "A changelog in its own style keeps it",
+                "Dark"
+              ],
+              "pass_when": "Draft notes lists what shipped since the newest tag once each, a shipped feature under Added from its feature id and a fix commit under Fixed, with housekeeping commits left out; nothing is written until Create or Add to CHANGELOG.md, which puts the edited notes under Unreleased; a changelog with flat release lists gets flat lines in its own wording; threadline release-notes prints the draft and writes only with --write; the release_notes tool drafts the same",
+              "watch_out": "The notes go into the main checkout's CHANGELOG.md and are not committed for you.",
+              "command": "node apps/desktop/e2e/run.mjs releases"
             }
           ]
         }
@@ -2650,6 +2663,21 @@
               ],
               "pass_when": "A question is looked up in the docs, rules, decisions and code on this Mac and the agent answers from the numbered passages only; each [n] opens its doc heading or its code at the line; a question nothing fits, or an answer that cites no passage, shows Not found in the docs or code; Save as a how-to starts a docs draft to review; ⌘K offers Ask the docs for a typed question; threadline docs ask (and threadline ask outside a feature) and the ask_docs tool give the same answer and sources; with no agent installed the ranked passages show with a card to set one up",
               "watch_out": "Inside a feature, threadline ask still asks the lead; use threadline docs ask there. The index lives in the app data, never in the repository.",
+              "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Export a docs site",
+              "steps": [
+                "Orders API → Docs → Export site",
+                "A preview with the sidebar, nothing installed",
+                "MkDocs: nav by purpose, front matter, diagrams kept",
+                "Starlight and Docusaurus get their own config",
+                "The repository itself is refused",
+                "threadline docs export, on a sparse app too",
+                "Dark"
+              ],
+              "pass_when": "Export site shows the pages and the sidebar in a preview that needs nothing installed; exporting writes, for the tool picked, its config with a sidebar grouped Home, Wiki, Tutorials, How-to guides, Reference, Explanation, every page with a title in its front matter, links between pages pointing at the exported pages, Mermaid fences untouched and preview.html; agent instruction files stay out; the repository's own root is refused; threadline docs export does the same from a terminal",
+              "watch_out": "Nothing is built or deployed. Links to code files keep their text only, since the code isn't part of the site.",
               "command": "node apps/desktop/e2e/run.mjs docs"
             }
           ]

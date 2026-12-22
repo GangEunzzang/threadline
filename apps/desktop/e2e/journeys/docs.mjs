@@ -638,4 +638,80 @@ export default {
       await t.see(t.page.getByRole("region", { name: "Answer" }).getByText("Missions live in their own screen"), 30_000);
     });
   },
+
+  "Export a docs site": async (t) => {
+    const out = (name) => join(t.work, "sites", `${name}-${Math.random().toString(36).slice(2, 8)}`);
+    const read = (dir, file) => readFileSync(join(dir, file), "utf8");
+    const dialog = () => t.page.getByRole("dialog", { name: "Export a docs site" });
+    const exportTo = async (tool, dir) => {
+      await t.tap(dialog().getByRole("radio", { name: tool }));
+      await dialog().getByLabel("Folder").fill(dir);
+      await t.tap(dialog().getByRole("button", { name: /^Export/ }));
+      await t.see(dialog().getByText(/^Wrote \d+ pages/), 20_000);
+    };
+    await t.step("Orders API → Docs → Export site", async () => {
+      await t.open(t.fixture("api"), { name: "docs" });
+      await t.until(async () => {
+        const v = await t.rpc("docs.get", { repo: t.repo });
+        return !v.reading_code && v.wiki.length > 0;
+      }, { what: "the generated pages", timeout: 30_000 });
+      await t.page.reload();
+      await t.tap(t.page.getByRole("button", { name: "Export site" }));
+      await t.see(dialog());
+    });
+    await t.step("A preview with the sidebar, nothing installed", async () => {
+      const frame = t.page.frameLocator('iframe[title="Preview"]');
+      await t.see(frame.getByRole("heading", { name: "Orders API" }), 20_000);
+      await t.see(frame.getByText("Wiki", { exact: true }));
+      await t.see(frame.getByRole("link", { name: "API reference" }));
+      await t.see(dialog().getByText(/\d+ pages in Home, Wiki/));
+    });
+    const mk = out("mkdocs");
+    await t.step("MkDocs: nav by purpose, front matter, diagrams kept", async () => {
+      await exportTo("MkDocs", mk);
+      await t.see(dialog().getByText("mkdocs serve"));
+      const yml = read(mk, "mkdocs.yml");
+      if (!/nav:\n  - Home: index\.md\n  - "Wiki":\n      - ".* architecture": wiki\/index\.md/.test(yml) || !yml.includes('- "Reference":') || !yml.includes("name: mermaid")) throw new Error(`mkdocs.yml is off:\n${yml}`);
+      if (!read(mk, "docs/index.md").startsWith('---\ntitle: "Orders API"\n')) throw new Error("the home page has no front matter");
+      const wiki = read(mk, "docs/wiki/orders.md");
+      if (!wiki.includes("```mermaid\nsequenceDiagram") || wiki.includes("](../../app/") || !wiki.includes("`app/orders/router.py:")) throw new Error(`the wiki page is off:\n${wiki.slice(0, 1500)}`);
+      if (!read(mk, "docs/wiki/tour.md").includes("](orders.md)") || !read(mk, "docs/wiki/tour.md").includes("](../index.md)")) throw new Error(`links between pages are off:\n${read(mk, "docs/wiki/tour.md")}`);
+      if (!read(mk, "preview.html").includes("<nav>") || existsSync(join(mk, "docs/agents.md"))) throw new Error("the preview is missing or agent files were exported");
+    });
+    await t.step("Starlight and Docusaurus get their own config", async () => {
+      const star = out("starlight");
+      await exportTo("Starlight", star);
+      const config = read(star, "astro.config.mjs");
+      if (!config.includes("mermaid(),") || !/label: 'Wiki',\n\s+items: \[\n\s+\{ label: '.* architecture', slug: 'wiki' \}/.test(config)) throw new Error(`astro.config.mjs is off:\n${config}`);
+      if (read(star, "src/content/docs/wiki/orders.md").includes("\n# Orders\n") || !existsSync(join(star, "src/content.config.ts"))) throw new Error("the Starlight pages are off");
+      const docu = out("docusaurus");
+      await exportTo("Docusaurus", docu);
+      if (!read(docu, "sidebars.js").includes("'wiki/orders'") || !read(docu, "docusaurus.config.js").includes("mermaid: true") || !read(docu, "docs/index.md").includes("slug: /")) throw new Error("the Docusaurus export is off");
+    });
+    await t.step("The repository itself is refused", async () => {
+      await dialog().getByLabel("Folder").fill(t.repo);
+      await t.tap(dialog().getByRole("button", { name: /^Export/ }));
+      await t.see(dialog().getByText("Choose a folder of its own for the site, not the repository's root."));
+    });
+    await t.step("threadline docs export, on a sparse app too", async () => {
+      const run = (repo, args) =>
+        new Promise((resolve) => {
+          execFile(BIN, [...args, "--repo", repo], { cwd: repo, env: { ...process.env, THREADLINE_SOCKET: t.client.sock }, timeout: 120_000 }, (err, stdout, stderr) => resolve({ out: stdout + stderr, code: err?.code ?? 0 }));
+        });
+      const cli = out("cli");
+      const done = await run(t.repo, ["docs", "export", cli, "--tool", "docusaurus"]);
+      if (done.code !== 0 || !/Wrote \d+ pages/.test(done.out) || !done.out.includes("Nothing was deployed") || !existsSync(join(cli, "sidebars.js"))) throw new Error(`docs export: ${done.code} ${done.out}`);
+      const pocket = t.fixture("pocket");
+      await t.rpc("repo.open", { path: pocket });
+      const sparse = out("pocket");
+      const small = await run(pocket, ["docs", "export", sparse]);
+      if (small.code !== 0 || !existsSync(join(sparse, "astro.config.mjs")) || !existsSync(join(sparse, "src/content/docs/index.md"))) throw new Error(`docs export on the sparse app: ${small.code} ${small.out}`);
+    });
+    await t.step("Dark", async () => {
+      await t.page.keyboard.press("Escape");
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("button", { name: "Export site" }));
+      await t.see(t.page.frameLocator('iframe[title="Preview"]').getByRole("heading", { name: "Orders API" }), 20_000);
+    });
+  },
 };

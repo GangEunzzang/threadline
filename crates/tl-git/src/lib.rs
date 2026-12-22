@@ -211,6 +211,17 @@ impl Vcs for GitCli {
         git(dir, &["log", "-1", "--format=%B", commit])
     }
 
+    fn last_tag(&self, dir: &Path) -> Option<(String, i64)> {
+        let tag = git(dir, &["describe", "--tags", "--abbrev=0"]).ok().filter(|t| !t.is_empty())?;
+        let at = self.commit_time(dir, &tag)?;
+        Some((tag, at))
+    }
+
+    fn commit_time(&self, dir: &Path, rev: &str) -> Option<i64> {
+        let commit = format!("{rev}^{{commit}}");
+        git(dir, &["log", "-1", "--format=%ct", &commit]).ok()?.trim().parse::<i64>().ok().map(|s| s * 1000)
+    }
+
     fn commits_since(&self, dir: &Path, since: &str) -> PortResult<Vec<tl_core::ports::CommitFiles>> {
         if !self.is_ancestor(dir, since, "HEAD") {
             return Err(PortError::new(format!("{since} isn't behind HEAD")));

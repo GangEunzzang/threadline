@@ -1,6 +1,7 @@
 mod ask;
 mod pins;
 mod prompt;
+mod site;
 
 pub(crate) use ask::AskBook;
 mod wiki;

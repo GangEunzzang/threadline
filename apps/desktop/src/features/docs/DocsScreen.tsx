@@ -12,6 +12,7 @@ import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useSetupDialog } from "../../shared/setupDialog";
 import { useDoc, useDocActions, useDocCheck, useDocs, useDocSearch } from "./api";
 import { PinsRail, usePinMarks } from "./Pins";
+import { SiteExport } from "./SiteExport";
 import { Ask } from "./Ask";
 import { ChangeReview } from "./ChangeReview";
 import { agentName } from "../../shared/agentName";
@@ -28,7 +29,7 @@ const text: Dict<
   | "docs" | "search" | "searchLabel" | "clear" | "setup" | "reload" | "loadFailed" | "loadFailedTitle" | "pick" | "missing" | "accepted" | "open" | "dismissed" | "undo" | "otherChanges" | "change"
   | "startTitle" | "startHelp" | "startDraft" | "startSetup" | "health" | "total" | "totalOne" | "dupesOne" | "stale" | "unsorted" | "dupes" | "uncovered" | "metaHidden" | "metaShown" | "showAll"
   | "pinsStale" | "pinsStaleOne" | "generatedTag" | "generatedTagHelp" | "score" | "scoreLabel" | "part_coverage" | "part_freshness" | "part_links" | "part_duplicates" | "part_orphans" | "byPurpose"
-  | "askDocs" | "wikiSaved" | "wikiTitle" | "wikiBody" | "wikiBodyTour" | "wikiDraft" | "wikiRedraft" | "wikiDrafting" | "byWiki" | "closePeek"
+  | "exportSite" | "askDocs" | "wikiSaved" | "wikiTitle" | "wikiBody" | "wikiBodyTour" | "wikiDraft" | "wikiRedraft" | "wikiDrafting" | "byWiki" | "closePeek"
   | "modes" | "byType" | "bySite" | "byFolder" | "staleTitle" | "staleBody" | "staleBodyOne" | "staleBodyLater" | "draftUpdate" | "markReviewed" | "updating" | "stop" | "dupOf" | "openDup" | "inRules" | "andMore" | "sortAgent" | "sorting" | "starterReady" | "starterReadyBody" | "starterReadyBodyOne" | "starterDrafting" | "starterDraftingBody"
 > = {
   en: {
@@ -82,6 +83,7 @@ const text: Dict<
     byFolder: "Folders",
     byWiki: "Wiki",
     askDocs: "Ask",
+    exportSite: "Export site",
     wikiTitle: "Tables and diagrams only so far",
     wikiBody: "This page is written from the code and kept current. An agent can draft the text above it: what this part is for and how it works. You review the draft before it’s saved.",
     wikiBodyTour: "This reading path comes from how the areas depend on each other. An agent can draft a short welcome above it. You review the draft before it’s saved.",
@@ -160,6 +162,7 @@ const text: Dict<
     byFolder: "폴더",
     byWiki: "위키",
     askDocs: "묻기",
+    exportSite: "사이트 내보내기",
     wikiTitle: "아직 표와 그림만 있어요",
     wikiBody: "이 문서는 코드에서 만들고 계속 맞춰요. 에이전트가 그 위에 글을 쓸 수 있어요. 이 부분이 무엇을 하고 어떻게 동작하는지요. 저장하기 전에 확인해요.",
     wikiBodyTour: "이 읽는 순서는 영역끼리 기대는 관계에서 나와요. 에이전트가 그 위에 짧은 안내를 쓸 수 있어요. 저장하기 전에 확인해요.",
@@ -431,13 +434,25 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   }, [ready, anchor, mark, path, scrollTo, current, change]);
 
   const [tidying, setTidying] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const onDismissed = (p: PendingDocChange) => {
     dismiss.mutate({ id: p.feature, path: p.change.path }, { onSuccess: () => setUndo(p) });
   };
 
   const header = (
     <>
-      <ScreenHeader crumbs={path && all.length + pending.length > 0 ? [{ label: t("docs"), to: { name: "docs" } }, { label: title }] : [{ label: t("docs") }]} right={all.length > 0 && <TidyButton repo={repo.path} onOpen={() => setTidying(true)} />} />
+      <ScreenHeader crumbs={path && all.length + pending.length > 0 ? [{ label: t("docs"), to: { name: "docs" } }, { label: title }] : [{ label: t("docs") }]} right={
+          all.length > 0 && (
+            <>
+              <Button kind="ghost" icon={<Icon name="globe" size={14} />} onClick={() => setExporting(true)}>
+                {t("exportSite")}
+              </Button>
+              <TidyButton repo={repo.path} onOpen={() => setTidying(true)} />
+            </>
+          )
+        }
+      />
+      {exporting && <SiteExport repo={repo.path} onClose={() => setExporting(false)} />}
       {tidying && <TidyReview repo={repo.path} from="docs" onClose={() => setTidying(false)} />}
     </>
   );
