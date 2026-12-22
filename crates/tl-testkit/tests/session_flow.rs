@@ -17,6 +17,7 @@ thread_local! {
     static PROVIDER: Arc<tl_testkit::FakeProvider> = Arc::new(tl_testkit::FakeProvider::default());
     static VAULT: Arc<tl_testkit::FakeVault> = Arc::new(tl_testkit::FakeVault::default());
     static PROBES: Arc<tl_testkit::FakeProbes> = Arc::new(tl_testkit::FakeProbes::default());
+    static SCAN: std::cell::RefCell<Option<tl_core::domains::DomainScan>> = const { std::cell::RefCell::new(None) };
 }
 
 type Parts = (App, Prompts, Arc<Mutex<usize>>, Arc<tl_testkit::FakeProcesses>, Arc<tl_testkit::MemoryRuns>);
@@ -51,11 +52,15 @@ fn app_at(repo: &Path, agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompt
     let published = Arc::new(Mutex::new(0usize));
     let counter = published.clone();
     let clock: Arc<dyn tl_core::ports::Clock> = Arc::new(FixedClock::default());
+    let store = Arc::new(SqliteEventStore::in_memory().expect("store"));
+    if let Some(scan) = SCAN.with(|s| s.borrow_mut().take()) {
+        tl_core::ports::EventStore::set_domain_scan(store.as_ref(), &scan).expect("scan");
+    }
     let ports = Ports {
         passages: Arc::new(tl_core::ports::NoPassages),
         records: tl_core::ports::in_repo(),
         capture: Arc::new(tl_testkit::MemoryCapture::default()),
-        store: Arc::new(SqliteEventStore::in_memory().expect("store")),
+        store,
         specs: Arc::new(MemorySpecs::default()),
         vcs,
         clock: clock.clone(),
@@ -342,6 +347,45 @@ fn setup_detects_then_saves_the_team_config() {
     let saved = app.save_config(&tidy).expect("saves");
     assert_eq!(saved.config.app, None);
     assert_eq!(saved.config.ignore, vec!["frontend/**".to_string()]);
+}
+
+fn backend_scan(screens: u32) -> tl_core::domains::DomainScan {
+    let endpoint = |method: &str, path: &str, file: &str| tl_core::domains::Endpoint { method: method.into(), path: path.into(), file: file.into(), line: 4, ..Default::default() };
+    tl_core::domains::DomainScan {
+        head: Some("abc".into()),
+        endpoints: vec![endpoint("GET", "/orders", "app/orders/router.py"), endpoint("POST", "/orders", "app/orders/router.py"), endpoint("GET", "/customers", "app/customers/router.py")],
+        folders: [("app/orders".to_string(), 4), ("app/customers".to_string(), 2)].into(),
+        screens,
+        scanned_ms: 1,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_backend_only_repository_skips_design_when_the_spec_names_no_screens() {
+    use tl_core::domains::RepoKind;
+    SCAN.with(|s| *s.borrow_mut() = Some(backend_scan(0)));
+    let (app, _, _) = app(vec![]);
+    assert_eq!(app.repo_kind(), RepoKind::Backend);
+    assert_eq!(app.domains_view().expect("domains").kind, RepoKind::Backend, "the map and the rest ask the same function");
+
+    let f = app.create_feature("Split the orders module\n\n## Screens\n- None\n\n## Done when\n- Tests pass\n").expect("creates");
+    let approved = app.approve_spec(&f.id).expect("approves");
+    assert_eq!(approved.stages[1].status, StageStatus::Skipped, "design is skipped on its own");
+    assert_ne!(approved.stages[2].status, StageStatus::Waiting, "build doesn't wait for a design");
+
+    let named = app.create_feature("Order receipt\n\n## Screens\n- New: Receipt\n\n## Done when\n- Shows the total\n").expect("creates");
+    assert_eq!(app.approve_spec(&named.id).expect("approves").stages[1].status, StageStatus::NeedsYou, "a spec that names a screen still gets the design step");
+
+    let screens = app.feature_screens(&f.id).expect("screens");
+    assert_eq!(screens.kind, RepoKind::Backend);
+    assert!(!screens.map_exists);
+
+    SCAN.with(|s| *s.borrow_mut() = Some(backend_scan(3)));
+    let (both, _, _) = self::app(vec![]);
+    assert_eq!(both.repo_kind(), RepoKind::Both);
+    let f = both.create_feature("Split the orders module\n\n## Done when\n- Tests pass\n").expect("creates");
+    assert_eq!(both.approve_spec(&f.id).expect("approves").stages[1].status, StageStatus::NeedsYou, "a repository with screens keeps the design step");
 }
 
 #[test]
