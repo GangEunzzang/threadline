@@ -15,8 +15,16 @@ struct Proc {
     command: String,
     child: Child,
     output: Arc<Mutex<Vec<u8>>>,
+    /// Set once everything the command printed has been read.
+    drained: Arc<std::sync::atomic::AtomicBool>,
+    /// The exit code and when it was first seen, until the output is all read.
+    ended: Option<(i32, std::time::Instant)>,
     exit: Option<i32>,
 }
+
+/// How long a command that has ended waits for its last output before it is called finished. A helper it left behind can
+/// hold the pipe open for good, so this is not forever.
+const DRAIN: std::time::Duration = std::time::Duration::from_millis(500);
 
 #[derive(Default)]
 pub struct ShellProcesses {
@@ -85,8 +93,10 @@ impl Processes for ShellProcesses {
             .spawn()
             .map_err(|e| PortError(t!("Could not start the command: {e}", "명령을 시작하지 못했어요: {e}")))?;
         let output = Arc::new(Mutex::new(Vec::new()));
+        let drained = Arc::new(std::sync::atomic::AtomicBool::new(false));
         if let Some(mut out) = child.stdout.take() {
             let sink = output.clone();
+            let done = drained.clone();
             thread::spawn(move || {
                 let mut buf = [0u8; 8192];
                 while let Ok(n) = out.read(&mut buf) {
@@ -101,21 +111,32 @@ impl Processes for ShellProcesses {
                         }
                     }
                 }
+                done.store(true, std::sync::atomic::Ordering::SeqCst);
             });
+        } else {
+            drained.store(true, std::sync::atomic::Ordering::SeqCst);
         }
         self.record.add(key, child.id(), command);
-        self.procs.lock().map_err(|_| PortError("lock".into()))?.insert(key.into(), Proc { command: command.into(), child, output, exit: None });
+        self.procs.lock().map_err(|_| PortError("lock".into()))?.insert(key.into(), Proc { command: command.into(), child, output, drained, ended: None, exit: None });
         Ok(())
     }
 
     fn view(&self, key: &str) -> Option<ProcessView> {
         let mut procs = self.procs.lock().ok()?;
         let p = procs.get_mut(key)?;
-        if p.exit.is_none()
-            && let Ok(Some(status)) = p.child.try_wait()
-        {
-            p.exit = Some(status.code().unwrap_or(-1));
-            self.record.remove(key);
+        if p.exit.is_none() {
+            if p.ended.is_none()
+                && let Ok(Some(status)) = p.child.try_wait()
+            {
+                p.ended = Some((status.code().unwrap_or(-1), std::time::Instant::now()));
+            }
+            // Finished means its output is all here: the last lines are still in the pipe for a moment after the process ends.
+            if let Some((code, at)) = p.ended
+                && (p.drained.load(std::sync::atomic::Ordering::SeqCst) || at.elapsed() > DRAIN)
+            {
+                p.exit = Some(code);
+                self.record.remove(key);
+            }
         }
         let output = p.output.lock().map(|o| String::from_utf8_lossy(&o).into_owned()).unwrap_or_default();
         Some(ProcessView { command: p.command.clone(), running: p.exit.is_none(), exit_code: p.exit, output })

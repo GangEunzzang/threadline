@@ -322,6 +322,11 @@ mod tests {
         let p = LocalProbes::default();
         assert!(matches!(p.state(&Probe::Port { port }), ProbeState::Taken { pid, .. } if pid == std::process::id()));
         drop(server);
+        // A test on another thread that starts a command carries this socket from its fork until its exec, so the port frees a moment after the drop.
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while p.state(&Probe::Port { port }) != ProbeState::Ready && std::time::Instant::now() < until {
+            std::thread::yield_now();
+        }
         assert_eq!(p.state(&Probe::Port { port }), ProbeState::Ready);
         assert_eq!(p.state(&Probe::Cli { name: "surely-not-a-tool-xyz".into() }), ProbeState::Missing);
         let repo = std::env::temp_dir().join(format!("tl-fixes-{}", std::process::id()));
