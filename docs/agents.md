@@ -72,6 +72,12 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `get_screenshot` | A screenshot from a map run | — |
 | `get_ready_status` | What map runs wait for on this Mac | — |
 | `work_threads` | Work collected outside Threadline (agent sessions in other terminals, commits, pull requests), grouped by issue key, branch or pull request; `find` narrows it to an issue key, a pull request number or address, or text | `threadline threads` / `threads find <key>` |
+| `find_by_link` | Features and collected threads tied to a pull request or issue address, an issue key or `#12` | `threadline reference find <link>` |
+| `start_from_link` | Start a feature from a pull request address (on top of its branch, its text, review comments and failing checks as the spec) or an issue address or key; returns the feature already tied to it unless `new` | `threadline feature from <link>` |
+| `references` | Addresses attached to a feature | `threadline reference list FEAT-3` |
+| `add_reference` | Attach an address to a feature | `threadline reference add FEAT-3 <url>` |
+| `remove_reference` | Detach one | `threadline reference remove FEAT-3 <url>` |
+| `search_sessions` | Full-text search over every Claude Code and Codex session of a repository and its worktrees (what was asked, what agents said, tool calls), grouped by session with up to three matching messages each; `role`, `agent`, `since`, `until`, `all_repos`, `cursor` | `threadline search "<words>"` |
 | `work_thread` | One collected thread: what was asked in each session, its commits, pull requests, changed folders and timeline | `threadline threads show <key>` |
 | `list_domains` | A backend's domain map read from its code: areas of domains with their folders and endpoint, table, doc and recent-commit counts; `find` searches domains by name, endpoints by path and tables by name | `threadline domains`, `threadline domains find <text>` |
 | `get_domain` | One domain: endpoints (method, full path, handler file and line, guards, models; 100 a page, narrowed by `find` and `method`), tables with relations, jobs, docs, recent commits and tests | `threadline domains show <id>` |
@@ -98,6 +104,14 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `browser_tabs` | List, open, switch and close tabs | `threadline browser tabs` / `tab new` / `tab switch 2` |
 | `browser_eval` | Run JavaScript on the app under development (localhost or the preview only) | `threadline browser eval "document.title"` |
 | `browser_close` | Close the feature's browser | `threadline browser close` |
+| `browser_dblclick` / `browser_check` / `browser_focus` / `browser_clear` | Double-click; tick or untick; focus; empty a field | `threadline browser check e6` |
+| `browser_drag` / `browser_upload` / `browser_download` | Drag onto another element; put files on an input; save a download | `threadline browser upload e5 ./a.pdf` |
+| `browser_get` / `browser_is` / `browser_find` | Read an element; ask its state; find by role, text, label, placeholder or test id | `threadline browser find text "Save"` |
+| `browser_highlight` / `browser_mouse` | Point at an element for the person; mouse at coordinates | `threadline browser mouse click 640 120` |
+| `browser_emulate` | Device preset or size, touch, user agent, offline, colour scheme, reduced motion | `threadline browser device iphone-16` |
+| `browser_auth` | Headers and HTTP sign-in, kept in the keychain | `threadline browser set headers '{…}'` |
+| `browser_clipboard` / `browser_dialog` / `browser_storage` | The page's clipboard; answer a dialog; local and session storage | `threadline browser dialog accept` |
+| `browser_profile` | List, create, use, clone and delete the repository's browser profiles | `threadline browser profile use admin` |
 | `device_list` / `device_attach` | Simulators, emulators and devices on this Mac; attach a booted one | `threadline device list` / `device attach [name]` |
 | `device_snapshot` | The screen as an accessibility tree with refs (`e3`) to tap | `threadline device snapshot [--interactive]` |
 | `device_tap` / `device_gesture` | Tap a ref, a label or a 0..1 position; swipe or long-press | `threadline device tap e3` / `swipe 0.5 0.8 0.5 0.2` |
@@ -169,6 +183,35 @@ and reading still works. Ask them, or wait, then carry on.
 Take a snapshot before acting and again after the page changes; refs stay the same while an element is on the page.
 A ref or a CSS selector works wherever an element is asked for. `eval` runs only on localhost or the preview's
 address. Over MCP the same commands are the `browser_*` tools with `id` for the feature.
+
+Beyond clicking and typing:
+
+    threadline browser find role button --name Save   # or: find text|label|placeholder|testid <value>; gives refs
+    threadline browser get text e3                    # text, html, value, attr <name>, box; get url / get title
+    threadline browser is checked e7                  # visible, enabled, checked, focused, editable
+    threadline browser check e6                       # and: uncheck, dblclick, focus, clear, highlight, scrollintoview
+    threadline browser drag e4 e9                     # HTML drag and drop and pointer drags
+    threadline browser upload e5 ./receipt.pdf        # a file input, or the picker a button opens
+    threadline browser download e8 --to ./out         # clicks and waits for the file
+    threadline browser mouse click 640 120            # move, down, up, click, wheel <dy>
+    threadline browser dialog accept [text]           # answer an alert, confirm or prompt; commands tell you one is open
+    threadline browser clipboard write "ABC-123"      # the page's own clipboard; the Mac's is never touched
+    threadline browser storage local get cart         # local|session get|set|remove|clear|list (localhost or the preview)
+
+Emulate and set up:
+
+    threadline browser device iphone-16               # iphone-se, pixel-9, galaxy-s24, ipad-air, ipad-pro, laptop, desktop,
+                                                      # or --width --height --dpr --touch --ua
+    threadline browser media dark reduce              # colour scheme and reduced motion; `reset` goes back
+    threadline browser offline on
+    threadline browser set headers '{"X-Team":"blue"}'   # sent with every request; --clear removes them
+    echo "$PASSWORD" | threadline browser set credentials ada --password-stdin   # HTTP sign-in
+
+Headers and sign-ins belong to the browser profile, sit in the keychain and never appear in replies or the
+activity log. Profiles are the repository's: `profile list`, `profile create admin`, `profile use admin` (reopens
+the page signed in as that profile), `profile clone admin-2 [--from admin]` and `profile delete admin-2`. `default`
+is the feature's own. A profile runs in one feature's browser at a time; a second one is refused with the feature
+that has it. The person can let new browsers start with the preview's cookies (a switch in the pane; you can't).
 
 ## Test the app on a simulator or emulator
 
@@ -336,6 +379,9 @@ arrives as your next message. When you are done, end with a short summary of wha
     threadline ship FEAT-4 --pr        open a pull request (--merge merges into the base branch)
     threadline map run <screen> --wait run a feature-map screen's journeys and wait (or: threadline wait --map <screen>)
     threadline map run --all --wait    run every screen, one after another (--failing, --out-of-date)
+    threadline feature from <address>  start from a pull request or issue address or key (says which feature is already tied to it)
+    threadline reference find ABC-123  features and collected threads tied to an address, an issue key or #12 (reference list|add|remove for a feature's links)
+    threadline search "free shipping"  full text of every agent session of the repository: what was asked, said and called (--all, --role user|agent|tool, --since 7d)
     threadline threads find ENG-12     work collected outside Threadline for an issue key, #pr, a pull request address or text (threadline threads lists all)
     threadline threads show ENG-12     one collected thread: sessions with what was asked, commits, pull requests, changed folders
     threadline domains                 a backend's domains with endpoint, table and doc counts (domains show <id>, domains find <text>)

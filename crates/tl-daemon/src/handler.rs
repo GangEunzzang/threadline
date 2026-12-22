@@ -93,7 +93,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::TermWrite { repo, pane, data } => json(repos.get(&repo)?.write_pane(&pane, &data).map_err(e)?),
         Request::TermResize { repo, pane, cols, rows } => json(repos.get(&repo)?.resize_pane(&pane, cols, rows).map_err(e)?),
         Request::MessageSend { repo, id, text, agent, allow_commands, attachments, target, model } => {
-            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target, model, account: None, fresh: false, handoff: false };
+            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target, model, account: None, fresh: false, handoff: false, design_set: None };
             json(repos.get(&repo)?.send_message(&id, &text, options).map_err(e)?)
         }
         Request::MessageEditQueued { repo, id, seq, text } => json(repos.get(&repo)?.edit_queued(&id, seq, &text).map_err(e)?),
@@ -160,6 +160,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             let app = repos.get(&repo)?;
             start(&app, from, on, || app.feature_from_issue(issue)).map_err(e).and_then(json)
         }
+        Request::LinksFind { repo, query } => json(repos.get(&repo)?.find_link(&query).map_err(e)?),
+        Request::FeatureFromLink { repo, url } => json(repos.get(&repo)?.feature_from_link(&url).map_err(e)?),
+        Request::ReferencesAdd { repo, id, url, title } => json(repos.get(&repo)?.add_reference(&id, &url, title).map_err(e)?),
+        Request::ReferencesRemove { repo, id, url } => json(repos.get(&repo)?.remove_reference(&id, &url).map_err(e)?),
         Request::DesignReopen { repo, id } => json(repos.get(&repo)?.reopen_design(&id).map_err(e)?),
         Request::DesignImport { repo, id, image } => json(repos.get(&repo)?.import_design(&id, &image).map_err(e)?),
         Request::AccountsList { refresh } => json(repos.usage.accounts(refresh.unwrap_or(false))),
@@ -388,8 +392,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::EnvNeeds { repo } => json(repos.get(&repo)?.env_needs()),
         Request::EnvLend { repo, keychain, refs } => json(repos.get(&repo)?.env_lend(&keychain, &refs).map_err(e)?),
         Request::PreviewSavePick { repo, id, png_base64 } => json(repos.get(&repo)?.save_pick(&id, &png_base64).map_err(e)?),
-        Request::DesignStart { repo, id, brief, allow_commands, references } => {
-            let options = SendOptions { allow_commands: allow_commands.unwrap_or(true), attachments: references.unwrap_or_default(), ..SendOptions::default() };
+        Request::DesignSetPick { repo, id, set } => json(repos.get(&repo)?.pick_design_set(&id, &set).map_err(e)?),
+        Request::DesignStart { repo, id, brief, allow_commands, references, set } => {
+            let options = SendOptions { allow_commands: allow_commands.unwrap_or(true), attachments: references.unwrap_or_default(), design_set: set, ..SendOptions::default() };
             json(repos.get(&repo)?.request_design(&id, &brief, options).map_err(e)?)
         }
         Request::DesignVariants { repo, id, round } => json(repos.get(&repo)?.design_variants(&id, round).map_err(e)?),
@@ -401,7 +406,17 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DesignCapture { repo, id, url, reference } => json(repos.get(&repo)?.capture_feature(&id, &url, reference.unwrap_or(false)).map_err(e)?),
         Request::DesignsSignIn { repo, url } => json(repos.get(&repo)?.sign_in_for_captures(&url).map_err(e)?),
         Request::DesignsLastCapture { repo, screen } => json(repos.get(&repo)?.last_capture(&screen)),
-        Request::DsGet { repo } => json(repos.get(&repo)?.design_system()),
+        Request::DsGet { repo, set } => json(repos.get(&repo)?.design_set(set.as_deref()).map_err(e)?),
+        Request::DsSets { repo, feature } => json(repos.get(&repo)?.design_sets(feature.as_ref())),
+        Request::DsSetCreate { repo, name, from } => json(repos.get(&repo)?.create_design_set(&name, &from).map_err(e)?),
+        Request::DsSetRename { repo, set, name } => json(repos.get(&repo)?.rename_design_set(&set, &name).map_err(e)?),
+        Request::DsSetDelete { repo, set } => json(repos.get(&repo)?.delete_design_set(&set).map_err(e)?),
+        Request::DsSetDefault { repo, set } => json(repos.get(&repo)?.default_design_set(&set).map_err(e)?),
+        Request::DsSetApp { repo, set, app } => json(repos.get(&repo)?.design_set_app(&set, app.as_deref()).map_err(e)?),
+        Request::DsSetNotes { repo, set, notes } => json(repos.get(&repo)?.design_set_notes(&set, &notes).map_err(e)?),
+        Request::DsSetSave { repo, set, theme, tokens } => json(repos.get(&repo)?.save_design_set(&set, theme.as_deref(), &tokens).map_err(e)?),
+        Request::DsSetExport { repo, set, file } => json(repos.get(&repo)?.export_design_set(&set, &file).map_err(e)?),
+        Request::DsSetMap { repo, from, to, token, target } => json(repos.get(&repo)?.map_design_token(&from, &to, &token, target.as_deref()).map_err(e)?),
         Request::DsPresets => json(tl_project::design_presets()),
         Request::DsFork { repo, preset, name } => json(repos.get(&repo)?.fork_design_system(&preset, &name).map_err(e)?),
         Request::DsSave { repo, tokens } => json(repos.get(&repo)?.save_design_tokens(&tokens).map_err(e)?),
@@ -495,7 +510,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::SessionFork { repo, id, seq } => json(repos.get(&repo)?.fork(&id, seq).map_err(e)?),
         Request::TaskStop { repo, id, task } => json(repos.get(&repo)?.stop_task(&id, &task).map_err(e)?),
         Request::SessionsList { repo, query } => json(repos.get(&repo)?.agent_sessions(&query).map_err(e)?),
-        Request::SessionsGet { repo, agent, id } => json(repos.get(&repo)?.agent_session(&agent, &id).map_err(e)?),
+        Request::SessionsGet { repo, agent, id, around } => json(repos.get(&repo)?.agent_session(&agent, &id, around).map_err(e)?),
+        Request::SessionsSearch { search } => json(repos.session_search.search(repos, search)?),
+        Request::SessionsReindex => json(repos.session_search.reindex()?),
         Request::SessionsAdopt { repo, agent, id, into } => json(repos.get(&repo)?.adopt_session(&agent, &id, into.as_ref()).map_err(e)?),
         Request::FilesList { repo, id, dir } => json(repos.get(&repo)?.list_files(&id, &dir).map_err(e)?),
         Request::FilesRead { repo, id, path } => json(repos.get(&repo)?.read_file(&id, &path).map_err(e)?),
@@ -661,7 +678,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         }
         Request::AgentBrowserRun { repo, id, cmd, you } => {
             let start = matches!(&cmd, tl_core::agent_browser::BrowserCmd::Open { url: None });
-            let preview = browser_preview(repos, &repo, &id, start)?;
+            let mut preview = browser_preview(repos, &repo, &id, start)?;
+            if repos.browsers.preview_cookies(&repo) {
+                preview.cookies = repos.get(&repo)?.preview_cookies();
+            }
             let by = if you.unwrap_or(false) { tl_core::agent_browser::BrowserActor::You } else { tl_core::agent_browser::BrowserActor::Agent };
             json(repos.browsers.run(&repo, id.as_str(), &cmd, by, &preview)?)
         }
@@ -671,6 +691,11 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             json(())
         }
         Request::AgentBrowserFrame { repo, id, after } => json(repos.browsers.frame(&repo, id.as_str(), after)),
+        Request::AgentBrowserPreviewCookies { repo, id, on } => {
+            repos.browsers.set_preview_cookies(&repo, on)?;
+            let preview = browser_preview(repos, &repo, &id, false)?;
+            json(repos.browsers.state(&repo, id.as_str(), &preview))
+        }
         Request::DeviceGet { repo, id, look } => {
             let dir = repos.get(&repo)?.files_dir(&id).map_err(e)?;
             let mut state = repos.devices.state(&repo, id.as_str(), &dir, look.unwrap_or(false));
@@ -754,7 +779,7 @@ fn browser_preview(repos: &Repos, repo: &str, id: &tl_core::FeatureId, start: bo
         }
     }
     let url = Some(view.url.clone()).filter(|u| !u.trim().is_empty() && view.configured);
-    Ok(tl_browser::Preview { url, running: view.ready, configured: view.configured })
+    Ok(tl_browser::Preview { url, running: view.ready, configured: view.configured, cookies: Vec::new() })
 }
 
 /// Starts a new feature from a branch, a commit, or on top of another feature.

@@ -138,6 +138,11 @@ export class Editor {
     this.store.setState((s) => ({ doc, selection, open, tick: s.tick + 1 }));
   }
 
+  /** Says the page looks different though the design is the same, as when it is shown under another design set. */
+  repaint() {
+    this.store.setState((s) => ({ tick: s.tick + 1 }));
+  }
+
   /** Shows another state of this design without making it a step, as when it is played back. */
   present(doc: Doc) {
     this.mirror?.sync(doc);

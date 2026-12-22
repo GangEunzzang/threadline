@@ -544,6 +544,10 @@ pub trait PullRequests: Send + Sync {
     fn threads(&self, _dir: &Path, _url: &str) -> PortResult<crate::pr::PrThreads> {
         Err(PortError::new("not supported"))
     }
+    /// A pull request's title, text and branches, for starting work from its address.
+    fn details(&self, _dir: &Path, _url: &str) -> PortResult<crate::links::PrDetails> {
+        Err(PortError::new("not supported"))
+    }
     /// Replies in a review thread, or comments on the pull request when `thread` is None.
     fn reply(&self, _dir: &Path, _url: &str, _thread: Option<&str>, _body: &str) -> PortResult<()> {
         Err(PortError::new("not supported"))
@@ -633,11 +637,58 @@ pub trait Captures: Send + Sync {
 }
 
 pub trait DesignSystems: Send + Sync {
+    /// The repository's default design set.
     fn read(&self, repo: &Path, scope: &crate::setup::ScanScope) -> crate::design_system::DesignSystemView;
     fn presets(&self) -> Vec<crate::design_system::PresetInfo>;
     fn fork(&self, repo: &Path, preset: &str, name: &str) -> PortResult<()>;
     fn save(&self, repo: &Path, tokens: &[crate::design_system::TokenValue]) -> PortResult<()>;
     fn import(&self, repo: &Path, file: &Path) -> PortResult<()>;
+    /// Every design set of the repository. One that had a single design system before sets has that as its only set.
+    fn sets(&self, repo: &Path, scope: &crate::setup::ScanScope) -> crate::design_system::DesignSetsView {
+        let one = self.read(repo, scope);
+        let info = crate::design_system::SetInfo { id: one.id.clone(), name: one.source.name.clone(), tokens: one.tokens.len() as u32, ..Default::default() };
+        crate::design_system::DesignSetsView { default: one.id, sets: vec![info], ..Default::default() }
+    }
+    /// One set in full, when it exists.
+    fn read_set(&self, repo: &Path, scope: &crate::setup::ScanScope, _set: &str) -> Option<crate::design_system::DesignSystemView> {
+        Some(self.read(repo, scope))
+    }
+    /// Makes a set and returns its id.
+    fn create(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _name: &str, _from: &crate::design_system::SetFrom) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    fn rename(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str, _name: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    fn delete(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    fn set_default(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// The app folder a set belongs to, or none.
+    fn set_app(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str, _app: Option<&str>) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    fn set_notes(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str, _notes: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Saves one set's tokens: its own, or the values that differ in `theme`. An empty theme list removes the theme.
+    fn save_set(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str, _theme: Option<&str>, _tokens: &[crate::design_system::TokenValue]) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Writes a set to `file` as design-tokens JSON.
+    fn export(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _set: &str, _file: &Path) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Remembers which token of `to` stands in for `token` of a design drawn with `from`; `None` forgets it.
+    fn map_token(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _from: &str, _to: &str, _token: &str, _target: Option<&str>) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// The token files an agent reads for a set: paths in the repository, or whole paths when the record is kept elsewhere.
+    fn token_files(&self, repo: &Path, scope: &crate::setup::ScanScope, set: &str) -> Vec<String> {
+        self.read_set(repo, scope, set).map(|v| v.files).unwrap_or_default()
+    }
 }
 
 pub trait ConfigFile: Send + Sync {
@@ -686,6 +737,16 @@ pub struct RunRequest {
     pub home: Option<PathBuf>,
     /// Run the agent on a machine elsewhere instead of this Mac; `cwd` is then only where the local end starts.
     pub remote: Option<crate::cloud::RemoteExec>,
+}
+
+/// Set in a run's environment to ask for files as the agent writes them, before they are on disk, from agents that can report that.
+/// It travels there so a run request keeps the shape every caller builds.
+pub const STREAM_WRITES: &str = "THREADLINE_STREAM_WRITES";
+
+impl RunRequest {
+    pub fn streams_writes(&self) -> bool {
+        self.env.iter().any(|(name, _)| name == STREAM_WRITES)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -831,6 +892,10 @@ pub trait IssueTrackers: Send + Sync {
     fn list(&self, repo: &Path, source: crate::issues::IssueSource, query: &str) -> PortResult<Vec<crate::issues::Issue>>;
     /// Saves credentials in the system keychain; an empty map disconnects.
     fn connect(&self, source: crate::issues::IssueSource, fields: &std::collections::BTreeMap<String, String>) -> PortResult<()>;
+    /// One issue by its key (`#12`, `ABC-123`) or address. Without `source`, the connected tracker whose keys look like it.
+    fn get(&self, _repo: &Path, _source: Option<crate::issues::IssueSource>, _key: &str) -> PortResult<crate::issues::Issue> {
+        Err(PortError::new("not supported"))
+    }
     /// The address of issue `{key}` in the connected tracker whose keys look like `sample`. May ask the tracker once.
     fn link(&self, _repo: &Path, _sample: &str) -> Option<String> {
         None
@@ -890,6 +955,10 @@ pub trait Browser: Send + Sync {
     fn jar(&self, repo: &Path, id: &str) -> Option<Arc<dyn CookieJar>>;
     /// Copies the cookies of `domain` and its subdomains from another browser (one of its profiles) into a profile. Returns how many.
     fn import(&self, repo: &Path, id: &str, source: &str, from_profile: Option<&str>, domain: &str) -> PortResult<u32>;
+    /// The profile's cookies that haven't expired.
+    fn cookies(&self, _repo: &Path, _id: &str) -> Vec<crate::browser::Cookie> {
+        Vec::new()
+    }
 }
 
 /// Environment settings, keychain secrets and the 1Password CLI.
@@ -979,6 +1048,8 @@ pub enum AgentEvent {
     Limits { windows: Vec<crate::usage::LimitWindow>, hit: bool, resets_ms: Option<i64> },
     /// Tokens this run used.
     Usage(TokenUsage),
+    /// A file the agent is writing, as far as it has come; it is not on disk yet.
+    Draft { path: String, text: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1029,6 +1100,10 @@ pub trait AgentDriver: Send + Sync {
     /// Sessions saved for a folder that were touched since `since_ms`, with what was asked and the files written.
     fn saved_sessions(&self, root: &Path, since_ms: i64) -> Vec<crate::session::SavedSession> {
         self.sessions(root, "").into_iter().filter(|s| s.updated_ms >= since_ms).filter_map(|s| self.transcript(&s.id)).map(crate::session::SavedSession::from_transcript).collect()
+    }
+    /// The transcript with turn `around` in it, when the newest turns alone would leave it out.
+    fn transcript_around(&self, id: &str, _around: u32) -> Option<crate::session::Transcript> {
+        self.transcript(id)
     }
     fn transcript(&self, _id: &str) -> Option<crate::session::Transcript> {
         None

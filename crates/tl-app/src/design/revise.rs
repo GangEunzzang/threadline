@@ -38,8 +38,10 @@ impl App {
         self.record(id, EventKind::MessageSent { text: brief.clone() })?;
         let asked = crate::session::with_attachments(&brief, &options.attachments);
         let mut options = options;
-        let (sources, _) = self.design_context(&feature, &mut options);
-        let text = prompt::revision(&feature, &variant, &path, &asked, &sources);
+        let sets = self.design_sets(None);
+        let set = round.and_then(|r| r.set.clone()).filter(|s| sets.sets.iter().any(|x| x.id == *s)).unwrap_or_else(|| self.design_set_of(&feature, &sets));
+        let (sources, _, drawn_with) = self.design_context(&feature, &mut options, &set);
+        let text = prompt::revision(&feature, &variant, &path, &asked, &sources, drawn_with.as_ref());
         let job = DesignJob::Revision { round: target.round, key: target.key.clone(), revision, path, live };
         self.follow_build(id, &feature, &job);
         self.launch(id, &feature, sent.seq, text, RunPurpose::Design, Some(job), &options).inspect_err(|_| {

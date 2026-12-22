@@ -232,6 +232,11 @@ impl Browser for LocalBrowser {
         })
     }
 
+    fn cookies(&self, repo: &Path, id: &str) -> Vec<Cookie> {
+        let now = now_ms();
+        self.file_jar(repo, id).jar.lock().map(|j| j.live(now).cloned().collect()).unwrap_or_default()
+    }
+
     fn jar(&self, repo: &Path, id: &str) -> Option<Arc<dyn CookieJar>> {
         self.load(repo).profiles.iter().any(|s| s.id == id).then(|| self.file_jar(repo, id) as Arc<dyn CookieJar>)
     }
