@@ -1,9 +1,11 @@
-import { call, type FeatureView } from "@threadline/api-client";
+import { call, type FeatureView, type NoteAnchor } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useRef, useState } from "react";
+import { NoteComposer, NoteLayer, NotesPanel, pinList, placeIn, readAnchor, useAnnotating, useAppNotes, useNoteAction } from "../../entities/app-note";
 import { elementLabel, useComposerRefs, type ElementRef } from "../../shared/composerRefs";
+import { showKeys, useBinding } from "../../shared/keymap";
 import { Notice } from "../../shared/Notice";
 import { BlockerCards } from "../../entities/blocker";
 import { useT, type Dict } from "../../shared/i18n";
@@ -20,7 +22,7 @@ const text: Dict<
   | "reload" | "openBrowser" | "stop" | "start" | "waiting" | "frameTitle" | "runsFromBranch" | "runsFromRepo"
   | "pick" | "picking" | "pickHint" | "capturing" | "added" | "noShot" | "noPicker"
   | "back" | "forward" | "address" | "otherSite" | "viewport" | "phone" | "tablet" | "desktop" | "fit" | "custom" | "width" | "height" | "rotate"
-  | "console" | "consoleErrors" | "devtools" | "noDevtools" | "errorsIntro" | "sent"
+  | "console" | "consoleErrors" | "devtools" | "noDevtools" | "errorsIntro" | "sent" | "annotate" | "annotateStop" | "annotateTitle" | "annotateHint"
 > = {
   en: {
     setupTitle: "Set up a preview",
@@ -66,6 +68,10 @@ const text: Dict<
     noDevtools: "Developer tools couldn’t open: {error}",
     errorsIntro: "Fix these errors from the preview at",
     sent: "Sent {n} errors to the agent.",
+    annotate: "Annotate",
+    annotateStop: "Stop annotating",
+    annotateTitle: "Pin notes to elements of your app for the agent",
+    annotateHint: "Click an element to pin a note to it. Esc to stop.",
   },
   ko: {
     setupTitle: "미리보기 설정",
@@ -111,6 +117,10 @@ const text: Dict<
     noDevtools: "개발자 도구를 열지 못함: {error}",
     errorsIntro: "미리보기에서 난 오류 수정 요청:",
     sent: "에이전트에게 오류 {n}개 보냄",
+    annotate: "메모",
+    annotateStop: "메모 그만",
+    annotateTitle: "앱의 요소에 에이전트에게 줄 메모 남기기",
+    annotateHint: "요소를 눌러 메모를 남기세요. Esc로 그만두기.",
   },
 };
 
@@ -153,6 +163,13 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
   const [custom, setCustom] = useState({ width: "1024", height: "768" });
   const [entries, setEntries] = useState<ConsoleEntry[]>([]);
   const [showConsole, setShowConsole] = useState(false);
+  const [annotating, setAnnotating] = useAnnotating(feature.id);
+  const [noting, setNoting] = useState<{ token: string; anchor: NoteAnchor } | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const shots = useRef(new Map<string, string | null>());
+  const notes = useAppNotes(repo, feature.id);
+  const noteAction = useNoteAction(repo, feature.id);
+  const annotateKeys = showKeys(useBinding("annotate"));
   const proxy = v?.picker ?? null;
   const base = proxy ?? v?.url ?? "";
   const src = (nav && v ? toProxy(nav, base, v.url) : null) ?? base;
@@ -176,6 +193,59 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
 
   const tell = (msg: Record<string, unknown>) => {
     if (pickerOrigin) frame.current?.contentWindow?.postMessage(msg, pickerOrigin);
+  };
+
+  const noteMode = annotating && running && !!v?.ready && !!v?.picker;
+  const pinsText = JSON.stringify(pinList(notes.data?.notes ?? []));
+  useEffect(() => {
+    tell({ threadline: "notes", list: JSON.parse(pinsText) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinsText, pickerOrigin]);
+  const [wasNoteMode, setWasNoteMode] = useState(noteMode);
+  if (wasNoteMode !== noteMode) {
+    setWasNoteMode(noteMode);
+    if (noteMode) setPicking(false);
+    else setNoting(null);
+  }
+  useEffect(() => {
+    tell({ threadline: "pick", on: noteMode, note: noteMode });
+    if (!noteMode) tell({ threadline: "note-hold", on: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noteMode]);
+
+  const noteShot = async (token: string, a: NoteAnchor): Promise<string | null> => {
+    for (let waited = 0; waited < 4500 && !shots.current.has(token); waited += 100) await new Promise((r) => setTimeout(r, 100));
+    const own = shots.current.get(token);
+    shots.current.delete(token);
+    if (own) return own;
+    const p: Picked = { selector: a.selector, tag: a.tag, text: a.text, box: a.rect, scroll: { x: a.scroll_x, y: a.scroll_y }, viewport: { width: a.viewport_width, height: a.viewport_height }, url: a.url, png: null };
+    try {
+      const size = shotSize(p);
+      const full = await call("preview.pick_shot", { repo, id: feature.id, url: a.url, width: size.width, height: size.height });
+      return await crop(full, cropRect(p, { width: size.width, height: size.height }));
+    } catch {
+      return null;
+    }
+  };
+  const endNote = () => {
+    setNoting(null);
+    tell({ threadline: "note-hold", on: false });
+    if (noteMode) tell({ threadline: "pick", on: true, note: true });
+  };
+  const addNote = async (words: string) => {
+    if (!noting || !v) return;
+    const url = pickerOrigin ? noting.anchor.url.replace(pickerOrigin, new URL(v.url).origin) : noting.anchor.url;
+    const anchor = { ...noting.anchor, url };
+    const png = await noteShot(noting.token, anchor);
+    noteAction.mutate(
+      { do: "add", note: { text: words, anchor, surface: "preview", png_base64: png } },
+      {
+        onSuccess: (view) => {
+          setSelected(view.notes[view.notes.length - 1]?.id ?? null);
+          endNote();
+        },
+      },
+    );
   };
 
   const onPicked = async (p: Picked) => {
@@ -211,9 +281,21 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
       }
       const at = readLocation(e.data);
       if (at && proxy && v) setPage(toApp(at, proxy, v.url));
-      if (data?.threadline === "pick-cancel") setPicking(false);
-      else if (data?.threadline === "ready" && picking) tell({ threadline: "pick", on: true });
-      else {
+      const picked = readAnchor(e.data);
+      const more = e.data as { token?: unknown; png?: unknown; rect?: NoteAnchor["rect"] | null } | null;
+      if (picked) setNoting(picked);
+      else if (data?.threadline === "note-shot" && typeof more?.token === "string") shots.current.set(more.token, typeof more.png === "string" ? more.png.replace(/^data:image\/png;base64,/, "") : null);
+      else if (data?.threadline === "note-held") {
+        const rect = more?.rect;
+        setNoting((n) => (n && rect ? { ...n, anchor: { ...n.anchor, rect } } : null));
+      } else if (data?.threadline === "pick-cancel") {
+        setPicking(false);
+        setAnnotating(false);
+      } else if (data?.threadline === "ready") {
+        tell({ threadline: "notes", list: JSON.parse(pinsText) });
+        if (noteMode) tell({ threadline: "pick", on: true, note: true });
+        else if (picking) tell({ threadline: "pick", on: true });
+      } else {
         const p = readPicked(e.data);
         if (p) void onPicked(p);
       }
@@ -260,6 +342,8 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
       </div>
     );
   }
+  const hasNotes = annotating || (notes.data?.notes.length ?? 0) > 0;
+  const notingAt = noting ? placeIn(noting.anchor.rect, { width: noting.anchor.viewport_width, height: noting.anchor.viewport_height }) : null;
   const presetLabel = (id: Viewport["id"]) => (id === "phone" ? t("phone") : id === "tablet" ? t("tablet") : t("desktop"));
   const live = running && !!v?.ready;
   return (
@@ -389,12 +473,26 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
           <span className={styles.break} />
           <ProfileMenu repo={repo} id={feature.id} site={hostOf(v.url)} onSwitch={() => setNav(page)} />
           <Button
+            kind={annotating ? "primary" : "ghost"}
+            aria-pressed={annotating}
+            disabled={!v.picker}
+            title={v.picker ? (annotateKeys ? `${t("annotateTitle")} (${annotateKeys})` : t("annotateTitle")) : t("noPicker")}
+            icon={<Icon name="comment" size={12} />}
+            onClick={() => {
+              setAnnotating(!annotating);
+              setPickNote(null);
+            }}
+          >
+            {annotating ? t("annotateStop") : t("annotate")}
+          </Button>
+          <Button
             kind={picking ? "primary" : "ghost"}
             aria-pressed={picking}
             disabled={!v.picker}
             title={v.picker ? t("pick") : t("noPicker")}
             icon={<Icon name="search" size={12} />}
             onClick={() => {
+              if (annotating) setAnnotating(false);
               tell({ threadline: "pick", on: !picking });
               setPicking(!picking);
               setPickNote(null);
@@ -445,15 +543,25 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
           {pickNote.text}
         </Notice>
       )}
+      {noteMode && (
+        <p className={styles.pickHint} role="status">
+          {t("annotateHint")}
+        </p>
+      )}
+      {noteAction.error && noteAction.variables?.do === "add" && <Notice onDismiss={() => noteAction.reset()}>{noteAction.error.message}</Notice>}
       {live && (
-        <div ref={stage} className={`${styles.stage} ${viewport.id === "fit" ? styles.stageFit : ""}`}>
-          <iframe
-            ref={frame}
-            key={reload}
-            className={`${viewport.id === "fit" ? styles.frame : styles.frameSized} ${picking ? styles.framePicking : ""}`}
-            src={src}
-            title={t("frameTitle", { title: feature.title })}
-          />
+        <div className={hasNotes ? styles.work : styles.workAlone}>
+          <div ref={stage} className={`${styles.stage} ${viewport.id === "fit" ? styles.stageFit : ""}`}>
+            <div className={viewport.id === "fit" ? styles.frameBox : styles.frameBoxSized}>
+              <iframe ref={frame} key={reload} className={`${styles.frame} ${picking || noteMode ? styles.framePicking : ""}`} src={src} title={t("frameTitle", { title: feature.title })} />
+              {noting && notingAt && (
+                <NoteLayer page={{ width: noting.anchor.viewport_width, height: noting.anchor.viewport_height }}>
+                  <NoteComposer anchor={noting.anchor} at={notingAt} busy={noteAction.isPending} onAdd={(words) => void addNote(words)} onCancel={endNote} />
+                </NoteLayer>
+              )}
+            </div>
+          </div>
+          {hasNotes && <NotesPanel repo={repo} id={feature.id} annotating={annotating} selected={selected} onSelect={setSelected} page={page ?? v?.url ?? null} />}
         </div>
       )}
       {live && showConsole && (

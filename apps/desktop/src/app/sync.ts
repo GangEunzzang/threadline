@@ -61,6 +61,8 @@ export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
   }
   if (msg.kind === "agent_browser") {
     reread(client, keys.agentBrowser(msg.repo, msg.id));
+    reread(client, keys.appNotes(msg.repo, msg.id));
+    reread(client, keys.browserPins(msg.repo, msg.id));
     return;
   }
   if (msg.kind === "automations") {

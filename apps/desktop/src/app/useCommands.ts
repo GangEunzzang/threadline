@@ -231,7 +231,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     { id: "a-shortcuts", label: t("shortcuts"), hint: keys("shortcuts"), group: "Actions", run: onShortcuts },
     { id: "a-edit-shortcuts", label: t("editShortcuts"), group: "Actions", run: () => go({ name: "shortcuts" }) },
     action("nextNeedsYou"),
-    ...(here ? (["nextTab", "prevTab", "toggleTerminal", "chatTerminal", "chatFocus", "ports"] as const).map(action) : []),
+    ...(here ? (["nextTab", "prevTab", "toggleTerminal", "chatTerminal", "chatFocus", "annotate", "ports"] as const).map(action) : []),
     { id: "a-sample", label: t("sample"), group: "Actions", run: () => sample.mutate() },
     { id: "t-system", label: t("themeSystem"), group: "Actions", run: () => setTheme("system") },
     { id: "t-light", label: t("themeLight"), group: "Actions", run: () => setTheme("light") },
