@@ -358,6 +358,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["ports"] | ["ports", _] => ports(ctx),
         ["diff", ..] => diff(ctx),
         ["terminals" | "terminal", rest @ ..] => terminals(ctx, rest),
+        ["browser", "notes", rest @ ..] => browser_notes(ctx, rest),
         ["browser", rest @ ..] => {
             let cmd = browser::parse(rest, &ctx.args)?;
             let id = place::feature(ctx.args.value("feature")).map_err(no_feature)?;
@@ -572,6 +573,26 @@ fn diff(ctx: &mut Ctx) -> Result<Out, Fail> {
     let run = f.last_run.ok_or_else(|| Fail::new("blocked", format!("{id} has no changes yet.")))?;
     let patch = place::diff(&run.worktree, &run.base)?;
     Ok(Out::new(json!({ "patch": patch }), patch))
+}
+
+fn browser_notes(ctx: &mut Ctx, words: &[&str]) -> Result<Out, Fail> {
+    let id = place::feature(ctx.args.value("feature")).map_err(no_feature)?;
+    let repo = ctx.repo()?;
+    let all = ctx.args.flag("all");
+    let v = match words {
+        [] | ["list"] => ctx.call(Request::AppNotesGet { repo, id })?,
+        [verb @ ("resolve" | "reopen"), numbers @ ..] => {
+            let mut last = Value::Null;
+            for note in browser::note_numbers(numbers)? {
+                last = ctx.call(Request::AppNotesResolve { repo: repo.clone(), id: id.clone(), note, resolved: *verb == "resolve" })?;
+            }
+            last
+        }
+        [other, ..] => return Err(Fail::usage(format!("browser notes takes resolve <n> or reopen <n>, not {other}."))),
+    };
+    let view: tl_core::app_notes::AppNotesView = parse(v)?;
+    let (data, text) = browser::notes_reply(&view, all);
+    Ok(Out::new(data, text))
 }
 
 /// Listening ports of the repository's features, of one feature, or with `--all` of every repository.

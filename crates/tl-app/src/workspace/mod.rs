@@ -1,3 +1,4 @@
+mod app_notes;
 mod browser;
 mod env;
 pub use env::secrets_to_lend;
