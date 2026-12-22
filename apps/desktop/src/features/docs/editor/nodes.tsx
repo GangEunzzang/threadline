@@ -1,4 +1,4 @@
-import { Extension, Node, type Extensions } from "@tiptap/core";
+import { Extension, Mark, Node, type Extensions } from "@tiptap/core";
 import { Image } from "@tiptap/extension-image";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
@@ -8,18 +8,84 @@ import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tip
 import { StarterKit } from "@tiptap/starter-kit";
 import type { ReactNode } from "react";
 import doc from "../DocMarkdown.module.css";
+import page from "../page/Page.module.css";
+import { tint } from "../page/notion";
 import styles from "./Editor.module.css";
 
 /** Block types that remember which block of the file they came from. */
-const KEYED = ["paragraph", "heading", "bulletList", "orderedList", "taskList", "blockquote", "codeBlock", "horizontalRule", "table", "image", "callout", "toggle", "rawBlock"];
+const KEYED = ["paragraph", "heading", "bulletList", "orderedList", "taskList", "blockquote", "codeBlock", "horizontalRule", "table", "image", "callout", "toggle", "rawBlock", "listItem", "taskItem", "tableRow"];
+/** In a Notion page, the nodes that are blocks of their own there. A list is only its items. */
+const NOTION_BLOCKS = new Set(KEYED.filter((t) => !t.endsWith("List")));
 
 const BlockKey = Extension.create({
   name: "blockKey",
   addGlobalAttributes() {
     return [
       { types: KEYED, attributes: { key: { default: null, rendered: false, keepOnSplit: false } } },
-      { types: ["table"], attributes: { aligns: { default: null, rendered: false } } },
+      { types: ["table"], attributes: { aligns: { default: null, rendered: false }, rowHeader: { default: false, rendered: false }, columnHeader: { default: true, rendered: false } } },
+      // What Notion holds for a block that the editor shows but has no control for; it goes back as it came.
+      { types: ["paragraph", "heading", "listItem", "taskItem", "blockquote", "toggle", "callout"], attributes: { ncolor: { default: null, rendered: false } } },
+      { types: ["codeBlock", "image"], attributes: { caption: { default: null, rendered: false } } },
+      { types: ["image"], attributes: { hosted: { default: false, rendered: false } } },
     ];
+  },
+});
+
+let made = 0;
+const newKey = () => `new:${Date.now().toString(36)}${(made++).toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
+/** Gives every block made here a name of its own, so the service can tell it from the next one when it sends them to Notion. */
+const UniqueKeys = Extension.create({
+  name: "uniqueKeys",
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        appendTransaction: (trs, _old, state) => {
+          if (!trs.some((tr) => tr.docChanged)) return null;
+          const seen = new Set<string>();
+          const tr = state.tr;
+          state.doc.descendants((node, pos) => {
+            if (!NOTION_BLOCKS.has(node.type.name)) return;
+            const key = typeof node.attrs.key === "string" ? node.attrs.key : null;
+            if (key && !seen.has(key)) seen.add(key);
+            else tr.setNodeMarkup(pos, undefined, { ...node.attrs, key: newKey() });
+          });
+          return tr.docChanged ? tr.setMeta("addToHistory", false) : null;
+        },
+      }),
+    ];
+  },
+});
+
+/** A colour Notion gave a run of text. */
+const Tint = Mark.create({
+  name: "tint",
+  addAttributes() {
+    return { color: { default: "default" } };
+  },
+  parseHTML() {
+    return [{ tag: "span[data-tint]", getAttrs: (el) => ({ color: (el as HTMLElement).getAttribute("data-tint") }) }];
+  },
+  renderHTML({ mark }) {
+    const { ink, fill } = tint(String(mark.attrs.color));
+    return ["span", { "data-tint": String(mark.attrs.color), class: [ink ? page[`ink_${ink}`] : "", fill ? page[`mark_${fill}`] : ""].filter(Boolean).join(" ") }, 0];
+  },
+});
+
+/** A mention or an equation inside a line: kept as Notion gave it, shown as its text. */
+const InlineRaw = Node.create({
+  name: "inlineRaw",
+  group: "inline",
+  inline: true,
+  atom: true,
+  addAttributes() {
+    return { json: { default: "{}", rendered: false }, text: { default: "" } };
+  },
+  parseHTML() {
+    return [{ tag: "span[data-inline-raw]" }];
+  },
+  renderHTML({ node }) {
+    return ["span", { "data-inline-raw": "", class: page.mention }, String(node.attrs.text ?? "")];
   },
 });
 
@@ -29,7 +95,7 @@ const Callout = Node.create({
   content: "block+",
   defining: true,
   addAttributes() {
-    return { icon: { default: "💡" }, tone: { default: null }, alert: { default: null } };
+    return { icon: { default: "💡" }, iconRaw: { default: null, rendered: false }, tone: { default: null }, alert: { default: null } };
   },
   parseHTML() {
     return [{ tag: "div[data-callout]" }];
@@ -170,8 +236,9 @@ const RawBlock = Node.create<RawOptions>({
 
 export type EditorLabels = { placeholder: string; heading: string; summary: string; locked: string; kept: string };
 
-export function editorExtensions(labels: EditorLabels, renderRaw: (raw: string) => ReactNode): Extensions {
+export function editorExtensions(labels: EditorLabels, renderRaw: (raw: string) => ReactNode, notion = false): Extensions {
   return [
+    ...(notion ? [UniqueKeys, Tint, InlineRaw] : []),
     StarterKit.configure({
       link: { openOnClick: false, autolink: true, HTMLAttributes: { class: doc.link } },
       codeBlock: { HTMLAttributes: { class: doc.pre } },

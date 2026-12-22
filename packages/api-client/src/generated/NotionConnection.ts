@@ -5,6 +5,10 @@ import type { NotionVia } from "./NotionVia";
 
 export type NotionConnection = { state: NotionLink, via: NotionVia | null, workspace: string | null, 
 /**
+ * The workspace's emoji or the address of its picture, when Notion gave one.
+ */
+icon: string | null, 
+/**
  * The integration's own name in Notion.
  */
 integration: string | null, 

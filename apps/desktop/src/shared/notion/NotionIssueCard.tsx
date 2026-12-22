@@ -4,7 +4,7 @@ import { useT, type Dict } from "../i18n";
 
 const text: Dict<
   | "offTitle" | "offBody" | "connect" | "revokedTitle" | "revokedBody" | "reconnect" | "sharedTitle" | "sharedTitleAbout" | "sharedBody" | "again"
-  | "slowTitle" | "slowBody" | "slowBodyPlain" | "otherTitle"
+  | "slowTitle" | "slowBody" | "slowBodyPlain" | "otherTitle" | "readOnlyTitle" | "readOnlyBody"
 > = {
   en: {
     offTitle: "Connect Notion first",
@@ -17,6 +17,8 @@ const text: Dict<
     sharedTitleAbout: "“{about}” isn’t shared with the integration",
     sharedBody: "In Notion open it, then ••• → Connections → add {integration}. Pages already read stay here.",
     again: "Try again",
+    readOnlyTitle: "Notion lets {integration} read, but not edit",
+    readOnlyBody: "Your edits are kept here and wait. In Notion open the integration’s settings → Capabilities, tick Update content and Insert content, save, then try again.",
     slowTitle: "Notion asked to slow down",
     slowBody: "Try again in {n} seconds. What was read so far is kept.",
     slowBodyPlain: "Try again in a moment. What was read so far is kept.",
@@ -33,6 +35,8 @@ const text: Dict<
     sharedTitleAbout: "“{about}”이(가) 통합과 공유되지 않았어요",
     sharedBody: "Notion에서 그 문서를 열고 ••• → 연결 → {integration} 추가. 이미 가져온 문서는 그대로예요.",
     again: "다시 시도",
+    readOnlyTitle: "Notion이 {integration}에 읽기만 허용하고 편집은 허용하지 않아요",
+    readOnlyBody: "수정한 내용은 여기에 보관돼 기다려요. Notion에서 통합 설정 → 기능을 열고 콘텐츠 업데이트와 콘텐츠 입력을 켜고 저장한 뒤 다시 시도해 주세요.",
     slowTitle: "Notion이 요청을 줄여 달라고 했어요",
     slowBody: "{n}초 뒤에 다시 시도해 주세요. 지금까지 가져온 것은 그대로예요.",
     slowBodyPlain: "잠시 뒤 다시 시도해 주세요. 지금까지 가져온 것은 그대로예요.",
@@ -65,6 +69,12 @@ export function NotionIssueCard({ issue, integration, busy, onConnect, onRetry }
       return (
         <StateCard size="inline" icon="eyes" tone="you" role="alert" title={issue.about ? t("sharedTitleAbout", { about: issue.about }) : t("sharedTitle")} actions={retry}>
           {t("sharedBody", { integration: integration || "Threadline" })}
+        </StateCard>
+      );
+    case "read_only":
+      return (
+        <StateCard size="inline" icon="lock" tone="you" role="alert" title={t("readOnlyTitle", { integration: integration || "Threadline" })} actions={retry}>
+          {t("readOnlyBody")}
         </StateCard>
       );
     case "rate_limited":

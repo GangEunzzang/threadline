@@ -26,6 +26,9 @@ struct Saved {
     via: NotionVia,
     #[serde(default)]
     workspace: Option<String>,
+    /// The workspace's emoji or the address of its picture, when Notion gave one at sign-in.
+    #[serde(default)]
+    icon: Option<String>,
     #[serde(default)]
     integration: Option<String>,
     #[serde(default)]
@@ -110,6 +113,7 @@ impl Notion {
             c.state = if s.revoked { NotionLink::Revoked } else { NotionLink::Connected };
             c.via = Some(s.via);
             c.workspace = s.workspace;
+            c.icon = s.icon;
             c.integration = s.integration;
             c.pages = s.pages;
             c.databases = s.databases;
@@ -245,7 +249,7 @@ impl Notion {
         let req = Request::new("POST", format!("{}/v1/oauth/token", self.inner.base)).header("Authorization", basic(&app.id, &app.secret)).header("Notion-Version", super::VERSION).json(json!({ "grant_type": "authorization_code", "code": code, "redirect_uri": redirect }));
         let v = crate::http::call(self.inner.http.as_ref(), req).map_err(|e| t!("Notion didn't finish the sign-in: {}", "Notion이 로그인을 마치지 못했어요: {}", e.0))?;
         let token = v["access_token"].as_str().filter(|t| !t.is_empty()).ok_or_else(|| t!("Notion sent no token back.", "Notion이 토큰을 보내지 않았어요."))?;
-        self.finish(Saved { token: token.to_string(), via: NotionVia::Browser, workspace: v["workspace_name"].as_str().map(String::from), refresh: v["refresh_token"].as_str().map(String::from), ..Saved::default() })
+        self.finish(Saved { token: token.to_string(), via: NotionVia::Browser, workspace: v["workspace_name"].as_str().map(String::from), icon: v["workspace_icon"].as_str().filter(|i| !i.is_empty()).map(String::from), refresh: v["refresh_token"].as_str().map(String::from), ..Saved::default() })
     }
 
     pub fn status(&self, id: &str) -> NotionSignIn {

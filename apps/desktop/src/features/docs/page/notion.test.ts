@@ -30,7 +30,7 @@ describe("blocks", () => {
   });
 });
 
-const doc = (page: string, title: string, more: Partial<NotionDoc> = {}): NotionDoc => ({ path: `threadline/notion/${page}.md`, page, title, url: "", source: "root", edited: "", synced_ms: 0, hash: "", state: "current", children: [], head: "", icon: null, parent: null, ...more });
+const doc = (page: string, title: string, more: Partial<NotionDoc> = {}): NotionDoc => ({ path: `threadline/notion/${page}.md`, page, title, url: "", source: "root", edited: "", synced_ms: 0, hash: "", state: "current", children: [], head: "", icon: null, parent: null, pending_ms: null, pushed_ms: null, push_note: null, force: false, ...more });
 
 describe("the page tree", () => {
   const view: Pick<NotionView, "sources" | "docs" | "databases"> = {

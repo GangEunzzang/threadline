@@ -3,7 +3,7 @@
 use super::{md, view, Client, Fail, Res};
 use serde_json::{json, Value};
 use std::collections::HashSet;
-use tl_core::notion::{blocks_path, database_path, file_name, text_hash, NotionDbRef, NotionDiff, NotionDoc, NotionKind, NotionResolve, NotionState, NotionSync, DEPTH, DIR, MAX_PAGES};
+use tl_core::notion::{blocks_path, database_path, file_name, mine_path, names_path, text_hash, NotionDbRef, NotionDiff, NotionDoc, NotionKind, NotionResolve, NotionState, NotionSync, DEPTH, DIR, MAX_PAGES};
 use tl_core::t;
 
 /// Notion's `last_edited_time` is cut to the minute, so a page read this soon after an edit is read once more.
@@ -31,7 +31,7 @@ pub fn theirs_path(path: &str) -> String {
     format!("{path}.theirs")
 }
 
-pub(crate) fn settled(edited: &str, seen_ms: i64) -> bool {
+pub fn settled(edited: &str, seen_ms: i64) -> bool {
     crate::http::parse_time(edited).is_some_and(|at| seen_ms - at >= SETTLE_MS)
 }
 
@@ -112,6 +112,10 @@ impl Run<'_> {
                     head: self.head.to_string(),
                     icon: view::icon_of(&page),
                     parent: parent.map(String::from),
+                    pending_ms: old.as_ref().and_then(|d| d.pending_ms),
+                    pushed_ms: old.as_ref().and_then(|d| d.pushed_ms),
+                    push_note: old.as_ref().and_then(|d| d.push_note.clone()),
+                    force: old.as_ref().is_some_and(|d| d.force),
                 };
                 let mine = local.as_deref().map(text_hash);
                 match (&old, &mine) {
@@ -224,6 +228,8 @@ pub fn sync(client: &Client, state: &mut NotionState, shelf: &dyn Shelf, head: &
             shelf.remove(&doc.path);
             shelf.remove(&theirs_path(&doc.path));
             shelf.remove(&blocks_path(&doc.path));
+            shelf.remove(&mine_path(&doc.path));
+            shelf.remove(&names_path(&doc.path));
             state.docs.remove(&id);
             report.removed += 1;
         } else if let Some(d) = state.docs.get_mut(&id) {

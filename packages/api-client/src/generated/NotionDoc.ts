@@ -32,4 +32,20 @@ icon: string | null,
 /**
  * What it sits under in Notion: a page id, or `db:` and a data source id.
  */
-parent: string | null, };
+parent: string | null, 
+/**
+ * When edits made here started waiting to reach Notion; none once they are there.
+ */
+pending_ms: number | null, 
+/**
+ * When an edit made here last reached Notion.
+ */
+pushed_ms: number | null, 
+/**
+ * Why the edits are still waiting, when Notion couldn't be reached or asked to slow down.
+ */
+push_note: string | null, 
+/**
+ * The person chose their own version over Notion's, so the next send goes ahead.
+ */
+force: boolean, };

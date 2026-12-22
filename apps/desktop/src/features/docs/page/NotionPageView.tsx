@@ -85,22 +85,26 @@ function Props({ props }: { props: NotionProp[] }) {
 }
 
 /** A page read from Notion, laid out as it is there: cover, icon, title, a row's properties, then its blocks. */
-export function NotionPageView({ repo, page, workspace, open, scrollTo, right }: { repo: string; page: NotionPage; workspace?: string | null; open: Opener; scrollTo: (id: string) => void; right?: ReactNode }) {
+export function NotionPageView({ repo, page, workspace, open, scrollTo, right, check, body, onBodyClick }: { repo: string; page: NotionPage; workspace?: string | null; open: Opener; scrollTo: (id: string) => void; right?: ReactNode; check?: (block: string, checked: boolean) => void; /** Shown in place of the blocks: the editor, while the page is being edited. */ body?: (ctx: PageContext) => ReactNode; onBodyClick?: (e: React.MouseEvent) => void }) {
   const t = useT(text);
   const blocks = page.blocks as Block[];
   const heads = useMemo(() => headings(blocks), [blocks]);
   const ctx: PageContext = useMemo(
-    () => ({ repo, pathOf: (id) => page.pages[id], databaseOf: (id) => page.databases[id], openPath: open.openPath, openDatabase: open.openDatabase, scrollTo }),
-    [repo, page.pages, page.databases, open.openPath, open.openDatabase, scrollTo],
+    () => ({ repo, pathOf: (id) => page.pages[id], databaseOf: (id) => page.databases[id], openPath: open.openPath, openDatabase: open.openDatabase, scrollTo, check }),
+    [repo, page.pages, page.databases, open.openPath, open.openDatabase, scrollTo, check],
   );
   return (
     <div className={`${styles.notion} ${tintsClass}`}>
       <Crumbs workspace={workspace} crumbs={page.crumbs} title={page.title} icon={page.icon} open={open} right={right} />
       <Head title={page.title} icon={page.icon} cover={page.cover} fallback="docs" />
       <Props props={page.props} />
-      <div className={docClass("page")} data-selectable>
-        {blocks.length === 0 ? <p className={styles.unsupported}>{t("empty")}</p> : <NotionBlocks blocks={blocks} ctx={ctx} heads={heads} />}
-      </div>
+      {body ? (
+        body(ctx)
+      ) : (
+        <div className={`${docClass("page")} ${onBodyClick ? styles.editable : ""}`} data-selectable onClick={onBodyClick}>
+          {blocks.length === 0 ? <p className={styles.unsupported}>{t("empty")}</p> : <NotionBlocks blocks={blocks} ctx={ctx} heads={heads} />}
+        </div>
+      )}
     </div>
   );
 }
