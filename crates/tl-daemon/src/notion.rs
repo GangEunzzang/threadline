@@ -241,14 +241,12 @@ impl NotionDesk {
             return Err(t!("Nothing was picked to publish.", "게시할 문서를 고르지 않았어요."));
         }
         self.link.client().map_err(|f| f.text())?;
-        if self.is_busy(app, "sync") {
-            return Err(t!("Notion is syncing. Publish when it finishes.", "Notion과 동기화하는 중이에요. 끝나면 게시해 주세요."));
-        }
         if !self.begin(app, "publish") {
             return Ok(self.view(app));
         }
         let (me, app2) = (self.clone(), app.clone());
         std::thread::spawn(move || {
+            me.after_sync(&app2);
             me.publish_now(&app2, &paths);
             me.end(&app2, "publish");
         });
@@ -261,9 +259,18 @@ impl NotionDesk {
         if !self.begin(app, "publish") {
             return Err(t!("A publish is already running.", "이미 게시하고 있어요."));
         }
+        self.after_sync(app);
         self.publish_now(app, paths);
         self.end(app, "publish");
         Ok(self.view(app))
+    }
+
+    /// A sync and a publish both rewrite what the repository remembers, so a publish lets a running sync finish first.
+    fn after_sync(&self, app: &App) {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(120);
+        while self.is_busy(app, "sync") && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
     }
 
     fn publish_now(&self, app: &App, paths: &[String]) {

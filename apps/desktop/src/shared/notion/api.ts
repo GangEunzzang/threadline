@@ -32,6 +32,23 @@ export function useNotion(repo: string, enabled = true) {
   return q;
 }
 
+/** How old the last read may be before opening Docs reads Notion again. */
+const SYNC_AFTER_MS = 30 * 60_000;
+
+/** Reads Notion again when Docs opens and the last read is old, once per visit. Nothing is asked while a problem waits for the person. */
+export function useNotionAutoSync(repo: string, view: NotionView | undefined) {
+  const client = useQueryClient();
+  const asked = useRef<string | null>(null);
+  useEffect(() => {
+    if (!view || asked.current === repo) return;
+    const uses = view.sources.length > 0 || view.published.length > 0;
+    const due = view.synced_ms == null || Date.now() - view.synced_ms > SYNC_AFTER_MS;
+    if (view.connection.state !== "connected" || !uses || !due || view.syncing || view.publishing || view.issue) return;
+    asked.current = repo;
+    void call("notion.sync", { repo }).then((v) => client.setQueryData(notionKeys.view(repo), v), () => undefined);
+  }, [repo, view, client]);
+}
+
 export function useNotionSearch(query: string, enabled: boolean) {
   return useQuery({ queryKey: notionKeys.search(query), queryFn: () => call("notion.search", { query }), enabled, placeholderData: (prev) => prev, staleTime: 5_000 });
 }

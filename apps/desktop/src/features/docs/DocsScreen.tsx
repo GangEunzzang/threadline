@@ -21,7 +21,7 @@ import { DocMarkdown, type DocContext } from "./DocMarkdown";
 import { DocsHealth } from "./DocsHealth";
 import { DocsNav, type NavMode } from "./DocsNav";
 import { useKindLabel } from "./kinds";
-import { isNotionDoc, NotionDocCard, NotionPane, useNotion } from "../../shared/notion";
+import { isNotionDoc, NotionDocCard, NotionPane, useNotion, useNotionAutoSync } from "../../shared/notion";
 import { band, byKind, byPurpose, changeKey, docBody, filterDocs, findHeading, isWikiPath, openChanges, withTitle, type DocFilter } from "./model";
 import { usePurposeLabel } from "./purposes";
 import styles from "./Docs.module.css";
@@ -329,6 +329,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   const showHealth = view === "health" && !!score;
   const showNotion = view === "notion";
   const notion = useNotion(repo.path);
+  useNotionAutoSync(repo.path, notion.data);
   const navMode: NavMode = (mode === "site" && !site) || (mode === "wiki" && wiki.length === 0) ? "type" : mode;
   const setMode = (m: NavMode) => {
     localStorage.setItem(MODE, m);
