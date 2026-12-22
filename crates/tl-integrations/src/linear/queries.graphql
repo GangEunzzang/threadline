@@ -1,0 +1,111 @@
+query Viewer {
+  viewer { ...Person }
+  organization { id name urlKey }
+}
+
+query Teams {
+  teams(first: 100) { nodes { id key name cyclesEnabled issueEstimationType activeCycle { id } } }
+}
+
+query Team($id: String!) {
+  team(id: $id) {
+    id
+    states(first: 50) { nodes { id name type color position } }
+    labels(first: 100) { nodes { id name color } }
+    members(first: 150) { nodes { id } }
+    cycles(first: 6, filter: { endsAt: { gt: "-P1D" } }) { nodes { id number name startsAt endsAt } }
+  }
+}
+
+query Shared {
+  users(first: 200) { nodes { ...Person } }
+  issueLabels(first: 200, filter: { team: { null: true } }) { nodes { id name color } }
+  projects(first: 100) { nodes { id name color url teams(first: 10) { nodes { id } } status { name type } } }
+  integrations(first: 50) { nodes { service } }
+}
+
+query Issues($filter: IssueFilter, $after: String, $first: Int!, $archived: Boolean) {
+  issues(first: $first, after: $after, orderBy: updatedAt, includeArchived: $archived, filter: $filter) {
+    nodes { ...IssueRow }
+    pageInfo { hasNextPage endCursor }
+  }
+}
+
+query Issue($id: String!) {
+  issue(id: $id) {
+    ...IssueRow
+    description
+    comments(first: 100) { nodes { ...Remark } }
+    relations(first: 50) { nodes { id type relatedIssue { id identifier title } } }
+    inverseRelations(first: 50) { nodes { id type issue { id identifier title } } }
+    attachments(first: 50) { nodes { id title subtitle url sourceType createdAt } }
+    history(first: 50) {
+      nodes {
+        id createdAt
+        actor { id }
+        fromState { id } toState { id }
+        fromAssignee { id } toAssignee { id }
+        fromPriority toPriority fromTitle toTitle fromEstimate toEstimate
+        fromCycle { id } toCycle { id }
+        fromProject { id } toProject { id }
+        addedLabelIds removedLabelIds updatedDescription
+      }
+    }
+  }
+}
+
+query Templates {
+  templates { id name type templateData team { id } }
+}
+
+mutation IssueUpdate($id: String!, $input: IssueUpdateInput!) {
+  issueUpdate(id: $id, input: $input) { success issue { ...IssueRow description } }
+}
+
+mutation IssueCreate($input: IssueCreateInput!) {
+  issueCreate(input: $input) { success issue { ...IssueRow description } }
+}
+
+mutation CommentCreate($input: CommentCreateInput!) {
+  commentCreate(input: $input) { success comment { ...Remark } }
+}
+
+mutation CommentUpdate($id: String!, $input: CommentUpdateInput!) {
+  commentUpdate(id: $id, input: $input) { success comment { ...Remark } }
+}
+
+mutation CommentDelete($id: String!) {
+  commentDelete(id: $id) { success }
+}
+
+mutation RelationCreate($input: IssueRelationCreateInput!) {
+  issueRelationCreate(input: $input) { success }
+}
+
+mutation RelationDelete($id: String!) {
+  issueRelationDelete(id: $id) { success }
+}
+
+mutation LinkCreate($issueId: String!, $url: String!, $title: String) {
+  attachmentLinkURL(issueId: $issueId, url: $url, title: $title) { success }
+}
+
+mutation LinkDelete($id: String!) {
+  attachmentDelete(id: $id) { success }
+}
+
+fragment Person on User { id name displayName email avatarUrl active }
+
+fragment Remark on Comment { id body createdAt editedAt url user { id } parent { id } }
+
+fragment IssueRow on Issue {
+  id identifier number title url priority estimate sortOrder branchName dueDate labelIds
+  createdAt updatedAt completedAt canceledAt archivedAt trashed
+  state { id }
+  team { id }
+  assignee { id }
+  creator { id }
+  cycle { id }
+  project { id }
+  parent { id }
+}

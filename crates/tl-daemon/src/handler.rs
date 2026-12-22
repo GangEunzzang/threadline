@@ -437,6 +437,25 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DsFix { repo } => json(repos.get(&repo)?.fix_off_system().map_err(e)?),
         Request::RunStop { repo, id } => json(repos.get(&repo)?.stop_run(&id).map_err(e)?),
         Request::RunCancelResume { repo, id } => json(repos.get(&repo)?.cancel_resume(&id).map_err(e)?),
+        Request::LinearGet { repo } => json(repos.linear.view(&repo)),
+        Request::LinearSync { repo, force } => json(repos.linear.sync(&repo, force.unwrap_or(false))),
+        Request::LinearConnect { repo, key } => json(repos.linear.connect(&repo, &key)?),
+        Request::LinearDisconnect { repo } => json(repos.linear.disconnect(&repo)?),
+        Request::LinearTeams { repo, teams } => json(repos.linear.pick(&repo, teams)?),
+        Request::LinearIssue { id } => json(repos.linear.issue(&id)?),
+        Request::LinearUpdate { id, patch } => json(repos.linear.update(&id, &patch)?),
+        Request::LinearCreate { draft } => json(repos.linear.create(&draft)?),
+        Request::LinearComment { issue, body, parent } => json(repos.linear.comment(&issue, &body, parent.as_deref())?),
+        Request::LinearCommentEdit { id, body } => json(repos.linear.edit_comment(&id, &body)?),
+        Request::LinearCommentDelete { id } => {
+            repos.linear.delete_comment(&id)?;
+            json(())
+        }
+        Request::LinearRelate { issue, other, kind } => json(repos.linear.relate(&issue, &other, kind)?),
+        Request::LinearUnrelate { issue, relation } => json(repos.linear.unrelate(&issue, &relation)?),
+        Request::LinearLinkAdd { issue, url, title } => json(repos.linear.add_link(&issue, &url, title.as_deref())?),
+        Request::LinearLinkRemove { issue, attachment } => json(repos.linear.remove_link(&issue, &attachment)?),
+        Request::LinearTemplates => json(repos.linear.templates()?),
         Request::NotionConnection => json(repos.notion.link.connection()),
         Request::NotionConnect { token } => json(repos.notion.link.connect_token(&token)?),
         Request::NotionRegister { client_id, client_secret } => json(repos.notion.link.register(&client_id, &client_secret)?),
