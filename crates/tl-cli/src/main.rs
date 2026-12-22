@@ -298,6 +298,16 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
                 _ => Ok(Out::new(hits.clone(), show::domain_hits(&json!(endpoints), "No endpoint has that path."))),
             }
         }
+        ["impact"] | ["impact", _] => {
+            let repo = ctx.repo()?;
+            let id = match ctx.args.value("feature") {
+                Some(f) => Some(place::feature_id(f).ok_or_else(|| Fail::usage(format!("{f} isn't a feature id.")).with_fix("threadline impact --feature FEAT-3"))?),
+                None => None,
+            };
+            let v = ctx.call(Request::ApiLinksImpact { repo, id, thread: ctx.args.value("thread").map(String::from), reference: ctx.word(1).map(String::from), fresh: Some(true) })?;
+            let hit = v["changes"].as_array().is_some_and(|c| c.iter().any(|c| c["callers"].as_array().is_some_and(|l| !l.is_empty()))) || v["broken"].as_array().is_some_and(|b| !b.is_empty());
+            Ok(Out { text: show::impact(&v), result: v, code: u8::from(hit) })
+        }
         ["ci"] => {
             let repo = ctx.repo()?;
             let view: tl_core::ci::CiView = parse(ctx.call(Request::CiList { repo: repo.clone(), refresh: Some(true) })?)?;

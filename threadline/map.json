@@ -2373,6 +2373,85 @@
               "command": "node apps/desktop/e2e/run.mjs domains"
             }
           ]
+        },
+        {
+          "id": "api-links",
+          "name": "Links between repositories",
+          "route": "map",
+          "files": [
+            "apps/desktop/src/entities/api-links",
+            "crates/tl-app/src/api_links",
+            "crates/tl-core/src/api_links.rs",
+            "crates/tl-daemon/src/api_links.rs",
+            "crates/tl-project/src/map/calls.rs",
+            "apps/desktop/e2e/fixtures/ledger-web"
+          ],
+          "parent": "map",
+          "journeys": [
+            {
+              "name": "Connect a client app to its backend",
+              "steps": [
+                "Open the ledger API and the ledger-web app",
+                "Sidebar → Repository setup on the API",
+                "Read the suggestion and its reasons",
+                "Connect",
+                "Disconnect"
+              ],
+              "pass_when": "Repository setup suggests the web app because 11 of its 12 API calls reach the API's endpoints, Connect makes one project of the two and the row reads Client app · 12 API calls · 11 matched · 1 with no endpoint, and Disconnect empties the list again.",
+              "watch_out": "Other repositories are read in the background, so the suggestion takes a moment. Only repositories opened in Threadline before are looked at.",
+              "command": "node apps/desktop/e2e/run.mjs api-links"
+            },
+            {
+              "name": "An endpoint lists the screens that call it",
+              "steps": [
+                "Connect the API and the web app",
+                "Map → Invoices → POST …/send",
+                "Read Called by",
+                "Open POST /api/v1/staff/invoices",
+                "Run threadline endpoint"
+              ],
+              "pass_when": "Called by names the Invoice screen of the web app with src/api/invoices.ts:21, a call no screen reaches shows as a module, and threadline endpoint prints the same caller.",
+              "watch_out": "A call is followed up the import graph by the name of the function it sits in, so a barrel file or a hook in between still leads to the right screen.",
+              "command": "node apps/desktop/e2e/run.mjs api-links"
+            },
+            {
+              "name": "A screen lists the endpoints it uses",
+              "steps": [
+                "Connect the web app and the API",
+                "Map → Invoice",
+                "Read Uses",
+                "Delete the project and open Invoice again",
+                "Open Repository setup from the card"
+              ],
+              "pass_when": "Uses lists four requests: three on endpoints of the Invoices domain and one, …/archive, marked as answered by no handler; with nothing connected the calls stay as written and a card opens Repository setup.",
+              "watch_out": "The path shown is the backend's full path once a call is placed, and the path as written in the client until then.",
+              "command": "node apps/desktop/e2e/run.mjs api-links"
+            },
+            {
+              "name": "A change shows the screens it reaches",
+              "steps": [
+                "Connect the API and the web app",
+                "A feature removes, moves and changes invoice endpoints",
+                "Open its Ship step",
+                "Run threadline impact on the working folder",
+                "Commit, run threadline impact HEAD and the endpoint_impact tool"
+              ],
+              "pass_when": "Ship shows Reaches other repositories with the three touched endpoints, the Invoice screen under the removed and the moved one, and the call that already reached nothing; threadline impact prints the same and exits 1; the MCP tool answers for the commit.",
+              "watch_out": "The code before the change is read from a copy of the base commit, so the first look takes a moment on a large backend.",
+              "command": "node apps/desktop/e2e/run.mjs api-links"
+            },
+            {
+              "name": "A sparse app with no API calls connects quietly",
+              "steps": [
+                "Open the pocket Expo app and the ledger API",
+                "Repository setup → pick the API → Connect",
+                "Ask for a screen's uses and for the impact"
+              ],
+              "pass_when": "The API shows as Backend · 24 endpoints, the Expo app's screens have no Uses, and threadline impact says a change there reaches no other repository.",
+              "watch_out": "Nothing is suggested for an app that makes no calls; it is connected by picking it.",
+              "command": "node apps/desktop/e2e/run.mjs api-links"
+            }
+          ]
         }
       ]
     },
@@ -3616,8 +3695,8 @@
               "pass_when": "Each agent's skills are listed; the review shows every file and marks the script, which is copied and never run; a repository with two skills asks which one; the zip holds both skills",
               "watch_out": "The Git address is a local file:// repository; nothing reaches the network",
               "command": "node apps/desktop/e2e/run.mjs settings --journey \"Tools for agents: install and export skills\""
-              },
-              {
+            },
+            {
               "name": "Memory on This Mac with a report to copy",
               "steps": [
                 "Open a terminal on a pocket feature",

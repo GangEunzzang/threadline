@@ -318,6 +318,23 @@ impl EventStore for SqliteEventStore {
             .map_err(err)
     }
 
+    fn client_scan(&self) -> PortResult<Option<tl_core::api_links::ClientScan>> {
+        let conn = self.lock()?;
+        match conn.query_row("SELECT value FROM local_state WHERE key = 'client_scan'", [], |r| r.get::<_, String>(0)) {
+            Ok(text) => Ok(serde_json::from_str(&text).ok()),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(err(e)),
+        }
+    }
+
+    fn set_client_scan(&self, scan: &tl_core::api_links::ClientScan) -> PortResult<()> {
+        let json = serde_json::to_string(scan).map_err(|e| PortError(e.to_string()))?;
+        self.lock()?
+            .execute("INSERT INTO local_state (key, value) VALUES ('client_scan', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![json])
+            .map(|_| ())
+            .map_err(err)
+    }
+
     fn domain_living(&self) -> PortResult<tl_core::domains::DomainLiving> {
         let conn = self.lock()?;
         match conn.query_row("SELECT value FROM local_state WHERE key = 'domain_living'", [], |r| r.get::<_, String>(0)) {

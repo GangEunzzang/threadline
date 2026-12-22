@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { DecisionsHere } from "../../entities/decision";
+import { ImpactCard } from "../../entities/api-links";
 import { call, type CiView, type PrInfo, type PrWatch, type RepoInfo, type SessionPrompt, type ThreadDetail, type ThreadSession, type TimelineItem, type TimelineKind } from "@threadline/api-client";
 import { Badge, Button, Icon, StateCard } from "@threadline/ui";
 import { useState } from "react";
@@ -330,6 +331,7 @@ function Body({ detail, repo, ci }: { detail: ThreadDetail; repo: RepoInfo; ci?:
           </p>
         )}
         <DecisionsHere repo={repo.path} link={`thread:${thread.id}`} />
+        <ImpactCard repo={repo.path} of={{ thread: thread.id }} stamp={thread.updated_ms} />
       </section>
 
       {thread.prs.length > 0 && (

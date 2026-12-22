@@ -1117,13 +1117,18 @@ pub struct DomainPage {
     pub tests_total: u32,
 }
 
-/// Something outside this repository that calls an endpoint. Filled once repositories are connected.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+/// Something in a connected repository that calls an endpoint.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct EndpointCaller {
     pub repo: String,
+    #[serde(default)]
+    pub repo_path: String,
     /// The screen or module that calls it.
     pub name: String,
+    /// The screen's id on that repository's map, when a screen reaches the call.
+    #[serde(default)]
+    pub screen: Option<String>,
     pub file: String,
     pub line: u32,
 }

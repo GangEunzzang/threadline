@@ -10,7 +10,7 @@ mod openapi;
 mod pydata;
 mod python;
 mod rails;
-mod text;
+pub(crate) mod text;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
