@@ -93,6 +93,9 @@ export const commandText: Dict<CommandId | Scope> = {
     replayNext: "Forward one layer",
     replayPrev: "Back one layer",
     replayExit: "Back to editing",
+    gate: "Decision card",
+    gatePick: "Pick option 1–6",
+    gateNote: "Add a note to the decision",
   },
   ko: {
     palette: "명령 팔레트",
@@ -185,5 +188,8 @@ export const commandText: Dict<CommandId | Scope> = {
     replayNext: "한 레이어 앞으로",
     replayPrev: "한 레이어 뒤로",
     replayExit: "편집으로 돌아가기",
+    gate: "결정 카드",
+    gatePick: "선택지 1–6 고르기",
+    gateNote: "결정에 메모 달기",
   },
 };

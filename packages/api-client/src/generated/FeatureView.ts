@@ -10,6 +10,7 @@ import type { DesignView } from "./DesignView";
 import type { FeatureGroup } from "./FeatureGroup";
 import type { FeatureId } from "./FeatureId";
 import type { FileChange } from "./FileChange";
+import type { GateView } from "./GateView";
 import type { Issue } from "./Issue";
 import type { LinkedRepo } from "./LinkedRepo";
 import type { PausedRun } from "./PausedRun";
@@ -70,6 +71,10 @@ stacked_on: FeatureId | null,
  * The latest reply an agent drafted for each review thread.
  */
 reply_drafts: Array<ReplyDraftView>, asked: AgentAsk | null, 
+/**
+ * A decision the agent left to the person; its task waits until it's made.
+ */
+gate: GateView | null, 
 /**
  * The automation this feature is a run of, by name.
  */

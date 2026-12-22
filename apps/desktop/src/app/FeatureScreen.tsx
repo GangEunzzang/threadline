@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureId, type FeatureView, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
-import { isDesignDraft, needOf, useInbox, usePins } from "../entities/feature";
+import { GateCard, isDesignDraft, needOf, useInbox, usePins } from "../entities/feature";
 import { BehindBar, ChangesPanel, ChatColumn, HandoffButton, HandoffDialog, SessionSide, useFeature, useSessionPanel, useSessionSide } from "../features/session";
 import { DocMarkdown } from "../features/docs";
 import { featureKey, FilesPanel, useFiles, type MarkdownRenderer } from "../features/files";
@@ -199,6 +199,10 @@ function useNextStep(repo: string, f: FeatureView, onOpen: (t: Tab) => void) {
   const approve = useApproveSpec(repo, f.id);
   const act = () => {
     if (!need) return;
+    if (f.gate) {
+      document.querySelector<HTMLElement>(`[data-gate="${f.id}"] button, [data-gate="${f.id}"] input`)?.focus();
+      return;
+    }
     onOpen(need.tab);
     if (need.approve) {
       if (!approve.isPending) void flushSpec(f.id).then(() => approve.mutate(), () => undefined);
@@ -219,6 +223,7 @@ function NextStep({ repo, f, active, next, attempts }: { repo: string; f: Featur
   const shipped = f.stages.find((s) => s.id === "ship")?.status === "done";
   const limited = !!f.paused && !working;
   const picking = attempts && !working && !limited;
+  if (f.gate) return <div className={styles.nextGate}><GateCard repo={repo} id={f.id} gate={f.gate} /></div>;
   if (!need && !working && !shipped && !limited && !picking) return null;
   const limitNote = f.stages.find((s) => s.id === "build")?.note || t("limitHit");
   const tone = limited || (need && !picking) ? (need?.kind === "failed" ? styles.nextBad : styles.nextYou) : picking ? styles.nextYou : shipped ? styles.nextOk : styles.nextWork;

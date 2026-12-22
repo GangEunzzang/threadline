@@ -666,6 +666,19 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             json(tl_api::AskAnswer { answer: repos.get(&repo)?.ask(&id, &question, wait).map_err(e)? })
         }
         Request::WorkerReply { repo, id, answer } => json(repos.get(&repo)?.reply(&id, &answer).map_err(e)?),
+        Request::MailSend { repo, from, to, kind, text, reply_to } => json(repos.get(&repo)?.send_mail(from.as_ref(), &to, kind, &text, reply_to).map_err(e)?),
+        Request::MailAsk { repo, from, to, text, timeout_s } => {
+            let wait = std::time::Duration::from_secs(u64::from(timeout_s.unwrap_or(600).min(3600)));
+            let (mail, answer) = repos.get(&repo)?.ask_agent(&from, to.as_ref(), &text, wait).map_err(e)?;
+            json(tl_api::MailAsked { mail, answer })
+        }
+        Request::MailInbox { repo, id, read } => json(repos.get(&repo)?.inbox(&id, read.unwrap_or(false)).map_err(e)?),
+        Request::GateOpen { repo, id, question, options, timeout_s } => {
+            let wait = std::time::Duration::from_secs(u64::from(timeout_s.unwrap_or(600).min(3600)));
+            let (gate, choice) = repos.get(&repo)?.open_gate(&id, &question, &options, wait).map_err(e)?;
+            json(tl_api::GateOpened { gate, choice })
+        }
+        Request::GateResolve { repo, id, choice, note } => json(repos.get(&repo)?.resolve_gate(&id, &choice, note.as_deref()).map_err(e)?),
         Request::LeadNote { repo, id, text } => json(repos.get(&repo)?.lead_note(&id, &text).map_err(e)?),
         Request::WorkersStop { repo, id } => json(repos.get(&repo)?.stop_all(&id).map_err(e)?),
         Request::AttemptsStart { repo, id, attempts, task } => json(repos.get(&repo)?.start_attempts(&id, task.as_deref(), &attempts).map_err(e)?),

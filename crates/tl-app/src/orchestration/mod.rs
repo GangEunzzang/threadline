@@ -1,4 +1,5 @@
 mod attempts;
+mod mailbox;
 
 use crate::session::SendOptions;
 use crate::{App, AppError, AppResult};
@@ -33,6 +34,8 @@ pub struct WorkerRequest {
 pub(crate) struct PendingAsk {
     token: u64,
     answer: mpsc::Sender<String>,
+    /// Waits on the person's decision rather than an answer.
+    gate: bool,
 }
 
 /// Rule that lets Claude Code call the command line without asking, even when other commands need approval.
@@ -322,7 +325,7 @@ impl App {
             }
         }
         let lead = WorkerView { screen_running: screen_running(id), ..worker_view(&lead, &lead_events) };
-        Ok(WorkersView { lead, log: log(&lead_events, &threads), workers })
+        Ok(WorkersView { lead, log: log(&lead_events, &threads), workers, mail: tl_core::mailbox::mailbox(&lead_events) })
     }
 
     /// Records the question and waits for its answer; `None` when none came in time.
@@ -336,7 +339,7 @@ impl App {
         let (tx, rx) = mpsc::channel();
         let token = self.inner.ask_tokens.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if let Ok(mut asks) = self.inner.asks.lock() {
-            asks.insert(id.clone(), PendingAsk { token, answer: tx });
+            asks.insert(id.clone(), PendingAsk { token, answer: tx, gate: false });
         }
         self.record(id, EventKind::AgentAsked { run_id, question: question.into() })?;
         match rx.recv_timeout(timeout) {
@@ -435,7 +438,8 @@ fn worker_brief(lead: &FeatureView, read_only: bool, input: Option<&WorkerSnapsh
     }
     format!(
         "You are a worker for {id} ({title}). Do the task in the spec above, in this folder only.\n\
-         If you need a decision you can't make from the task, run `threadline ask \"<question>\"`; it waits for the answer.\n\
+         To ask your lead, run `threadline orchestration ask \"<question>\"`; it waits for the reply. Send progress with `threadline orchestration report \"<text>\"`.\n\
+         If only the person can decide (dropping data, scope, money), run `threadline orchestration gate \"<question>\" --options \"A|B\"`; it waits for their decision.\n\
          When you're done, reply with a short summary: what you changed and how you checked it.",
         id = lead.id,
         title = lead.title,

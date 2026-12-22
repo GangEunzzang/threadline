@@ -980,6 +980,50 @@ pub enum Request {
     WorkerAsk { repo: String, id: FeatureId, question: String, #[serde(default)] #[ts(optional)] timeout_s: Option<u32> },
     #[serde(rename = "worker.reply")]
     WorkerReply { repo: String, id: FeatureId, answer: String },
+    /// Posts in the lead's mailbox and wakes the recipient. No `from` means the person wrote it.
+    #[serde(rename = "mail.send")]
+    MailSend {
+        repo: String,
+        #[serde(default)]
+        #[ts(optional)]
+        from: Option<FeatureId>,
+        to: FeatureId,
+        kind: tl_core::mailbox::MailKind,
+        text: String,
+        #[serde(default)]
+        #[ts(optional, type = "number")]
+        reply_to: Option<i64>,
+    },
+    /// Asks the lead (or `to`) and waits up to `timeout_s` for its reply; `answer: null` when none came.
+    #[serde(rename = "mail.ask")]
+    MailAsk {
+        repo: String,
+        from: FeatureId,
+        #[serde(default)]
+        #[ts(optional)]
+        to: Option<FeatureId>,
+        text: String,
+        #[serde(default)]
+        #[ts(optional)]
+        timeout_s: Option<u32>,
+    },
+    /// The feature's messages; `read` marks what it got as read.
+    #[serde(rename = "mail.inbox")]
+    MailInbox { repo: String, id: FeatureId, #[serde(default)] #[ts(optional)] read: Option<bool> },
+    /// Stops the feature's task for the person's decision and waits up to `timeout_s` for it; `choice: null` when none came.
+    #[serde(rename = "gate.open")]
+    GateOpen {
+        repo: String,
+        id: FeatureId,
+        question: String,
+        #[serde(default)]
+        options: Vec<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        timeout_s: Option<u32>,
+    },
+    #[serde(rename = "gate.resolve")]
+    GateResolve { repo: String, id: FeatureId, choice: String, #[serde(default)] #[ts(optional)] note: Option<String> },
     #[serde(rename = "lead.note")]
     LeadNote { repo: String, id: FeatureId, text: String },
     /// Stops the feature's agent and its workers' agents.
@@ -1354,6 +1398,20 @@ pub struct PluginHello {
 #[ts(export)]
 pub struct AskAnswer {
     pub answer: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct MailAsked {
+    pub mail: tl_core::mailbox::Mail,
+    pub answer: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct GateOpened {
+    pub gate: tl_core::mailbox::GateView,
+    pub choice: Option<String>,
 }
 
 /// A terminal's output so far as plain text.

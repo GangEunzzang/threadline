@@ -179,6 +179,52 @@ pub const TOOLS: &[Tool] = &[
         run: reply_to_agent,
     },
     Tool {
+        name: "mail_inbox",
+        title: "Read a feature's messages",
+        description: "Messages to and from a feature in its lead's mailbox: questions, progress reports, replies and notes between the lead, its workers (Claude Code or Codex) and the person. Marks what it got as read unless peek is true.",
+        schema: || with_id(json!({ "peek": { "type": "boolean", "description": "Don't mark them read." } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: mail_inbox,
+    },
+    Tool {
+        name: "mail_send",
+        title: "Message the lead or a worker",
+        description: "Posts in the lead's mailbox and wakes the recipient: into its running session, queued for its next turn, or a new turn when it's idle. kind is report (progress to the lead), reply (answers an ask; goes straight to an agent waiting on mail_ask) or send. id is the sender; leave it out when you write for the person.",
+        schema: || {
+            schema(
+                json!({
+                    "id": { "type": "string", "description": "The sending feature, like \"FEAT-4\"; leave out when writing for the person." },
+                    "to": { "type": "string", "description": "The recipient: the lead or one of its workers." },
+                    "kind": { "type": "string", "enum": ["send", "report", "reply"] },
+                    "text": { "type": "string" }
+                }),
+                &["to", "text"],
+            )
+        },
+        read_only: false,
+        destructive: false,
+        run: mail_send,
+    },
+    Tool {
+        name: "mail_ask",
+        title: "Ask the lead and wait",
+        description: "A worker asks its lead (or `to`) a question and waits up to timeout_seconds (default 120, max 600) for the reply. answer is null when none came; it then arrives as the worker's next message.",
+        schema: || with_id(json!({ "question": { "type": "string" }, "to": { "type": "string", "description": "Who to ask (default: the lead)." }, "timeout_seconds": { "type": "integer", "minimum": 0, "maximum": 600 } }), &["question"]),
+        read_only: false,
+        destructive: false,
+        run: mail_ask,
+    },
+    Tool {
+        name: "open_gate",
+        title: "Stop for the person's decision",
+        description: "Stops the feature's task for a decision only the person can make (\"Drop the old column?\" with options). It shows as a card in the app and a notification; the feature waits on you until it's decided. Waits up to timeout_seconds (default 120, max 600); choice is null when not decided yet, and then comes as the agent's next message.",
+        schema: || with_id(json!({ "question": { "type": "string" }, "options": { "type": "array", "items": { "type": "string" }, "maxItems": 6 }, "timeout_seconds": { "type": "integer", "minimum": 0, "maximum": 600 } }), &["question"]),
+        read_only: false,
+        destructive: false,
+        run: open_gate,
+    },
+    Tool {
         name: "stop",
         title: "Stop the agent",
         description: "Stops the feature's agent. The folder and changes stay. With workers: true also stops the workers it started.",
@@ -1485,6 +1531,56 @@ fn reply_to_agent(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     let repo = s.repo(args)?;
     let f: FeatureView = parse(s.call(Request::WorkerReply { repo, id: id.clone(), answer })?)?;
     Ok(feature_reply(&f, format!("Answered; {id} carries on.")))
+}
+
+fn mail_inbox(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let repo = s.repo(args)?;
+    let v = s.call(Request::MailInbox { repo, id: id.clone(), read: Some(!flag(args, "peek")) })?;
+    let inbox: tl_core::mailbox::Inbox = parse(v.clone())?;
+    let lines: Vec<String> = inbox.mail.iter().map(|m| format!("{} → {} {}: {}", m.from.as_ref().map(|f| f.to_string()).unwrap_or_else(|| "you".into()), m.to, m.kind.as_str(), clip(&m.text, 200))).collect();
+    let text = if lines.is_empty() { format!("No messages for {id} yet.") } else { format!("{} unread\n{}", inbox.unread, lines.join("\n")) };
+    Ok(Reply::new(text, v))
+}
+
+fn mail_send(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let from = text(args, "id").map(|_| feature_id(args)).transpose()?;
+    let to = feature_id(&json!({ "id": need(args, "to")? }))?;
+    let kind = match text(args, "kind").unwrap_or("send") {
+        "send" => tl_core::mailbox::MailKind::Send,
+        "report" => tl_core::mailbox::MailKind::Report,
+        "reply" => tl_core::mailbox::MailKind::Reply,
+        other => return Err(Fail::usage(format!("kind takes send, report or reply, not {other}."))),
+    };
+    let text = need(args, "text")?.to_string();
+    let repo = s.repo(args)?;
+    let v = s.call(Request::MailSend { repo, from, to, kind, text, reply_to: None })?;
+    let mail: tl_core::mailbox::Mail = parse(v.clone())?;
+    Ok(Reply::new(format!("Sent to {} · {}", mail.to, crate::mailbox::delivery_text(&mail.delivery)), v))
+}
+
+fn seconds(args: &Value) -> u32 {
+    number(args, "timeout_seconds").unwrap_or(120).min(600) as u32
+}
+
+fn mail_ask(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let from = feature_id(args)?;
+    let to = text(args, "to").map(|t| feature_id(&json!({ "id": t }))).transpose()?;
+    let question = need(args, "question")?.to_string();
+    let repo = s.repo(args)?;
+    let v = s.call(Request::MailAsk { repo, from, to, text: question, timeout_s: Some(seconds(args)) })?;
+    let text = v.get("answer").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| "No reply yet. It comes as your next message.".into());
+    Ok(Reply::new(text, v))
+}
+
+fn open_gate(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let question = need(args, "question")?.to_string();
+    let options: Vec<String> = args.get("options").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
+    let repo = s.repo(args)?;
+    let v = s.call(Request::GateOpen { repo, id, question, options, timeout_s: Some(seconds(args)) })?;
+    let text = v.get("choice").and_then(Value::as_str).map(|c| format!("The person decided: {c}")).unwrap_or_else(|| "Waiting on the person's decision. It comes as your next message.".into());
+    Ok(Reply::new(text, v))
 }
 
 fn stop(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
