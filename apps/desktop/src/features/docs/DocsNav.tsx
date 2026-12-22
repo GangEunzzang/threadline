@@ -6,7 +6,7 @@ import { buildTree, changeKey, draftArea, isWikiPath, navPaths, wikiGroups, wiki
 import styles from "./Docs.module.css";
 
 const text: Dict<
-  | "manual" | "manualLabel" | "draft" | "review" | "from" | "drafting" | "failed" | "stopped" | "nothing" | "stop" | "again" | "noResults" | "results" | "titleMatch" | "newDoc"
+  | "fromNotion" | "manual" | "manualLabel" | "draft" | "review" | "from" | "drafting" | "failed" | "stopped" | "nothing" | "stop" | "again" | "noResults" | "results" | "titleMatch" | "newDoc"
   | "areaDrafting" | "areaFailed" | "updating" | "updateFailed" | "readyDocs" | "readyDocsOne" | "starting" | "startFailed" | "noArea" | "notInSite" | "stale" | "collapse" | "expand" | "nothingFiltered" | "rulesLink" | "wikiStart" | "wikiAreas" | "wikiDrafting" | "wikiFailed" | "wikiNoText" | "wikiEmpty"
 > = {
   en: {
@@ -36,6 +36,7 @@ const text: Dict<
     noArea: "Other",
     notInSite: "Not in the site’s sidebar",
     stale: "May be out of date",
+    fromNotion: "From Notion",
     rulesLink: "Layers, links and where they apply",
     collapse: "Collapse {name}",
     expand: "Expand {name}",
@@ -74,6 +75,7 @@ const text: Dict<
     noArea: "기타",
     notInSite: "사이트 사이드바에 없는 문서",
     stale: "오래됐을 수 있음",
+    fromNotion: "Notion에서 가져옴",
     rulesLink: "층, 연결, 적용 범위 보기",
     collapse: "{name} 접기",
     expand: "{name} 펼치기",
@@ -116,6 +118,11 @@ function DocRow({ doc, depth, selected, onOpen }: { doc: { path: string; title: 
       <button className={`${styles.docItem} ${selected === doc.path ? styles.docOn : ""}`} data-depth={depth} title={doc.path} aria-current={selected === doc.path} onClick={() => onOpen(doc.path)}>
         <Icon name="docs" size={14} />
         <span className={styles.ellipsis}>{doc.title || doc.path}</span>
+        {doc.path.startsWith("threadline/notion/") && (
+          <span className={styles.fromTag} title={t("fromNotion")}>
+            N<span className={styles.srOnly}>{t("fromNotion")}</span>
+          </span>
+        )}
         {!!doc.stale && (
           <span className={styles.staleDot} title={t("stale")}>
             <span className={styles.srOnly}>{t("stale")}</span>

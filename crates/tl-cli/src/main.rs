@@ -202,6 +202,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["handoff", ..] => &["draft", "keep-running"],
         ["report", ..] => &["all", "plain", "mark"],
         ["docs", "check", ..] => &["strict"],
+        ["notion", ..] => &["dry-run", "confirm"],
         ["ask", ..] | ["docs", "ask", ..] => &["passages"],
         ["release-notes", ..] => &["write"],
         ["orchestration", ..] => &["peek"],
@@ -360,6 +361,50 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             let v = ctx.call(Request::ContextGet { repo, query: query.join(" "), budget })?;
             let brief: tl_core::context::Briefing = parse(v.clone())?;
             Ok(Out::new(v, tl_core::context::markdown(&brief).trim_end().to_string()))
+        }
+        ["notion"] | ["notion", "status"] => {
+            let v = match ctx.repo() {
+                Ok(repo) => ctx.call(Request::NotionGet { repo })?,
+                Err(_) => serde_json::json!({ "connection": ctx.call(Request::NotionConnection)? }),
+            };
+            Ok(Out::new(v.clone(), show::notion_status(&v)))
+        }
+        ["notion", "search", words @ ..] => {
+            let v = ctx.call(Request::NotionSearch { query: words.join(" "), cursor: None })?;
+            let found: tl_core::notion::NotionFound = parse(v.clone())?;
+            if let Some(issue) = found.issue {
+                return Err(Fail::from(issue.message).with_fix("threadline notion status"));
+            }
+            Ok(Out::new(v, show::notion_found(&found.items)))
+        }
+        ["notion", "read", target] => {
+            let v = ctx.call(Request::NotionRead { repo: ctx.repo().ok(), target: target.to_string() })?;
+            let page: tl_core::notion::NotionRead = parse(v.clone())?;
+            Ok(Out::new(v, page.markdown.trim_end().to_string()))
+        }
+        ["notion", "publish", paths @ ..] => {
+            let repo = ctx.repo()?;
+            let only = (!paths.is_empty()).then(|| paths.iter().map(|p| p.to_string()).collect::<Vec<_>>());
+            let v = ctx.call(Request::NotionPlan { repo: repo.clone(), paths: only })?;
+            let plan: tl_core::notion::PublishPlan = parse(v.clone())?;
+            if ctx.args.flag("dry-run") || !ctx.args.flag("confirm") {
+                let mut text = show::notion_plan(&plan);
+                if !ctx.args.flag("dry-run") {
+                    text.push_str("\n\nNothing was published. Run it again with --confirm to publish this plan.");
+                }
+                return Ok(Out::new(v, text));
+            }
+            if let Some(issue) = plan.issue {
+                return Err(Fail::from(issue.message).with_fix("threadline notion status"));
+            }
+            let wanted: Vec<String> = plan.items.iter().filter(|i| matches!(i.action, tl_core::notion::PlanAction::Create | tl_core::notion::PlanAction::Update)).map(|i| i.path.clone()).collect();
+            if wanted.is_empty() {
+                return Ok(Out::new(v, "Nothing to publish: every doc is already in Notion as it is here.".to_string()));
+            }
+            let done = ctx.call(Request::NotionPublish { repo, paths: wanted, confirm: true, wait: Some(true) })?;
+            let mut out = Out::new(done.clone(), show::notion_published(&done));
+            out.code = u8::from(done["last_publish"]["failed"].as_array().is_some_and(|f| !f.is_empty()) || !done["issue"].is_null());
+            Ok(out)
         }
         ["docs", "ask", words @ ..] => ask_docs(ctx, &words.join(" ")),
         ["docs", "export", dir] => {

@@ -23,11 +23,13 @@ import { DevicePlatform } from "./DevicePlatform";
 import { Starters, useStarters } from "./Starters";
 import { useRecord } from "../../shared/recordPlace";
 import { RecordMove, RecordPlace, recordNeedsYou } from "./RecordPlace";
+import { useNotion } from "../../shared/notion";
 
 type State = RowState;
 
 const text: Dict<
   | "ready" | "needsAttention" | "optional" | "progress" | "count"
+  | "notion" | "notionPageOne" | "notionPages" | "notionOff" | "notionOn" | "notionRevoked" | "notionSet" | "notionManage"
   | "repository" | "connected" | "detached" | "onBranch" | "branchAfter" | "clean" | "dirty" | "stays"
   | "agent" | "defaultAgent" | "and" | "installedOne" | "installedMany" | "noAgent"
   | "checks" | "checksBody" | "checksLabel" | "autoRuns" | "autoRunsBody" | "autoRunsLabel"
@@ -51,6 +53,14 @@ const text: Dict<
     count: "{done} of {total} ready",
     repository: "Repository",
     connected: "Connected repositories",
+    notion: "Notion",
+    notionPageOne: "{n} page is",
+    notionPages: "{n} pages are",
+    notionOff: "Optional. Read the pages your team keeps in Notion as docs, and publish this repository’s docs to the team.",
+    notionOn: "Connected to {workspace}. {n} read as docs here.",
+    notionRevoked: "Notion turned the saved token down. Connect again to keep reading and publishing.",
+    notionSet: "Connect Notion",
+    notionManage: "Manage",
     detached: "{name} is on a detached HEAD",
     onBranch: "{name} on ",
     branchAfter: "",
@@ -153,6 +163,14 @@ const text: Dict<
     count: "{total}개 중 {done}개 준비됨",
     repository: "저장소",
     connected: "연결된 저장소",
+    notion: "Notion",
+    notionPageOne: "문서 {n}개",
+    notionPages: "문서 {n}개",
+    notionOff: "선택 사항이에요. 팀이 Notion에 둔 문서를 여기 문서로 읽고, 이 저장소의 문서를 팀에 게시해요.",
+    notionOn: "{workspace}에 연결됨. {n}를 문서로 읽고 있어요.",
+    notionRevoked: "Notion이 저장된 토큰을 거절했어요. 계속 읽고 게시하려면 다시 연결해 주세요.",
+    notionSet: "Notion 연결",
+    notionManage: "관리",
     detached: "{name} · 분리된 HEAD",
     onBranch: "{name} · ",
     branchAfter: " 브랜치",
@@ -319,6 +337,10 @@ function Form({ repo, report, noScreens, firstRun, closerRef, onSaveState, onDon
   const set = (patch: Partial<RepoConfig>) => setConfig((c) => ({ ...c, ...patch }));
   const autoRuns = config.auto_runs !== false;
   const preview = config.preview ?? { command: "", url: "" };
+  const go = useRoute((s) => s.go);
+  const closeSetup = useSetupDialog((d) => d.setOpen);
+  const notion = useNotion(repo.path);
+  const linked = notion.data?.connection.state ?? "off";
   const rows: Record<RowId, State | null> = {
     repository: "ok",
     connected: links.data && links.data.repos.length > 0 ? "ok" : "optional",
@@ -382,6 +404,30 @@ function Form({ repo, report, noScreens, firstRun, closerRef, onSaveState, onDon
             <RecordPlace repo={repo.path} />
           </Row>
         )}
+        <Row
+          state={linked === "connected" ? "ok" : linked === "revoked" ? "fix" : "optional"}
+          title={t("notion")}
+          action={
+            <Button
+              kind={linked === "revoked" ? "primary" : "secondary"}
+              onClick={() => {
+                void saver.flush(true).then((saved) => {
+                  if (!saved) return;
+                  closeSetup(false);
+                  go({ name: "docs", view: "notion" });
+                });
+              }}
+            >
+              {linked === "connected" ? t("notionManage") : t("notionSet")}
+            </Button>
+          }
+        >
+          {linked === "connected" && notion.data
+            ? t("notionOn", { workspace: notion.data.connection.workspace ?? "Notion", n: t.plural(notion.data.docs.length, "notionPageOne", "notionPages") })
+            : linked === "revoked"
+              ? t("notionRevoked")
+              : t("notionOff")}
+        </Row>
         {rows.agent && (
           <Row
             state={rows.agent}

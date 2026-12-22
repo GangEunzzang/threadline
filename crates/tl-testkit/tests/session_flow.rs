@@ -1482,7 +1482,8 @@ fn a_release_deploys_smoke_runs_waits_for_approval_and_rolls_back() {
     let deploy_env = &ran.iter().find(|r| r.1 == "deploy staging").expect("deployed").2;
     assert!(deploy_env.contains(&("THREADLINE_REF".into(), r1.commit.clone())));
     assert!(deploy_env.contains(&("DEPLOY_TOKEN".into(), "dtok-FAKE-991".into())), "deploy commands get the repository's variables");
-    assert!(runs.runs.lock().expect("lock").iter().any(|r| r.target == "staging"), "the smoke run is kept as a map run");
+    let kept: Vec<(Option<tl_core::FeatureId>, String)> = runs.runs.lock().expect("lock").iter().map(|r| (r.feature.clone(), r.target.clone())).collect();
+    assert_eq!(kept, [(None, "staging".to_string())], "the smoke run is kept as a map run, and the build's own check doesn't start once the feature has shipped");
     assert_eq!(r1.steps[3].smoke.len(), 1);
 
     app.promote_release(1).expect("promotes");

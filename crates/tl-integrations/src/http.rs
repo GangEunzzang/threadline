@@ -101,7 +101,7 @@ impl Http for Curl {
             None => None,
         };
         let child = Command::new("curl")
-            .args(["-sS", "--max-time", "30", "-w", "\n%{http_code}", "-K", "-"])
+            .args(["-sS", "--max-time", "30", "-w", "\n%header{retry-after}\n%{http_code}", "-K", "-"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -120,9 +120,14 @@ impl Http for Curl {
             return Err(PortError::new(String::from_utf8_lossy(&out.stderr).trim().to_string()));
         }
         let text = String::from_utf8_lossy(&out.stdout);
-        let (body, code) = text.rsplit_once('\n').unwrap_or(("", &text));
+        let (rest, code) = text.rsplit_once('\n').unwrap_or(("", &text));
+        let (body, wait) = rest.rsplit_once('\n').unwrap_or(("", rest));
         let status = code.trim().parse().map_err(|_| PortError::new("curl gave no status"))?;
-        let body = if body.trim().is_empty() { Value::Null } else { serde_json::from_str(body).unwrap_or_else(|_| Value::String(body.chars().take(200).collect())) };
+        let mut body = if body.trim().is_empty() { Value::Null } else { serde_json::from_str(body).unwrap_or_else(|_| Value::String(body.chars().take(200).collect())) };
+        // The host's Retry-After header rides along in the body, where the callers that slow down look for it.
+        if let (Value::Object(o), Ok(seconds)) = (&mut body, wait.trim().parse::<u64>()) {
+            o.entry("retry_after").or_insert(seconds.into());
+        }
         Ok(Response { status, body })
     }
 }

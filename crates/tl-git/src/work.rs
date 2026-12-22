@@ -218,7 +218,10 @@ fn with_index(dir: &Path, index: &Path, args: &[&str]) -> PortResult<String> {
 
 /// The folder as it is now, untracked files included, as a tree object.
 fn tree_now(dir: &Path) -> PortResult<String> {
-    let index = std::env::temp_dir().join(format!("tl-index-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())));
+    // The clock alone repeats within a microsecond on macOS, and two folders are often read at once.
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let index = std::env::temp_dir().join(format!("tl-index-{}-{n}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())));
     let real = git(dir, &["rev-parse", "--path-format=absolute", "--git-path", "index"])?;
     let made = (|| {
         // Starting from a copy of the real index keeps git's file-stat cache, so unchanged files aren't read again.

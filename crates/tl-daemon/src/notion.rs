@@ -1,0 +1,347 @@
+//! Notion for a repository: reading picked pages in as docs and publishing docs out, on top of the connector.
+
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
+use tl_app::App;
+use tl_core::notion::{
+    is_notion_path, text_hash, NotionDiff, NotionFound, NotionIssue, NotionKindView, NotionPlace, NotionRead, NotionResolve, NotionState, NotionSync, NotionView, PlanAction, PublishKind, PublishPlan,
+};
+use tl_core::ports::Clock;
+use tl_core::t;
+use tl_integrations::notion::auth::Notion;
+use tl_integrations::notion::publish::{self, LocalDoc};
+use tl_integrations::notion::sync::{self, theirs_path, Shelf};
+use tl_integrations::notion::{md, page_title, Fail};
+
+pub struct NotionDesk {
+    pub link: Notion,
+    busy: Mutex<HashSet<String>>,
+}
+
+struct RepoShelf<'a> {
+    app: &'a App,
+    in_repo: bool,
+}
+
+impl Shelf for RepoShelf<'_> {
+    fn read(&self, path: &str) -> Option<String> {
+        self.app.notion_read(path, self.in_repo)
+    }
+    fn write(&self, path: &str, text: &str) -> Result<(), String> {
+        self.app.notion_write(path, text, self.in_repo)
+    }
+    fn remove(&self, path: &str) {
+        if is_notion_path(path) || path.ends_with(".theirs") {
+            self.app.notion_remove(path);
+        }
+    }
+}
+
+fn now() -> i64 {
+    crate::repos::SystemClock.now_ms()
+}
+
+/// A page id out of what was typed: an id, or a Notion link ending in one.
+fn page_id(target: &str) -> Option<String> {
+    let tail = target.trim().split(['?', '#']).next().unwrap_or_default().trim_end_matches('/');
+    let last = tail.rsplit('/').next().unwrap_or_default();
+    let hex: String = last.chars().filter(|c| *c != '-').collect();
+    let id: String = hex.chars().rev().take(32).collect::<Vec<_>>().into_iter().rev().collect();
+    (id.len() == 32 && id.chars().all(|c| c.is_ascii_hexdigit())).then(|| format!("{}-{}-{}-{}-{}", &id[..8], &id[8..12], &id[12..16], &id[16..20], &id[20..]))
+}
+
+impl NotionDesk {
+    pub fn system() -> Self {
+        Self { link: Notion::system(), busy: Mutex::default() }
+    }
+
+    fn key(app: &App, what: &str) -> String {
+        format!("{what}:{}", app.repo().display())
+    }
+
+    fn is_busy(&self, app: &App, what: &str) -> bool {
+        self.busy.lock().is_ok_and(|b| b.contains(&Self::key(app, what)))
+    }
+
+    fn begin(&self, app: &App, what: &str) -> bool {
+        self.busy.lock().is_ok_and(|mut b| b.insert(Self::key(app, what)))
+    }
+
+    fn end(&self, app: &App, what: &str) {
+        if let Ok(mut b) = self.busy.lock() {
+            b.remove(&Self::key(app, what));
+        }
+    }
+
+    fn issue_of(&self, fail: &Fail) -> NotionIssue {
+        self.link.note(fail);
+        fail.issue(None)
+    }
+
+    pub fn view(&self, app: &App) -> NotionView {
+        // Asked before the state is read: a run that ends in between then shows as still running, and the next look has what it wrote.
+        let (syncing, publishing) = (self.is_busy(app, "sync"), self.is_busy(app, "publish"));
+        let mut state = app.notion_state();
+        let in_repo = state.in_repo;
+        publish::settle(&mut state, &|p| app.notion_read(p, in_repo));
+        let mut docs: Vec<_> = state.docs.values().cloned().collect();
+        for d in docs.iter_mut().filter(|d| !matches!(d.state, NotionSync::ChangedInNotion | NotionSync::Gone)) {
+            d.state = match app.notion_read(&d.path, in_repo) {
+                Some(t) if text_hash(&t) == d.hash => NotionSync::Current,
+                _ => NotionSync::ChangedHere,
+            };
+        }
+        docs.sort_by_key(|d| d.title.to_lowercase());
+        let kinds_of = app.notion_doc_kinds().unwrap_or_default();
+        let kinds = PublishKind::ALL
+            .into_iter()
+            .map(|kind| {
+                let setting = state.kinds.get(&kind).cloned().unwrap_or_default();
+                let of_kind: Vec<&String> = kinds_of.iter().filter(|(p, k)| *k == kind && !is_notion_path(p)).map(|(p, _)| p).collect();
+                let docs = if kind == PublishKind::Reports { 1 } else { of_kind.len() as u32 };
+                let published = state.published.keys().filter(|p| of_kind.contains(p) || (kind == PublishKind::Reports && p.starts_with("threadline/reports/"))).count() as u32;
+                NotionKindView { kind, on: setting.on, place: setting.place, docs, published }
+            })
+            .collect();
+        let published: Vec<_> = state.published.values().cloned().collect();
+        let waiting = if state.keep_in_sync { published.iter().filter(|p| p.state == NotionSync::ChangedHere && !p.hash.is_empty()).map(|p| p.path.clone()).collect() } else { Vec::new() };
+        NotionView {
+            connection: self.link.connection(),
+            sources: state.sources,
+            docs,
+            synced_ms: state.synced_ms,
+            syncing,
+            issue: state.issue,
+            in_repo,
+            kinds,
+            published,
+            keep_in_sync: state.keep_in_sync,
+            waiting,
+            publishing,
+            last_publish: state.last_publish,
+        }
+    }
+
+    pub fn search(&self, query: &str, cursor: Option<&str>) -> NotionFound {
+        match self.link.search(query, cursor) {
+            Ok((items, next)) => NotionFound { items, next, issue: None },
+            Err(f) => NotionFound { issue: Some(f.issue(None)), ..NotionFound::default() },
+        }
+    }
+
+    pub fn set_sources(self: &Arc<Self>, app: &App, sources: Vec<NotionPlace>) -> Result<NotionView, String> {
+        let mut state = app.notion_state();
+        state.sources = sources;
+        app.set_notion_state(&state).map_err(|e| e.to_string())?;
+        self.sync(app)
+    }
+
+    /// Reads the picked sources again in the background; the view says when it is done.
+    pub fn sync(self: &Arc<Self>, app: &App) -> Result<NotionView, String> {
+        if self.is_busy(app, "publish") || !self.begin(app, "sync") {
+            return Ok(self.view(app));
+        }
+        let (me, app2) = (self.clone(), app.clone());
+        std::thread::spawn(move || {
+            me.sync_now(&app2);
+            me.end(&app2, "sync");
+        });
+        Ok(self.view(app))
+    }
+
+    fn sync_now(&self, app: &App) {
+        let mut state = app.notion_state();
+        let shelf = RepoShelf { app, in_repo: state.in_repo };
+        let run = self.link.client().and_then(|client| {
+            sync::sync(&client, &mut state, &shelf, &app.notion_head(), now())?;
+            publish::check_published(&client, &mut state, &shelf, now())
+        });
+        let issue = match run {
+            Ok(_) => state.issue.clone(),
+            Err(f) => Some(self.issue_of(&f)),
+        };
+        let mut saved = app.notion_state();
+        saved.docs = state.docs;
+        saved.published = state.published;
+        saved.synced_ms = state.synced_ms.or(saved.synced_ms);
+        saved.issue = issue;
+        let _ = app.set_notion_state(&saved);
+        app.notion_changed();
+    }
+
+    pub fn settings(&self, app: &App, in_repo: Option<bool>, keep_in_sync: Option<bool>) -> Result<NotionView, String> {
+        let mut state = app.notion_state();
+        if let Some(on) = in_repo.filter(|on| *on != state.in_repo) {
+            let paths: Vec<String> = state.docs.values().map(|d| d.path.clone()).collect();
+            app.notion_move(&paths, on);
+            state.in_repo = on;
+        }
+        if let Some(on) = keep_in_sync {
+            state.keep_in_sync = on;
+        }
+        app.set_notion_state(&state).map_err(|e| e.to_string())?;
+        Ok(self.view(app))
+    }
+
+    pub fn set_kind(&self, app: &App, kind: PublishKind, on: bool, place: Option<NotionPlace>) -> Result<NotionView, String> {
+        let mut state = app.notion_state();
+        let setting = state.kinds.entry(kind).or_default();
+        setting.on = on;
+        if place.is_some() {
+            setting.place = place;
+        }
+        app.set_notion_state(&state).map_err(|e| e.to_string())?;
+        Ok(self.view(app))
+    }
+
+    fn local_docs(&self, app: &App, state: &NotionState, only: Option<&[String]>) -> Result<Vec<LocalDoc>, String> {
+        let mut out = Vec::new();
+        for (path, kind) in app.notion_doc_kinds().map_err(|e| e.to_string())? {
+            let wanted = match only {
+                Some(o) => o.contains(&path),
+                None => state.published.contains_key(&path) || state.kinds.get(&kind).is_some_and(|s| s.on),
+            };
+            if wanted && let Some(text) = app.notion_read(&path, state.in_repo) {
+                out.push(LocalDoc { path, kind, text });
+            }
+        }
+        if state.kinds.get(&PublishKind::Reports).is_some_and(|s| s.on) || only.is_some_and(|o| o.iter().any(|p| p.starts_with("threadline/reports/"))) {
+            let (path, text) = app.notion_report();
+            if only.is_none_or(|o| o.contains(&path)) {
+                out.push(LocalDoc { path, kind: PublishKind::Reports, text });
+            }
+        }
+        Ok(out)
+    }
+
+    /// What publishing would do, without writing anything.
+    pub fn plan(&self, app: &App, only: Option<&[String]>) -> Result<PublishPlan, String> {
+        let state = app.notion_state();
+        let docs = self.local_docs(app, &state, only)?;
+        Ok(match self.link.client() {
+            Ok(client) => {
+                let plan = publish::plan(Some(&client), &state, &docs, only);
+                if let Some(i) = &plan.issue
+                    && i.kind == tl_core::notion::NotionProblem::Revoked
+                {
+                    self.link.note(&Fail::Unauthorized);
+                }
+                plan
+            }
+            Err(f) => PublishPlan { issue: Some(f.issue(None)), ..publish::plan(None, &state, &docs, only) },
+        })
+    }
+
+    /// Publishes the named docs in the background, as the plan said. Nothing goes out without `confirm`.
+    pub fn publish(self: &Arc<Self>, app: &App, paths: Vec<String>, confirm: bool) -> Result<NotionView, String> {
+        if !confirm {
+            return Err(t!("Publishing to Notion needs a confirmation. Look at the plan first, then publish with confirm.", "Notion에 게시하려면 확인이 필요해요. 먼저 계획을 보고, 확인과 함께 게시해 주세요."));
+        }
+        if paths.is_empty() {
+            return Err(t!("Nothing was picked to publish.", "게시할 문서를 고르지 않았어요."));
+        }
+        self.link.client().map_err(|f| f.text())?;
+        if self.is_busy(app, "sync") {
+            return Err(t!("Notion is syncing. Publish when it finishes.", "Notion과 동기화하는 중이에요. 끝나면 게시해 주세요."));
+        }
+        if !self.begin(app, "publish") {
+            return Ok(self.view(app));
+        }
+        let (me, app2) = (self.clone(), app.clone());
+        std::thread::spawn(move || {
+            me.publish_now(&app2, &paths);
+            me.end(&app2, "publish");
+        });
+        Ok(self.view(app))
+    }
+
+    /// Publishes and waits, for agents and the command line.
+    pub fn publish_wait(&self, app: &App, paths: &[String]) -> Result<NotionView, String> {
+        self.link.client().map_err(|f| f.text())?;
+        if !self.begin(app, "publish") {
+            return Err(t!("A publish is already running.", "이미 게시하고 있어요."));
+        }
+        self.publish_now(app, paths);
+        self.end(app, "publish");
+        Ok(self.view(app))
+    }
+
+    fn publish_now(&self, app: &App, paths: &[String]) {
+        let mut state = app.notion_state();
+        let shelf = RepoShelf { app, in_repo: state.in_repo };
+        let run = self.local_docs(app, &state, Some(paths)).map_err(Fail::Other).and_then(|docs| {
+            let client = self.link.client()?;
+            let wanted: Vec<String> = publish::plan(None, &state, &docs, Some(paths)).items.into_iter().filter(|i| matches!(i.action, PlanAction::Create | PlanAction::Update)).map(|i| i.path).collect();
+            publish::publish(&client, &mut state, &docs, &wanted, &shelf, now())
+        });
+        let issue = run.err().map(|f| self.issue_of(&f));
+        let mut saved = app.notion_state();
+        saved.docs = state.docs;
+        saved.published = state.published;
+        saved.last_publish = state.last_publish;
+        saved.issue = issue;
+        let _ = app.set_notion_state(&saved);
+    }
+
+    pub fn diff(&self, app: &App, path: &str) -> Result<NotionDiff, String> {
+        let state = app.notion_state();
+        sync::diff(&state, &RepoShelf { app, in_repo: state.in_repo }, path).ok_or_else(|| t!("{path} has no version from Notion waiting.", "{path}에는 기다리는 Notion 버전이 없어요."))
+    }
+
+    pub fn resolve(&self, app: &App, path: &str, how: NotionResolve) -> Result<NotionView, String> {
+        let mut state = app.notion_state();
+        let shelf = RepoShelf { app, in_repo: state.in_repo };
+        sync::resolve(&mut state, &shelf, path, how, &app.notion_head())?;
+        app.set_notion_state(&state).map_err(|e| e.to_string())?;
+        Ok(self.view(app))
+    }
+
+    /// Links a doc to a page that exists already; the next publish replaces that page's content.
+    pub fn link_page(&self, app: &App, path: &str, page: &str) -> Result<NotionView, String> {
+        let client = self.link.client().map_err(|f| f.text())?;
+        let id = page_id(page).unwrap_or_else(|| page.trim().to_string());
+        let mut state = app.notion_state();
+        publish::link(&client, &mut state, path, &id).map_err(|f| self.issue_of(&f).message)?;
+        app.set_notion_state(&state).map_err(|e| e.to_string())?;
+        Ok(self.view(app))
+    }
+
+    /// Forgets that a doc is in Notion. The page there stays as it is.
+    pub fn unlink(&self, app: &App, path: &str) -> Result<NotionView, String> {
+        let mut state = app.notion_state();
+        state.published.remove(path);
+        app.notion_remove(&theirs_path(path));
+        app.set_notion_state(&state).map_err(|e| e.to_string())?;
+        Ok(self.view(app))
+    }
+
+    /// A page as Markdown: the copy kept here when it was read in, else straight from Notion.
+    pub fn read(&self, app: Option<&App>, target: &str) -> Result<NotionRead, String> {
+        if let Some(app) = app {
+            let state = app.notion_state();
+            let id = page_id(target);
+            let known = state.docs.values().find(|d| d.path == target || id.as_deref().is_some_and(|i| d.page == i) || d.title.eq_ignore_ascii_case(target.trim()));
+            if let Some(d) = known
+                && let Some(markdown) = app.notion_read(&d.path, state.in_repo)
+            {
+                return Ok(NotionRead { title: d.title.clone(), url: d.url.clone(), path: Some(d.path.clone()), markdown });
+            }
+        }
+        let id = page_id(target).ok_or_else(|| t!("Name a doc read from Notion, a page id or a Notion link.", "Notion에서 가져온 문서, 문서 ID 또는 Notion 링크를 지정해 주세요."))?;
+        let client = self.link.client().map_err(|f| f.text())?;
+        let read = client.page(&id).and_then(|page| Ok((client.tree(&id)?, page)));
+        let (blocks, page) = read.map_err(|f| self.issue_of(&f).message)?;
+        Ok(NotionRead { title: page_title(&page), url: page["url"].as_str().unwrap_or_default().to_string(), path: None, markdown: md::page_markdown(&page, &blocks) })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn reads_a_page_id_out_of_a_link() {
+        let id = "1f2e3d4c-5b6a-7988-1f2e-3d4c5b6a7988";
+        assert_eq!(super::page_id("https://www.notion.so/acme/Order-flow-1f2e3d4c5b6a79881f2e3d4c5b6a7988?pvs=4").as_deref(), Some(id));
+        assert_eq!(super::page_id(id).as_deref(), Some(id));
+        assert_eq!(super::page_id("docs/guide.md"), None);
+    }
+}
