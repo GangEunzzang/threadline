@@ -9,6 +9,7 @@ import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { ago } from "../../shared/time";
+import { CodeChanged } from "./CodeChanged";
 import { DiffShot } from "./DiffShot";
 import { useMapFocus } from "./focus";
 import { journeyResult } from "./journeyResult";
@@ -275,6 +276,7 @@ export function FeatureScreensPanel({ repo, feature, embedded = false }: { repo:
   const mine = data?.queue.current?.feature === feature || data?.queue.waiting.some((q) => q.feature === feature) || showsHere(data?.queue.ready, feature);
   const runButton = !embedded;
   if (embedded && !data?.screens.length) return null;
+  if (data && data.kind === "backend" && data.screens.length === 0) return <CodeChanged domains={data.domains} />;
   return (
     <section className={styles.panel} aria-label={t("title")}>
       <div className={styles.head}>

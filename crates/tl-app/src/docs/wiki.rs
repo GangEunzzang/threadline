@@ -30,19 +30,36 @@ impl App {
         wiki::render(&WikiInputs { name: &name, areas: &areas, files: &files, edges: &edges, scan, docs: &docs, frameworks: &frameworks })
     }
 
-    /// Writes the wiki into `threadline/wiki/`, keeping prose, text outside the markers and pages written by hand.
-    pub(crate) fn write_wiki(&self, scan: &ReferenceScan) -> Vec<WikiPageView> {
+    /// The wiki as it stands for this code. A page is a file in `threadline/wiki/` only once it has text someone reviewed or wrote:
+    /// those are rewritten in place, keeping prose and anything outside the markers. The rest are kept here, so the repository stays clean.
+    pub(crate) fn write_wiki(&self, scan: &ReferenceScan) -> (Vec<WikiPageView>, Vec<(String, String)>) {
         let ports = &self.inner.ports;
         let mut out = Vec::new();
+        let mut kept = Vec::new();
         for page in self.wiki_pages(scan) {
             let old = ports.docs.read(self.repo(), &page.path).ok().flatten();
             let by_hand = old.as_deref().is_some_and(|o| !o.contains(tl_core::reference::START));
-            if !by_hand && let Some(text) = wiki::merge(old.as_deref(), &page) {
-                let _ = ports.docs.write(self.repo(), &page.path, &text);
+            match (&old, wiki::merge(old.as_deref(), &page)) {
+                (Some(_), Some(text)) if !by_hand => {
+                    let _ = ports.docs.write(self.repo(), &page.path, &text);
+                }
+                (None, Some(text)) => kept.push((page.path.clone(), text)),
+                _ => {}
             }
             out.push(WikiPageView { path: page.path, title: page.title, kind: page.kind, group: page.group, has_prose: false, by_hand, drafting: false });
         }
-        out
+        (out, kept)
+    }
+
+    /// A wiki page that isn't a file yet, as it would be written.
+    pub(crate) fn wiki_text(&self, path: &str) -> Option<String> {
+        self.inner.reference.lock().ok()?.wiki_texts.iter().find(|(p, _)| p == path).map(|(_, t)| t.clone())
+    }
+
+    /// Wiki pages that aren't files yet, as path, title and text.
+    pub(crate) fn unsaved_wiki(&self) -> Vec<(String, String, String)> {
+        let Ok(state) = self.inner.reference.lock() else { return Vec::new() };
+        state.wiki_texts.iter().map(|(p, t)| (p.clone(), state.wiki.iter().find(|w| w.path == *p).map(|w| w.title.clone()).unwrap_or_default(), t.clone())).collect()
     }
 
     /// The wiki page of an area, when it has one.
