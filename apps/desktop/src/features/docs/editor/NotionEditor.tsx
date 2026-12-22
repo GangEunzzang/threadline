@@ -30,21 +30,23 @@ type Sender = { changed: (doc: PMNode) => void; flush: () => Promise<void>; star
 
 /** Hands the page to the service shortly after it stops changing; the service keeps it and sends the changed blocks to Notion. */
 function sender(repo: string, path: string, first: string, sent: (view: NotionView) => void, state: (edited: boolean) => void): Sender {
-  const s = { last: first, next: null as string | null, timer: 0, busy: false };
-  const flush = async (): Promise<void> => {
+  const s = { last: first, next: null as string | null, timer: 0 };
+  let running: Promise<void> | null = null;
+  /** Hands over until the service has the latest page; a call made while one is on its way waits for that same run. */
+  const flush = (): Promise<void> => {
     window.clearTimeout(s.timer);
-    if (s.busy || s.next === null) return;
-    const sending = s.next;
-    s.busy = true;
-    try {
-      sent(await call("notion.save_page", { repo, path, blocks: JSON.parse(sending) as unknown[] }));
-      s.last = sending;
-      if (s.next === sending) s.next = null;
-    } finally {
-      s.busy = false;
-    }
-    if (s.next !== null) return flush();
-    state(false);
+    running ??= (async () => {
+      while (s.next !== null) {
+        const sending = s.next;
+        sent(await call("notion.save_page", { repo, path, blocks: JSON.parse(sending) as unknown[] }));
+        s.last = sending;
+        if (s.next === sending) s.next = null;
+      }
+      state(false);
+    })().finally(() => {
+      running = null;
+    });
+    return running;
   };
   return {
     flush,
