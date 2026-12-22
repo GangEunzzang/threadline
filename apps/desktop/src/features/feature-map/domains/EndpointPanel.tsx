@@ -1,12 +1,7 @@
 import { Icon } from "@threadline/ui";
-<<<<<<< HEAD
 import { useState } from "react";
-import { Source } from "../../../entities/source";
-=======
-import { useMemo, useState } from "react";
 import { CallerRows } from "../../../entities/api-links";
-import { highlightLines, languageOf } from "../../../shared/highlight";
->>>>>>> origin/main
+import { Source } from "../../../entities/source";
 import { useT } from "../../../shared/i18n";
 import { Notice } from "../../../shared/Notice";
 import { useRoute } from "../../../shared/route";

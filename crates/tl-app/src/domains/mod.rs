@@ -532,7 +532,6 @@ impl App {
         self.assembled().map(|f| f.map.clone()).unwrap_or_default()
     }
 
-<<<<<<< HEAD
     /// The domains as read at the current commit: a reading that is due is started, and one going is waited for.
     pub(crate) fn domains_at_head(&self) -> Option<Arc<Assembled>> {
         if self.domain_scan().is_none() {
@@ -551,10 +550,7 @@ impl App {
         self.domain_scan().map(|s| s.frameworks.clone()).unwrap_or_default()
     }
 
-    pub(crate) fn domain_details(&self) -> Option<Arc<Assembled>> {
-=======
     pub fn domain_details(&self) -> Option<Arc<Assembled>> {
->>>>>>> origin/main
         self.assembled()
     }
 
