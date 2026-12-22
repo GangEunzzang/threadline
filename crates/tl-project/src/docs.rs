@@ -22,7 +22,40 @@ impl LocalDocs {
 
     /// A doc's file, with `threadline/…` ones looked up where the record is kept.
     fn at(&self, root: &Path, path: &str) -> std::path::PathBuf {
+        if tl_core::notion::is_notion_path(path) {
+            let kept_here = self.records.private_root(root).join(path);
+            if kept_here.is_file() {
+                return kept_here;
+            }
+        }
         if tl_core::record::is_record_path(path) { self.records.path(root, path) } else { root.join(path) }
+    }
+
+    /// Notion pages read in as docs. They stay on this Mac unless the person keeps them in the repository.
+    fn notion_docs(&self, root: &Path) -> Vec<DocEntry> {
+        let mut out: Vec<DocEntry> = Vec::new();
+        for dir in [self.records.private_root(root).join(tl_core::notion::DIR), self.records.path(root, tl_core::notion::DIR)] {
+            for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+                let file = entry.path();
+                let rel = format!("{}/{}", tl_core::notion::DIR, entry.file_name().to_string_lossy());
+                if !tl_core::notion::is_notion_path(&rel) || out.iter().any(|d| d.path == rel) {
+                    continue;
+                }
+                let Ok(text) = fs::read_to_string(&file) else { continue };
+                let changed_ms = fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64);
+                out.push(DocEntry { title: title_with(&rel, &text, None), path: rel, changed_ms, ..DocEntry::default() });
+            }
+        }
+        out
+    }
+
+    /// The index entries of Notion pages kept on this Mac only, which never go into the repository's `docs.json`.
+    fn notion_index(&self, root: &Path) -> std::path::PathBuf {
+        self.records.private_root(root).join(tl_core::notion::DIR).join("index.json")
+    }
+
+    fn kept_here(&self, root: &Path, path: &str) -> bool {
+        tl_core::notion::is_notion_path(path) && !root.join(path).is_file()
     }
 }
 
@@ -174,6 +207,11 @@ impl DocFiles for LocalDocs {
                 }
             }
         }
+        for d in self.notion_docs(root) {
+            if !docs.iter().any(|x| x.path == d.path) {
+                docs.push(d);
+            }
+        }
         docs.sort_by(|a, b| a.path.cmp(&b.path));
         docs
     }
@@ -308,16 +346,27 @@ impl DocFiles for LocalDocs {
     }
 
     fn load_index(&self, root: &Path) -> Option<DocIndex> {
-        serde_json::from_str(&fs::read_to_string(self.records.path(root, INDEX)).ok()?).ok()
+        let mut index: DocIndex = serde_json::from_str(&fs::read_to_string(self.records.path(root, INDEX)).ok()?).ok()?;
+        if let Some(here) = fs::read_to_string(self.notion_index(root)).ok().and_then(|t| serde_json::from_str::<DocIndex>(&t).ok()) {
+            index.docs.extend(here.docs.into_iter().filter(|e| self.kept_here(root, &e.path)));
+            index.docs.sort_by(|a, b| a.path.cmp(&b.path));
+        }
+        Some(index)
     }
 
     fn save_index(&self, root: &Path, index: &DocIndex) -> PortResult<()> {
-        let file = self.records.path(root, INDEX);
-        if let Some(dir) = file.parent() {
-            fs::create_dir_all(dir).map_err(|e| PortError(e.to_string()))?;
+        let (here, shared): (Vec<_>, Vec<_>) = index.docs.iter().cloned().partition(|e| self.kept_here(root, &e.path));
+        let write = |file: std::path::PathBuf, index: &DocIndex| {
+            if let Some(dir) = file.parent() {
+                fs::create_dir_all(dir).map_err(|e| PortError(e.to_string()))?;
+            }
+            let text = serde_json::to_string_pretty(index).map_err(|e| PortError(e.to_string()))?;
+            fs::write(file, text + "\n").map_err(|e| PortError(e.to_string()))
+        };
+        if !here.is_empty() || self.notion_index(root).is_file() {
+            write(self.notion_index(root), &DocIndex { docs: here })?;
         }
-        let text = serde_json::to_string_pretty(index).map_err(|e| PortError(e.to_string()))?;
-        fs::write(file, text + "\n").map_err(|e| PortError(e.to_string()))
+        write(self.records.path(root, INDEX), &DocIndex { docs: shared })
     }
 }
 

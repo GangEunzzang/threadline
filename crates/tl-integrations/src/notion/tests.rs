@@ -1,0 +1,457 @@
+use super::auth::Notion;
+use super::fake::{FakeNotion, TOKEN};
+use super::publish::{self, LocalDoc};
+use super::sync::{self, Shelf};
+use super::{md, Client, Fail};
+use crate::connect::tools::{MemoryVault, Vault};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+use tl_core::notion::{text_hash, KindSetting, NotionKind, NotionLink, NotionPlace, NotionProblem, NotionResolve, NotionState, NotionSync, PlanAction, PublishKind};
+
+#[derive(Default)]
+struct MemShelf(Mutex<BTreeMap<String, String>>);
+
+impl Shelf for MemShelf {
+    fn read(&self, path: &str) -> Option<String> {
+        self.0.lock().expect("shelf").get(path).cloned()
+    }
+    fn write(&self, path: &str, text: &str) -> Result<(), String> {
+        self.0.lock().expect("shelf").insert(path.into(), text.into());
+        Ok(())
+    }
+    fn remove(&self, path: &str) {
+        self.0.lock().expect("shelf").remove(path);
+    }
+}
+
+/// The fake's clock starts here; ten minutes later every page it made has settled.
+const T0: i64 = 1_767_225_600_000;
+const LATER: i64 = T0 + 30 * 60_000;
+
+fn setup() -> (Arc<FakeNotion>, Client) {
+    let fake = Arc::new(FakeNotion::default());
+    let client = Client::new(fake.clone(), "http://notion.test", TOKEN);
+    (fake, client)
+}
+
+const RICH: &str = "Intro with **bold**, *italic*, ~~gone~~, `code` and a [link](https://example.com/a).
+
+## Steps
+
+1. First
+2. Second
+   - nested bullet
+     - deeper
+   - [x] done
+   - [ ] open
+3. Third
+
+- alpha
+- beta
+
+```rust
+fn main() {
+    println!(\"hi\");
+}
+```
+
+```mermaid
+graph TD; A-->B;
+```
+
+| Name | Price |
+| --- | --- |
+| Pen | 2 |
+| A \\| B | **3** |
+
+> A quote
+> on two lines
+
+> ⚠️ Careful here
+>
+> - with a list
+
+<details>
+<summary>More</summary>
+
+Hidden text
+
+- and a list
+
+</details>
+
+---
+
+![Diagram](https://example.com/d.png)
+";
+
+#[test]
+fn markdown_survives_the_trip_to_blocks_and_back() {
+    let blocks = md::to_blocks(RICH);
+    let kinds: Vec<&str> = blocks.iter().map(|b| b["type"].as_str().unwrap_or_default()).collect();
+    assert_eq!(kinds, vec!["paragraph", "heading_2", "numbered_list_item", "numbered_list_item", "numbered_list_item", "bulleted_list_item", "bulleted_list_item", "code", "code", "table", "quote", "callout", "toggle", "divider", "image"]);
+    assert_eq!(md::to_markdown(&blocks), RICH);
+    let again = md::to_blocks(&md::to_markdown(&blocks));
+    assert_eq!(again, blocks, "blocks → Markdown → blocks is the same tree");
+
+    let second = &blocks[3]["numbered_list_item"]["children"];
+    assert_eq!(second[0]["bulleted_list_item"]["children"][0]["bulleted_list_item"]["rich_text"][0]["text"]["content"], "deeper");
+    assert_eq!(second[1]["to_do"]["checked"], true);
+    assert_eq!(second[2]["to_do"]["checked"], false);
+    assert_eq!(blocks[7]["code"]["language"], "rust");
+    assert_eq!(blocks[8]["code"]["language"], "mermaid", "Mermaid stays a code block Notion draws");
+    assert_eq!(blocks[9]["table"]["table_width"], 2);
+    assert_eq!(blocks[9]["table"]["children"][2]["table_row"]["cells"][0][0]["text"]["content"], "A | B");
+    assert_eq!(blocks[9]["table"]["children"][2]["table_row"]["cells"][1][0]["annotations"]["bold"], true);
+    assert_eq!(blocks[11]["callout"]["icon"]["emoji"], "⚠️");
+    assert_eq!(blocks[11]["callout"]["children"][0]["type"], "bulleted_list_item");
+    assert_eq!(blocks[12]["toggle"]["children"].as_array().map(Vec::len), Some(2));
+    assert_eq!(blocks[14]["image"]["external"]["url"], "https://example.com/d.png");
+    let intro = blocks[0]["paragraph"]["rich_text"].as_array().expect("rich");
+    assert!(intro.iter().any(|r| r["annotations"]["italic"] == true && r["text"]["content"] == "italic"));
+    assert!(intro.iter().any(|r| r["text"]["link"]["url"] == "https://example.com/a"));
+}
+
+#[test]
+fn odd_markdown_still_becomes_blocks() {
+    let blocks = md::to_blocks("---\ntitle: T\n---\n# T\n\n<!-- threadline:generated:start -->\n```ts\nlet a = 1\n```\n![local](./a.png)\nSee [the guide](../guide.md) and ***both***.\n#### Deep heading\n```unknownlang\nx\n```\n");
+    assert_eq!(blocks.iter().map(|b| b["type"].as_str().unwrap_or_default()).collect::<Vec<_>>(), vec!["heading_1", "code", "paragraph", "paragraph", "heading_3", "code"]);
+    assert_eq!(blocks[1]["code"]["language"], "typescript");
+    assert_eq!(blocks[2]["paragraph"]["rich_text"][0]["text"]["content"], "local", "an image that isn't on the web stays text");
+    let para = blocks[3]["paragraph"]["rich_text"].as_array().expect("rich");
+    assert!(para.iter().all(|r| r["text"]["link"].is_null()), "a link to a file here is not a link in Notion");
+    assert!(para.iter().any(|r| r["annotations"]["bold"] == true && r["annotations"]["italic"] == true));
+    assert_eq!(blocks[5]["code"]["language"], "plain text");
+    let alert = md::to_blocks("> [!NOTE]\n> As GitHub writes it\n\n> 🚀 As Notion shows it\n\n> Plain → quote\n");
+    assert_eq!(alert.iter().map(|b| b["type"].as_str().unwrap_or_default()).collect::<Vec<_>>(), vec!["callout", "callout", "quote"]);
+    assert_eq!((alert[0]["callout"]["icon"]["emoji"].as_str(), alert[1]["callout"]["icon"]["emoji"].as_str()), (Some("ℹ️"), Some("🚀")));
+    assert_eq!(md::to_markdown(&alert), "> ℹ️ As GitHub writes it\n\n> 🚀 As Notion shows it\n\n> Plain → quote\n");
+    let (title, body) = md::titled("docs/t.md", "---\ntitle: T\n---\n# T\n\nText\n");
+    assert_eq!((title.as_str(), body.len()), ("T", 1), "the title heading becomes the page title");
+}
+
+#[test]
+fn long_docs_are_cut_to_notions_limits() {
+    let long = "x".repeat(4500);
+    let rich = md::rich(&long);
+    assert_eq!(rich.as_array().map(|a| a.iter().map(|r| r["text"]["content"].as_str().unwrap_or_default().len()).collect::<Vec<_>>()), Some(vec![2000, 2000, 500]));
+    let many: String = (0..250).map(|i| format!("Paragraph {i}\n\n")).collect();
+    let blocks = md::to_blocks(&many);
+    assert_eq!(md::chunks(&blocks).iter().map(Vec::len).collect::<Vec<_>>(), vec![100, 100, 50]);
+    let nested: String = (0..12).map(|i| format!("- item {i}\n{}", (0..99).map(|k| format!("  - child {k}\n")).collect::<String>())).collect();
+    let blocks = md::to_blocks(&nested);
+    assert_eq!(md::count(&blocks), 1200);
+    assert!(md::chunks(&blocks).iter().all(|c| md::count(c) <= 1000), "no request carries more than 1000 blocks");
+    let big = md::to_blocks(&(0..300).map(|_| format!("{}\n\n", "y".repeat(1900))).collect::<String>());
+    assert!(md::chunks(&big).iter().all(|c| serde_json::to_string(c).map(|s| s.len()).unwrap_or(0) <= 500 * 1024));
+}
+
+#[test]
+fn deep_trees_are_published_level_by_level() {
+    let (fake, client) = setup();
+    let page = fake.0.lock().expect("w").add_page("Deep", json!({ "type": "workspace", "workspace": true }), "");
+    let text = "- one\n  - two\n    - three\n      - four\n        - five\n- flat\n";
+    publish::append_tree(&client, &page, &md::to_blocks(text), None).expect("append");
+    assert_eq!(fake.0.lock().expect("w").markdown(&page), text, "the fake refuses more than two levels in one request");
+}
+
+fn workspace(fake: &FakeNotion) -> (String, String, String, String) {
+    let mut w = fake.0.lock().expect("w");
+    let root = w.add_page("Team handbook", json!({ "type": "workspace", "workspace": true }), "Welcome to the team.\n\n- Read `src/orders/export.ts` first\n");
+    let child = w.add_page("Release checklist", json!({ "type": "page_id", "page_id": root }), "1. Tag\n2. Ship\n");
+    let ds = w.add_source("Runbooks");
+    let row = w.add_row(&ds, "Restart the worker", json!({ "Owner": { "type": "rich_text", "rich_text": [{ "plain_text": "Ada" }] }, "Status": { "type": "status", "status": { "name": "Live" } }, "Tags": { "type": "multi_select", "multi_select": [{ "name": "ops" }, { "name": "db" }] }, "Runs": { "type": "number", "number": 3 } }), "Run `make restart`.\n");
+    (root, child, ds, row)
+}
+
+fn picked(root: &str, ds: &str) -> NotionState {
+    NotionState { sources: vec![NotionPlace { id: root.into(), kind: NotionKind::Page, title: "Team handbook".into(), url: String::new() }, NotionPlace { id: ds.into(), kind: NotionKind::Database, title: "Runbooks".into(), url: String::new() }], ..NotionState::default() }
+}
+
+#[test]
+fn imports_pages_child_pages_and_database_rows_then_reads_only_what_changed() {
+    let (fake, client) = setup();
+    let (root, child, ds, row) = workspace(&fake);
+    let shelf = MemShelf::default();
+    let mut state = picked(&root, &ds);
+    let report = sync::sync(&client, &mut state, &shelf, "abc", LATER).expect("sync");
+    assert_eq!((report.added, report.read), (3, 3));
+    let first = state.clone();
+    let doc = |id: &str| first.docs[id].clone();
+    assert_eq!(doc(&root).path, "threadline/notion/team-handbook-a0000000.md");
+    let text = shelf.read(&doc(&root).path).expect("root");
+    assert!(text.starts_with("---\ntitle: Team handbook\nsource: notion\nnotion_id: "), "{text}");
+    assert!(text.contains("\n# Team handbook\n\nWelcome to the team.\n\n- Read `src/orders/export.ts` first\n\n[Release checklist](https://www.notion.so/"), "{text}");
+    assert_eq!(doc(&root).children, vec![child.clone()]);
+    assert!(shelf.read(&doc(&child).path).expect("child").ends_with("# Release checklist\n\n1. Tag\n2. Ship\n"));
+    let runbook = shelf.read(&doc(&row).path).expect("row");
+    assert!(runbook.contains("\nowner: Ada\nruns: 3\nstatus: Live\ntags: ops, db\n---\n\n# Restart the worker\n\nRun `make restart`.\n"), "a row's properties are front matter: {runbook}");
+    assert_eq!(tl_core::docs::title_with(&doc(&row).path, &runbook, None), "Restart the worker");
+    assert_eq!(doc(&row).head, "abc");
+
+    let before = fake.0.lock().expect("w").log.len();
+    let again = sync::sync(&client, &mut state, &shelf, "abc", LATER + 60_000).expect("sync");
+    assert_eq!((again.added, again.updated, again.read), (0, 0, 0), "nothing changed, so no page is read again");
+    assert_eq!(fake.0.lock().expect("w").log.len() - before, 3, "one request per page and one for the rows");
+
+    fake.0.lock().expect("w").edit(&child, "1. Tag\n2. Ship\n3. Announce\n");
+    let third = sync::sync(&client, &mut state, &shelf, "def", LATER + 120_000).expect("sync");
+    assert_eq!((third.updated, third.read), (1, 1));
+    assert!(shelf.read(&state.docs[&child].path).expect("child").ends_with("3. Announce\n"));
+    assert_eq!(state.docs[&child].head, "def");
+
+    fake.0.lock().expect("w").pages.get_mut(&row).expect("row")["in_trash"] = true.into();
+    let fourth = sync::sync(&client, &mut state, &shelf, "def", LATER + 180_000).expect("sync");
+    assert_eq!(fourth.removed, 1);
+    assert!(shelf.read("threadline/notion/restart-the-worker-a0000003.md").is_none() && !state.docs.contains_key(&row));
+}
+
+#[test]
+fn a_page_read_right_after_an_edit_is_read_once_more() {
+    let (fake, client) = setup();
+    let (root, _, ds, _) = workspace(&fake);
+    let shelf = MemShelf::default();
+    let mut state = picked(&root, &ds);
+    sync::sync(&client, &mut state, &shelf, "", T0 + 20_000).expect("sync");
+    {
+        let mut w = fake.0.lock().expect("w");
+        let keep: Vec<String> = w.kids[&root].iter().filter(|k| k.starts_with("ref-")).cloned().collect();
+        w.kids.insert(root.clone(), keep);
+    }
+    let again = sync::sync(&client, &mut state, &shelf, "", T0 + 30 * 60_000).expect("sync");
+    assert_eq!(again.read, 3, "the edit time is cut to the minute, so the first read may have missed an edit");
+    assert_eq!(again.updated, 1);
+    assert_eq!(sync::sync(&client, &mut state, &shelf, "", T0 + 31 * 60_000).expect("sync").read, 0);
+}
+
+#[test]
+fn a_copy_changed_here_and_in_notion_waits_for_a_choice() {
+    let (fake, client) = setup();
+    let (root, child, ds, _) = workspace(&fake);
+    let shelf = MemShelf::default();
+    let mut state = picked(&root, &ds);
+    sync::sync(&client, &mut state, &shelf, "", LATER).expect("sync");
+    let path = state.docs[&child].path.clone();
+    let mine = shelf.read(&path).expect("child").replace("2. Ship", "2. Ship it");
+    shelf.write(&path, &mine).expect("write");
+    sync::sync(&client, &mut state, &shelf, "", LATER + 1).expect("sync");
+    assert_eq!(state.docs[&child].state, NotionSync::ChangedHere);
+
+    fake.0.lock().expect("w").edit(&child, "1. Tag\n2. Ship\n3. Announce\n");
+    let report = sync::sync(&client, &mut state, &shelf, "", LATER + 2).expect("sync");
+    assert_eq!(report.conflicts, 1);
+    assert_eq!(state.docs[&child].state, NotionSync::ChangedInNotion);
+    assert_eq!(shelf.read(&path).expect("mine"), mine, "the copy here is never replaced silently");
+    let diff = sync::diff(&state, &shelf, &path).expect("diff");
+    assert!(diff.mine.contains("Ship it") && diff.theirs.contains("3. Announce") && diff.url.starts_with("https://www.notion.so/"));
+    assert_eq!(sync::sync(&client, &mut state, &shelf, "", LATER + 3).expect("sync").conflicts, 0, "the same change isn't counted twice");
+    assert_eq!(state.docs[&child].state, NotionSync::ChangedInNotion);
+
+    let mut keep = state.clone();
+    sync::resolve(&mut keep, &shelf, &path, NotionResolve::Mine, "h").expect("mine");
+    assert_eq!(keep.docs[&child].state, NotionSync::ChangedHere);
+    assert!(shelf.read(&sync::theirs_path(&path)).is_none());
+
+    shelf.write(&sync::theirs_path(&path), &diff.theirs).expect("write");
+    sync::resolve(&mut state, &shelf, &path, NotionResolve::Theirs, "h").expect("theirs");
+    assert_eq!(state.docs[&child].state, NotionSync::Current);
+    assert_eq!(shelf.read(&path).expect("now"), diff.theirs);
+    assert_eq!(state.docs[&child].hash, text_hash(&diff.theirs));
+}
+
+#[test]
+fn problems_come_back_as_what_to_fix() {
+    let (fake, client) = setup();
+    let (root, _, ds, _) = workspace(&fake);
+    let shelf = MemShelf::default();
+    let mut state = picked(&root, &ds);
+    sync::sync(&client, &mut state, &shelf, "", LATER).expect("sync");
+
+    fake.0.lock().expect("w").hidden.push(ds.clone());
+    let report = sync::sync(&client, &mut state, &shelf, "", LATER + 1).expect("the other source still syncs");
+    assert_eq!(report.removed, 0, "docs of a source that can't be read are kept");
+    let issue = state.issue.clone().expect("issue");
+    assert_eq!((issue.kind, issue.about.as_deref()), (NotionProblem::NotShared, Some("Runbooks")));
+    fake.0.lock().expect("w").hidden.clear();
+
+    {
+        let mut w = fake.0.lock().expect("w");
+        w.limit_next = 2;
+        w.retry_after = 1;
+    }
+    assert!(sync::sync(&client, &mut state, &shelf, "", LATER + 2).is_ok(), "a short wait is sat out");
+    {
+        let mut w = fake.0.lock().expect("w");
+        w.limit_next = 1;
+        w.retry_after = 90;
+    }
+    assert_eq!(sync::sync(&client, &mut state, &shelf, "", LATER + 3), Err(Fail::RateLimited(90)));
+    assert_eq!(Fail::RateLimited(90).issue(None).retry_after, Some(90));
+
+    fake.0.lock().expect("w").revoked = true;
+    assert_eq!(sync::sync(&client, &mut state, &shelf, "", LATER + 4), Err(Fail::Unauthorized));
+    assert_eq!(state.docs.len(), 3, "what was read before stays");
+}
+
+#[test]
+fn search_pages_through_what_the_integration_sees() {
+    let (fake, client) = setup();
+    let (_, _, ds, _) = workspace(&fake);
+    fake.0.lock().expect("w").page_size = 2;
+    let (first, next) = client.search("", None, 2).expect("search");
+    assert_eq!(first.len(), 2);
+    let (rest, end) = client.search("", next.as_deref(), 2).expect("search");
+    assert_eq!((rest.len(), end), (2, None));
+    let (found, _) = client.search("runbook", None, 10).expect("search");
+    assert_eq!(found.iter().map(|i| (i.id.as_str(), i.kind, i.title.as_str())).collect::<Vec<_>>(), vec![(ds.as_str(), NotionKind::Database, "Runbooks")]);
+    assert_eq!(client.rows(&ds, 10).expect("rows").len(), 1);
+    let root = fake.0.lock().expect("w").add_page("Long", json!({ "type": "workspace", "workspace": true }), "a\n\nb\n\nc\n\nd\n\ne\n");
+    assert_eq!(client.children(&root).expect("children").len(), 5, "children are read page by page");
+}
+
+fn docs() -> Vec<LocalDoc> {
+    vec![
+        LocalDoc { path: "docs/guide.md".into(), kind: PublishKind::Docs, text: "# Guide\n\nIntro\n\n## Setup\n\nRun it.\n\n## Usage\n\nUse it.\n".into() },
+        LocalDoc { path: "docs/decisions/0001-queue.md".into(), kind: PublishKind::Decisions, text: "# Use a queue\n\nBecause.\n".into() },
+        LocalDoc { path: "threadline/reference/api.md".into(), kind: PublishKind::Reference, text: "# API\n\n| Route | Does |\n| --- | --- |\n| GET /orders | Lists |\n".into() },
+    ]
+}
+
+#[test]
+fn publishing_is_planned_then_creates_pages_and_edits_them_in_place() {
+    let (fake, client) = setup();
+    let (root, child, ds, row) = workspace(&fake);
+    let shelf = MemShelf::default();
+    let mut state = NotionState::default();
+    assert!(publish::plan(None, &state, &docs(), None).items.is_empty(), "every kind is off until switched on");
+    state.kinds.insert(PublishKind::Docs, KindSetting { on: true, place: Some(NotionPlace { id: root.clone(), kind: NotionKind::Page, title: "Team handbook".into(), url: String::new() }) });
+    state.kinds.insert(PublishKind::Decisions, KindSetting { on: true, place: Some(NotionPlace { id: ds.clone(), kind: NotionKind::Database, title: "Runbooks".into(), url: String::new() }) });
+    state.kinds.insert(PublishKind::Reference, KindSetting { on: true, place: None });
+    let plan = publish::plan(Some(&client), &state, &docs(), None);
+    assert_eq!((plan.creates, plan.updates, plan.skipped), (2, 0, 1));
+    assert_eq!(plan.items.iter().map(|i| (i.path.as_str(), i.action, i.blocks, i.place.as_str())).collect::<Vec<_>>(), vec![("docs/guide.md", PlanAction::Create, 5, "Team handbook"), ("docs/decisions/0001-queue.md", PlanAction::Create, 1, "Runbooks"), ("threadline/reference/api.md", PlanAction::Skip, 3, "")]);
+    let writes = {
+        let w = fake.0.lock().expect("w");
+        w.count("PATCH") + w.count("POST pages")
+    };
+    assert_eq!(writes, 0, "a plan writes nothing");
+
+    let all: Vec<String> = docs().iter().map(|d| d.path.clone()).collect();
+    let before: Vec<String> = [&root, &child, &row].iter().map(|p| fake.0.lock().expect("w").markdown(p)).collect();
+    let result = publish::publish(&client, &mut state, &docs(), &all, &shelf, LATER).expect("publish");
+    assert_eq!((result.created, result.updated, result.failed.len()), (2, 0, 0));
+    let guide = state.published["docs/guide.md"].clone();
+    assert_eq!((guide.title.as_str(), guide.hash.as_str(), guide.linked), ("Guide", text_hash(&docs()[0].text).as_str(), false));
+    assert_eq!(fake.0.lock().expect("w").markdown(&guide.page), "Intro\n\n## Setup\n\nRun it.\n\n## Usage\n\nUse it.\n");
+    let decision = state.published["docs/decisions/0001-queue.md"].clone();
+    assert_eq!(fake.0.lock().expect("w").pages[&decision.page]["parent"]["data_source_id"], ds.as_str(), "a database destination gets a row");
+    assert_eq!(super::page_title(&fake.0.lock().expect("w").pages[&decision.page]), "Use a queue");
+    let after: Vec<String> = [&child, &row].iter().map(|p| fake.0.lock().expect("w").markdown(p)).collect();
+    assert_eq!(after, before[1..], "pages Threadline didn't create are not touched");
+    assert!(fake.0.lock().expect("w").markdown(&root).starts_with(&before[0]), "the destination only gains a sub-page");
+
+    let plan = publish::plan(Some(&client), &state, &docs(), None);
+    assert_eq!((plan.creates, plan.updates, plan.unchanged), (0, 0, 2));
+
+    let ids = fake.0.lock().expect("w").top_ids(&guide.page);
+    let mut changed = docs();
+    changed[0].text = "# Guide\n\nIntro\n\n## Setup\n\nRun it twice.\n\nThen check.\n\n## Usage\n\nUse it.\n".into();
+    let plan = publish::plan(Some(&client), &state, &changed, None);
+    assert_eq!(plan.items[0].action, PlanAction::Update);
+    let result = publish::publish(&client, &mut state, &changed, &["docs/guide.md".to_string()], &shelf, LATER + 1).expect("publish");
+    assert_eq!((result.created, result.updated), (0, 1));
+    assert_eq!(state.published["docs/guide.md"].page, guide.page, "the same page, edited in place");
+    let now = fake.0.lock().expect("w").top_ids(&guide.page);
+    assert_eq!(now.len(), 6);
+    assert_eq!((&now[..2], &now[4..]), (&ids[..2], &ids[3..]), "blocks around the change keep their ids, and so their comments");
+    assert_eq!(fake.0.lock().expect("w").markdown(&guide.page), "Intro\n\n## Setup\n\nRun it twice.\n\nThen check.\n\n## Usage\n\nUse it.\n");
+    assert_eq!(fake.0.lock().expect("w").count("DELETE"), 1);
+}
+
+#[test]
+fn a_published_page_edited_by_a_teammate_is_flagged_and_a_linked_page_is_only_touched_when_linked() {
+    let (fake, client) = setup();
+    let (root, child, _, _) = workspace(&fake);
+    let shelf = MemShelf::default();
+    let mut state = NotionState::default();
+    state.kinds.insert(PublishKind::Docs, KindSetting { on: true, place: Some(NotionPlace { id: root.clone(), kind: NotionKind::Page, title: "Team handbook".into(), url: String::new() }) });
+    let docs = docs();
+    publish::publish(&client, &mut state, &docs, &["docs/guide.md".to_string()], &shelf, LATER).expect("publish");
+    let page = state.published["docs/guide.md"].page.clone();
+    assert_eq!(publish::check_published(&client, &mut state, &shelf, LATER + 1).expect("check"), 0, "our own publish is not a teammate's edit");
+
+    fake.0.lock().expect("w").edit(&page, "Intro\n\nA teammate added this.\n");
+    assert_eq!(publish::check_published(&client, &mut state, &shelf, LATER + 2).expect("check"), 1);
+    assert_eq!(state.published["docs/guide.md"].state, NotionSync::ChangedInNotion);
+    let diff = sync::diff(&state, &shelf, "docs/guide.md").expect("diff");
+    assert_eq!(diff.theirs, "# Guide\n\nIntro\n\nA teammate added this.\n");
+    let plan = publish::plan(Some(&client), &state, &docs, Some(&["docs/guide.md".to_string()]));
+    assert_eq!(plan.items[0].action, PlanAction::Unchanged, "nothing changed here, so nothing overwrites the teammate");
+    sync::resolve(&mut state, &shelf, "docs/guide.md", NotionResolve::Mine, "").expect("mine");
+    let plan = publish::plan(Some(&client), &state, &docs, Some(&["docs/guide.md".to_string()]));
+    assert_eq!(plan.items[0].action, PlanAction::Update, "keeping mine queues an update that replaces theirs");
+
+    publish::link(&client, &mut state, "docs/decisions/0001-queue.md", &child).expect("link");
+    let plan = publish::plan(Some(&client), &state, &docs, Some(&["docs/decisions/0001-queue.md".to_string()]));
+    assert_eq!((plan.items[0].action, plan.items[0].note.is_some()), (PlanAction::Update, true));
+    publish::publish(&client, &mut state, &docs, &["docs/decisions/0001-queue.md".to_string()], &shelf, LATER + 3).expect("publish");
+    assert_eq!(fake.0.lock().expect("w").markdown(&child), "Because.\n");
+    assert!(state.published["docs/decisions/0001-queue.md"].linked);
+
+    fake.0.lock().expect("w").hidden.push(page.clone());
+    publish::check_published(&client, &mut state, &shelf, LATER + 4).expect("check");
+    assert_eq!(state.published["docs/guide.md"].state, NotionSync::Gone);
+    let mut edited = docs.clone();
+    edited[0].text.push_str("\nMore.\n");
+    let plan = publish::plan(Some(&client), &state, &edited, Some(&["docs/guide.md".to_string()]));
+    assert_eq!(plan.items[0].action, PlanAction::Create, "a page that is gone is created again");
+}
+
+#[test]
+fn an_imported_page_goes_back_only_when_named() {
+    let (fake, client) = setup();
+    let (root, child, ds, _) = workspace(&fake);
+    let shelf = MemShelf::default();
+    let mut state = picked(&root, &ds);
+    sync::sync(&client, &mut state, &shelf, "", LATER).expect("sync");
+    let path = state.docs[&child].path.clone();
+    let text = shelf.read(&path).expect("child").replace("2. Ship", "2. Ship it");
+    shelf.write(&path, &text).expect("write");
+    let doc = vec![LocalDoc { path: path.clone(), kind: PublishKind::Docs, text: text.clone() }];
+    state.kinds.insert(PublishKind::Docs, KindSetting { on: true, place: Some(NotionPlace { id: root.clone(), kind: NotionKind::Page, title: "Team handbook".into(), url: String::new() }) });
+    assert!(publish::plan(Some(&client), &state, &doc, None).items.is_empty(), "a page a teammate wrote is never part of a general publish");
+    let plan = publish::plan(Some(&client), &state, &doc, Some(std::slice::from_ref(&path)));
+    assert_eq!(plan.items[0].action, PlanAction::Update);
+    publish::publish(&client, &mut state, &doc, std::slice::from_ref(&path), &shelf, LATER + 1).expect("publish");
+    assert_eq!(fake.0.lock().expect("w").markdown(&child), "1. Tag\n2. Ship it\n");
+    assert_eq!((state.docs[&child].state, state.docs[&child].hash.as_str()), (NotionSync::Current, text_hash(&text).as_str()));
+    assert!(state.published.is_empty());
+}
+
+#[test]
+fn a_token_is_checked_saved_in_the_vault_and_removed_on_disconnect() {
+    let fake = Arc::new(FakeNotion::default());
+    workspace(&fake);
+    let vault = Arc::new(MemoryVault::default());
+    let notion = Notion::new(fake.clone(), vault.clone(), "http://notion.test", 0);
+    assert_eq!(notion.connection().state, NotionLink::Off);
+    assert!(matches!(notion.client(), Err(Fail::NotConnected)));
+    assert!(notion.connect_token("ntn_wrong").expect_err("rejected").contains("didn't accept"));
+    assert!(vault.get("notion").is_none(), "a token Notion turned down is not saved");
+    let c = notion.connect_token(&format!("  {TOKEN}\n")).expect("connect");
+    assert_eq!((c.state, c.workspace.as_deref(), c.integration.as_deref(), c.pages, c.databases), (NotionLink::Connected, Some("Acme"), Some("Threadline docs"), 3, 1));
+    assert!(!c.browser_ready, "no client secret ships with the app");
+    assert!(notion.register("id-1", "").is_err());
+    assert!(notion.register("id-1", "secret-1").expect("register").browser_ready);
+
+    fake.0.lock().expect("w").revoked = true;
+    let fail = notion.search("", None).expect_err("revoked");
+    assert_eq!(fail, Fail::Unauthorized);
+    assert_eq!(notion.connection().state, NotionLink::Revoked);
+    assert_eq!(notion.connection().issue.map(|i| i.kind), Some(NotionProblem::Revoked));
+
+    assert_eq!(notion.disconnect().expect("disconnect").state, NotionLink::Off);
+    assert!(vault.get("notion").is_none() && vault.get("notion.client").is_none(), "disconnecting removes every secret");
+    let _: Value = json!(null);
+}

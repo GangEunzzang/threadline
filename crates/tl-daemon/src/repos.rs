@@ -129,6 +129,8 @@ pub struct Repos {
     pub remotes: Arc<crate::remote::Remotes>,
     /// Sign-ins to git hosts and issue trackers.
     pub connections: tl_integrations::connect::Connections,
+    /// Notion as a source of docs and a place to publish them.
+    pub notion: Arc<crate::notion::NotionDesk>,
     browser: Arc<tl_project::LocalBrowser>,
     probes: Arc<tl_checks::LocalProbes>,
     vault: Arc<tl_project::LocalVault>,
@@ -199,6 +201,7 @@ impl Repos {
             browsers,
             devices,
             connections: tl_integrations::connect::Connections::system(),
+            notion: Arc::new(crate::notion::NotionDesk::system()),
             projects,
             suggester: Arc::default(),
             remotes,

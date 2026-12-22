@@ -138,6 +138,10 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `get_context` | One briefing for an area, path, issue key or words: rules that apply, linked docs, recent changes, decisions, open work, failing checks | `threadline context <query>` |
 | `list_rules` | The agent rule files by layer, with their key rules and where they apply | `threadline rules` |
 | `docs_check` | Stale paragraphs pinned to code, broken links and anchors, references to code that is gone, style; `feature` limits it to one change | `threadline docs check [FEAT-n]` |
+| `notion_status` | Whether Notion is connected, the pages read as docs with each copy's state, where each kind of doc is published | `threadline notion status` |
+| `notion_search` | Pages and databases shared with the Notion integration that match `query`. Read-only | `threadline notion search <words>` |
+| `notion_read` | A Notion page as Markdown, by doc path, page id or link. Read-only | `threadline notion read <target>` |
+| `notion_publish` | Without `confirm: true`, the plan only (create, update, unchanged, skip per doc). With it, publishes that plan. Only kinds the person switched on go out | `threadline notion publish [paths…] --dry-run` / `--confirm` |
 | `guide` | This manual | `threadline guide` |
 
 Every tool answers with a short summary for you to read and the same facts as compact JSON (`structuredContent`).

@@ -71,6 +71,7 @@ impl App {
     }
 
     pub(crate) fn forget_doc_index(&self) {
+        self.inner.docs_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if let Ok(mut c) = self.inner.docs_cache.lock() {
             *c = None;
         }
@@ -101,6 +102,7 @@ impl App {
         {
             return Ok(c.built.clone());
         }
+        let generation = self.inner.docs_gen.load(std::sync::atomic::Ordering::SeqCst);
         let head_now = ports.vcs.head(root).unwrap_or_default();
         let (generated, scan, ref_head, wiki) = self.reference_for(&head_now);
         let texts = self.doc_texts();
@@ -113,7 +115,10 @@ impl App {
         let config = self.repo_config().ok().flatten();
         let filed = config.as_ref().map(|c| c.filed.clone()).unwrap_or_default();
         let features: Vec<(String, Vec<String>)> = self.list_features()?.into_iter().map(|f| (f.id.to_string(), f.files.into_iter().map(|c| c.path).collect())).collect();
-        let (mut docs, health) = doc_index::build(doc_index::Inputs { docs: texts, map: &map, files: &files, history: &history, dirty: &dirty, saved: saved.as_ref(), filed: &filed, features: &features });
+        let (docs, health) = doc_index::build(doc_index::Inputs { docs: texts, map: &map, files: &files, history: &history, dirty: &dirty, saved: saved.as_ref(), filed: &filed, features: &features });
+        let (mut docs, mut health) = (docs, health);
+        self.flag_notion_docs(&mut docs, &history);
+        health.stale = docs.iter().filter(|d| d.stale.is_some()).count() as u32;
         let (pins, settled) = pins::all_pins(self, &docs, &raw, saved.as_ref(), &scan);
         for d in docs.iter_mut() {
             d.stale_pins = pins.iter().find(|p| p.path == d.path).map(|p| p.pins.iter().filter(|v| matches!(v.state, tl_core::doc_pins::PinState::Changed | tl_core::doc_pins::PinState::Missing)).count() as u32).unwrap_or(0);
@@ -138,7 +143,9 @@ impl App {
         let built = Arc::new(Built { docs, health, site, saved, head: history.first().map(|c| c.sha.clone()), history, texts: raw, map, score, areas, generated, scan, pins, ref_head, wiki });
         let moved = cached.as_ref().is_none_or(|c| c.head != head);
         let guessed: Vec<String> = built.docs.iter().filter(|d| d.placed == Placed::Guess).map(|d| d.path.clone()).collect();
-        if let Ok(mut c) = self.inner.docs_cache.lock() {
+        if let Ok(mut c) = self.inner.docs_cache.lock()
+            && self.inner.docs_gen.load(std::sync::atomic::Ordering::SeqCst) == generation
+        {
             *c = Some(DocsCache { at: std::time::Instant::now(), head, features: features_n, stamp: ports.docs.stamp(root, &paths), paths, built: built.clone(), guessed });
         }
         if config.is_some_and(|c| c.docs_auto()) {
