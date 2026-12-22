@@ -1,7 +1,7 @@
 name: CI
 
 # What runs is decided by scripts/ci-route.mjs from the files a change touches; a path it can't place runs everything.
-# Pull requests run what they touch. main runs what each push touched, plus the Mac build and the Linux static builds when Rust changed.
+# Pull requests run what they touch. main runs everything that changed since it was last green, plus the Linux static builds when Rust changed.
 # Every night, and by hand, everything runs: all journeys, the WebKit journeys, the Mac-only journeys and the Linux static builds.
 # "PR checks passed" is the one check to require: it fails when any job that ran failed or was cancelled.
 on:
@@ -110,7 +110,8 @@ jobs:
           git add -N packages/api-client/src/generated
           git diff --exit-code --stat packages/api-client/src/generated
 
-  # macOS runners are scarce (about half of these jobs were cancelled waiting for one), so pull requests take one only when they touch the Mac shell, dependencies or code that differs on macOS.
+  # macOS runners are scarce (about half of these jobs were cancelled waiting for one, and main waited over ten minutes), so a change takes one only
+  # when it touches the Mac shell, dependencies or code that differs on macOS. Every night it runs regardless.
   rust-macos:
     needs: changes
     if: needs.changes.outputs.mac == 'true'

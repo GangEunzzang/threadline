@@ -83,7 +83,7 @@ Never commit anything from a run on a private repository: not the result, not th
 | One folder under `apps/desktop/src/features/` or `entities/`, or one journey file | `web`, that screen's journeys plus first-run, workspace and the crawler, the crawler in WebKit |
 | Shared UI code, the shell, the harness, `threadline/map.json`, a workflow, anything unplaced | everything |
 
-main runs the same per push, and adds the macOS build and the static Linux builds when Rust changed and the WebKit journeys when the UI did. Every night (and from **Run workflow**) everything runs, including the journeys that need a Mac.
+main runs one run at a time over everything that changed since it was last green, and adds the static Linux builds when Rust changed and the WebKit journeys when the UI did. Every night (and from **Run workflow**) everything runs, including the journeys that need a Mac.
 
 **PR checks passed** is the one check to require. It fails when any job that ran failed or was cancelled.
 

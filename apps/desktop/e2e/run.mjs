@@ -105,18 +105,19 @@ if (unknown.length) {
 
 const runDir = process.env.THREADLINE_RUN_DIR ?? join(process.env.E2E_OUT ?? join(tmpdir(), "threadline-e2e"), shard ? `${Date.now()}-shard-${shard.replace("/", "-of-")}` : String(Date.now()));
 const work = mkdtempSync(join(tmpdir(), "tl-e2e-"));
-const home = join(work, "home");
-mkdirSync(home, { recursive: true });
-writeFileSync(join(home, ".gitconfig"), "[user]\n\tname = Threadline E2E\n\temail = e2e@threadline.invalid\n[init]\n\tdefaultBranch = main\n");
+/** Every journey gets a home folder of its own: agent settings, hooks and sessions one journey leaves there must not reach the next. */
+function homeFor(slug) {
+  const home = join(work, "home", slug);
+  mkdirSync(home, { recursive: true });
+  writeFileSync(join(home, ".gitconfig"), "[user]\n\tname = Threadline E2E\n\temail = e2e@threadline.invalid\n[init]\n\tdefaultBranch = main\n");
+  return home;
+}
 const baseEnv = {
   ...process.env,
-  HOME: home,
   PATH: `${FAKES}:${process.env.PATH}`,
   THREADLINE_PATH_READY: "1",
   THREADLINE_KEYCHAIN: "dev.threadline.e2e",
   THREADLINE_NO_MAC_NOTIFY: "1",
-  CLAUDE_CONFIG_DIR: join(home, ".claude"),
-  CODEX_HOME: join(home, ".codex"),
   GH_TOKEN: "",
   GITHUB_TOKEN: "",
   GIT_TERMINAL_PROMPT: "0",
@@ -162,9 +163,10 @@ try {
       const dataDir = join(work, "data", slug);
       const fakeDir = join(work, "fake", slug);
       mkdirSync(fakeDir, { recursive: true });
+      const home = homeFor(slug);
       const extra = journeyEnv.get(id);
       const more = typeof extra === "function" ? extra({ work, home, dataDir, fakeDir, journey: name }) : (extra ?? {});
-      const env = { ...baseEnv, THREADLINE_DATA_DIR: dataDir, TL_FAKE_DIR: fakeDir, ...more };
+      const env = { ...baseEnv, HOME: home, CLAUDE_CONFIG_DIR: join(home, ".claude"), CODEX_HOME: join(home, ".codex"), THREADLINE_DATA_DIR: dataDir, TL_FAKE_DIR: fakeDir, ...more };
       process.env.TL_FAKE_DIR = fakeDir;
       let daemon = await startDaemon({ dataDir, env, log: join(work, `${slug}-daemon.log`) });
       bridge.client = daemon.client;

@@ -6,6 +6,8 @@ import { mcp, tl } from "../lib/cli.mjs";
 import { agreeToHooks, hooksDialog } from "../lib/outside.mjs";
 import { env as browserEnv } from "./browser.mjs";
 
+// why: it measures how wide the machine's own Korean and CJK fonts draw; the Linux runners have none and fall back to a narrower one.
+export const macOnly = ["Korean text fills its cells"];
 export const env = (ctx) => (ctx.journey === "Open a path and an address from the output" ? browserEnv(ctx) : {});
 
 const SPEC = "Show the cart count in the header\nCustomers see how many items are in the cart.\n\n## Done when\n- The header shows the count";
