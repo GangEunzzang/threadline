@@ -1,0 +1,93 @@
+What makes one domain: a folder in the singular beside one in the plural, handlers and models in different trees, routes
+of two subjects in one file told apart by their path, a job named after its subject, and a table that lives with its
+owner while another domain reads it.
+-- requirements.txt --
+fastapi
+sqlalchemy
+celery
+-- api/__init__.py --
+-- api/main.py --
+from fastapi import FastAPI
+
+from api.invoice.router import router as invoice
+from api.warehouses.router import router as warehouses
+
+app = FastAPI()
+app.include_router(invoice)
+app.include_router(warehouses)
+
+
+@app.get("/couriers")
+def list_couriers(): ...
+
+
+@app.get("/couriers/{courier_id}")
+def read_courier(courier_id: int): ...
+
+
+@app.get("/banners")
+def list_banners(): ...
+-- api/invoice/router.py --
+from fastapi import APIRouter
+
+from app.warehouses.models import Warehouse
+
+router = APIRouter(prefix="/invoices")
+
+
+@router.get("")
+def list_invoices(): ...
+
+
+@router.post("")
+def create_invoice(): ...
+-- api/warehouses/router.py --
+from fastapi import APIRouter
+
+router = APIRouter(prefix="/warehouses")
+
+
+@router.get("")
+def list_warehouses(): ...
+-- app/invoices/models.py --
+from sqlalchemy import Column, Integer
+
+from app.db import Base
+
+
+class Invoice(Base):
+    __tablename__ = "invoices"
+    id = Column(Integer, primary_key=True)
+-- app/warehouses/models.py --
+from sqlalchemy import Column, Integer
+
+from app.db import Base
+
+
+class Warehouse(Base):
+    """창고 (보관 구역 포함)."""
+
+    __tablename__ = "warehouses"
+    id = Column(Integer, primary_key=True)
+-- app/db.py --
+class Base: ...
+-- worker/tasks/invoice_reminder.py --
+from celery import shared_task
+
+
+@shared_task
+def send_reminders(): ...
+-- expect --
+domain invoice | 2 endpoints, 1 tables, 1 jobs | reads warehouses
+domain warehouses | 1 endpoints, 1 tables, 0 jobs | reads nothing
+domain couriers | 2 endpoints, 0 tables, 0 jobs | reads nothing
+domain banners | 1 endpoints, 0 tables, 0 jobs | reads nothing
+GET /invoices | api/invoice/router.py | list_invoices
+POST /invoices | api/invoice/router.py | create_invoice
+GET /warehouses | api/warehouses/router.py | list_warehouses
+GET /couriers | api/main.py | list_couriers
+GET /couriers/{courier_id} | api/main.py | read_courier
+GET /banners | api/main.py | list_banners
+table invoices | Invoice | app/invoices/models.py |
+table warehouses | Warehouse | app/warehouses/models.py |
+job task send_reminders | worker/tasks/invoice_reminder.py

@@ -62,7 +62,7 @@ impl Expect {
 
     pub fn group(&self) -> &str {
         match self.key.split(' ').next().unwrap_or_default() {
-            word @ ("table" | "job" | "call" | "screen" | "client") => word,
+            word @ ("table" | "job" | "call" | "screen" | "client" | "domain") => word,
             _ => "endpoint",
         }
     }
@@ -128,6 +128,10 @@ impl Case {
         }
     }
 
+    pub fn load(path: &Path) -> Self {
+        Self::parse(&path.file_stem().unwrap_or_default().to_string_lossy(), &fs::read_to_string(path).expect("case"))
+    }
+
     pub fn write(&self) -> Repo {
         repo(&self.files)
     }
@@ -137,7 +141,7 @@ pub fn cases() -> Vec<Case> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/corpus");
     let mut paths: Vec<PathBuf> = fs::read_dir(dir).expect("corpus").flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "txtar")).collect();
     paths.sort();
-    paths.iter().map(|p| Case::parse(&p.file_stem().unwrap_or_default().to_string_lossy(), &fs::read_to_string(p).expect("case"))).collect()
+    paths.iter().map(|p| Case::load(p)).collect()
 }
 
 pub struct Read {
@@ -171,6 +175,11 @@ pub fn rows(found: &Read) -> Vec<Expect> {
             JobKind::Consumer => "consumer",
         };
         out.push(line(format!("job {kind} {}", j.name), vec![j.file.clone(), j.schedule.clone().unwrap_or_default()], vec![]));
+    }
+    for d in &tl_core::domains::assemble(None, &found.domains).details {
+        let read: std::collections::BTreeSet<&str> = d.uses.iter().map(|u| u.table.as_str()).collect();
+        let read = if read.is_empty() { "nothing".to_string() } else { read.into_iter().collect::<Vec<_>>().join(", ") };
+        out.push(line(format!("domain {}", d.id), vec![format!("{} endpoints, {} tables, {} jobs", d.endpoints.len(), d.tables.len(), d.jobs.len()), format!("reads {read}")], vec![]));
     }
     for c in &found.domains.calls {
         let kind = if c.kind == CallKind::Http { "http" } else { "queue" };
