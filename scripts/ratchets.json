@@ -9,6 +9,7 @@
   "rust-ignored-test": 2,
   "rust-test-sleep": 31,
   "request-path-unwrap": 0,
+  "byte-capped-slice": 9,
   "lint-suppression": 31,
   "todo-without-issue": 0,
   "extra-primary-button": 78,

@@ -311,7 +311,7 @@ pub fn id_from(text: &str) -> String {
         if !id.is_empty() {
             id.push('-');
         }
-        id.push_str(&w[..w.len().min(ID_LEN)]);
+        id.push_str(&w[..w.floor_char_boundary(ID_LEN)]);
     }
     id
 }

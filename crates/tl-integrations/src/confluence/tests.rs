@@ -224,3 +224,11 @@ fn turns_markdown_into_a_page_document_and_back() {
     let expected = "# Order flow\n\nPaid, then **shipped** with `total.ts`, see [the plan](https://example.com/p) and ~~cash~~ *soon*.\n\n## Steps\n\n- [x] Take payment\n- [ ] Pack\n\n- One\n  1. Inner\n- Two\n\n1. First\n2. Second\n\n> **Warning**\n>\n> Freeze on Friday.\n\n> Ship small.\n\n| Step | Owner |\n| --- | --- |\n| Pay | Dana |\n\n```bash\nmake deploy\n```\n\n---\n";
     assert_eq!(back, expected);
 }
+
+#[test]
+fn list_lines_indented_with_wide_spaces_are_cut_between_characters() {
+    for text in ["- 첫 항목\n \u{3000}이어지는 줄 😀\n", "1. 하나\n  \u{3000}e\u{301} 둘\n", "- [ ] 할 일\n\u{3000}\u{3000}메모\n", "- a\n \u{a0}\u{a0}b\n", "  \u{3000}- 들여쓴 항목\n"] {
+        let (_, doc) = adf::from_markdown(text);
+        assert!(!adf::to_markdown(&doc).is_empty(), "{text:?}");
+    }
+}

@@ -238,7 +238,7 @@ impl Release {
     }
 
     pub fn short(&self) -> &str {
-        &self.commit[..self.commit.len().min(7)]
+        &self.commit[..self.commit.floor_char_boundary(7)]
     }
 
     pub fn waiting_steps_to_skipped(&mut self) {

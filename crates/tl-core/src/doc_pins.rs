@@ -186,7 +186,7 @@ pub fn find_block<'a>(pin: &DocPin, blocks: &'a [Block]) -> Option<&'a Block> {
 fn normalized(code: &str) -> String {
     let lines: Vec<&str> = code.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
     let pad = lines.iter().map(|l| l.len() - l.trim_start().len()).min().unwrap_or(0);
-    lines.iter().map(|l| &l[pad.min(l.len())..]).collect::<Vec<_>>().join("\n")
+    lines.iter().map(|l| &l[l.floor_char_boundary(pad)..]).collect::<Vec<_>>().join("\n")
 }
 
 pub fn code_hash(code: &str) -> String {
@@ -510,6 +510,12 @@ pub fn suggest(doc: &str, text: &str, existing: &[DocPin], routes: &[Route], cod
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn indentation_in_any_script_is_cut_between_characters() {
+        assert_eq!(normalized("  let a = 1;\n\u{3000}let b = 2;"), "let a = 1;\n\u{3000}let b = 2;");
+        assert_eq!(normalized("\u{a0}\u{a0}값 = 😀\n \u{3000}e\u{301}"), "값 = 😀\ne\u{301}");
+    }
 
     struct Mem(Vec<(String, String)>, Vec<String>);
 

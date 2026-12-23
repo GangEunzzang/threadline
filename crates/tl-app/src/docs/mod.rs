@@ -855,7 +855,7 @@ impl App {
             return Err(AppError::Rejected(t!("An update of {path} is already being drafted.", "{path} 문서 수정을 이미 만들고 있어요.")));
         }
         let changed = doc.stale.as_ref().map(|s| s.files.clone()).unwrap_or_default();
-        let commits: Vec<String> = built.history.iter().filter(|c| c.files.iter().any(|f| changed.contains(f))).take(12).map(|c| format!("{} {}", &c.sha[..c.sha.len().min(8)], c.subject)).collect();
+        let commits: Vec<String> = built.history.iter().filter(|c| c.files.iter().any(|f| changed.contains(f))).take(12).map(|c| format!("{} {}", &c.sha[..c.sha.floor_char_boundary(8)], c.subject)).collect();
         let text = prompt::update(doc, &changed, &commits);
         let id = self.docs_round(&t!("Update {title}", "{title} 문서 고치기", title = doc.title), &format!("Bring {path} up to date with the code it describes."), path)?;
         self.run_docs_agent(&id, self.repo().to_string_lossy().into_owned(), text, false)?;
