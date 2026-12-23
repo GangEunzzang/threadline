@@ -88,3 +88,8 @@ export const entryKeys = (e: DoneEntry) => [doneKey(e.repo.path, e.item), ...e.s
 
 /** New when any of its runs is. */
 export const isUnreadEntry = (s: Pick<Saved, "since" | "marks">, e: DoneEntry) => [e, ...e.same].some((d) => isUnreadDone(s, doneKey(d.repo.path, d.item), d.item.at_ms));
+
+/** Finished work in its two units: `runs` is what Done lists, `features` is what Review pages through. Both screens say both. */
+export function doneUnits(entries: DoneEntry[]): { runs: number; features: number } {
+  return { runs: entries.length, features: new Set(entries.filter((e) => e.item.feature).map((e) => `${e.repo.path}|${e.item.feature}`)).size };
+}

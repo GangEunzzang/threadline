@@ -1,6 +1,6 @@
 import type { FeatureView, RepoInfo, StageView, WorkThread } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { branchOf, crewOf, filterCounts, FILTERS, inProgress, isUnreadDone, matches, rowsOf, sortRows, whoOf } from "./model";
+import { branchOf, collapseDone, crewOf, doneUnits, filterCounts, FILTERS, inProgress, isUnreadDone, matches, rowsOf, sortRows, whoOf } from "./model";
 
 const repo: RepoInfo = { path: "/r/shop", name: "shop", branch: "main" };
 
@@ -87,5 +87,14 @@ describe("done inbox", () => {
     expect(isUnreadDone(s, "x", 50)).toBe(false);
     expect(isUnreadDone(s, "a", 150)).toBe(false);
     expect(isUnreadDone(s, "b", 50)).toBe(true);
+  });
+});
+
+describe("finished work", () => {
+  it("folds a repeated outcome into one row and counts runs and features apart", () => {
+    const item = (key: string, feature: string | null, kind: string, ok: boolean, at_ms: number) => ({ repo, item: { key, feature, kind, ok, at_ms, title: feature ?? "Map", url: null, detail: "" } }) as unknown as Parameters<typeof collapseDone>[0][number];
+    const entries = collapseDone([item("a", "FEAT-1", "checks", false, 5), item("b", "FEAT-1", "checks", false, 4), item("c", "FEAT-1", "build", true, 3), item("d", "FEAT-2", "build", true, 2), item("e", null, "map_run", true, 1)]);
+    expect(entries.map((e) => [e.item.key, e.same.length])).toEqual([["a", 1], ["c", 0], ["d", 0], ["e", 0]]);
+    expect(doneUnits(entries)).toEqual({ runs: 4, features: 2 });
   });
 });

@@ -423,6 +423,16 @@ export default {
       if ((await gone().count()) !== 1) throw new Error(`the card shows ${await gone().count()} times`);
       if (await main(t).getByText(/Couldn’t load|isn’t inside a git repository/).count()) throw new Error("a raw error still shows");
     });
+    await t.step("The Brief names it in one line and leaves the card to All work", async () => {
+      await t.tap(t.page.locator("aside").getByRole("button", { name: "Brief", exact: true }));
+      const line = main(t).getByText(/^The folder for .+ can’t be read, so its work isn’t counted here\.$/);
+      await t.see(line);
+      const said = await line.innerText();
+      if (!said.includes(name) || !said.includes("ghost") || (await line.count()) !== 1) throw new Error(`one line should name both folders: ${said}`);
+      if (await gone().count()) throw new Error("the missing-folder card shows on the Brief too");
+      await t.tap(main(t).getByRole("button", { name: "Show in All work" }));
+      await t.see(gone());
+    });
     await t.step("Its pages leave the sidebar: one card, nothing else to open", async () => {
       const side = t.page.locator("aside");
       await t.tap(side.getByRole("button", { name: new RegExp(`^${name}`) }));

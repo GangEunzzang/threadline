@@ -45,7 +45,11 @@ export const REVIEW_PACKS = {
     await t.step("All work's Done inbox opens the review, newest first", async () => {
       await t.page.reload();
       await t.tap(main(t).getByRole("button", { name: /^Done inbox/ }));
-      await t.tap(main(t).getByRole("button", { name: "Review one by one" }));
+      const runs = Number((await main(t).getByRole("heading", { name: /finished since you last looked/ }).innerText()).match(/\d+/)?.[0]);
+      const features = Number((await main(t).getByRole("button", { name: /^Review one by one · \d+ features/ }).innerText()).match(/(\d+) features/)?.[1]);
+      await t.tap(main(t).getByRole("button", { name: /^Review one by one/ }));
+      await t.see(main(t).getByText(`${runs} finished in ${features} features`));
+      await t.see(main(t).getByRole("tab", { name: new RegExp(`To review\\s*${features}`) }));
       await t.see(pack(t, bar.id), 15_000);
     });
     await t.step("The pack shows what was asked, the diff by area, the screen it changed, a replay, checks and the PR", async () => {

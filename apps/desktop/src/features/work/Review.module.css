@@ -16,6 +16,7 @@
 .packWhen { flex: none; width: 56px; text-align: right; font-size: var(--tl-size-micro); color: var(--tl-muted); font-variant-numeric: tabular-nums; }
 .mono { font-family: var(--tl-mono); }
 .keys { flex: none; padding: var(--tl-space-4) var(--tl-space-6); border-top: 1px solid var(--tl-line); font-size: var(--tl-size-micro); color: var(--tl-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.railUnits { margin: 0; padding: 0 var(--tl-space-6) var(--tl-space-4); font-size: var(--tl-size-micro); color: var(--tl-muted); font-variant-numeric: tabular-nums; }
 .railNone { margin: 0; padding: var(--tl-space-3) var(--tl-space-6) var(--tl-space-5); font-size: var(--tl-size-meta); color: var(--tl-muted); line-height: 1.5; }
 .textLink { border: 0; background: none; padding: 0; margin-left: var(--tl-space-3); font: inherit; color: var(--tl-accent); font-weight: var(--tl-weight-medium); cursor: pointer; }
 .textLink:hover { text-decoration: underline; }

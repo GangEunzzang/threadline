@@ -12,7 +12,6 @@ import { agentName } from "../../shared/agentName";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
-import { RepoUnavailable } from "../../shared/RepoUnavailable";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
 import { relativeTime, ago } from "../../shared/time";
@@ -25,7 +24,7 @@ import { briefOf, useBriefSeen, type Change } from "./brief";
 import styles from "./Brief.module.css";
 
 const text: Dict<
-  | "title" | "needOne" | "needMany" | "nothing" | "sub" | "subFirst" | "blockedSub" | "newFeature" | "dailyOn" | "dailyOff" | "changeOne" | "changeMany" | "repoOne" | "repoMany" | "markSeen" | "writeReport" | "needs" | "blocked" | "changed" | "noneNeeds" | "noneBlocked" | "noneChanged"
+  | "goneLine" | "seeInWork" | "title" | "needOne" | "needMany" | "nothing" | "sub" | "subFirst" | "blockedSub" | "newFeature" | "dailyOn" | "dailyOff" | "changeOne" | "changeMany" | "repoOne" | "repoMany" | "markSeen" | "writeReport" | "needs" | "blocked" | "changed" | "noneNeeds" | "noneBlocked" | "noneChanged"
   | "build_ok" | "build_bad" | "design_ok" | "design_bad" | "checks_ok" | "checks_bad" | "pr_opened" | "merged" | "pr_checks_ok" | "pr_checks_bad" | "map_run_ok" | "map_run_bad"
   | "moved" | "mapUpdated" | "screensOne" | "screensMany" | "open" | "openPr" | "openMap" | "map" | "daily" | "dailyMeta" | "dailyAt" | "sendNow" | "sent"
   | "loadFailed" | "retry" | "slow" | "keys" | "caughtUp" | "caughtUpBody" | "allWork" | "more" | "less"
@@ -85,6 +84,8 @@ const text: Dict<
     dailyAt: "Time of the daily brief",
     sendNow: "Send now",
     sent: "Sent the brief to {places}.",
+    goneLine: "The folder for {repo} can’t be read, so its work isn’t counted here.",
+    seeInWork: "Show in All work",
     loadFailed: "Couldn’t load {repo}: {error}",
     retry: "Try again",
     slow: "Waiting for the background service to read every repository…",
@@ -149,6 +150,8 @@ const text: Dict<
     dailyAt: "매일 브리핑 시간",
     sendNow: "지금 보내기",
     sent: "{places}에 브리핑을 보냈어요.",
+    goneLine: "{repo} 폴더를 읽을 수 없어서 그 저장소의 작업은 여기에 세지 않았어요.",
+    seeInWork: "전체 작업에서 보기",
     loadFailed: "{repo}를 불러오지 못했어요: {error}",
     retry: "다시 시도",
     slow: "백그라운드 서비스가 저장소를 읽는 중…",
@@ -409,6 +412,7 @@ export function BriefScreen() {
   const pending = features.some((l) => l.pending && !l.error) || finished.some((l) => l.pending && !l.error);
   const slow = useSlow(pending);
   const problems = features.filter((l) => l.gone || l.error);
+  const gone = [...new Set(problems.filter((l) => l.gone).map((l) => l.repo.name))];
   const repos = features.length;
   const caughtUp = !pending && needs.length === 0 && changes.length === 0 && problems.length === 0 && outside.length === 0;
   const shown = all ? changes : changes.slice(0, SHOWN);
@@ -445,15 +449,18 @@ export function BriefScreen() {
             aside={!caughtUp && <KeysHint />}
           />
           {slow && <p className={styles.slow}>{t("slow")}</p>}
-          {problems.map((l) =>
-            l.gone ? (
-              <RepoUnavailable key={l.repo.path} repo={l.repo} state={l.gone} size="inline" />
-            ) : (
+          {gone.length > 0 && (
+            <Notice tone="info" action={<Button kind="ghost" onClick={() => go({ name: "work" })}>{t("seeInWork")}</Button>}>
+              {t("goneLine", { repo: gone.join(", ") })}
+            </Notice>
+          )}
+          {problems
+            .filter((l) => !l.gone)
+            .map((l) => (
               <Notice key={l.repo.path} action={<Button onClick={l.refetch}>{t("retry")}</Button>}>
                 {t("loadFailed", { repo: l.repo.name, error: l.error?.message ?? "" })}
               </Notice>
-            ),
-          )}
+            ))}
           {pending && needs.length === 0 && changes.length === 0 ? (
             <Skeleton />
           ) : caughtUp ? (
