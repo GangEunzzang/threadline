@@ -3321,12 +3321,13 @@
             {
               "name": "Sub-pages in every column and why one isn’t read",
               "steps": [
-                "Pick a wiki with three sub-pages in one column, two in the other, the first with two pages of its own, and two more at the top",
+                "Pick a wiki with three sub-pages in one column and, after two linked database views, two in the other; the first sub-page has two pages of its own, and two more sit at the top",
                 "Settings → Choose pages → untick Accounts; Notion stops sharing Reports; Read 9 pages",
                 "Settings: the list of pages found and not read; threadline notion status; the wiki's links",
+                "Docs → ⋯ → Sync now while Notion rate-limits; leave Docs and come back",
                 "Look again in Korean"
               ],
-              "pass_when": "All ten pages are read, the second column's before the first sub-page's own pages; the page left out and the page no longer shared are named with their reason in Settings, on the wiki's links, in threadline notion status and in the daemon's log, and the other eight pages stay",
+              "pass_when": "All ten pages are read though two linked database views sit before the second column's pages, and the views are named as something Notion won't hand over; the page left out and the page no longer shared are named with their reason in Settings, on the wiki's links, in threadline notion status and in the daemon's log, and the other eight pages stay; a sync Notion stops shows its card in Docs with what it was reading, and coming back to Docs tries again by itself",
               "watch_out": "Pages are read level by level; a sync reads 300 pages at most and says which it left.",
               "command": "node apps/desktop/e2e/run.mjs notion"
             }

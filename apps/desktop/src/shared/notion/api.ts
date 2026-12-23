@@ -39,15 +39,17 @@ export function useNotion(repo: string, enabled = true) {
 /** How old the last read may be before opening Docs reads Notion again. */
 const SYNC_AFTER_MS = 30 * 60_000;
 
-/** Reads Notion again when Docs opens and the last read is old, once per visit. Nothing is asked while a problem waits for the person, and nothing is read that wasn't picked. */
+/** Reads Notion again when Docs opens and the last read is old or stopped short, once per visit. Nothing is read that wasn't picked. */
 export function useNotionAutoSync(repo: string, view: NotionView | undefined) {
   const client = useQueryClient();
   const asked = useRef<string | null>(null);
   useEffect(() => {
     if (!view || asked.current === repo) return;
     const uses = view.sources.length > 0 || view.published.length > 0;
-    const due = view.synced_ms == null || Date.now() - view.synced_ms > SYNC_AFTER_MS;
-    if (view.connection.state !== "connected" || !uses || !due || view.syncing || view.publishing || view.issue) return;
+    // A sync that stopped is tried again on the next visit; only a problem the person has to fix first (connecting again) is waited on.
+    const waits = view.issue?.kind === "revoked" || view.issue?.kind === "not_connected";
+    const due = view.synced_ms == null || Date.now() - view.synced_ms > SYNC_AFTER_MS || !!view.issue;
+    if (view.connection.state !== "connected" || !uses || !due || view.syncing || view.publishing || waits) return;
     asked.current = repo;
     void call("notion.sync", { repo }).then((v) => client.setQueryData(notionKeys.view(repo), v), () => undefined);
   }, [repo, view, client]);

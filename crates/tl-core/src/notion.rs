@@ -130,6 +130,8 @@ pub enum NotionSkip {
     /// The sync had read as many pages as it reads at most.
     Limit,
     Trashed,
+    /// Notion won't hand it to an integration: a linked view of a database, or a page it answers an error for.
+    Unreadable,
 }
 
 /// A page or database found below a picked page and not read, with the reason.
@@ -155,6 +157,7 @@ impl NotionSkipped {
             NotionSkip::TooDeep => format!("more than {DEPTH} levels below a picked page; pick it on its own"),
             NotionSkip::Limit => format!("a sync reads {MAX_PAGES} pages at most"),
             NotionSkip::Trashed => "in Notion's trash".to_string(),
+            NotionSkip::Unreadable => format!("Notion won't hand it to an integration{}", self.detail.as_deref().map(|d| format!(": {d}")).unwrap_or_default()),
         };
         format!("{} (under {}) · {why}", self.title.as_deref().unwrap_or(&self.id), self.from)
     }
@@ -656,6 +659,9 @@ pub struct NotionState {
     /// What the last sync found below a picked page and didn't read.
     #[serde(default)]
     pub skipped: Vec<NotionSkipped>,
+    /// What a sync was reading when it stopped, for the message that says so.
+    #[serde(skip)]
+    pub at: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

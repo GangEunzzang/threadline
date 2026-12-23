@@ -366,6 +366,9 @@ export default {
     const wiki = notion.page("Product wiki", [b.p("Start here."), b.columns([b.h(3, "Areas")], [b.h(3, "More")])]);
     const [left, right] = notion.children(notion.children(wiki).find((k) => k.type === "column_list").id).map((c) => c.id);
     const first = ["Billing", "Search", "Exports"].map((title) => notion.page(title, [b.p(`About ${title.toLowerCase()}.`)], { inside: left }));
+    // Linked views of databases sit before the second column's pages: Notion gives an integration nothing for one and an error for the other.
+    notion.linked("Open tasks", right);
+    notion.linked("Roadmap view", right, { refuse: true });
     const second = ["Accounts", "Reports"].map((title) => notion.page(title, [b.p(`About ${title.toLowerCase()}.`)], { inside: right }));
     for (const title of ["Invoices", "Refunds"]) notion.page(title, [b.p("Text.")], { page: first[0] });
     for (const title of ["Glossary", "Changelog"]) notion.page(title, [b.p("Text.")], { page: wiki });
@@ -375,12 +378,12 @@ export default {
       const v = await view(t);
       return !v.syncing && v.docs.length === n && v;
     }, { what: `${n} pages to be read` });
-    await t.step("A wiki with three sub-pages in one column and two in the other, the first with pages of its own: all ten pages are read", async () => {
+    await t.step("A wiki with three sub-pages in one column and, after two linked database views, two in the other: all ten pages are read and the views are named", async () => {
       await t.open(t.fixture("pocket"));
       await connect(t);
       await t.rpc("notion.sources", { repo: t.repo, sources: [{ id: wiki, kind: "page", title: "Product wiki", url: "" }] });
       const v = await read(10);
-      if (v.skipped.length) throw new Error(JSON.stringify(v.skipped));
+      if (v.issue || v.skipped.map((x) => `${x.title}:${x.reason}`).join() !== "Open tasks:unreadable,Roadmap view:unreadable") throw new Error(JSON.stringify([v.issue, v.skipped]));
       await t.nav("Docs");
       await t.see(tree.getByText("10 pages"));
       for (const title of ["Billing", "Search", "Exports", "Accounts", "Reports", "Glossary", "Changelog"]) await t.see(tree.getByRole("button", { name: title, exact: true }));
@@ -395,14 +398,16 @@ export default {
       notion.hide(second[1]);
       await t.tap(chooser(t).getByRole("button", { name: "Read 9 pages" }));
       const v = await read(8);
-      if (v.skipped.map((x) => `${x.title}:${x.reason}`).sort().join() !== "Accounts:left_out,Reports:not_shared") throw new Error(JSON.stringify(v.skipped));
-      const list = t.page.getByRole("group", { name: "2 pages found under these and not read" });
+      if (v.skipped.map((x) => `${x.title}:${x.reason}`).sort().join() !== "Accounts:left_out,Open tasks:unreadable,Reports:not_shared,Roadmap view:unreadable") throw new Error(JSON.stringify(v.skipped));
+      const list = t.page.getByRole("group", { name: "4 pages found under these and not read" });
       await list.scrollIntoViewIfNeeded();
       await t.see(list.locator('[data-skipped="left_out"]').getByText("In Product wiki · Left out when you chose what to read. Tick it under Choose pages to read it."));
       await t.see(list.locator('[data-skipped="not_shared"]').getByText(/^In Product wiki · Notion says it isn’t shared with Threadline docs\./));
+      await t.see(list.locator('[data-skipped="unreadable"]').filter({ hasText: "Open tasks" }).getByText(/Notion won’t hand it to an integration; a linked view of a database is like that\./));
       await shots(t, "skipped");
       const status = (await tl(t, "", ["notion", "status"])).out;
-      if (!status.includes("Found but not read: 2") || !status.includes("Accounts (under Product wiki) · left out when choosing what to read") || !/Reports \(under Product wiki\) · Notion says it isn't shared with the integration/.test(status)) throw new Error(status);
+      if (!status.includes("Open tasks (under Product wiki) · Notion won't hand it to an integration: It has no data source an integration can read") || !/Roadmap view \(under Product wiki\) · Notion won't hand it to an integration: .*Linked databases are not supported/.test(status)) throw new Error(status);
+      if (!status.includes("Found but not read: 4") || !status.includes("Accounts (under Product wiki) · left out when choosing what to read") || !/Reports \(under Product wiki\) · Notion says it isn't shared with the integration/.test(status)) throw new Error(status);
       const logged = readdirSync(t.work).filter((f) => f.endsWith("-daemon.log")).some((f) => readFileSync(join(t.work, f), "utf8").includes("not read: Reports (under Product wiki)"));
       if (!logged) throw new Error("the log doesn't say which page wasn't read");
       await t.nav("Docs");
@@ -412,10 +417,34 @@ export default {
       const left = await main.getByRole("button", { name: /^Accounts/ }).getAttribute("title");
       if (!left?.startsWith("Left out when you chose what to read.")) throw new Error(`the link says: ${left}`);
     });
+    await t.step("A sync Notion stops says so in Docs and names what it was reading; coming back to Docs tries again by itself", async () => {
+      notion.limit(1000, 30);
+      await t.more("Sync now");
+      await t.until(async () => {
+        const v = await view(t);
+        return !v.syncing && v.issue?.kind === "rate_limited";
+      }, { what: "the sync to be turned away" });
+      const slow = t.page.getByRole("alert", { name: "Notion asked to slow down" });
+      await t.see(slow.getByText("Try again in 30 seconds. What was read so far is kept."));
+      await t.see(tree.getByText("8 pages"));
+      const status = (await tl(t, "", ["notion", "status"])).out;
+      if (!status.includes("Needs you: Notion asked to slow down. Try again in 30 seconds. (reading Product wiki)")) throw new Error(status);
+      const logged = readdirSync(t.work).filter((f) => f.endsWith("-daemon.log")).some((f) => readFileSync(join(t.work, f), "utf8").includes("stopped at Product wiki: Notion asked to slow down"));
+      if (!logged) throw new Error("the log doesn't say where the sync stopped");
+      await shots(t, "sync-stopped");
+      notion.limit(0);
+      await t.nav("Rules");
+      await t.nav("Docs");
+      await t.until(async () => {
+        const v = await view(t);
+        return !v.syncing && !v.issue;
+      }, { what: "the sync to be tried again by itself" });
+      await t.until(async () => (await t.page.getByRole("alert", { name: "Notion asked to slow down" }).count()) === 0, { what: "the card to go once the sync went through" });
+    });
     await t.step("In Korean the reasons read in Korean", async () => {
       await t.lang("ko");
       await t.nav("설정");
-      const list = t.page.getByRole("group", { name: "이 문서들 아래에서 찾았지만 읽지 않은 문서 2개" });
+      const list = t.page.getByRole("group", { name: "이 문서들 아래에서 찾았지만 읽지 않은 문서 4개" });
       await list.scrollIntoViewIfNeeded();
       await t.see(list.getByText(/읽을 문서를 고를 때 뺀 문서예요\./));
       await t.see(list.getByText(/Notion이 Threadline docs와\(과\) 공유되지 않았다고 해요\./));

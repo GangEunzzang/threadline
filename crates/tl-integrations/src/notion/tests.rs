@@ -504,6 +504,46 @@ fn every_sub_page_in_every_column_is_read_also_when_the_first_has_pages_of_its_o
 }
 
 #[test]
+fn a_database_notion_wont_give_is_named_and_the_pages_after_it_are_still_read() {
+    let (fake, client) = setup();
+    let top = json!({ "type": "workspace", "workspace": true });
+    let (wiki, after, other) = {
+        let mut w = fake.0.lock().expect("w");
+        let wiki = w.add_page("Product wiki", top.clone(), "Start here.\n");
+        let empty = || json!({ "type": "column", "column": { "children": [{ "type": "paragraph", "paragraph": { "rich_text": [] } }] } });
+        let list = w.insert(&wiki, &json!({ "type": "column_list", "column_list": { "children": [empty(), empty()] } }), None, 0).expect("columns");
+        let columns = w.top_ids(&list);
+        w.add_page_in("Billing", &columns[0], "Text.\n");
+        w.insert(&columns[1], &json!({ "type": "child_database", "child_database": { "title": "Open tasks" } }), None, 0).expect("database");
+        w.insert(&columns[1], &json!({ "type": "child_database", "child_database": { "title": "Roadmap view" } }), None, 0).expect("database");
+        let linked = w.top_ids(&columns[1])[1..].to_vec();
+        w.linked.push(linked[0].clone());
+        w.refused.push(linked[1].clone());
+        let after = vec![w.add_page_in("Accounts", &columns[1], "Text.\n"), w.add_page_in("Reports", &columns[1], "Text.\n")];
+        let other = w.add_page("Handbook", top, "Text.\n");
+        (wiki, after, other)
+    };
+    let place = |id: &String, title: &str| NotionPlace { id: id.clone(), kind: NotionKind::Page, title: title.into(), url: String::new() };
+    let mut state = NotionState { sources: vec![place(&wiki, "Product wiki"), place(&other, "Handbook")], ..NotionState::default() };
+    let shelf = MemShelf::default();
+    sync::sync(&client, &mut state, &shelf, "abc1234", T0).expect("one database Notion won't give doesn't stop the sync");
+    assert!(after.iter().all(|id| state.docs.contains_key(id)) && state.docs.len() == 5, "{:?}", state.docs.values().map(|d| d.title.as_str()).collect::<Vec<_>>());
+    assert_eq!(state.issue, None);
+    let noted: Vec<(Option<&str>, &str, tl_core::notion::NotionSkip)> = state.skipped.iter().map(|s| (s.title.as_deref(), s.from.as_str(), s.reason)).collect();
+    assert_eq!(noted, vec![(Some("Open tasks"), "Product wiki", tl_core::notion::NotionSkip::Unreadable), (Some("Roadmap view"), "Product wiki", tl_core::notion::NotionSkip::Unreadable)]);
+    assert!(state.skipped[0].line().contains("no data source an integration can read") && state.skipped[1].line().contains("Linked databases are not supported"), "{:?}", state.skipped);
+
+    // What does stop a sync says where it was.
+    {
+        let mut w = fake.0.lock().expect("w");
+        (w.limit_next, w.retry_after) = (1000, 30);
+    }
+    let stopped = sync::sync_all(&client, &mut state, &shelf, "abc1234", LATER).expect_err("rate limited");
+    assert_eq!(stopped, Fail::RateLimited(30));
+    assert_eq!(state.at.as_deref(), Some("Product wiki"));
+}
+
+#[test]
 fn a_page_more_levels_down_than_a_sync_follows_is_named() {
     let (fake, client) = setup();
     let (root, deep) = {

@@ -267,7 +267,10 @@ impl NotionDesk {
         });
         let issue = match run {
             Ok(_) => state.issue.clone(),
-            Err(f) => Some(self.issue_of(&f)),
+            Err(f) => {
+                self.link.note(&f);
+                Some(f.issue(state.at.as_deref()))
+            }
         };
         // The log says what a sync did and what it left, so a page that didn't come in can be traced.
         let repo = app.repo().display().to_string();
@@ -276,7 +279,7 @@ impl NotionDesk {
             eprintln!("threadline-daemon: notion: {repo}: not read: {}", s.line());
         }
         if let Some(i) = &issue {
-            eprintln!("threadline-daemon: notion: {repo}: stopped: {}", i.message);
+            eprintln!("threadline-daemon: notion: {repo}: stopped{}: {}", i.about.as_deref().map(|a| format!(" at {a}")).unwrap_or_default(), i.message);
         }
         let mut saved = app.notion_state();
         saved.skipped = state.skipped;

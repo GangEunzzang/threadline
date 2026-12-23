@@ -59,9 +59,8 @@ export function NotionStart({ repo, view, onSettings }: { repo: string; view: No
   if (!view || view.connection.state === "off") return null;
   const c = view.connection;
   const issue = c.issue ?? view.issue;
-  // A first read that went wrong is said here, where the pages were expected; once some are read the strip's To review carries it.
+  // A read that went wrong is said here, where the pages are expected, with the way on.
   if (issue) {
-    if (view.docs.length > 0) return null;
     return (
       <div className={styles.start} data-notion-start="issue">
         <NotionIssueCard issue={issue} integration={c.integration} busy={view.syncing || actions.sync.isPending} onConnect={onSettings} onRetry={view.sources.length > 0 ? () => actions.sync.mutate() : undefined} />
