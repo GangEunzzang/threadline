@@ -10,7 +10,7 @@ import styles from "./Docs.module.css";
 const text: Dict<
   | "title" | "ok" | "you" | "bad" | "scoredMap" | "scoredDomains" | "scoredFolders" | "scoredNone" | "breakdown" | "outOf"
   | "coverage" | "freshness" | "links" | "duplicates" | "orphans"
-  | "unscored" | "unscoredStale" | "coverageDetail" | "coverageNone" | "freshnessDetail" | "linksDetail" | "linksNone" | "duplicatesDetail" | "orphansDetail"
+  | "unscored" | "unscoredStale" | "coverageDetail" | "coverageDomains" | "coverageFolders" | "coverageNone" | "freshnessDetail" | "linksDetail" | "linksNone" | "duplicatesDetail" | "orphansDetail"
   | "gaps" | "noGaps" | "noGapsBody" | "no_docs" | "no_overview" | "no_reference" | "no_how_to" | "stale" | "staleOne" | "broken" | "brokenOne" | "duplicatesGap"
   | "draft" | "update" | "fixLinks" | "drafting" | "stop" | "tidy" | "brokenTitle" | "orphansTitle" | "anchor" | "areaScore" | "more" | "points" | "line" | "copyCommand" | "copied"
   | "rule_stale_pin" | "rule_missing_pin" | "rule_broken_link" | "rule_broken_anchor" | "rule_missing_file" | "rule_missing_symbol" | "rule_term" | "rule_banned" | "rule_heading_case"
@@ -33,6 +33,8 @@ const text: Dict<
     duplicates: "Copies",
     orphans: "Orphans",
     coverageDetail: "{n} of {total} areas have an overview, a reference and a how-to",
+    coverageDomains: "{n} of {total} domains have an overview, a reference and a how-to",
+    coverageFolders: "{n} of {total} code folders have an overview, a reference and a how-to",
     coverageNone: "An overview, a reference and a how-to",
     unscored: "{scored} of {total} docs are scored. Agent rules, changelogs and repo files ({n}) are left out.",
     unscoredStale: "{scored} of {total} docs are scored. Agent rules, changelogs and repo files ({n}, {stale} of them possibly out of date) are left out.",
@@ -110,6 +112,8 @@ const text: Dict<
     duplicates: "중복",
     orphans: "외딴 문서",
     coverageDetail: "영역 {total}개 중 {n}개에 설명·레퍼런스·방법 안내가 있어요",
+    coverageDomains: "도메인 {total}개 중 {n}개에 설명·레퍼런스·방법 안내가 있어요",
+    coverageFolders: "코드 폴더 {total}개 중 {n}개에 설명·레퍼런스·방법 안내가 있어요",
     coverageNone: "설명, 레퍼런스, 방법 안내",
     unscored: "문서 {total}개 중 {scored}개에 점수를 매겨요. 에이전트 규칙, 변경 기록, 저장소 파일 {n}개는 빼요.",
     unscoredStale: "문서 {total}개 중 {scored}개에 점수를 매겨요. 에이전트 규칙, 변경 기록, 저장소 파일 {n}개(그중 {stale}개는 오래됐을 수 있음)는 빼요.",
@@ -219,7 +223,7 @@ export function DocsHealth({ check, checking, score, docs, drafts, busy, onOpen,
   const detail = (part: ScorePart, bad: number, of: number) => {
     switch (part) {
       case "coverage":
-        return score.areas.length ? t("coverageDetail", { n: covered, total: score.areas.length }) : t("coverageNone");
+        return score.areas.length ? t(score.source === "domains" ? "coverageDomains" : score.source === "folders" ? "coverageFolders" : "coverageDetail", { n: covered, total: score.areas.length }) : t("coverageNone");
       case "freshness":
         return t("freshnessDetail", { bad, of });
       case "links":
