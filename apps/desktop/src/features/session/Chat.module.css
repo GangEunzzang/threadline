@@ -124,3 +124,4 @@ details[open] > summary .foldChev { transform: rotate(90deg); }
 .agent .turnActions { opacity: 0; transition: opacity var(--tl-dur-fast) var(--tl-ease); }
 .agent:hover .turnActions, .agent:focus-within .turnActions, .agent:last-of-type .turnActions { opacity: 1; }
 .turnFoot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--tl-space-2) var(--tl-space-5); min-height: 24px; }
+.said { display: contents; }

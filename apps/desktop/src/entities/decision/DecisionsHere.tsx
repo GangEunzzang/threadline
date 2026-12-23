@@ -31,7 +31,7 @@ export function DecisionsHere({ repo, link, className }: { repo: string; link: s
       <h3 className={styles.hereTitle}>{t("here")}</h3>
       <ul className={styles.hereList}>
         {mine.map((p) => (
-          <li key={p.id} className={styles.hereItem}>
+          <li key={p.id} className={styles.hereItem} data-quoted>
             <Truncate className={styles.hereText} title={p.quote || p.title}>
               {p.title}
             </Truncate>

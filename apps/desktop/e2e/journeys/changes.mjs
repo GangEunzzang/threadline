@@ -406,6 +406,7 @@ export default {
     });
     await t.step("Each item keeps its sub-bullets and its own evidence", async () => {
       const second = panel().getByRole("listitem").nth(1);
+      if (!(await second.getByText("status and date range reach the query").evaluate((el) => !!el.closest("[data-quoted]")))) throw new Error("the agent's evidence isn't marked as quoted");
       const said = await second.innerText();
       for (const part of ["The export respects the active filters", "Status filter", "Date range", "status and date range reach the query"]) {
         if (!said.includes(part)) throw new Error(`the second item reads "${said}"`);

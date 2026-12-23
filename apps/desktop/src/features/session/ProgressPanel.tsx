@@ -168,7 +168,7 @@ export function ProgressPanel({ repo, feature, onReview }: { repo: string; featu
           {asked && (
             <p className={styles.asked}>
               <span className={styles.askedLabel}>{t("askedLabel")}</span>
-              <span className={styles.askedText} title={typeof asked === "string" ? asked.replace(/`/g, "") : undefined}>
+              <span className={styles.askedText} data-quoted title={typeof asked === "string" ? asked.replace(/`/g, "") : undefined}>
                 {typeof asked === "string"
                   ? parseInline(asked).map((p, i) => (p.kind === "code" ? <code key={i}>{p.text}</code> : <span key={i}>{p.text}</span>))
                   : parseInline(t(asked.key, { command: asked.command ? `\`${asked.command}\`` : "" })).map((p, i) => (p.kind === "code" ? <code key={i}>{p.text}</code> : <span key={i}>{p.text}</span>))}
@@ -181,7 +181,7 @@ export function ProgressPanel({ repo, feature, onReview }: { repo: string; featu
                 {t("plan")}
                 <span className={styles.meta}>{t("planDone", { done: planDone, total: run.plan.length })}</span>
               </h3>
-              <ol className={styles.planList}>
+              <ol className={styles.planList} data-quoted>
                 {run.plan.map((p) => (
                   <li key={p.text} className={styles[`plan_${p.state}`]}>
                     <span className={styles.planMark}>{p.state === "done" ? <Icon name="check" size={10} /> : null}</span>
@@ -198,7 +198,7 @@ export function ProgressPanel({ repo, feature, onReview }: { repo: string; featu
                 <span className={styles.meta}>{t.plural(steps.length, "stepOne", "steps")}</span>
               </h3>
               {allSteps && steps.length > SHOWN && <p className={styles.small}>{t("earlier", { n: steps.length - SHOWN })}</p>}
-              <ol className={styles.steps}>
+              <ol className={styles.steps} data-quoted>
                 {steps.slice(-stepCap).map((s, i) => (
                   <Step key={`${s.at}-${i}`} s={s} roots={roots} />
                 ))}
