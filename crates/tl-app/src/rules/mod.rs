@@ -21,6 +21,8 @@ pub(crate) struct RulesState {
     /// When it was read, a stamp of the files read, and those files.
     cache: Option<(Instant, u64, Vec<String>, Arc<Built>)>,
     summarising: Vec<String>,
+    /// Bumped whenever what was read stops being true, so a read that started before can't be kept as the answer.
+    epoch: u64,
 }
 
 struct Disk<'a>(&'a dyn DocFiles);
@@ -88,6 +90,7 @@ impl App {
     pub(crate) fn forget_rules(&self) {
         if let Ok(mut s) = self.inner.rules.lock() {
             s.cache = None;
+            s.epoch += 1;
         }
     }
 
@@ -101,6 +104,7 @@ impl App {
         {
             return built;
         }
+        let epoch = self.inner.rules.lock().map(|s| s.epoch).unwrap_or(0);
         let candidates = ports.docs.rule_candidates(root);
         let files = ports.files.index(root).map(|f| f.as_ref().clone()).unwrap_or_default();
         let map = ports.maps.read(root).ok().flatten().unwrap_or_default();
@@ -119,7 +123,9 @@ impl App {
         }
         let built = Arc::new(built);
         let paths: Vec<String> = built.files.iter().map(|f| roots.abs(&f.path)).collect();
-        if let Ok(mut s) = self.inner.rules.lock() {
+        if let Ok(mut s) = self.inner.rules.lock()
+            && s.epoch == epoch
+        {
             s.cache = Some((Instant::now(), ports.docs.stamp(root, &paths), paths, built.clone()));
         }
         built

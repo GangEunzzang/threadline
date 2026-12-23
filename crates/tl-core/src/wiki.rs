@@ -489,7 +489,7 @@ fn areas_chart(areas: &[WikiArea], links: &BTreeMap<(usize, usize), Link>, show:
     let grouped = groups.len() > 1 && focus.is_none();
     for (n, (group, members)) in groups.iter().enumerate() {
         if grouped && !group.is_empty() {
-            out.push_str(&format!("  subgraph g{n} [\"{}\"]\n", label(group)));
+            out.push_str(&format!("  subgraph g{n} [\"{}\"]\n", label(&group_label(group))));
         }
         for i in members {
             out.push_str(&format!("  {}a{i}[\"{}\"]\n", if grouped && !group.is_empty() { "  " } else { "" }, label(&areas[*i].name)));
@@ -659,6 +659,64 @@ fn file_link(path: &str, line: u32) -> String {
     if line > 0 { format!("[`{path}:{line}`]({}#L{line})", rel(path)) } else { format!("[`{path}`]({})", rel(path)) }
 }
 
+/// Whether docs read as Korean: at least half of them are mostly Hangul. Each doc counts once, so one very long doc doesn't decide.
+/// None when no doc has enough text to tell.
+pub fn reads_korean<'a>(texts: impl Iterator<Item = &'a str>) -> Option<bool> {
+    let (mut korean, mut docs) = (0usize, 0usize);
+    for text in texts {
+        let (mut hangul, mut letters) = (0usize, 0usize);
+        let mut fenced = false;
+        for line in text.lines() {
+            if line.trim_start().starts_with("```") {
+                fenced = !fenced;
+                continue;
+            }
+            if fenced {
+                continue;
+            }
+            for c in line.chars() {
+                if ('가'..='힣').contains(&c) {
+                    hangul += 1;
+                    letters += 1;
+                } else if c.is_alphabetic() {
+                    letters += 1;
+                }
+            }
+        }
+        if letters >= 40 {
+            docs += 1;
+            korean += usize::from(hangul * 5 >= letters);
+        }
+    }
+    (docs > 0).then_some(korean * 2 >= docs)
+}
+
+/// A group Threadline names itself, in the language of the page. A name taken from the code or typed by a person stays as written.
+pub fn group_label(name: &str) -> String {
+    if !crate::i18n::korean() {
+        return name.to_string();
+    }
+    match name {
+        "Accounts and access" => "계정과 권한",
+        "Messaging" => "메시지와 알림",
+        "Billing and sales" => "결제와 판매",
+        "Scheduling" => "일정",
+        "Content" => "콘텐츠",
+        "Inventory and delivery" => "재고와 배송",
+        "Insights" => "통계와 기록",
+        "People" => "사람과 조직",
+        "Marketing" => "마케팅",
+        "Learning" => "학습",
+        "Support" => "상담과 지원",
+        "Data" => "데이터",
+        "Platform" => "플랫폼",
+        "Other" => "기타",
+        "Domains" => "도메인",
+        other => other,
+    }
+    .to_string()
+}
+
 /// A count as people write it: `12,218`.
 pub fn num(n: usize) -> String {
     let digits = n.to_string();
@@ -685,7 +743,7 @@ fn render_area(index: usize, input: &WikiInputs, links: &BTreeMap<(usize, usize)
 
     out.push_str(&t!("## At a glance\n\n| What | |\n|---|---|\n", "## 한눈에 보기\n\n| 항목 | |\n|---|---|\n"));
     if !area.group.is_empty() {
-        out.push_str(&format!("| {} | {} |\n", t!("Group", "묶음"), cell(&area.group)));
+        out.push_str(&format!("| {} | {} |\n", t!("Group", "묶음"), cell(&group_label(&area.group))));
     }
     out.push_str(&format!("| {} | {} |\n", t!("Code", "코드"), if area.dirs.is_empty() { "—".to_string() } else { area.dirs.iter().take(6).map(|d| code(d)).collect::<Vec<_>>().join(", ") }));
     out.push_str(&format!("| {} | {} |\n", t!("Source files", "소스 파일"), num(source)));
@@ -847,7 +905,7 @@ fn render_overview(input: &WikiInputs, links: &BTreeMap<(usize, usize), Link>) -
                     has.push(t!("{} {}", "{1} {0}개", num(n), if crate::i18n::korean() { ko } else if n == 1 { one } else { many }));
                 }
             }
-            let name = if a.group.is_empty() || !grouped { cell(&a.name) } else { format!("{} · {}", cell(&a.group), cell(&a.name)) };
+            let name = if a.group.is_empty() || !grouped { cell(&a.name) } else { format!("{} · {}", cell(&group_label(&a.group)), cell(&a.name)) };
             out.push_str(&format!("| [{name}]({}.md) | {} | {} |\n", a.slug, if has.is_empty() { t!("code", "코드") } else { has.join(", ") }, a.dirs.iter().take(2).map(|d| code(d)).collect::<Vec<_>>().join(", ")));
         }
     }
@@ -1140,5 +1198,18 @@ mod tests {
         let from_folders = areas(&FeatureMap::default(), None, &all, &[]);
         assert_eq!(from_folders.iter().map(|a| a.dirs[0].as_str()).collect::<Vec<_>>(), ["src/cart", "src/pay"]);
         assert_eq!((slug("Index"), slug("Billing & Plans"), slug("주문")), ("area-index".to_string(), "billing-plans".to_string(), "주문".to_string()));
+    }
+
+    #[test]
+    fn the_language_of_docs_is_read_from_their_prose() {
+        let korean = "# 운영 가이드\n\n".to_string() + &"처음 맡은 사람이 하루 안에 따라 할 수 있도록 `app/orders/router.py` 순서대로 정리한 안내입니다.\n".repeat(8);
+        let english = "# Guide\n\n".to_string() + &"Steps a new person can follow in a day, in order.\n".repeat(8);
+        assert_eq!(reads_korean([korean.as_str()].into_iter()), Some(true));
+        assert_eq!(reads_korean([english.as_str()].into_iter()), Some(false));
+        assert_eq!(reads_korean(["# Hi\n"].into_iter()), None);
+        let long = english.repeat(400);
+        assert_eq!(reads_korean([korean.as_str(), korean.as_str(), long.as_str()].into_iter()), Some(true), "one long doc doesn't outvote the rest");
+        assert_eq!(crate::i18n::in_language(true, || group_label("Accounts and access")), "계정과 권한");
+        assert_eq!(crate::i18n::in_language(true, || group_label("orders")), "orders");
     }
 }

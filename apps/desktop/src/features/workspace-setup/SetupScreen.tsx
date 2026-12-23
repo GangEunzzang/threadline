@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Segmented } from "../../shared/ui";
 import { call, type RepoConfig, type RepoInfo, type SetupReport } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useReducer, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -41,7 +42,7 @@ const text: Dict<
   | "folders" | "foldersBody" | "foldersSetup" | "foldersCopy" | "foldersHint" | "foldersShared" | "sharedHint"
   | "guides" | "guidesBody" | "guidesLabel" | "guidesFound"
   | "scope" | "scopeBody" | "scopeApp" | "scopeIgnore" | "scopeHint"
-  | "docs" | "docsBody" | "docsDraft" | "docsHint" | "tidy" | "tidyBody" | "tidyLabel" | "tidyHint" | "docsIgnore" | "docsIgnoreHint" | "commits" | "commitsBody" | "commitsHint" | "recipeLabel" | "branchTitle" | "branchTitleLabel"
+  | "docs" | "docsBody" | "docsDraft" | "docsHint" | "docsLang" | "docsLangHint" | "docsLangAuto" | "tidy" | "tidyBody" | "tidyLabel" | "tidyHint" | "docsIgnore" | "docsIgnoreHint" | "commits" | "commitsBody" | "commitsHint" | "recipeLabel" | "branchTitle" | "branchTitleLabel"
   | "design" | "found" | "tokensAfter" | "andComponents" | "componentsAfter" | "foundEndTokens" | "foundEndComponents" | "noTokens"
   | "signedIn" | "runIt" | "trySample" | "startOwn" | "savedBefore" | "savedAfter" | "savedOnMac" | "record"
   | "environments" | "secrets" | "computer" | "foundList"
@@ -109,6 +110,9 @@ const text: Dict<
     docs: "Docs",
     docsBody: "Docs keep themselves: after a feature ships, an agent drafts edits to the docs it touches; a repository with no docs gets starter docs; new docs no rule can place are sorted. Drafts wait as one docs feature you ship.",
     docsDraft: "Keep docs up to date by themselves",
+    docsLang: "Language of generated pages",
+    docsLangHint: "The wiki and reference pages Threadline writes into the repository use this language for everyone on the team.",
+    docsLangAuto: "Same as the docs",
     tidy: "Clean-ups",
     tidyBody: "Look for clean-ups of the map and docs by itself when they change: screens to nest or rename, areas to merge, docs to move or retire. What it finds waits for your review.",
     tidyLabel: "Look for clean-ups without asking",
@@ -226,6 +230,9 @@ const text: Dict<
     docs: "문서",
     docsBody: "문서가 스스로 관리돼요. 기능을 출시하면 에이전트가 관련 문서 수정안을 만들고, 문서가 없는 저장소엔 시작 문서를, 분류되지 않은 새 문서는 정리해요. 수정안은 출시할 문서 기능 하나로 모여요.",
     docsDraft: "문서 자동 관리",
+    docsLang: "자동 생성 문서의 언어",
+    docsLangHint: "Threadline이 저장소에 쓰는 위키와 레퍼런스 문서는 팀 누구에게나 이 언어로 만들어져요.",
+    docsLangAuto: "기존 문서와 같게",
     tidy: "정리",
     tidyBody: "지도나 문서가 바뀌면 정리할 곳을 스스로 찾아요. 안으로 넣거나 이름을 바꿀 화면, 합칠 영역, 옮기거나 내릴 문서예요. 찾은 것은 검토를 기다려요.",
     tidyLabel: "묻지 않고 정리할 곳 찾기",
@@ -663,6 +670,18 @@ function Form({ repo, report, noScreens, firstRun, closerRef, onSaveState, onDon
               aria-label={t("docsIgnore")}
             />
             <span className={styles.hint}><Coded>{t("docsIgnoreHint")}</Coded></span>
+            <Segmented
+              label={t("docsLang")}
+              mode="toggle"
+              value={config.docs_lang === "ko" ? "ko" : config.docs_lang === "en" ? "en" : "auto"}
+              onChange={(v) => set({ docs_lang: v === "auto" ? null : v })}
+              options={[
+                { value: "auto", label: t("docsLangAuto") },
+                { value: "en", label: "English" },
+                { value: "ko", label: "한국어" },
+              ]}
+            />
+            <span className={styles.hint}>{t("docsLang")} · {t("docsLangHint")}</span>
           </Row>
         )}
         {rows.docs && (

@@ -2,7 +2,8 @@ import type { AreaHealth, DocCheckReport, DocDraft, DocEntry, DocKind, DocsScore
 import { Button, Icon } from "@threadline/ui";
 import { CappedList, Truncate } from "../../shared/ui";
 import { useLayoutEffect, useRef, useState } from "react";
-import { useT, type Dict } from "../../shared/i18n";
+import { useLang, useT, type Dict } from "../../shared/i18n";
+import { areaLabel } from "../../shared/areaLabel";
 import { band, DRAFTABLE, draftArea, withGaps } from "./model";
 import styles from "./Docs.module.css";
 
@@ -205,6 +206,7 @@ type Props = {
 /** The docs' score with its parts, each area's gaps with a way to draft what's missing, and the links and docs that lead nowhere. */
 export function DocsHealth({ check, checking, score, docs, drafts, busy, onOpen, onDraft, onUpdate, onStop, onTidy }: Props) {
   const [copied, setCopied] = useState(false);
+  const lang = useLang((s) => s.lang);
   const t = useT(text);
   const tone = band(score.score);
   const title = (path: string) => docs.find((d) => d.path === path)?.title ?? path;
@@ -298,7 +300,7 @@ export function DocsHealth({ check, checking, score, docs, drafts, busy, onOpen,
                       {n === 0 ? (
                         <span className={styles.areaName}>
                           <span className={`${styles.bandDot} ${styles[`band_${band(a.score)}`]}`} aria-hidden />
-                          <Truncate>{a.name}</Truncate>
+                          <Truncate>{areaLabel(a.name, lang)}</Truncate>
                         </span>
                       ) : (
                         <span className={styles.areaName} aria-hidden />

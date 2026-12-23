@@ -49,7 +49,7 @@ const text: Dict<
   | "docs" | "search" | "searchLabel" | "clear" | "setup" | "reload" | "loadFailed" | "loadFailedTitle" | "pick" | "missing" | "accepted" | "open" | "dismissed" | "undo" | "otherChanges" | "change"
   | "notion" | "startTitle" | "startHelp" | "startDraft" | "startSetup" | "health" | "total" | "totalOne" | "dupesOne" | "stale" | "unsorted" | "dupes" | "uncovered" | "metaHidden" | "metaShown" | "showAll"
   | "pinsStale" | "pinsStaleOne" | "generatedTag" | "generatedTagHelp" | "score" | "scoreLabel" | "part_coverage" | "part_freshness" | "part_links" | "part_duplicates" | "part_orphans" | "byPurpose"
-  | "askCrumb" | "filtering" | "review" | "reviewLabel" | "reviewMenu" | "more" | "tidy" | "countsNotion" | "countsConfluence" | "metaShow"
+  | "askCrumb" | "filtering" | "readingCode" | "readingCodeHelp" | "review" | "reviewLabel" | "reviewMenu" | "more" | "tidy" | "countsNotion" | "countsConfluence" | "metaShow"
   | "exportSite" | "askDocs" | "wikiSaved" | "wikiTitle" | "wikiBody" | "wikiBodyTour" | "wikiDraft" | "wikiRedraft" | "wikiDrafting" | "byWiki" | "closePeek"
   | "confluenceLine" | "confluenceLineOne" | "confluenceSyncNow" | "confluenceReading" | "confluenceConnect" | "confluenceNeeds" | "confluenceOpen"
   | "newPage" | "moveToNotion" | "copyToRepo" | "notionLine" | "notionLineOne" | "notionSyncNow" | "notionReading" | "notionIdle" | "notionJump" | "notionConnect" | "notionNeeds" | "notionOpen"
@@ -141,6 +141,8 @@ const text: Dict<
     generatedTagHelp: "Written from the code and kept current; your text above or below the markers stays",
     score: "Health {n}",
     askCrumb: "Ask",
+    readingCode: "Reading the code…",
+    readingCodeHelp: "The reference pages and the wiki are being written from the code in the background. Everything else works meanwhile.",
     filtering: "Showing: {what}",
     scoreLabel: "Docs health {n} of 100. Show the breakdown and gaps",
     part_coverage: "Coverage",
@@ -266,6 +268,8 @@ const text: Dict<
     generatedTagHelp: "코드에서 만들고 계속 맞춰요. 표시 위아래에 쓴 내용은 남아요",
     score: "상태 {n}점",
     askCrumb: "묻기",
+    readingCode: "코드 읽는 중…",
+    readingCodeHelp: "코드에서 레퍼런스와 위키를 만들고 있어요. 그동안 다른 일은 그대로 할 수 있어요.",
     filtering: "{what}만 보는 중",
     scoreLabel: "문서 상태 100점 중 {n}. 세부 점수와 빈칸 보기",
     part_coverage: "범위",
@@ -1008,6 +1012,12 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
             >
               {t("countsNotion", { n: notion.data.docs.length })}
             </button>
+          )}
+          {docs.data?.reading_code && (
+            <span className={styles.stripBusy} role="status" title={t("readingCodeHelp")}>
+              <span className={styles.spin} aria-hidden />
+              {t("readingCode")}
+            </span>
           )}
           <span className={styles.stripSpacer} />
           <button className={styles.stripItem} aria-pressed={view === "ask"} onClick={() => go(view === "ask" ? { name: "docs", path: path ?? undefined } : { name: "docs", path: path ?? undefined, view: "ask" })}>

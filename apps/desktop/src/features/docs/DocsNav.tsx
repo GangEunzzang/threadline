@@ -1,7 +1,8 @@
 import type { DocDraft, DocEntry, DocHit, DocSource, DocsReady, FeatureId, NavItem, PendingDocChange, SiteNav, WikiPageView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
-import { useT, type Dict } from "../../shared/i18n";
+import { useLang, useT, type Dict } from "../../shared/i18n";
+import { areaLabel } from "../../shared/areaLabel";
 import { buildTree, changeKey, draftArea, isWikiPath, navPaths, wikiGroups, wikiName, type KindGroup, type PurposeGroup, type TreeNode } from "./model";
 import styles from "./Docs.module.css";
 
@@ -239,6 +240,7 @@ function FolderItems({ nodes, depth, selected, onOpen, open }: { nodes: TreeNode
 
 function WikiNav({ wiki, byPath, selected, onOpen, open }: { wiki: WikiPageView[]; byPath: Map<string, DocEntry>; selected: string | null; onOpen: (path: string) => void; open: ReturnType<typeof useCollapsed> }) {
   const t = useT(text);
+  const lang = useLang((s) => s.lang);
   if (wiki.length === 0) return <p className={styles.muted}>{t("wikiEmpty")}</p>;
   const row = (p: WikiPageView) => (
     <li key={p.path}>
@@ -261,7 +263,7 @@ function WikiNav({ wiki, byPath, selected, onOpen, open }: { wiki: WikiPageView[
         <ul className={styles.tree}>{start.map(row)}</ul>
       </section>
       {groups.map((g) => {
-        const label = g.name || t("wikiAreas");
+        const label = g.name ? areaLabel(g.name, lang) : t("wikiAreas");
         const key = `wiki:${g.name}`;
         const id = `docs-wiki-${g.name || "areas"}`;
         return (
@@ -336,6 +338,7 @@ type Props = {
 export function DocsNav({ mode, groups, purposes, purposeLabel, purposeHelp, site, wiki, docs, parts: partsOf, kindLabel, selected, pending, drafts, sources, known, hits, query, busy, onOpen, onStop, onDraft, onRetry, ready, onReady, onRules }: Props) {
   const t = useT(text);
   const open = useCollapsed();
+  const lang = useLang((s) => s.lang);
   const parts: Parts | undefined = partsOf && partsOf.size > 0 ? { of: partsOf, open } : undefined;
   const draftLine = (d: DocDraft) => {
     const other = d.state === "stopped" ? t("stopped", { id: d.feature }) : t("nothing", { id: d.feature });
@@ -442,8 +445,8 @@ export function DocsNav({ mode, groups, purposes, purposeLabel, purposeHelp, sit
                     </button>
                   )}
                   {g.blocks.map((b) => (
-                    <div key={b.area ?? ""} role="group" aria-label={b.area ?? t("noArea")}>
-                      {(g.blocks.length > 1 || b.area) && <div className={styles.areaHead}>{b.area ?? t("noArea")}</div>}
+                    <div key={b.area ?? ""} role="group" aria-label={b.area ? areaLabel(b.area, lang) : t("noArea")}>
+                      {(g.blocks.length > 1 || b.area) && <div className={styles.areaHead}>{b.area ? areaLabel(b.area, lang) : t("noArea")}</div>}
                       <ul className={styles.tree}>
                         {b.docs.map((d) => (
                           <DocRow key={d.path} doc={d} depth={0} selected={selected} onOpen={(p) => onOpen(p)} parts={parts} />
@@ -467,8 +470,8 @@ export function DocsNav({ mode, groups, purposes, purposeLabel, purposeHelp, sit
               {isOpen && (
                 <div id={id}>
                   {g.blocks.map((b) => (
-                    <div key={b.area ?? ""} role="group" aria-label={b.area ?? t("noArea")}>
-                      {(g.blocks.length > 1 || b.area) && <div className={styles.areaHead}>{b.area ?? t("noArea")}</div>}
+                    <div key={b.area ?? ""} role="group" aria-label={b.area ? areaLabel(b.area, lang) : t("noArea")}>
+                      {(g.blocks.length > 1 || b.area) && <div className={styles.areaHead}>{b.area ? areaLabel(b.area, lang) : t("noArea")}</div>}
                       <ul className={styles.tree}>
                         {b.docs.map((d) => (
                           <DocRow key={d.path} doc={d} depth={0} selected={selected} onOpen={(p) => onOpen(p)} parts={parts} />

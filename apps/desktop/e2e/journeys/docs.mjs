@@ -1002,16 +1002,16 @@ export default {
       await t.page.mouse.wheel(0, -6000);
       await t.see(main.getByRole("heading", { name: "Section 285", exact: true }));
     });
-    await t.step("The API reference is an index with a page per group", async () => {
-      await t.tap(main.getByRole("button", { name: "API reference", exact: true }));
-      await t.see(main.getByRole("heading", { name: "API reference", level: 1 }));
-      await t.see(main.getByText("1,051 endpoints, read from FastAPI routes."));
+    await t.step("The API reference is an index with a page per group, in the language of the repository's docs", async () => {
+      await t.tap(main.getByRole("button", { name: "API 레퍼런스", exact: true }));
+      await t.see(main.getByRole("heading", { name: "API 레퍼런스", level: 1 }));
+      await t.see(main.getByText("엔드포인트 1,051개. FastAPI routes에서 읽었어요."));
       const stall = await longestStall(t.page, async () => {
         await t.tap(main.getByRole("link", { name: "accounts", exact: true }));
         await t.see(main.getByRole("heading", { name: "API · accounts", level: 1 }));
       });
       if (stall > STALL_BUDGET_MS) throw new Error(`opening a group blocked the main thread for ${stall} ms (budget ${STALL_BUDGET_MS})`);
-      await t.see(main.getByText("25 endpoints in accounts."));
+      await t.see(main.getByText("accounts 묶음의 엔드포인트 25개."));
       await t.see(main.locator("aside").getByRole("button", { name: "accounts", exact: true }));
     });
     await t.step("Korean, dark", async () => {
