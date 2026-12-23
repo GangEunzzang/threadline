@@ -279,7 +279,7 @@ impl WorkFiles for LocalFiles {
         let file = resolve(root, path)?;
         let meta = fs::metadata(&file).map_err(|_| not_found(path))?;
         if meta.is_dir() {
-            return Err(PortError(t!("{path} is a folder.", "{path}는 폴더예요.")));
+            return Err(PortError(t!("{path} is a folder.", "{path}은(는) 폴더예요.")));
         }
         let size = meta.len();
         let mut head = vec![0u8; 8192.min(size as usize)];
@@ -392,7 +392,7 @@ impl WorkFiles for LocalFiles {
     fn import(&self, root: &Path, sources: &[PathBuf], dir: &str) -> PortResult<Vec<String>> {
         let folder = if dir.is_empty() { root.to_path_buf() } else { resolve(root, dir)? };
         if !folder.is_dir() {
-            return Err(PortError(t!("{dir} isn't a folder.", "{dir}는 폴더가 아니에요.")));
+            return Err(PortError(t!("{dir} isn't a folder.", "{dir}은(는) 폴더가 아니에요.")));
         }
         let mut added = Vec::new();
         for source in sources {

@@ -213,10 +213,10 @@ impl App {
                     .ok_or_else(|| AppError::Rejected(t!("{} has no value in the keychain. Set it again in Repository setup.", "{}의 값이 키체인에 없어요. 저장소 설정에서 다시 넣어 주세요.", v.name)))?,
                 EnvSource::OnePassword => vault
                     .op_read(&v.value)
-                    .map_err(|e| AppError::Rejected(t!("Couldn't read {} from 1Password: {e}", "1Password에서 {}을 읽지 못했어요: {e}", v.name)))?,
+                    .map_err(|e| AppError::Rejected(t!("Couldn't read {} from 1Password: {e}", "1Password에서 {}을(를) 읽지 못했어요: {e}", v.name)))?,
                 EnvSource::Doppler => vault
                     .doppler_read(&v.value)
-                    .map_err(|e| AppError::Rejected(t!("Couldn't read {} from Doppler: {e}", "Doppler에서 {}을 읽지 못했어요: {e}", v.name)))?,
+                    .map_err(|e| AppError::Rejected(t!("Couldn't read {} from Doppler: {e}", "Doppler에서 {}을(를) 읽지 못했어요: {e}", v.name)))?,
                 })
             };
             let value = match read() {

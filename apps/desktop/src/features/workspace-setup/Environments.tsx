@@ -37,7 +37,7 @@ const text: Dict<
     health: "상태 확인 명령 (선택)",
     remove: "{name} 빼기",
     add: "환경 추가",
-    hint: "명령은 릴리스 커밋의 깨끗한 복사본에서 실행돼요. 받는 환경 변수: `THREADLINE_ENV` `THREADLINE_BASE_URL` `THREADLINE_REF` `THREADLINE_BRANCH` `THREADLINE_RELEASE` `THREADLINE_REPO`. 미리보기 주소의 `{branch}`는 브랜치 이름으로 바뀌어요.",
+    hint: "명령은 릴리스 커밋의 깨끗한 복사본에서 실행돼요. 받는 환경 변수: `THREADLINE_ENV` `THREADLINE_BASE_URL` `THREADLINE_REF` `THREADLINE_BRANCH` `THREADLINE_RELEASE` `THREADLINE_REPO`. 미리보기 주소의 `{branch}`은(는) 브랜치 이름으로 바뀌어요.",
     staging: "스테이징",
     production: "프로덕션",
     preview: "브랜치 미리보기",

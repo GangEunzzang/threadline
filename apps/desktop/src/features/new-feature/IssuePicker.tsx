@@ -44,7 +44,7 @@ const text: Dict<
     searchYours: "내 열린 이슈 검색",
     search: "이슈 검색",
     loading: "이슈를 불러오는 중…",
-    noneMatch: "“{query}”와 맞는 열린 이슈가 없어요.",
+    noneMatch: "“{query}”와(과) 맞는 열린 이슈가 없어요.",
     none: "이 저장소의 GitHub에 열린 이슈가 없어요.",
     others: "이슈를 다른 곳에서 관리한다면 연결해 주세요.",
     noneAssigned: "나에게 배정된 열린 이슈가 없어요.",

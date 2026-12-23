@@ -182,7 +182,7 @@ const text: Dict<
     notionPageOne: "문서 {n}개",
     notionPages: "문서 {n}개",
     notionOff: "선택 사항이에요. 팀이 Notion에 둔 문서를 여기 문서로 읽고, 이 저장소의 문서를 팀에 게시해요.",
-    notionOn: "{workspace}에 연결됨. {n}를 문서로 읽고 있어요.",
+    notionOn: "{workspace}에 연결됨. {n}을(를) 문서로 읽고 있어요.",
     notionRevoked: "Notion이 저장된 토큰을 거절했어요. 계속 읽고 게시하려면 다시 연결해 주세요.",
     notionSet: "Notion 연결",
     notionManage: "관리",

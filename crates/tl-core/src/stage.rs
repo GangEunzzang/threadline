@@ -71,9 +71,9 @@ impl Stage for SpecStage {
         if f.spec_approved {
             view(self.id(), StageStatus::Done, Say::new("spec_approved"), t!("Approved", "승인했어요"))
         } else if f.run_running && f.run_purpose == crate::event::RunPurpose::SpecReview {
-            view(self.id(), StageStatus::Active, Say::new("spec_reviewing").with("agent", f.agent_label()), t!("{} reviewing the spec", "{}가 스펙을 검토하고 있어요", f.agent_label()))
+            view(self.id(), StageStatus::Active, Say::new("spec_reviewing").with("agent", f.agent_label()), t!("{} reviewing the spec", "{}이(가) 스펙을 검토하고 있어요", f.agent_label()))
         } else if f.run_running && f.run_purpose == crate::event::RunPurpose::SpecAsk {
-            view(self.id(), StageStatus::Active, Say::new("spec_answering").with("agent", f.agent_label()), t!("{} answering about the spec", "{}가 스펙 질문에 답하고 있어요", f.agent_label()))
+            view(self.id(), StageStatus::Active, Say::new("spec_answering").with("agent", f.agent_label()), t!("{} answering about the spec", "{}이(가) 스펙 질문에 답하고 있어요", f.agent_label()))
         } else if f.open_questions > 0 {
             view(self.id(), StageStatus::NeedsYou, Say::new("spec_questions").with("n", f.open_questions), {
                 let n = f.open_questions;
@@ -96,9 +96,9 @@ impl Stage for DesignStage {
         } else if let Some(key) = &f.design_approved {
             view(self.id(), StageStatus::Done, Say::new("design_approved").with("key", key), t!("Design {key} approved", "디자인 시안 {key} 승인했어요"))
         } else if let (true, Some(key)) = (f.designing(), &f.design_revising) {
-            view(self.id(), StageStatus::Active, Say::new("design_revising").with("agent", f.agent_label()).with("key", key), t!("{} revising option {key}", "{}가 시안 {key}를 고치고 있어요", f.agent_label()))
+            view(self.id(), StageStatus::Active, Say::new("design_revising").with("agent", f.agent_label()).with("key", key), t!("{} revising option {key}", "{}이(가) 시안 {key}을(를) 고치고 있어요", f.agent_label()))
         } else if f.designing() {
-            view(self.id(), StageStatus::Active, Say::new("design_drafting").with("agent", f.agent_label()), t!("{} drafting designs", "{}가 디자인 시안을 만들고 있어요", f.agent_label()))
+            view(self.id(), StageStatus::Active, Say::new("design_drafting").with("agent", f.agent_label()), t!("{} drafting designs", "{}이(가) 디자인 시안을 만들고 있어요", f.agent_label()))
         } else if !f.design_open() {
             view(self.id(), StageStatus::Skipped, Say::new("design_skipped"), t!("Skipped", "건너뛰었어요"))
         } else if f.design_ready {
@@ -140,7 +140,7 @@ impl Stage for BuildStage {
         }
         match (f.spec_approved, running, f.last_run_ok) {
             (false, false, _) => view(self.id(), StageStatus::Waiting, Say::new("waiting"), t!("Waiting", "대기 중이에요")),
-            (_, true, _) => view(self.id(), StageStatus::Active, Say::new("build_working").with("agent", f.agent_label()), t!("{} working", "{}가 작업하고 있어요", f.agent_label())),
+            (_, true, _) => view(self.id(), StageStatus::Active, Say::new("build_working").with("agent", f.agent_label()), t!("{} working", "{}이(가) 작업하고 있어요", f.agent_label())),
             (true, false, None) => view(self.id(), StageStatus::NeedsYou, Say::new("build_ready"), t!("Ready · message the agent", "준비됐어요 · 에이전트에게 메시지를 보내 주세요")),
             (_, false, Some(false)) => view(self.id(), StageStatus::Failed, Say::new("build_failed"), t!("Last run failed", "마지막 실행이 실패했어요")),
             (_, false, Some(true)) if files > 0 => {
@@ -168,7 +168,7 @@ impl Stage for QaStage {
         } else if f.checks_running {
             view(self.id(), StageStatus::Active, Say::new("checks_running"), t!("Running checks", "점검하고 있어요"))
         } else if f.run_running && f.run_purpose == crate::event::RunPurpose::Verify {
-            view(self.id(), StageStatus::Active, Say::new("qa_checking").with("agent", f.agent_label()), t!("{} checking the spec", "{}가 스펙대로인지 확인하고 있어요", f.agent_label()))
+            view(self.id(), StageStatus::Active, Say::new("qa_checking").with("agent", f.agent_label()), t!("{} checking the spec", "{}이(가) 스펙대로인지 확인하고 있어요", f.agent_label()))
         } else if f.verified_ok == Some(true) && f.checks_ok != Some(false) {
             view(self.id(), StageStatus::Done, Say::new("qa_meets_all"), t!("Meets every done-when item", "완료 조건을 모두 채웠어요"))
         } else if f.qa_verified {
