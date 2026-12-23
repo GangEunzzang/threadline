@@ -1,4 +1,6 @@
 import { costlyFeature } from "../lib/costs.mjs";
+import { bigRepo } from "../lib/bigrepo.mjs";
+import { seed as seedNotion, startNotion, TOKEN as NOTION_TOKEN } from "../fakes/notion.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -12,8 +14,17 @@ const TOOLS_JOURNEYS = ["Tools for agents: one server for several agents", "Tool
 /** The tools journeys get a home folder of their own, with fake agent settings, so no other journey sees them. */
 const toolsHome = (work, journey) => join(work, "tools-home", String(TOOLS_JOURNEYS.indexOf(journey)));
 
+const KOREAN_WALK = "Every page in Korean: no destructive primary";
+/** Where the walk keeps a picture of every page (SETTINGS_SHOTS=<folder>); SETTINGS_FIXTURE=bigco walks the big backend instead of the sparse app. */
+const SHOTS = process.env.SETTINGS_SHOTS;
+const notion = await startNotion();
+
 export const env = ({ work, journey, dataDir }) => {
   if (journey === CRASH_JOURNEY) crashDirs.set(journey, seedCrashes(dataDir));
+  if (journey === KOREAN_WALK) {
+    crashDirs.set(journey, seedCrashes(dataDir));
+    return { THREADLINE_NOTION_BASE: notion.url, THREADLINE_OAUTH_PORT: "0" };
+  }
   if (!TOOLS_JOURNEYS.includes(journey)) return {};
   const home = toolsHome(work, journey);
   mkdirSync(home, { recursive: true });
@@ -81,6 +92,9 @@ function seedCrashes(dataDir) {
   put(now - 500_000, "daemon", "panic", "the list had no first entry", "0: frame");
   return dir;
 }
+
+/** Labels that take something away: never on a filled button. */
+const DESTRUCTIVE = /연결 끊기|연결 해제|삭제|지우기|제거|초기화|Disconnect|Delete|Remove|Clear|Reset|Sign out|로그아웃/;
 
 const section = (t, name) => t.page.getByRole("heading", { name, exact: true }).first();
 
@@ -258,6 +272,66 @@ export default {
     });
   },
 
+  [KOREAN_WALK]: async (t) => {
+    const fixture = process.env.SETTINGS_FIXTURE === "bigco" ? "bigco" : "pocket";
+    await t.step("A repository with Notion connected and crash reports, in Korean", async () => {
+      if (fixture === "bigco") await bigRepo(t, { chat: 1 });
+      else await t.open(t.fixture("pocket"));
+      const ids = seedNotion(notion);
+      const c = await t.rpc("notion.connect", { token: NOTION_TOKEN });
+      if (c.state !== "connected") throw new Error(JSON.stringify(c));
+      await t.rpc("notion.pick", { repo: t.repo, ids: [ids.handbook] });
+      await t.lang("ko");
+      await t.nav("설정");
+    });
+    for (const [width, height, theme] of [[1440, 900, "solarized-dark"], [1728, 1084, "light"]]) {
+      await t.step(`${width}×${height}, ${theme}: no page has a filled button that disconnects, deletes or clears`, async () => {
+        await t.page.setViewportSize({ width, height });
+        await t.theme(theme);
+        const names = await pages(t).getByRole("button").filter({ has: t.page.locator("svg") }).allInnerTexts();
+        if (names.length !== PAGES.length) throw new Error(`${names.length} pages in the list`);
+        const bad = [];
+        for (const [i, raw] of names.entries()) {
+          const name = raw.trim();
+          await t.tap(pages(t).getByRole("button", { name, exact: true }));
+          await t.see(title(t, name));
+          await t.until(() => t.page.locator("main").evaluate((m) => ![...m.querySelectorAll("[aria-hidden]")].some((el) => /skeleton/i.test(String(el.className)) && el.checkVisibility()) && !/확인 중…|불러오는 중…/.test(m.textContent ?? "")), { what: `${name} to finish loading` });
+          const found = await t.page.locator("main").evaluate((main) => {
+            const filled = [...main.querySelectorAll("button")].filter((b) => /(^|\s)_?primary_/.test(typeof b.className === "string" ? b.className : "") && b.checkVisibility());
+            return filled.map((b) => (b.textContent ?? "").trim());
+          });
+          for (const label of found) if (DESTRUCTIVE.test(label)) bad.push(`${name}: "${label}"`);
+          if (found.length > 1) bad.push(`${name}: ${found.length} primary buttons (${found.join(", ")})`);
+          if (SHOTS) {
+            mkdirSync(SHOTS, { recursive: true });
+            await t.page.screenshot({ path: join(SHOTS, `${fixture}-${width}-${theme}-${String(i + 1).padStart(2, "0")}.png`), fullPage: false });
+            const scroller = t.page.locator("main [data-settings-body]");
+            if ((await scroller.count()) && (await scroller.evaluate((el) => el.scrollHeight > el.clientHeight + 40))) {
+              await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+              await t.page.screenshot({ path: join(SHOTS, `${fixture}-${width}-${theme}-${String(i + 1).padStart(2, "0")}b.png`) });
+              await scroller.evaluate((el) => el.scrollTo(0, 0));
+            }
+          }
+        }
+        if (bad.length) throw new Error(bad.join("\n"));
+        if (SHOTS) {
+          for (const [file, view] of [["agent-tools", { name: "agent-tools" }], ["resources", { name: "resources" }], ["ports", { name: "ports" }]]) {
+            await t.page.evaluate(([repo, v]) => localStorage.setItem(`threadline.view.${repo}`, JSON.stringify(v)), [t.repo, view]);
+            await t.page.reload();
+            await t.see(t.page.locator("main h1").first(), 15_000);
+            await t.page.waitForLoadState("networkidle");
+            await t.page.screenshot({ path: join(SHOTS, `${fixture}-${width}-${theme}-${file}.png`) });
+          }
+          await t.nav("저장소 설정");
+          const secrets = t.page.getByRole("group", { name: "변수 추가" });
+          await secrets.scrollIntoViewIfNeeded();
+          await t.page.screenshot({ path: join(SHOTS, `${fixture}-${width}-${theme}-repo-setup-secrets.png`) });
+          await t.nav("설정");
+        }
+      });
+    }
+  },
+
   [CRASH_JOURNEY]: async (t) => {
     const dir = crashDirs.get(CRASH_JOURNEY);
     const left = () => readdirSync(dir).filter((f) => f.endsWith(".json"));
@@ -273,8 +347,18 @@ export default {
       if (await t.page.getByText(/stopped responding for \d+ s/).count()) throw new Error("single freezes are listed outside their row");
     });
     await t.step("Errors that differ only in a number are one row; the service's crash is its own", async () => {
-      await t.see(group("Error: TypeError: rows[0] has no title").getByText(/^Window · 2 times · last/));
-      await t.see(group("Crash: the list had no first entry").getByText(/^Background service · /));
+      await t.see(group("The window hit an error").getByText(/^Window · 2 times · last/));
+      await t.see(group("The background service stopped").getByText(/^Background service · /));
+    });
+    await t.step("The program's own message is quoted under the title, folded, never the title", async () => {
+      const crash = group("The background service stopped");
+      const titles = await t.page.locator("[data-crash-group] [data-crash-title]").allInnerTexts();
+      if (titles.some((x) => /no first entry|TypeError/.test(x))) throw new Error(`a raw message is a title: ${titles.join(" | ")}`);
+      const fold = crash.getByRole("button", { name: "Show the technical detail" });
+      if ((await fold.getAttribute("aria-expanded")) !== "false") throw new Error("the technical detail starts open");
+      await t.tap(fold);
+      await t.see(crash.locator("pre").getByText("the list had no first entry", { exact: true }));
+      await t.tap(fold);
     });
     await t.step("Show: the report as it would be sent, and each time, five at first", async () => {
       const freezes = group("The window stopped responding");
@@ -289,12 +373,13 @@ export default {
     await t.step("Korean: a freeze reads in Korean", async () => {
       await t.lang("ko");
       await t.see(title(t, "진단"));
+      await t.see(group("백그라운드 서비스가 멈췄어요").getByRole("button", { name: "기술 정보 보기" }));
       await t.see(group("창이 응답하지 않았어요").getByText(/^창 · 30회 · 마지막 \d+분 전 · 가장 길게 33초$/));
       await t.lang("en");
       await t.see(title(t, "Diagnostics"));
     });
     await t.step("Delete on the errors' row removes both files", async () => {
-      await t.tap(group("Error: TypeError").getByRole("button", { name: "Delete these 2 reports" }));
+      await t.tap(group("The window hit an error").getByRole("button", { name: "Delete these 2 reports" }));
       await t.until(() => left().length === 31, { what: "31 files left" });
       await t.see(t.page.getByRole("status").filter({ hasText: "31 reports" }));
     });

@@ -42,7 +42,7 @@ import styles from "./Settings.module.css";
 const ALLOW_KEY = "threadline.allowCommands";
 
 const text: Dict<
-  | "foldersTitle" | "removeShipped" | "foldersHelp" | "noFolders" | "inUse" | "shipped" | "inProgress" | "keep" | "keepLabel" | "remove"
+  | "foldersTitle" | "removeShipped" | "foldersHelp" | "noFolders" | "inUse" | "shipped" | "inProgress" | "keep" | "keepLabel" | "removeFolder"
   | "settings" | "sections" | "search" | "noMatch" | "repoGroup" | "language" | "langSystem" | "theme" | "termSize" | "termDraw" | "termDrawMeta" | "termGpu" | "termPlain"
   | "runTitle" | "runMeta" | "allowLabel" | "defaultsTitle" | "defaultsMeta" | "defaultsOnMac" | "repoSetup"
   | "noUsage" | "noUsageMeta" | "shortcuts" | "shortcutsMeta" | "change" | "botsTitle" | "botsMeta" | "open" | "agentTools" | "agentToolsMeta"
@@ -57,7 +57,7 @@ const text: Dict<
     inProgress: "In progress",
     keep: "Keep",
     keepLabel: "Keep the folder for {id}",
-    remove: "Remove",
+    removeFolder: "Remove folder",
     settings: "Settings",
     sections: "Settings pages",
     search: "Search settings",
@@ -99,7 +99,7 @@ const text: Dict<
     inProgress: "진행 중",
     keep: "유지",
     keepLabel: "{id} 폴더 유지",
-    remove: "지우기",
+    removeFolder: "폴더 지우기",
     settings: "설정",
     sections: "설정 페이지",
     search: "설정 검색",
@@ -172,10 +172,14 @@ function Folders({ repo }: { repo: RepoInfo }) {
               <span className={styles.rowMeta}>
                 {w.running ? t("inUse") : w.shipped ? t("shipped") : t("inProgress")} · {w.branch} · {ago(w.updated_ms)}
               </span>
+              {!w.kept && !w.running && (
+                <span className={styles.rowLinks}>
+                  <button type="button" className={styles.textLink} disabled={remove.isPending} onClick={() => remove.mutate([w.feature])}>
+                    {t("removeFolder")}
+                  </button>
+                </span>
+              )}
             </span>
-            <Button kind="ghost" disabled={w.kept || w.running || remove.isPending} onClick={() => remove.mutate([w.feature])}>
-              {t("remove")}
-            </Button>
             <label className={styles.inline}>
               {t("keep")}
               <Toggle on={w.kept} onChange={() => keep.mutate(w)} label={t("keepLabel", { id: w.feature })} />
@@ -481,7 +485,7 @@ export function SettingsScreen({ repo }: PageProps) {
             })}
           </div>
         </nav>
-        <div className={styles.body} ref={body}>
+        <div className={styles.body} ref={body} data-settings-body>
           <Page width="narrow" className={styles.content}>
             <SettingsPageTitle.Provider value={section.title[lang]}>
               <section data-settings-section={current} className={styles.sectionPage}>

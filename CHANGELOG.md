@@ -6,6 +6,9 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Changed
 
+- **Settings never makes the destructive action the loudest one**: **Disconnect** on Notion and Confluence is a quiet button and **Open Docs**, **Connect**, **Choose pages**, **Review and publish** and **Restart to update** are secondary, so no Settings page shows a filled button outside an open form. **Review and publish** says "Switch on a kind of doc first" while nothing is switched on. A journey walks all 21 pages in Korean at 1440×900 (Solarized dark) and 1728×1084 (light) and fails on a filled button that disconnects, deletes or clears.
+- **Diagnostics says what happened in words**: a crash is "The background service stopped" and an error "The window hit an error", with the count and the last time; the program's own message is quoted under it behind a folded **Technical detail** line instead of being the row's title.
+- A button no longer fades between enabled and disabled, so one that became usable while the window was covered doesn't stay looking disabled.
 - Empty states on the feature screen's stages and panes read as sentences in Korean ("열린 터미널이 없어요", "아직 출시할 변경이 없어요") instead of noun endings, the composer's "no match" rows no longer print "와(과)", and opening **Details** on the usage line scrolls the runs table into view.
 
 - The feature screen's panels (chat, composer, diff, commit, checks, ship, workers, attempts, linked repositories) cut long text through the one shared `truncate` rule instead of 61 local copies of it, so a flexible cell always has `min-width: 0` and ends in an ellipsis.
