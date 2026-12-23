@@ -504,7 +504,6 @@ mod tests {
                 feature: Some(FeatureId::from_number(3)),
                 feature_title: None,
                 thread: None,
-            system: None,
                 system: None,
             }],
             next: Some(encode_cursor(20)),

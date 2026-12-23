@@ -79,6 +79,21 @@ pub fn system_run(first_message: &str) -> Option<SystemRun> {
     NAMING.iter().any(|n| head.starts_with(n)).then_some(SystemRun::Naming)
 }
 
+/// What a system run was for, in words, for a title where the tool's prompt would otherwise show.
+pub fn run_label(run: SystemRun) -> String {
+    match run {
+        SystemRun::Tidy => t!("Looking for map and docs clean-ups", "지도·문서 정리 제안 찾기"),
+        SystemRun::DocsSort => t!("Sorting docs by type", "문서 종류 분류"),
+        SystemRun::DocsAnswer => t!("Answering a question from the docs", "문서에 물은 질문 답하기"),
+        SystemRun::RuleSummary => t!("Summarising a rule file", "규칙 파일 요약"),
+        SystemRun::RuleName => t!("Wording a rule from corrections", "교정에서 규칙 문장 만들기"),
+        SystemRun::ReportWording => t!("Wording a work report", "작업 보고서 다듬기"),
+        SystemRun::ReviewReply => t!("Drafting a review reply", "리뷰 답글 초안"),
+        SystemRun::AgentTrial => t!("Trying an agent", "에이전트 시험 실행"),
+        SystemRun::Naming => t!("Naming a chat for another app", "다른 앱의 대화 제목 짓기"),
+    }
+}
+
 fn bare_link(line: &str) -> bool {
     let line = line.trim();
     if line.is_empty() || line.contains(char::is_whitespace) {
@@ -109,6 +124,11 @@ pub fn human_title(message: &str) -> String {
         Some(line) => (*line).to_string(),
         None => lines.first().map(|l| described(l)).unwrap_or_default(),
     }
+}
+
+/// Whether a message says something in words, rather than being only links and paths.
+pub fn says_something(message: &str) -> bool {
+    message.lines().any(|l| !l.trim().is_empty() && !bare_link(l))
 }
 
 /// A stored title as it should read: a title that is itself a bare link is said in words.
@@ -151,5 +171,6 @@ mod tests {
         assert_eq!(human_title("Why is stock cached 60 s?"), "Why is stock cached 60 s?");
         assert_eq!(human_title("See https://example.test/x for the spec"), "See https://example.test/x for the spec");
         assert_eq!(shown_title("Coupon stacking rules"), "Coupon stacking rules");
+        assert!(says_something("/tmp/a.md\nsum this up") && !says_something("/tmp/a.md\n\nhttps://example.test/x"));
     }
 }

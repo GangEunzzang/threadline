@@ -130,6 +130,8 @@ struct Reading {
     id: String,
     title: Option<String>,
     first: Option<String>,
+    /// The first message that says something in words, when the first is only links.
+    worded: Option<String>,
     cwd: Option<String>,
     origin: Option<String>,
     branch: Option<String>,
@@ -157,8 +159,13 @@ impl Reading {
         if !query.is_empty() && text.to_lowercase().contains(query) {
             self.matched = true;
         }
-        if role == TurnRole::User && self.first.is_none() {
-            self.first = Some(text.clone());
+        if role == TurnRole::User {
+            if self.worded.is_none() && self.messages <= 12 && tl_core::system_text::says_something(&text) {
+                self.worded = Some(text.clone());
+            }
+            if self.first.is_none() {
+                self.first = Some(text.clone());
+            }
         }
         self.turns.push(SessionTurn { role, text: clip(&text, MAX_TEXT) });
     }
@@ -175,7 +182,7 @@ impl Reading {
             agent: agent.into(),
             id: self.id,
             system,
-            title: self.title.map(|t| tl_core::system_text::shown_title(&t)).or_else(|| self.first.as_deref().map(title_of)).unwrap_or_default(),
+            title: self.title.map(|t| tl_core::system_text::shown_title(&t)).or_else(|| system.map(tl_core::system_text::run_label)).or_else(|| self.worded.as_deref().or(self.first.as_deref()).map(title_of)).unwrap_or_default(),
             cwd: self.cwd.unwrap_or_default(),
             origin: self.origin.unwrap_or_default(),
             branch: self.branch.filter(|b| !b.is_empty() && b != "HEAD"),
@@ -335,7 +342,7 @@ pub fn read_claude_saved(path: &Path) -> Option<SavedSession> {
         agent: "claude_code".into(),
         id: r.id,
         system: tl_core::system_text::system_run(&prompts[0]),
-        title: r.title.map(|t| tl_core::system_text::shown_title(&t)).unwrap_or_else(|| title_of(&prompts[0])),
+        title: r.title.map(|t| tl_core::system_text::shown_title(&t)).or_else(|| tl_core::system_text::system_run(&prompts[0]).map(tl_core::system_text::run_label)).unwrap_or_else(|| title_of(&prompts[0])),
         cwd: r.cwd.unwrap_or_default(),
         origin: r.origin.unwrap_or_default(),
         branch: r.branch.filter(|b| !b.is_empty() && b != "HEAD"),
@@ -718,6 +725,41 @@ mod tests {
         assert_eq!(saved.files, ["coupon_service.py"]);
         assert_eq!((saved.summary.title.as_str(), saved.summary.branch.as_deref(), saved.summary.cwd.as_str(), saved.summary.messages), ("Coupon stacking rules", Some("main"), "/r", 1));
         assert_eq!(SavedSession::from_transcript(t.clone()).files, saved.files, "the same as the full reader finds");
+    }
+
+    #[test]
+    fn a_tools_own_run_is_marked_and_a_link_is_never_a_title() {
+        let naming = write(
+            "s-naming.jsonl",
+            &[
+                r#"{"type":"user","cwd":"/r","entrypoint":"sdk-cli","timestamp":"2026-12-09T10:00:00Z","message":{"role":"user","content":"Name this chat from the user's first request.\n\nRequest: stack coupons"}}"#,
+                r#"{"type":"assistant","cwd":"/r","timestamp":"2026-12-09T10:00:05Z","message":{"model":"m","content":[{"type":"text","text":"Coupon stacking"}]}}"#,
+            ],
+        );
+        let t = read_claude(&naming, "").expect("reads");
+        assert_eq!(t.summary.system, Some(tl_core::system_text::SystemRun::Naming));
+        assert!(!t.summary.title.contains("Name this chat"), "the tool's prompt is not the title: {}", t.summary.title);
+        assert_eq!(read_chunk("claude_code", &naming, 0, u64::MAX).expect("chunk").first.as_deref(), Some("Name this chat from the user's first request."), "the index keeps the line as typed, to classify it later");
+
+        let link = write(
+            "s-link.jsonl",
+            &[
+                r#"{"type":"user","cwd":"/r","entrypoint":"cli","timestamp":"2026-12-09T10:00:00Z","message":{"role":"user","content":"file:///Users/mina/notes/plan.md\n\nTurn this plan into tasks"}}"#,
+                r#"{"type":"assistant","cwd":"/r","timestamp":"2026-12-09T10:00:05Z","message":{"model":"m","content":[{"type":"text","text":"Three tasks."}]}}"#,
+            ],
+        );
+        let t = read_claude(&link, "").expect("reads");
+        assert_eq!((t.summary.title.as_str(), t.summary.system), ("Turn this plan into tasks", None));
+
+        let later = write(
+            "s-later.jsonl",
+            &[
+                r#"{"type":"user","cwd":"/r","entrypoint":"cli","timestamp":"2026-12-09T10:00:00Z","message":{"role":"user","content":"file:///Users/mina/notes/plan.md"}}"#,
+                r#"{"type":"assistant","cwd":"/r","timestamp":"2026-12-09T10:00:05Z","message":{"model":"m","content":[{"type":"text","text":"Read it."}]}}"#,
+                r#"{"type":"user","cwd":"/r","entrypoint":"cli","timestamp":"2026-12-09T10:00:09Z","message":{"role":"user","content":"Now list the next steps"}}"#,
+            ],
+        );
+        assert_eq!(read_claude(&later, "").expect("reads").summary.title, "Now list the next steps", "the first message in words names it");
     }
 
     #[test]
