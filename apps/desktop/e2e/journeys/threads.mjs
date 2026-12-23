@@ -119,7 +119,7 @@ export default {
       await section.scrollIntoViewIfNeeded();
       await t.see(section.getByText(/Off\. Nothing is collected for this repository/));
       await t.see(section.getByText(/what you typed \(in full\)/));
-      await t.see(section.getByText(/stays on this Mac/));
+      await t.see(section.getByText(/stays in a folder on this Mac/));
       if (existsSync(join(t.home, ".claude", "settings.json"))) throw new Error("hooks were installed before anyone agreed");
     });
     await t.step("Turn collecting on for this repository", async () => {
