@@ -2,7 +2,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { call, type LinearView } from "@threadline/api-client";
 import { Button, Icon, StateCard } from "@threadline/ui";
 import { useId, useState } from "react";
-import { ServiceConnect } from "../../shared/connect/Connect";
+import { ServiceConnect, useConnections } from "../../shared/connect/Connect";
 import { useT } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
@@ -18,6 +18,8 @@ export function ConnectCard({ repo, revoked, onConnected }: { repo: string; revo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const id = useId();
+  const connections = useConnections();
+  const browser = !revoked && (!connections.data || connections.data.some((c) => c.service === "linear"));
   const connect = () => {
     setBusy(true);
     setError(null);
@@ -61,10 +63,9 @@ export function ConnectCard({ repo, revoked, onConnected }: { repo: string; revo
           <span className={styles.help}>{t("keyHelp")}</span>
           {error && <Notice onDismiss={() => setError(null)}>{error}</Notice>}
         </form>
-        {!revoked && (
+        {browser && (
           <div className={styles.signIn}>
-            <span className={styles.help}>{t("orSignIn")}</span>
-            <ServiceConnect service="linear" refresh={[keys.linear(repo)]} />
+            <ServiceConnect service="linear" title={t("orSignIn")} refresh={[keys.linear(repo)]} />
           </div>
         )}
       </StateCard>
