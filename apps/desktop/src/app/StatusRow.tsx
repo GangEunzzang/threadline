@@ -49,8 +49,8 @@ const text: Dict<
   ko: {
     starting: "백그라운드 서비스를 시작하는 중…",
     looking: "에이전트 찾는 중…",
-    ready: "{agents} 준비됨",
-    readyMany: "에이전트 {n}개 준비됨",
+    ready: "{agents} 준비됐어요",
+    readyMany: "에이전트 {n}개 준비됐어요",
     noAgent: "에이전트를 찾지 못했어요",
     awake: "잠자기 방지 중",
     awakeTitle: "설정 → 이 Mac에서 바꿀 수 있어요",
