@@ -5,6 +5,6 @@
 .crumbCurrent { color: var(--tl-ink); font-weight: var(--tl-weight-medium); font-size: var(--tl-size-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sep { color: var(--tl-line-strong); }
 .grow { flex: 1; }
-.body { flex: 1; min-height: 0; overflow: auto; }
+.body { flex: 1; min-height: 0; overflow-x: auto; overflow-y: scroll; }
 @container header (max-width: 1100px) { .toolLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 .cardPage { display: flex; flex-direction: column; align-items: center; padding: var(--tl-space-10) var(--tl-space-8); }
