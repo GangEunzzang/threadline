@@ -5,7 +5,7 @@ mod django;
 mod golang;
 mod jvm;
 mod nest;
-mod node;
+pub(crate) mod node;
 mod openapi;
 mod pydata;
 mod python;
@@ -272,6 +272,9 @@ pub fn scan(repo: &Path, scope: &ScanScope) -> DomainScan {
         e.path = text::plain_params(&e.path);
     }
     openapi::reconcile(&src, &mut found);
+    // Half-written code names things `""`.
+    found.tables.retain(|t| !t.name.trim().is_empty());
+    found.jobs.retain(|j| !j.name.trim().is_empty());
     let cap = |len: usize, max: usize, truncated: &mut bool| {
         *truncated |= len > max;
         max

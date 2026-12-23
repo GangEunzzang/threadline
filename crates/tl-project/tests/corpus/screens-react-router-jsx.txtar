@@ -1,0 +1,42 @@
+React Router written as elements: nested `<Route>`s with relative paths, self-closing and with children, spread over lines.
+-- package.json --
+{ "name": "web", "dependencies": { "react": "18", "react-router-dom": "6" } }
+-- src/App.jsx --
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import Board from "./screens/Board";
+import Card from "./screens/Card";
+import Settings from "./screens/Settings";
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      {/* 화면 (보드) */}
+      <Routes>
+        <Route path="/" element={<Shell />}>
+          <Route index element={<Board />} />
+          <Route
+            path="cards/:cardId"
+            element={<Card onClose={() => history.back()} />}
+          />
+          <Route path="settings">
+            <Route index element={<Settings />} />
+            <Route path="team" element={<Team />} />
+          </Route>
+        </Route>
+        <Route path="/welcome" element={<Navigate to="/" />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
+function Team() { return <p>팀</p>; }
+-- src/screens/Board.jsx --
+export default function Board() { return <div />; }
+-- src/screens/Card.jsx --
+export default function Card() { return <div />; }
+-- src/screens/Settings.jsx --
+export default function Settings() { return <div />; }
+-- expect --
+screen / | src/screens/Board.jsx
+screen /cards/:cardId | src/screens/Card.jsx
+screen /settings | src/screens/Settings.jsx
+screen /settings/team | src/App.jsx

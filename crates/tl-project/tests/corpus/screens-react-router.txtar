@@ -1,0 +1,57 @@
+React Router in a Vite app, the way its docs write it: a data router with nested children whose paths are relative, an index
+route, a layout with no path, a splat, a lazy route, and Korean comments and titles; the API client uses `path:` too.
+-- package.json --
+{ "name": "web", "dependencies": { "react": "19", "react-router-dom": "6", "vite": "6" } }
+-- index.html --
+<!doctype html><html><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>
+-- src/main.tsx --
+import { RouterProvider } from "react-router-dom";
+import { router } from "./router";
+createRoot(document.getElementById("root")).render(<RouterProvider router={router} />);
+-- src/router.tsx --
+import { createBrowserRouter, Navigate } from "react-router-dom";
+import { Layout } from "./layout";
+import Home from "./pages/Home";
+import { Orders, OrderDetail } from "./pages/orders";
+
+// 화면 목록 (경로는 부모 기준)
+export const router = createBrowserRouter([
+  { path: "/login", element: <Login title="로그인 (직원)" /> },
+  {
+    path: "/",
+    element: <Layout />,
+    children: [
+      { index: true, element: <Home /> },
+      {
+        path: "orders",
+        children: [
+          { index: true, element: <Orders /> },
+          { path: ":orderId", element: <OrderDetail />, handle: { crumb: "주문 { 상세 }" } },
+        ],
+      },
+      {
+        element: <RequireAdmin />,
+        children: [{ path: "admin/members", lazy: () => import("./pages/members") }],
+      },
+      { path: "old", element: <Navigate to="/orders" replace /> },
+      { path: "*", element: <NotFound /> },
+    ],
+  },
+]);
+-- src/layout.tsx --
+export const Layout = () => <main />;
+-- src/pages/Home.tsx --
+export default function Home() { return <h1>홈</h1>; }
+-- src/pages/orders.tsx --
+export const Orders = () => <ul />;
+export const OrderDetail = () => <article />;
+-- src/pages/members.tsx --
+export const Component = () => <table />;
+-- src/api/client.ts --
+export const calls = [{ path: "/api/orders", method: "GET" }];
+-- expect --
+screen /login | src/router.tsx
+screen / | src/pages/Home.tsx
+screen /orders | src/pages/orders.tsx
+screen /orders/:orderId | src/pages/orders.tsx |  |  | /orders
+screen /admin/members | src/pages/members.tsx

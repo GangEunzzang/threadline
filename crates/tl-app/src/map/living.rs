@@ -49,13 +49,14 @@ impl App {
                         let changed = commits.into_iter().map(|c| (ChangeCause { feature: feature_in_subject(&c.subject), commit: Some(c.id), title: c.subject, at_ms: now }, c.files)).collect();
                         self.take_in(&mut life, self.repo(), changed, true)?;
                     }
-                    // Another branch was checked out: start over from it rather than flag its differences.
-                    Err(_) => life.routes = self.draft_routes(self.repo()),
+                    // Another branch was checked out, or history was written anew: what this code adds joins the map,
+                    // and what it lacks isn't called gone.
+                    Err(_) => self.take_in(&mut life, self.repo(), Vec::new(), true)?,
                 }
                 life.head = Some(ports.vcs.head(self.repo()).unwrap_or(head));
             }
             None => {
-                life.routes = self.draft_routes(self.repo());
+                self.note_routes(&mut life, &self.draft_at(self.repo()));
                 life.head = Some(head);
             }
         }
@@ -74,10 +75,7 @@ impl App {
         }
         let ports = &self.inner.ports;
         ports.maps.write(self.repo(), &drafted)?;
-        let mut routes: Vec<String> = drafted.areas.iter().flat_map(|a| &a.screens).map(|s| tl_core::living::normal_route(&s.route)).collect();
-        routes.sort();
-        routes.dedup();
-        life.routes = routes;
+        self.note_routes(life, &drafted);
         life.head = None;
         if !self.record_private() {
             let _ = ports.vcs.track(self.repo(), super::MAP_FILE);
@@ -109,12 +107,10 @@ impl App {
         }
     }
 
-    fn draft_routes(&self, dir: &Path) -> Vec<String> {
-        let drafted = self.draft_at(dir);
-        let mut routes: Vec<String> = drafted.areas.iter().flat_map(|a| &a.screens).map(|s| tl_core::living::normal_route(&s.route)).collect();
-        routes.sort();
-        routes.dedup();
-        routes
+    /// What the next draft is compared with.
+    fn note_routes(&self, life: &mut LivingMap, drafted: &tl_core::map::FeatureMap) {
+        life.drawn = tl_core::living::drawn(drafted);
+        life.routes = life.drawn.keys().cloned().collect();
     }
 
     fn draft_at(&self, dir: &Path) -> tl_core::map::FeatureMap {
@@ -127,10 +123,13 @@ impl App {
         let ports = &self.inner.ports;
         let saved = ports.maps.read(self.repo())?.unwrap_or_default();
         let drafted = self.draft_at(dir);
-        let mut merged = merge(&saved, &drafted, &life.routes, &changed);
-        merged.changes.retain(|c| c.kind != MapChangeKind::Removed || !life.removed.contains(&c.screen));
+        let mut merged = merge(&saved, &drafted, &life.routes, &life.drawn, &changed);
+        merged.changes.retain(|c| c.kind != MapChangeKind::Removed || !changed.is_empty() && !life.removed.contains(&c.screen));
+        // A route that came back is not gone.
+        life.removed.retain(|id| merged.map.areas.iter().flat_map(|a| &a.screens).any(|s| s.id == *id && !merged.drawn.contains_key(&tl_core::living::normal_route(&s.route))));
         if keep_routes || life.routes.is_empty() {
             life.routes = merged.routes;
+            life.drawn = merged.drawn;
         }
         if merged.map != saved {
             ports.maps.write(self.repo(), &merged.map)?;

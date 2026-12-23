@@ -5007,7 +5007,10 @@ dependencies = [
  "serde_json",
  "tl-agents",
  "tl-app",
+ "tl-checks",
  "tl-core",
+ "tl-git",
+ "tl-project",
  "tl-store",
 ]
 
