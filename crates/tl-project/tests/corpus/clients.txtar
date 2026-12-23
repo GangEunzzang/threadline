@@ -1,0 +1,61 @@
+What a web app asks of its backend: a base URL from a constant and an env file, axios behind a wrapper module, a template
+with two parameters, a query string, a method chosen in options over several lines, and strings that only look like calls.
+-- package.json --
+{ "name": "web", "dependencies": { "next": "15", "axios": "1" } }
+-- .env.development --
+NEXT_PUBLIC_API=http://localhost:8000/api/v1
+-- src/lib/http.ts --
+import axios from "axios";
+
+/** 서버 주소는 .env 에서 (예: axios.get("/ghost")) */
+export const http = axios.create({
+  baseURL: process.env.NEXT_PUBLIC_API,
+  timeout: 5000,
+});
+-- src/lib/orders.ts --
+import { http } from "./http";
+
+export const listOrders = (page: number) => http.get(`/orders?page=${page}`);
+export const readLine = (orderId: string, lineId: string) =>
+  http.get<Line>(`/orders/${orderId}/lines/${lineId}`);
+export async function refund(orderId: string) {
+  // 환불 (전액)
+  return http.post(
+    `/orders/${orderId}/refund`,
+    { reason: "고객 요청" },
+  );
+}
+export const unusedCall = () => http.delete("/orders/all");
+-- src/lib/uploads.ts --
+const API = "/api/v1";
+
+export function upload(file: File) {
+  return fetch(API + "/uploads", {
+    headers: { "x-name": file.name },
+    method: "PUT",
+    body: file,
+  });
+}
+const help = "fetch('/not-a-call')";
+-- src/app/orders/page.tsx --
+"use client";
+import { listOrders } from "@/lib/orders";
+export default function OrdersPage() {
+  listOrders(1);
+  return <ul>주문</ul>;
+}
+-- src/app/orders/[orderId]/page.tsx --
+"use client";
+import { readLine, refund } from "../../../lib/orders";
+import { upload } from "@/lib/uploads";
+export default function OrderPage({ params }) {
+  return <button onClick={() => refund(params.orderId).then(() => readLine("1", "2")).then(upload)}>환불</button>;
+}
+-- expect --
+screen /orders | src/app/orders/page.tsx
+screen /orders/[orderId] | src/app/orders/[orderId]/page.tsx
+client GET /api/v1/orders | src/lib/orders.ts | /orders
+client GET /api/v1/orders/{orderId}/lines/{lineId} | src/lib/orders.ts | /orders/[orderId]
+client POST /api/v1/orders/{orderId}/refund | src/lib/orders.ts | /orders/[orderId]
+client DELETE /api/v1/orders/all | src/lib/orders.ts | none
+client PUT /api/v1/uploads | src/lib/uploads.ts | /orders/[orderId]

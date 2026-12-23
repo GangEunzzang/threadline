@@ -86,7 +86,19 @@ job cron nightly | app/tasks.py |
 **Write `expect` from the source and the framework's documentation, before running the readers, and never by copying what they print.** A recorded snapshot only says the output did not change; both times the map was badly wrong, a snapshot would have kept it wrong.
 
 - **A new framework, or a shape of one we misread:** a new case, or the shape added to the framework's case, in the same change as the reader. Give it the awkward parts real code has: a router in another file under another name, a prefix kept in a constant, a call spread over lines with a comment in the middle, a route quoted in a docstring, a router nobody mounts, tests and generated files with routes of their own, Korean in every place a person writes.
+- **A screen or a client call:** the same files, with `screen /orders/:id | src/pages/Order.tsx | name | area | /orders` (the last column is the parent's route) and `client GET /api/orders | src/api.ts | /orders` (the screens that reach the call, or `none`).
 - **A shape found on a private repository:** rebuild it with neutral names. Nothing is copied.
+
+### Where a promise of the map is tested
+
+| Promise | Test |
+|---|---|
+| Every endpoint, table, job, outside call, screen and client call is found, and none invented | the corpus above |
+| A count is the length of its list, everything is in one area, nothing points at something that isn't there, a search hit opens, reading again changes nothing, no text makes a reader panic | `cargo test -p tl-project --test map_invariants`, on every corpus case and committed fixture, as they are and damaged at random (`SEEDS=500` looks further after a reader changed) |
+| A commit changes exactly its part of the map and what a person named or placed stays; a moved file, another branch, rewritten history; drafted journeys run, and a broken screen fails its own journey at the step that broke | `cargo test -p tl-testkit --test map_follows_code`: real git, the real readers and real commands on a throwaway repository, compared after every step with a first reading of the same code |
+| Missing prerequisites ask, get fixed and the run goes on | `cargo test -p tl-testkit --test get_ready`, with stand-ins for Docker, the simulator and tools |
+
+A new promise goes in the row it belongs to. A rule that holds for every repository is an invariant, not an example.
 
 ## What CI runs, and when
 

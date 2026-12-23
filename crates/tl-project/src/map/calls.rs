@@ -5,7 +5,7 @@
 
 use super::journeys::Index;
 use super::routes::{is_test, rel};
-use crate::domains::text::{balanced, clip, is_ident, last_ident, line_at, line_starts, name_before, prop, split_top, str_lit, without_comments, words};
+use crate::domains::text::{balanced, clip, is_ident, last_ident, line_at, line_starts, name_before, prop, split_top, str_lit, without_comments, words, Quoted};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::Path;
@@ -373,8 +373,9 @@ fn calls_in(text: &str, values: &Values, instances: &Instances, default_base: Op
     let own_base = file_base(text, values);
     let fallback = own_base.as_ref().or(default_base);
     let bytes = text.as_bytes();
+    let quoted = Quoted::of(text);
 
-    for (open, _) in text.match_indices('(') {
+    for (open, _) in text.match_indices('(').filter(|(at, _)| !quoted.holds(*at)) {
         let mut end = open;
         if end > 0 && bytes[end - 1] == b'>' {
             let Some(lt) = text[..end].rfind('<') else { continue };

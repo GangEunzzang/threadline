@@ -1,0 +1,35 @@
+React Router 7 with `routes.ts`: Korean comments between the calls, prefixes, layouts and nested routes.
+-- package.json --
+{ "name": "desk", "dependencies": { "react-router": "7", "@react-router/dev": "7" } }
+-- app/routes.ts --
+import { type RouteConfig, index, layout, prefix, route } from "@react-router/dev/routes";
+
+// 화면 구성: 첫 화면은 대시보드예요 😀
+export default [
+  index("routes/dashboard.tsx"),
+  layout("routes/shell.tsx", [
+    // 지점 (매장) 화면
+    route("branches", "routes/branches.tsx", [
+      route(":branchId", "routes/branch.tsx"), // 지점 하나
+    ]),
+    ...prefix("reports", [index("routes/reports.tsx"), route("daily", "routes/daily.tsx")]),
+  ]),
+] satisfies RouteConfig;
+-- app/routes/dashboard.tsx --
+export default function Dashboard() { return <h1>대시보드</h1>; }
+-- app/routes/shell.tsx --
+export default function Shell() { return <main />; }
+-- app/routes/branches.tsx --
+export default function Branches() { return <ul />; }
+-- app/routes/branch.tsx --
+export default function Branch() { return <div />; }
+-- app/routes/reports.tsx --
+export default function Reports() { return <div />; }
+-- app/routes/daily.tsx --
+export default function Daily() { return <div />; }
+-- expect --
+screen / | app/routes/dashboard.tsx
+screen /branches | app/routes/branches.tsx
+screen /branches/:branchId | app/routes/branch.tsx |  |  | /branches
+screen /reports | app/routes/reports.tsx
+screen /reports/daily | app/routes/daily.tsx

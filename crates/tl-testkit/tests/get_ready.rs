@@ -8,7 +8,7 @@ use tl_core::ports::{AgentEvent, CheckOutcome, Checks};
 use tl_core::ready::{ReadyGoal, ReadyPhase, ReadySettings, ReadyStatus};
 use tl_core::{BatchOutcome, RepoConfig, RunScope};
 use tl_store::SqliteEventStore;
-use tl_testkit::{FakeCaptures, FakeDesigns, FakeProbes, FakeProcesses, FakeProject, FakeSystems, FakeTerminals, FakeVcs, FixedClock, MemoryConfig, MemoryDocs, MemoryMaps, MemoryRuns, MemorySpecs, Prompts, ScriptedAgent, ScriptedPrs};
+use tl_testkit::{FakeCaptures, FakeDesigns, FakeProbes, FakeProcesses, FakeProject, FakeSystems, FakeTerminals, FakeVcs, FixedClock, MemoryConfig, MemoryDocs, MemoryMaps, MemoryRuns, MemorySpecs, Prompts, ScriptedAgent, ScriptedPrs, wait_until};
 
 /// A harness whose `ready --json` answers with whatever the test put in `report`.
 #[derive(Default)]
@@ -87,16 +87,6 @@ fn screen(id: &str, command: &str) -> MapScreen {
 
 fn map(p: &Parts, screens: Vec<MapScreen>) {
     p.maps.0.lock().expect("lock").replace(FeatureMap { areas: vec![MapArea { name: "App".into(), screens }] });
-}
-
-fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
-    for _ in 0..600 {
-        if done() {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(25));
-    }
-    panic!("timed out waiting for {what}");
 }
 
 fn started(p: &Parts) -> Vec<(String, String)> {

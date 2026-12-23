@@ -1,0 +1,21 @@
+Next.js pages router: index files, a dynamic page, `_app`, API routes, a story and a test beside the pages.
+-- package.json --
+{ "name": "blog", "dependencies": { "next": "13", "react": "18" } }
+-- pages/_app.js --
+export default function App({ Component, pageProps }) { return <Component {...pageProps} />; }
+-- pages/index.js --
+export default function Home() { return <main>글</main>; }
+-- pages/posts/index.js --
+export default function Posts() { return <ul />; }
+-- pages/posts/[slug].js --
+export default function Post() { return <article />; }
+-- pages/posts/[slug].test.js --
+test("글", () => {});
+-- pages/404.js --
+export default function NotFound() { return <p>없어요</p>; }
+-- pages/api/hello.js --
+export default function handler(req, res) { res.status(200).end(); }
+-- expect --
+screen / | pages/index.js
+screen /posts | pages/posts/index.js
+screen /posts/[slug] | pages/posts/[slug].js |  |  | /posts

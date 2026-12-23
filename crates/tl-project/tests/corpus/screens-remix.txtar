@@ -1,0 +1,29 @@
+Remix flat files: a pathless layout, a trailing underscore that opts out of nesting, an escaped dot, a folder route, a
+resource route with no component, and a splat.
+-- package.json --
+{ "name": "notes", "dependencies": { "@remix-run/react": "2", "@remix-run/node": "2" } }
+-- app/root.tsx --
+export default function App() { return <Outlet />; }
+-- app/routes/_index.tsx --
+export default function Index() { return <h1>메모</h1>; }
+-- app/routes/_auth.login.tsx --
+export default function Login() { return <form />; }
+-- app/routes/_auth.tsx --
+export default function Auth() { return <Outlet />; }
+-- app/routes/notes.tsx --
+export default function Notes() { return <Outlet />; }
+-- app/routes/notes.$noteId.tsx --
+export default function Note() { return <article />; }
+-- app/routes/notes_.$noteId.print.tsx --
+export default function Print() { return <article />; }
+-- app/routes/profile/route.tsx --
+export default function Profile() { return <form />; }
+-- app/routes/sitemap[.]xml.tsx --
+export async function loader() { return new Response(""); }
+-- expect --
+screen / | app/routes/_index.tsx
+screen /login | app/routes/_auth.login.tsx
+screen /notes | app/routes/notes.tsx
+screen /notes/:noteId | app/routes/notes.$noteId.tsx |  |  | /notes
+screen /notes/:noteId/print | app/routes/notes_.$noteId.print.tsx
+screen /profile | app/routes/profile/route.tsx

@@ -1,0 +1,23 @@
+Two barrels that pass each other on, and a screen nobody exports: reading ends.
+-- package.json --
+{ "name": "web", "dependencies": { "react": "19", "react-router": "7" } }
+-- src/router.tsx --
+import { createBrowserRouter } from "react-router";
+import { Lost, Found } from "./a";
+import { extra } from "./b";
+
+export const router = createBrowserRouter([{ path: "/lost", element: <Lost /> }, { path: "/found", element: <Found /> }, ...extra]);
+-- src/a/index.ts --
+import { Lost } from "../b";
+export { Lost };
+export * from "../b";
+-- src/b/index.ts --
+import { Lost } from "../a";
+export { Lost };
+export * from "../a";
+export * from "./Found";
+-- src/b/Found.tsx --
+export function Found() { return <p>여기</p>; }
+-- expect --
+screen /lost
+screen /found | src/b/Found.tsx
