@@ -392,6 +392,31 @@ fn may_read(abs: &str, roots: &Roots, local: &RulesLocal) -> May {
     }
 }
 
+/// Names outside the repository that read like credentials. Wider than `is_secret`, which also judges the repository's own files.
+fn secret_outside(shown: &str) -> bool {
+    is_secret(shown)
+        || shown.split('/').any(|seg| {
+            let s = seg.to_ascii_lowercase();
+            let words: Vec<&str> = s.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect();
+            let pair = |a: &str, b: &[&str]| words.windows(2).any(|w| w[0] == a && b.contains(&w[1]));
+            !words.contains(&"design")
+                && (words.iter().any(|w| matches!(*w, "token" | "tokens" | "oauth" | "apikey" | "apikeys" | "passwd" | "passwords" | "htpasswd"))
+                    || pair("api", &["key", "keys"])
+                    || pair("service", &["account"])
+                    || pair("private", &["key", "keys"])
+                    || pair("access", &["key", "keys", "token"]))
+        })
+}
+
+/// Whether a target outside the repository is something a rule file sends a reader to: a document, or a path written as a folder.
+/// A data or settings file is not, a bare name may be anything, and a tool's hidden folder is that tool's own.
+fn readable_outside(shown: &str, folder: bool) -> bool {
+    if is_doc_file(shown) && !folder {
+        return true;
+    }
+    folder && !shown.split('/').any(|seg| seg.starts_with('.') && seg.len() > 1)
+}
+
 fn parent(path: &str) -> &str {
     path.rsplit_once('/').map(|(d, _)| d).filter(|d| !d.is_empty()).unwrap_or("/")
 }
@@ -436,6 +461,9 @@ pub struct Pointer {
     pub sure: bool,
 }
 
+/// Marks of a path written as a pattern (`<slug>.md`, `{id}/`, `$HOME/…`, `*.md`): it names no file.
+const PLACEHOLDER: [char; 10] = ['*', '{', '}', '$', '=', '|', '\\', '<', '>', '…'];
+
 fn path_char(c: char) -> bool {
     c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | '/' | '~' | '@' | '+' | '(' | ')' | '[' | ']')
 }
@@ -449,10 +477,16 @@ fn clean(token: &str) -> &str {
 /// A token read as a path: anchored (`~/`, `./`, `../`), a folder (`a/b/`), or a doc (`a/b.md`, `CLAUDE.md`).
 fn as_path(token: &str) -> Option<(String, bool)> {
     let mut t = clean(token).to_string();
-    if t.is_empty() || t.contains("://") || t.starts_with("www.") || t.contains(['*', '{', '}', '$', '=', '|', '\\']) || t.starts_with('@') || t.starts_with('-') {
+    if t.is_empty() || t.contains("://") || t.starts_with("www.") || t.contains(PLACEHOLDER) || ["...", "YYYY", "XXX", "xxx"].iter().any(|p| t.contains(p)) || t.starts_with('@') || t.starts_with('-') {
         return None;
     }
-    // Korean particles stick to a path: cut after the extension.
+    if t.contains(char::is_whitespace) && !(is_doc_file(&t) || t.ends_with('/')) {
+        return None;
+    }
+    // Korean particles stick to a path: cut after the extension, or after a name in Latin letters.
+    if let Some(cut) = PARTICLES.iter().find_map(|p| t.strip_suffix(p).filter(|head| head.chars().next_back().is_some_and(|c| c.is_ascii_alphanumeric() || c == '/'))) {
+        t = cut.to_string();
+    }
     for e in DOC_EXT {
         if let Some(at) = t.to_ascii_lowercase().rfind(&format!(".{e}"))
             && t[at + e.len() + 1..].chars().all(|c| !c.is_ascii())
@@ -540,7 +574,20 @@ pub fn pointers(text: &str) -> Vec<Pointer> {
                 continue;
             }
             let part = without_urls(part);
-            for token in part.split(|c: char| c.is_whitespace() || !path_char(c)).filter(|s| !s.is_empty()) {
+            let mut cut = false;
+            let mut tokens: Vec<(&str, bool)> = Vec::new();
+            let mut start = 0;
+            for (at, c) in part.char_indices().chain([(part.len(), ' ')]) {
+                if c.is_whitespace() || !path_char(c) {
+                    let pattern = PLACEHOLDER.contains(&c);
+                    if at > start {
+                        tokens.push((&part[start..at], cut || pattern));
+                    }
+                    cut = pattern;
+                    start = at + c.len_utf8();
+                }
+            }
+            for token in tokens.into_iter().filter(|(_, pattern)| !pattern).map(|(t, _)| t) {
                 if let Some(import) = token.strip_prefix('@') {
                     let import = clean(import);
                     let anchored = import.starts_with("~/") || import.starts_with("./") || import.starts_with("../") || import.starts_with('/');
@@ -993,7 +1040,18 @@ pub fn build(inputs: Inputs) -> Built {
             let Some(first) = cands.first().cloned() else { continue };
             let mut found: Option<(String, Stat)> = None;
             let mut blocked: Option<(String, PointerState)> = None;
+            let mut ignored = false;
             for c in &cands {
+                let outside = roots.place(c) == RulePlace::Outside;
+                let shown_c = roots.show(c);
+                if outside && !readable_outside(&shown_c, folder_like) {
+                    ignored = true;
+                    continue;
+                }
+                if outside && secret_outside(&shown_c) {
+                    blocked = blocked.or(Some((c.clone(), PointerState::Secret)));
+                    continue;
+                }
                 match may_read(c, roots, local) {
                     May::Yes => {
                         let stat = world.stat(c);
@@ -1050,11 +1108,17 @@ pub fn build(inputs: Inputs) -> Built {
                     links.push(RulePointer { target: target.clone(), state, via: p.via, line: p.line, folder: folder_like });
                     let line = FindingLine { file: shown.clone(), line: p.line, text: target };
                     match state {
-                        PointerState::Secret => built.secrets.push(line),
-                        PointerState::Ask => asks.entry(ask_folder(&abs, folder_like, roots, world)).or_default().push(line),
+                        PointerState::Secret if !built.secrets.iter().any(|s| s.text == line.text) => built.secrets.push(line),
+                        PointerState::Ask => {
+                            let asked = asks.entry(ask_folder(&abs, folder_like, roots, world)).or_default();
+                            if !asked.iter().any(|a| a.text == line.text) {
+                                asked.push(line);
+                            }
+                        }
                         _ => {}
                     }
                 }
+                (None, _) if ignored => {}
                 (None, _) => {
                     let anchored_dir = !p.sure && p.raw.contains('/') && world.stat(&format!("{}/{}", parent(&first), "")) != Stat::Missing && world.stat(parent(&first)) == Stat::Dir && place == RulePlace::Repo && is_doc_file(&p.raw);
                     if !(p.sure || anchored_dir) || p.via == PointerVia::Wiki {
@@ -1503,6 +1567,35 @@ mod tests {
         assert_eq!(here(&["docs/new.md"], None), vec![("AGENTS.md".to_string(), Fit::Path)]);
         assert_eq!(here(&["mobile/src/x.tsx"], None)[0], ("mobile/CLAUDE.md".to_string(), Fit::Scope));
         assert!(covers("api/**/*.py", "api/v1/users.py") && covers("app/billing/**", "app/billing") && !covers("api/**/*.py", "api/v1/users.ts") && covers("docs/", "docs/a.md"));
+    }
+
+    #[test]
+    fn nothing_is_asked_for_token_files_tool_folders_or_placeholder_paths() {
+        let w = world(&[
+            (
+                "/home/me/.claude/skills/ship/SKILL.md",
+                "---\nname: ship\n---\n- Sign in with `~/.config/shipper/oauth_token` and `~/.config/shipper/service_account.json`.\n- Prices: `~/.shipper/pricing.json`, cache in `~/.cache/shipper/downloads`.\n- One profile each: `~/.shipper/profiles/<slug>.md`, from `~/.shipper/profiles/default.md`.\n- Start from ~/.claude/skills/<skill-name>/SKILL.md or ~/notes/{topic}/index.md.\n- The key is `~/.ssh/ship.pem`. API keys: `~/notes/api_keys.md`.\n- Read `~/notes/review.md` and `~/notes/review.md` again, then ~/handbook/.\n",
+            ),
+            ("/home/me/notes/review.md", "# Review\n"),
+            ("/home/me/.shipper/profiles/default.md", "# Default\n"),
+        ]);
+        let b = run(&w, &RulesLocal::default());
+        let asked: Vec<(String, Vec<String>)> = b.asks.iter().map(|a| (a.folder.clone(), a.pointers.iter().map(|p| p.text.clone()).collect())).collect();
+        assert_eq!(
+            asked,
+            vec![
+                ("~/.shipper/profiles".to_string(), vec!["~/.shipper/profiles/default.md".to_string()]),
+                ("~/handbook".to_string(), vec!["~/handbook".to_string()]),
+                ("~/notes".to_string(), vec!["~/notes/review.md".to_string()]),
+            ]
+        );
+        assert_eq!(b.secrets.iter().map(|s| s.text.as_str()).collect::<Vec<_>>(), vec!["~/notes/api_keys.md"], "a document that reads like credentials is never offered; a key file is not a document at all");
+        assert!(b.findings.iter().all(|f| f.kind != FindingKind::Broken), "a pointer that is not followed is not a broken one: {:?}", b.findings);
+        let loose = world(&[("/home/me/.claude/CLAUDE.md", "- Drafts go in ~/Downloads가 아니라 `~/Desktop/reports`에 둔다. Monthly: `~/Downloads/invoice-YYYYMM/`.\n- Run `./gradlew test` first.\n- Colours: `~/brand/design-tokens/readme.md`. Tokens: `~/brand/access-tokens/readme.md`.\n")]);
+        let b = run(&loose, &RulesLocal::default());
+        assert_eq!(b.asks.iter().map(|a| a.folder.as_str()).collect::<Vec<_>>(), vec!["~/brand/design-tokens"], "a bare folder name is not asked for, with or without a particle stuck to it");
+        assert_eq!(b.secrets.iter().map(|s| s.text.as_str()).collect::<Vec<_>>(), vec!["~/brand/access-tokens/readme.md"]);
+        assert!(b.findings.is_empty(), "a command is not a pointer: {:?}", b.findings);
     }
 
     #[test]

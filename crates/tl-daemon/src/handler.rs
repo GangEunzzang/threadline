@@ -599,6 +599,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::RulesGet { repo } => json(repos.get(&repo)?.rules_view().map_err(e)?),
         Request::RulesRead { repo, path } => json(repos.get(&repo)?.rules_read(&path).map_err(e)?),
         Request::RulesConsent { repo, folder, allow } => json(repos.get(&repo)?.rules_consent(&folder, allow).map_err(e)?),
+        Request::RulesConsentAll { repo, folders, allow } => json(repos.get(&repo)?.rules_consent_all(&folders, allow).map_err(e)?),
         Request::RulesDismiss { repo, id } => json(repos.get(&repo)?.rules_dismiss(&id).map_err(e)?),
         Request::RulesRepoint { repo, id } => json(repos.get(&repo)?.rules_repoint(&id).map_err(e)?),
         Request::RulesSettle { repo, id } => json(repos.get(&repo)?.rules_settle(&id).map_err(e)?),

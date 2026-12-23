@@ -35,6 +35,7 @@ export function useRuleActions(repo: string) {
   };
   return {
     consent: useMutation({ mutationFn: ({ folder, allow }: { folder: string; allow: boolean | null }) => call("rules.consent", { repo, folder, allow }), onSuccess: put }),
+    consentAll: useMutation({ mutationFn: ({ folders, allow }: { folders: string[]; allow: boolean }) => call("rules.consent_all", { repo, folders, allow }), onSuccess: put }),
     dismiss: useMutation({ mutationFn: (id: string) => call("rules.dismiss", { repo, id }), onSuccess: put }),
     repoint: useMutation({ mutationFn: (id: string) => call("rules.repoint", { repo, id }), onSuccess: put }),
     settle: useMutation({ mutationFn: (id: string) => call("rules.settle", { repo, id }), onSuccess: () => void client.invalidateQueries({ queryKey: keys.features(repo) }) }),

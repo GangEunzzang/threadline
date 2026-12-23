@@ -1,6 +1,6 @@
 import type { RuleFile, RuleFinding, RulesView } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { appliesTo, fileName, groups, inRepo, loadedInRuns, needsStarter, pairs } from "./model";
+import { appliesTo, consentOf, fileName, groups, inRepo, loadedInRuns, needsStarter, pairs, rulesWaiting, sides, tally } from "./model";
 
 const file = (path: string, more: Partial<RuleFile> = {}): RuleFile => ({
   path,
@@ -78,5 +78,40 @@ describe("rules model", () => {
     expect(inRepo({ ...f, files: ["~/.claude/CLAUDE.md", "~/.codex/AGENTS.md"] })).toBe(false);
     expect(fileName(".claude/skills/refactor/SKILL.md")).toBe("refactor/SKILL.md");
     expect(fileName("docs/style.md")).toBe("style.md");
+  });
+  it("keeps the repository's rules apart from the person's own setup", () => {
+    const finding = (id: string, files: string[]): RuleFinding => ({ id, kind: "broken", files, lines: [], count: 1, target: null, suggest: null });
+    const v = {
+      ...view([
+        file("AGENTS.md"),
+        file(".claude/CLAUDE.local.md", { layer: "personal" }),
+        file(".claude/skills/a/SKILL.md", { kind: "skill" }),
+        file("~/.claude/CLAUDE.md", { layer: "global" }),
+        file("~/vault/rules.md", { layer: "global", kind: "linked", place: "outside" }),
+        ...Array.from({ length: 118 }, (_, i) => file(`~/.claude/skills/s${i}/SKILL.md`, { layer: "global", kind: "skill" })),
+      ]),
+      findings: [finding("a", ["AGENTS.md"]), finding("b", ["~/.claude/CLAUDE.md", "AGENTS.md"]), finding("c", ["~/.claude/skills/s1/SKILL.md"]), finding("d", ["~/.claude/CLAUDE.md", "~/.codex/AGENTS.md"])],
+    };
+    const s = sides(v);
+    expect([s.repoFiles, s.ownFiles]).toEqual([3, 120]);
+    expect(s.repo.map((g) => g.key)).toEqual(["team", "personal", "skills"]);
+    expect(tally(s.own)).toEqual([{ key: "global", n: 2 }, { key: "skills", n: 118 }]);
+    expect(s.repoFindings.map((f) => f.id)).toEqual(["a", "b"]);
+    expect(s.ownFindings.map((f) => f.id)).toEqual(["c", "d"]);
+  });
+
+  it("counts one consent however many folders wait, and only findings the repository can settle", () => {
+    const line = (file: string, text: string) => ({ file, line: 1, text });
+    const asks = [
+      { folder: "~/vault", pointers: [line("~/.claude/CLAUDE.md", "~/vault/a.md"), line("~/.claude/CLAUDE.md", "~/vault/b.md")] },
+      { folder: "~/handbook", pointers: [line("~/.claude/skills/x/SKILL.md", "~/handbook/review.md"), line("~/.claude/skills/y/SKILL.md", "~/vault/a.md")] },
+    ];
+    expect(consentOf(asks)).toEqual({ folders: ["~/vault", "~/handbook"], files: 3 });
+    expect(consentOf([])).toBeNull();
+    const finding = (files: string[]): RuleFinding => ({ id: files.join(), kind: "conflict", files, lines: [], count: 1, target: null, suggest: null });
+    const v = { ...view([]), asks, findings: [finding(["AGENTS.md", "~/.claude/CLAUDE.md"]), finding(["~/.claude/CLAUDE.md", "~/.codex/AGENTS.md"])] };
+    expect(rulesWaiting(v)).toBe(2);
+    expect(rulesWaiting({ ...v, asks: [] })).toBe(1);
+    expect(rulesWaiting(undefined)).toBe(0);
   });
 });

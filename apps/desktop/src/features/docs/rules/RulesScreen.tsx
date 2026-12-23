@@ -1,13 +1,13 @@
 import type { ConsentAsk, EnforceView, FeatureView, RepoInfo, RuleCheck, RuleFile, RuleFinding, RulePointer, RulesView } from "@threadline/api-client";
 import { Button, Icon, StateCard } from "@threadline/ui";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useHookConsent } from "../../../entities/term-agent";
 import { useT } from "../../../shared/i18n";
 import { useMachine } from "../../../shared/machine";
 import { Notice } from "../../../shared/Notice";
 import { useRoute } from "../../../shared/route";
 import { ScreenHeader } from "../../../shared/ScreenHeader";
-import { Page } from "../../../shared/ui";
+import { CappedList, Page, PageTitle, Path } from "../../../shared/ui";
 import { ago, relativeTime } from "../../../shared/time";
 import { DocMarkdown, type DocContext } from "../DocMarkdown";
 import { docBody, withTitle } from "../model";
@@ -15,11 +15,14 @@ import { planContextHook, suggestCheck, useContextHook, useEnforce, useEnforceAc
 import { CheckEditor, CorrectionCard, EnforcedPanel, type EnforceActions, type EnforceRule, type OpenEditor } from "./Enforce";
 import { checkFor, checksFor, draftFor, ordered } from "./enforceModel";
 import { enforceText } from "./enforceText";
-import { appliesTo, fileName, groups, inRepo, loadedInRuns, needsStarter, pairs, type Group } from "./model";
+import { appliesTo, consentOf, fileName, inRepo, loadedInRuns, needsStarter, pairs, rulesWaiting, sides, tally, type Group } from "./model";
 import styles from "./Rules.module.css";
 import { text } from "./text";
 
 type Actions = ReturnType<typeof useRuleActions>;
+
+/** In a pair of lines, a file of the repository goes by its name and one outside it by where it is, so the two are told apart. */
+const pairName = (path: string) => (path.startsWith("~") || path.startsWith("/") ? path : fileName(path));
 type Open = (path: string) => void;
 
 function Applies({ file, max }: { file: RuleFile; max?: number }) {
@@ -76,22 +79,23 @@ function Row({ file, tag, enforced = 0, onOpen }: { file: RuleFile; tag?: string
   );
 }
 
-function GroupSection({ group, enforce, onOpen }: { group: Group; enforce?: EnforceView; onOpen: Open }) {
+const GROUP_ROWS = 12;
+const CARDS = 3;
+const FOLDERS = 5;
+
+function GroupSection({ group, own = false, enforce, onOpen }: { group: Group; own?: boolean; enforce?: EnforceView; onOpen: Open }) {
   const t = useT(text);
   const [linked, setLinked] = useState(false);
   const layered = group.key === "skills" || group.key === "agents" || group.key === "commands";
+  const hint = own && layered ? null : t(`${group.key}Hint`);
   return (
     <section className={styles.group} aria-label={t(group.key)}>
       <header className={styles.groupHead}>
-        <h2 className={styles.groupTitle}>{t(group.key)}</h2>
+        <h3 className={styles.groupTitle}>{t(group.key)}</h3>
         <span className={styles.groupCount}>{group.files.length}</span>
-        <span className={styles.groupHint}>{t(`${group.key}Hint`)}</span>
+        {hint && <span className={styles.groupHint}>{hint}</span>}
       </header>
-      <ul className={styles.rows}>
-        {group.files.map((f) => (
-          <Row key={f.path} file={f} tag={layered ? t(f.layer) : undefined} enforced={checksFor(enforce, f.path).length} onOpen={onOpen} />
-        ))}
-      </ul>
+      <CappedList items={group.files} limit={GROUP_ROWS} step={GROUP_ROWS * 2} className={styles.rows} render={(f) => <Row key={f.path} file={f} tag={layered && own ? undefined : layered ? t(f.layer) : undefined} enforced={checksFor(enforce, f.path).length} onOpen={onOpen} />} />
       {group.linked.length > 0 && (
         <>
           <button className={styles.linkedToggle} aria-expanded={linked} onClick={() => setLinked(!linked)}>
@@ -101,11 +105,7 @@ function GroupSection({ group, enforce, onOpen }: { group: Group; enforce?: Enfo
             {group.linked.length === 1 ? t("linkedDocsOne") : t("linkedDocs", { n: group.linked.length })}
           </button>
           {linked && (
-            <ul className={`${styles.rows} ${styles.linkedRows}`}>
-              {group.linked.map((f) => (
-                <Row key={f.path} file={f} enforced={checksFor(enforce, f.path).length} onOpen={onOpen} />
-              ))}
-            </ul>
+            <CappedList items={group.linked} limit={GROUP_ROWS} step={GROUP_ROWS * 2} className={`${styles.rows} ${styles.linkedRows}`} render={(f) => <Row key={f.path} file={f} enforced={checksFor(enforce, f.path).length} onOpen={onOpen} />} />
           )}
         </>
       )}
@@ -113,38 +113,65 @@ function GroupSection({ group, enforce, onOpen }: { group: Group; enforce?: Enfo
   );
 }
 
-function AskCard({ ask, primary, actions }: { ask: ConsentAsk; primary: boolean; actions: Actions }) {
+function ConsentCard({ asks, primary, actions }: { asks: ConsentAsk[]; primary: boolean; actions: Actions }) {
   const t = useT(text);
-  const from = ask.pointers[0]?.file ?? "";
-  const shown = ask.pointers.slice(0, 3);
-  const busy = actions.consent.isPending;
+  const [open, setOpen] = useState(false);
+  const consent = consentOf(asks);
+  if (!consent) return null;
+  const busy = actions.consent.isPending || actions.consentAll.isPending;
+  const docs = (n: number) => t.plural(n, "docsOne", "docs");
+  const title = t("consentTitle");
   return (
-    <section className={styles.card} aria-label={t("askTitle", { folder: ask.folder })}>
+    <section className={styles.card} aria-label={title}>
       <span className={`${styles.cardIcon} ${styles.you}`} aria-hidden>
         <Icon name="folder" size={16} />
       </span>
       <div className={styles.cardText}>
-        <h2 className={styles.cardTitle}>{t("askTitle", { folder: ask.folder })}</h2>
-        <p className={styles.cardBody}>{ask.pointers.length === 1 ? t("askBodyOne", { file: from }) : t("askBody", { file: from, n: ask.pointers.length })}</p>
-        <ul className={styles.cardList}>
-          {shown.map((p) => (
-            <li key={`${p.file}${p.text}`}>
-              <code className={styles.mono}>{p.text}</code>
-            </li>
-          ))}
-          {ask.pointers.length > shown.length && <li className={styles.cardMeta}>{t("andMore", { n: ask.pointers.length - shown.length })}</li>}
-        </ul>
+        <h2 className={styles.cardTitle}>{title}</h2>
+        <p className={styles.cardBody}>{t("consentBody", { docs: docs(consent.files), folders: t.plural(consent.folders.length, "foldersOne", "folders") })}</p>
         <p className={styles.cardNote}>
           <Icon name="lock" size={12} />
-          {t("askNote")}
+          {t("consentNote")}
         </p>
+        <button className={styles.linkedToggle} aria-expanded={open} onClick={() => setOpen(!open)}>
+          <span className={open ? styles.chevOpen : styles.chev} aria-hidden>
+            <Icon name="chev" size={12} />
+          </span>
+          {open ? t("hideFolders") : t.plural(consent.folders.length, "showFolder", "showFolders")}
+        </button>
+        {open && (
+          <CappedList
+            items={asks}
+            limit={FOLDERS}
+            step={FOLDERS * 4}
+            className={styles.folders}
+            label={t("consentFolders")}
+            render={(a) => (
+              <li key={a.folder} className={styles.folderRow}>
+                <Path value={a.folder} copy={false} className={styles.folderPath} />
+                <span className={styles.folderMeta}>
+                  {docs(a.pointers.length)}
+                  {a.pointers[0] && ` · ${t("namedIn", { file: fileName(a.pointers[0].file) })}`}
+                </span>
+                <span className={styles.folderActions}>
+                  <Button kind="ghost" disabled={busy} aria-label={t("refuseFolder", { folder: a.folder })} onClick={() => actions.consent.mutate({ folder: a.folder, allow: false })}>
+                    {t("refuse")}
+                  </Button>
+                  <Button kind="ghost" disabled={busy} aria-label={t("allowFolder", { folder: a.folder })} onClick={() => actions.consent.mutate({ folder: a.folder, allow: true })}>
+                    {t("allow")}
+                  </Button>
+                </span>
+              </li>
+            )}
+          />
+        )}
       </div>
       <div className={styles.cardActions}>
-        <Button kind="ghost" disabled={busy} onClick={() => actions.consent.mutate({ folder: ask.folder, allow: false })}>
-          {t("refuse")}
+        <Button kind="ghost" disabled={busy} onClick={() => actions.consentAll.mutate({ folders: consent.folders, allow: false })}>
+          {t("notNow")}
         </Button>
-        <Button kind={primary ? "primary" : "secondary"} disabled={busy} onClick={() => actions.consent.mutate({ folder: ask.folder, allow: true })}>
-          {t("allow")}
+        <Button kind={primary ? "primary" : "secondary"} disabled={busy} onClick={() => actions.consentAll.mutate({ folders: consent.folders, allow: true })}>
+          {t("allowAll")}
         </Button>
       </div>
     </section>
@@ -187,16 +214,15 @@ function FindingCard({ finding, actions, onOpen, onSettled }: { finding: RuleFin
           <ul className={styles.pairs}>
             {pairs(finding).map(([x, y]) => (
               <li key={`${x.line}-${y.line}`} className={styles.pair}>
-                <span className={styles.pairFile}>{fileName(x.file)}</span>
+                <span className={styles.pairFile}>{pairName(x.file)}</span>
                 <span className={styles.pairText}>{x.text}</span>
-                <span className={styles.pairFile}>{fileName(y.file)}</span>
+                <span className={styles.pairFile}>{pairName(y.file)}</span>
                 <span className={styles.pairText}>{y.text}</span>
               </li>
             ))}
             {n > pairs(finding).length && <li className={styles.cardMeta}>{t("andMore", { n: n - pairs(finding).length })}</li>}
           </ul>
         )}
-        {!inRepo(finding) && <p className={styles.cardMeta}>{t("settleHint")}</p>}
       </div>
       <div className={styles.cardActions}>
         <Button kind="ghost" disabled={busy} onClick={() => actions.dismiss.mutate(finding.id)}>
@@ -268,46 +294,86 @@ function Starter({ view, page, primary, actions }: { view: RulesView; page: bool
 
 function Outside({ view, actions }: { view: RulesView; actions: Actions }) {
   const t = useT(text);
-  const busy = actions.consent.isPending;
-  const nothing = view.allowed.length === 0 && view.refused.length === 0 && view.secrets.length === 0;
+  const busy = actions.consent.isPending || actions.consentAll.isPending;
+  const folders = [...view.allowed.map((f) => ({ f, on: true })), ...view.refused.map((f) => ({ f, on: false }))];
+  if (folders.length === 0 && view.secrets.length === 0) return null;
   return (
-    <section className={styles.panel} aria-label={t("outside")}>
-      <header className={styles.panelHead}>
-        <h2 className={styles.groupTitle}>{t("outside")}</h2>
-        <span className={styles.panelHint}>{t("outsideHelp")}</span>
+    <section className={styles.group} aria-label={t("outside")}>
+      <header className={styles.groupHead}>
+        <h3 className={styles.groupTitle}>{t("outside")}</h3>
+        <span className={styles.groupCount}>{folders.length + view.secrets.length}</span>
+        <span className={styles.groupHint}>{t("outsideHelp")}</span>
       </header>
-      {nothing && <p className={styles.panelEmpty}>{t("noOutside")}</p>}
-      <ul className={styles.settings}>
-        {view.allowed.map((f) => (
-          <li key={f} className={styles.setting}>
-            <span className={styles.settingLabel}>{t("reading")}</span>
-            <code className={styles.settingPath}>{f}</code>
-            <Button kind="ghost" disabled={busy} onClick={() => actions.consent.mutate({ folder: f, allow: null })}>
-              {t("stopReading")}
-            </Button>
-          </li>
-        ))}
-        {view.refused.map((f) => (
-          <li key={f} className={styles.setting}>
-            <span className={styles.settingLabel}>{t("refused")}</span>
-            <code className={styles.settingPath}>{f}</code>
-            <Button kind="ghost" disabled={busy} onClick={() => actions.consent.mutate({ folder: f, allow: null })}>
-              {t("askAgain")}
-            </Button>
-          </li>
-        ))}
-        {view.secrets.map((s) => (
-          <li key={`${s.file}${s.text}`} className={styles.setting}>
-            <span className={styles.settingLabel}>
-              <Icon name="lock" size={12} />
-              {t("neverRead")}
-            </span>
-            <code className={styles.settingPath}>{s.text}</code>
-            <span className={styles.settingMeta}>{t("namedIn", { file: fileName(s.file) })}</span>
-          </li>
-        ))}
-      </ul>
-      {view.secrets.length > 0 && <p className={styles.panelFoot}>{t("neverReadHelp")}</p>}
+      {folders.length > 0 && (
+        <CappedList
+          items={folders}
+          limit={FOLDERS}
+          step={FOLDERS * 4}
+          className={styles.settings}
+          render={({ f, on }) => (
+            <li key={f} className={styles.setting}>
+              <span className={styles.settingLabel}>{on ? t("reading") : t("refused")}</span>
+              <Path value={f} copy={false} className={styles.settingPath} />
+              <Button kind="ghost" disabled={busy} aria-label={`${on ? t("stopReading") : t("askAgain")}: ${f}`} onClick={() => actions.consent.mutate({ folder: f, allow: null })}>
+                {on ? t("stopReading") : t("askAgain")}
+              </Button>
+            </li>
+          )}
+        />
+      )}
+      {view.secrets.length > 0 && (
+        <>
+          <CappedList
+            items={view.secrets}
+            limit={FOLDERS}
+            step={FOLDERS * 4}
+            className={styles.settings}
+            label={t("neverRead")}
+            render={(s) => (
+              <li key={`${s.file}${s.text}`} className={styles.setting}>
+                <span className={styles.settingLabel}>
+                  <Icon name="lock" size={12} />
+                  {t("neverRead")}
+                </span>
+                <Path value={s.text} copy={false} className={styles.settingPath} />
+                <span className={styles.settingMeta}>{t("namedIn", { file: fileName(s.file) })}</span>
+              </li>
+            )}
+          />
+          <p className={styles.panelFoot}>{t("neverReadHelp")}</p>
+        </>
+      )}
+    </section>
+  );
+}
+
+const OWN_OPEN = "threadline.rules.own";
+
+/** The person's own agent setup: folded, and said to be no part of the repository. */
+function OwnSetup({ summary, count, children }: { summary: string; count: number; children: ReactNode }) {
+  const t = useT(text);
+  const [open, setOpen] = useState(() => localStorage.getItem(OWN_OPEN) === "open");
+  const flip = () => {
+    localStorage.setItem(OWN_OPEN, open ? "closed" : "open");
+    setOpen(!open);
+  };
+  return (
+    <section className={styles.own} aria-label={t("ownTitle")}>
+      <button className={styles.ownHead} aria-expanded={open} onClick={flip}>
+        <span className={open ? styles.chevOpen : styles.chev} aria-hidden>
+          <Icon name="chev" size={12} />
+        </span>
+        <span className={styles.sectionTitle}>{t("ownTitle")}</span>
+        <span className={styles.groupCount}>{count}</span>
+        <span className={styles.tag}>{t("ownTag")}</span>
+        <span className={styles.ownSummary}>{summary}</span>
+      </button>
+      {open && (
+        <div className={styles.ownBody}>
+          <p className={styles.sectionHelp}>{t("ownHelp")}</p>
+          {children}
+        </div>
+      )}
     </section>
   );
 }
@@ -358,11 +424,12 @@ function Overview({ repo, view, actions, enforce, enforceActions, onEdit, onEnfo
   const corrections = useMemo(() => ordered(enforce?.corrections ?? []), [enforce?.corrections]);
   const correctionError = enforceActions.accept.error ?? enforceActions.dismiss.error ?? enforceActions.name.error;
   const [settled, setSettled] = useState<FeatureView | null>(null);
-  const grouped = useMemo(() => groups(view.files), [view.files]);
+  const side = useMemo(() => sides(view), [view]);
+  const waiting = rulesWaiting(view);
   const starter = needsStarter(view);
   const empty = view.files.length === 0 && view.asks.length === 0;
-  const error = actions.consent.error ?? actions.dismiss.error ?? actions.repoint.error ?? actions.settle.error ?? actions.draft.error;
-  const clear = () => [actions.consent, actions.dismiss, actions.repoint, actions.settle, actions.draft].forEach((m) => m.reset());
+  const error = actions.consent.error ?? actions.consentAll.error ?? actions.dismiss.error ?? actions.repoint.error ?? actions.settle.error ?? actions.draft.error;
+  const clear = () => [actions.consent, actions.consentAll, actions.dismiss, actions.repoint, actions.settle, actions.draft].forEach((m) => m.reset());
   const banners = (
     <>
       {error && <Notice onDismiss={clear}>{error.message}</Notice>}
@@ -374,50 +441,88 @@ function Overview({ repo, view, actions, enforce, enforceActions, onEdit, onEnfo
       )}
     </>
   );
+  const corrected = enforce && corrections.length > 0 && (
+    <CappedList items={corrections} limit={CARDS} step={CARDS * 2} as="div" className={styles.cards} render={(g) => <CorrectionCard key={g.id} group={g} view={enforce} actions={enforceActions} onEnforce={onEnforce} />} />
+  );
+  const columns = (
+    <div className={styles.columns} aria-hidden>
+      <span>{t("colFile")}</span>
+      <span>{t("colRules")}</span>
+      <span>{t("colApplies")}</span>
+      <span className={styles.colChanged}>{t("colChanged")}</span>
+    </div>
+  );
+  const title = <PageTitle title={t("rules")} sub={side.repoFiles === 0 ? t("pageSub") : `${t("pageSub")} ${t.plural(side.repoFiles, "countOne", "count")}`} />;
   if (empty) {
     return (
       <Page>
+        {title}
         {banners}
         <Starter view={view} page primary actions={actions} />
-        {enforce && corrections.length > 0 && (
-          <div className={styles.cards}>
-            {corrections.map((g) => (
-              <CorrectionCard key={g.id} group={g} view={enforce} actions={enforceActions} onEnforce={onEnforce} />
-            ))}
-          </div>
-        )}
+        {corrected}
         <ContextSetting repo={repo.path} actions={actions} />
       </Page>
     );
   }
+  const summary = tally(side.own)
+    .map((x) => `${t(x.key)} ${x.n}`)
+    .join(" · ");
   return (
     <Page>
+      {title}
       {banners}
-      {(view.asks.length > 0 || view.findings.length > 0 || corrections.length > 0) && (
-        <div className={styles.cards}>
-          {view.asks.map((a, i) => (
-            <AskCard key={a.folder} ask={a} primary={i === 0} actions={actions} />
-          ))}
-          {view.findings.map((f) => (
-            <FindingCard key={f.id} finding={f} actions={actions} onOpen={onOpen} onSettled={setSettled} />
-          ))}
-          {enforce && corrections.map((g) => <CorrectionCard key={g.id} group={g} view={enforce} actions={enforceActions} onEnforce={onEnforce} />)}
-        </div>
+      {waiting > 0 && (
+        <section className={styles.section} aria-label={t("attention")}>
+          <header className={styles.sectionHead}>
+            <h2 className={styles.sectionTitle}>{t("attention")}</h2>
+            <span className={styles.groupCount}>{waiting}</span>
+          </header>
+          <div className={styles.cards}>
+            <ConsentCard asks={view.asks} primary actions={actions} />
+            <CappedList items={side.repoFindings} limit={CARDS} step={CARDS * 2} as="div" className={styles.cards} render={(f) => <FindingCard key={f.id} finding={f} actions={actions} onOpen={onOpen} onSettled={setSettled} />} />
+          </div>
+        </section>
       )}
-      {starter && <Starter view={view} page={false} primary={view.asks.length === 0} actions={actions} />}
-      <div className={styles.table}>
-        <div className={styles.columns} aria-hidden>
-          <span>{t("colFile")}</span>
-          <span>{t("colRules")}</span>
-          <span>{t("colApplies")}</span>
-          <span className={styles.colChanged}>{t("colChanged")}</span>
-        </div>
-        {grouped.map((g) => (
-          <GroupSection key={g.key} group={g} enforce={enforce} onOpen={onOpen} />
-        ))}
-      </div>
+      {corrected}
+      <section className={styles.section} aria-label={t("repoSection")}>
+        <header className={styles.sectionHead}>
+          <h2 className={styles.sectionTitle}>{t("repoSection")}</h2>
+          <span className={styles.groupCount}>{side.repoFiles}</span>
+        </header>
+        {starter && <Starter view={view} page={false} primary={view.asks.length === 0} actions={actions} />}
+        {side.repo.length > 0 && (
+          <div className={styles.table}>
+            {columns}
+            {side.repo.map((g) => (
+              <GroupSection key={g.key} group={g} enforce={enforce} onOpen={onOpen} />
+            ))}
+          </div>
+        )}
+      </section>
       {enforce && <EnforcedPanel view={enforce} actions={enforceActions} onEdit={onEdit} />}
-      <Outside view={view} actions={actions} />
+      {(side.ownFiles > 0 || side.ownFindings.length > 0 || view.allowed.length + view.refused.length + view.secrets.length > 0) && (
+        <OwnSetup summary={summary} count={side.ownFiles}>
+          {side.ownFindings.length > 0 && (
+            <section className={styles.group} aria-label={t("ownFindings")}>
+              <header className={styles.groupHead}>
+                <h3 className={styles.groupTitle}>{t("ownFindings")}</h3>
+                <span className={styles.groupCount}>{side.ownFindings.length}</span>
+                <span className={styles.groupHint}>{t("settleHint")}</span>
+              </header>
+              <CappedList items={side.ownFindings} limit={CARDS} step={CARDS * 2} as="div" className={styles.cards} render={(f) => <FindingCard key={f.id} finding={f} actions={actions} onOpen={onOpen} onSettled={setSettled} />} />
+            </section>
+          )}
+          {side.own.length > 0 && (
+            <div className={styles.table}>
+              {columns}
+              {side.own.map((g) => (
+                <GroupSection key={g.key} group={g} own enforce={enforce} onOpen={onOpen} />
+              ))}
+            </div>
+          )}
+          <Outside view={view} actions={actions} />
+        </OwnSetup>
+      )}
       <ContextSetting repo={repo.path} actions={actions} />
     </Page>
   );
@@ -616,7 +721,7 @@ export function RulesScreen({ repo, file }: { repo: RepoInfo; file?: string }) {
   };
   const view = rules.data;
   const current = file ? (view?.files.find((f) => f.path === file) ?? null) : null;
-  const header = <ScreenHeader crumbs={file ? [{ label: t("rules"), to: { name: "rules" } }, { label: current?.title ?? fileName(file) }] : [{ label: t("rules") }]} right={view && !file && view.files.length > 0 ? <span className={styles.total}>{view.files.length === 1 ? t("countOne") : t("count", { n: view.files.length })}</span> : undefined} />;
+  const header = <ScreenHeader crumbs={file ? [{ label: t("rules"), to: { name: "rules" } }, { label: current?.title ?? fileName(file) }] : [{ label: t("rules") }]} />;
   if (rules.isError && !view) {
     return (
       <>
