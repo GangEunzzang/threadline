@@ -1,4 +1,5 @@
 mod calls;
+mod config;
 mod journeys;
 mod routes;
 mod shape;
@@ -61,8 +62,7 @@ pub(crate) fn draft(repo: &Path, test_command: Option<&str>, scope: &ScanScope) 
     let files = scan_files(repo, scope, 9);
     let scan = routes::routes(repo, &files);
     let found = scan.found;
-    let rels: Vec<String> = files.iter().map(|f| routes::rel(repo, f)).collect();
-    let index = journeys::Index::new(&rels, &scan.packages);
+    let index = scan.index;
     let texts: Vec<String> = found.iter().map(|f| fs::read_to_string(repo.join(&f.file)).unwrap_or_default()).collect();
     let components: Vec<Option<String>> = texts.iter().map(|t| shape::component_name(t)).collect();
     let shaped = shape::shape(&found, &components);

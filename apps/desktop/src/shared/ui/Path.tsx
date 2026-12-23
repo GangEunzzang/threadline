@@ -10,8 +10,11 @@ const text: Dict<"copy" | "copied"> = {
   ko: { copy: "경로 복사: {path}", copied: "복사했어요" },
 };
 
-/** A folder or file path: home-relative, cut in the middle, whole on hover, copied on click. Never print a path in a sentence. */
-export function Path({ value, copy = true, className }: { value: string; copy?: boolean; className?: string }) {
+/**
+ * A folder or file path: home-relative, cut in the middle, whole on hover, copied on click. Never print a path in a sentence.
+ * `label` stands in for a path that holds an id or a hash nobody reads ("Copy the folder's path"): the path is still the tooltip and what is copied.
+ */
+export function Path({ value, copy = true, className, label }: { value: string; copy?: boolean; className?: string; label?: string }) {
   const t = useT(text);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -20,7 +23,9 @@ export function Path({ value, copy = true, className }: { value: string; copy?: 
     return () => clearTimeout(id);
   }, [copied]);
   const shown = homeRelative(value);
-  const body = (
+  const body = label ? (
+    <span title={shown}>{label}</span>
+  ) : (
     <Truncate middle title={value}>
       {shown}
     </Truncate>
@@ -29,7 +34,7 @@ export function Path({ value, copy = true, className }: { value: string; copy?: 
   return (
     <button
       type="button"
-      className={[styles.path, copied && styles.pathCopied, className].filter(Boolean).join(" ")}
+      className={[styles.path, label && styles.pathLabel, copied && styles.pathCopied, className].filter(Boolean).join(" ")}
       aria-label={copied ? t("copied") : t("copy", { path: shown })}
       onClick={() => void navigator.clipboard.writeText(value).then(() => setCopied(true))}
     >

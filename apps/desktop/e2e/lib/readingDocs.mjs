@@ -152,11 +152,11 @@ export const READING = {
 
 export const readingFiles = () => ({ [READING.korean.path]: longKorean(), [READING.tables.path]: tables(), [READING.code.path]: code(), [READING.readme.path]: readme() });
 
-/** Runs in the page: how many characters each full line of the doc's paragraphs holds, and any Korean word cut between two lines. */
-export function linesOf() {
+/** Runs in the page: how many characters each full line of the paragraphs `where` finds holds, and any Korean word cut between two lines. */
+export function linesOf(where = "article [data-doc-body] p") {
   const full = [];
   const split = [];
-  const paragraphs = [...document.querySelectorAll("article [data-doc-body] p")].filter((p) => p.innerText.length > 100 && !p.querySelector("code, a"));
+  const paragraphs = [...document.querySelectorAll(where)].filter((p) => p.innerText.length > 80 && !p.querySelector("code, a"));
   for (const p of paragraphs) {
     const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
     let line = "";

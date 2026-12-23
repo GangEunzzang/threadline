@@ -7,7 +7,7 @@ use tl_core::map::{FeatureMap, Journey, MapArea, MapScreen};
 use tl_core::ports::{AgentEvent, CommitFiles};
 use tl_core::{RepoConfig, RunScope, ShipMethod};
 use tl_store::SqliteEventStore;
-use tl_testkit::{FakeCaptures, FakeChecks, FakeDesigns, FakeProcesses, FakeProject, FakeSystems, FakeTerminals, FakeVcs, FixedClock, MemoryConfig, MemoryDocs, MemoryMaps, MemoryRuns, MemorySpecs, Prompts, ScriptedAgent, ScriptedPrs};
+use tl_testkit::{FakeCaptures, FakeChecks, FakeDesigns, FakeProcesses, FakeProject, FakeSystems, FakeTerminals, FakeVcs, FixedClock, MemoryConfig, MemoryDocs, MemoryMaps, MemoryRuns, MemorySpecs, Prompts, ScriptedAgent, ScriptedPrs, wait_until};
 
 struct Parts {
     app: App,
@@ -91,16 +91,6 @@ fn finish(p: &Parts, manifest: &str, code: i32) -> String {
     p.runs.files.lock().expect("lock").push(((id.clone(), "manifest.json".into()), manifest.into()));
     p.processes.finished.lock().expect("lock").push((key, code));
     id
-}
-
-fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
-    for _ in 0..250 {
-        if done() {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-    panic!("timed out waiting for {what}");
 }
 
 const FAILED: &str = r#"{"steps":[{"journey":"cart works","name":"Press Checkout","status":"fail","detail":"No Checkout button"}]}"#;

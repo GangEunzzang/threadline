@@ -26,7 +26,7 @@ pub(crate) fn is_ident(c: char) -> bool {
 }
 
 /// The end of the string literal that opens at `at`, past its closing quote. Handles Python's triple quotes.
-fn string_end(text: &str, at: usize) -> usize {
+pub(crate) fn string_end(text: &str, at: usize) -> usize {
     let bytes = text.as_bytes();
     let q = bytes[at];
     let triple = q != b'`' && bytes.get(at + 1) == Some(&q) && bytes.get(at + 2) == Some(&q);
@@ -282,7 +282,9 @@ impl Quoted {
         let mut out = Vec::new();
         let mut i = 0;
         while i < bytes.len() {
-            if !matches!(bytes[i], b'"' | b'\'' | b'`') {
+            // An apostrophe inside a word is text between tags: `Don't`.
+            let word = bytes[i] == b'\'' && i > 0 && bytes[i - 1].is_ascii_alphanumeric();
+            if word || !matches!(bytes[i], b'"' | b'\'' | b'`') {
                 i += 1;
                 continue;
             }

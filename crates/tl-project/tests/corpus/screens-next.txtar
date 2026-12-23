@@ -1,0 +1,38 @@
+Next.js app router in a workspace: a locale segment, route groups, private, parallel and intercepting folders, a route
+handler, optional catch-all, a page that only redirects, a page whose text says "redirect", and Korean everywhere.
+-- package.json --
+{ "private": true, "workspaces": ["apps/*"] }
+-- apps/shop/package.json --
+{ "name": "shop", "dependencies": { "next": "15", "react": "19" } }
+-- apps/shop/src/app/[locale]/layout.tsx --
+export default function Layout({ children }) { return <html lang="ko"><body>{children}</body></html>; }
+-- apps/shop/src/app/[locale]/page.tsx --
+export default function HomePage() { return <h1>안녕하세요 😀</h1>; }
+-- apps/shop/src/app/[locale]/(store)/products/page.tsx --
+export default function ProductsPage() { return <ul>상품</ul>; }
+-- apps/shop/src/app/[locale]/(store)/products/[productId]/page.tsx --
+export default async function ProductPage({ params }) {
+  // 없으면 목록으로 redirect 하지 않고 404
+  return <article>{params.productId}</article>;
+}
+-- apps/shop/src/app/[locale]/(store)/products/@modal/(.)[productId]/page.tsx --
+export default function Peek() { return <div>미리 보기</div>; }
+-- apps/shop/src/app/[locale]/(store)/_components/page.tsx --
+export default function Private() { return <div />; }
+-- apps/shop/src/app/[locale]/(account)/orders/[[...filters]]/page.tsx --
+export default function OrdersPage() { return <table />; }
+-- apps/shop/src/app/[locale]/(account)/old-orders/page.tsx --
+import { redirect } from "next/navigation";
+export default function Old() { redirect("/orders"); }
+-- apps/shop/src/app/api/orders/route.ts --
+export async function GET() { return Response.json([]); }
+-- apps/shop/src/app/[locale]/about/page.mdx --
+# 회사 소개
+
+가게를 소개해요.
+-- expect --
+screen /[locale] | apps/shop/src/app/[locale]/page.tsx
+screen /[locale]/products | apps/shop/src/app/[locale]/(store)/products/page.tsx
+screen /[locale]/products/[productId] | apps/shop/src/app/[locale]/(store)/products/[productId]/page.tsx |  |  | /[locale]/products
+screen /[locale]/orders/[[...filters]] | apps/shop/src/app/[locale]/(account)/orders/[[...filters]]/page.tsx
+screen /[locale]/about | apps/shop/src/app/[locale]/about/page.mdx

@@ -20,7 +20,7 @@ const text: Dict<"title" | "placeholder" | "none" | "searching" | "goLine" | "hi
   ko: {
     title: "파일 열기",
     placeholder: "파일 열기",
-    none: "“{query}”와(과) 맞는 파일 없음",
+    none: "“{query}”에 맞는 파일이 없어요",
     searching: "찾는 중…",
     goLine: "{line}행으로 이동",
     hint: ": 입력 시 행 이동",

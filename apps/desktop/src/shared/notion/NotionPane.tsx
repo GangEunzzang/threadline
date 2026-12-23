@@ -1,6 +1,7 @@
 import { Button } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../i18n";
+import { PageTitle } from "../ui";
 import { useRoute } from "../route";
 import { useNotion, useNotionActions, useNotionAutoSync } from "./api";
 import { NotionChooser } from "./NotionChooser";
@@ -66,11 +67,11 @@ export function NotionPane({ repo }: { repo: string }) {
       </span>
       <span className={styles.actions}>
         {view.sources.length === 0 ? (
-          <Button kind="primary" onClick={() => setChoosing(true)}>
+          <Button key="choose" onClick={() => setChoosing(true)}>
             {t("choose")}
           </Button>
         ) : (
-          <Button kind="primary" onClick={() => go({ name: "docs" })}>
+          <Button key="open" onClick={() => go({ name: "docs" })}>
             {t("openDocs")}
           </Button>
         )}
@@ -80,10 +81,7 @@ export function NotionPane({ repo }: { repo: string }) {
   const issue = c?.issue ?? view?.issue ?? (c && c.state === "off" && (view?.sources.length ?? 0) > 0 ? { kind: "not_connected" as const, message: "", retry_after: null, about: null } : null);
   return (
     <div className={styles.pane}>
-      <header className={styles.paneHead}>
-        <h1 className={styles.paneTitle}>{t("title")}</h1>
-        <p className={styles.help}>{t("sub")}</p>
-      </header>
+      <PageTitle title={t("title")} sub={t("sub")} />
       {issue && view && <NotionIssueCard issue={issue} integration={c?.integration} busy={view.syncing || actions.sync.isPending} onConnect={() => setAsk((n) => n + 1)} onRetry={view.sources.length > 0 ? () => actions.sync.mutate() : undefined} />}
       <section className={styles.section} aria-label={t("account")}>
         <h2 className={styles.sectionTitle}>{t("account")}</h2>

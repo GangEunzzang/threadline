@@ -23,6 +23,8 @@
 
 .path { display: inline-flex; align-items: center; gap: var(--tl-space-2); min-width: 0; max-width: 100%; padding: 0; border: 0; background: none; color: var(--tl-muted); font-family: var(--tl-mono); font-size: var(--tl-size-meta); line-height: 1.5; text-align: left; vertical-align: bottom; }
 button.path { cursor: pointer; border-radius: var(--tl-radius-sm); }
+.pathLabel { font-family: var(--tl-font); }
+.pathLabel .pathIcon { opacity: 1; }
 button.path:hover { color: var(--tl-ink); }
 button.path:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 2px; }
 .pathIcon { flex: none; display: inline-flex; opacity: 0; transition: opacity var(--tl-dur-fast) var(--tl-ease); }

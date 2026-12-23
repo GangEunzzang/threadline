@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type PingKind, type PingPrefs, type PingTarget, type PingView, type RepoInfo } from "@threadline/api-client";
-import { Badge, Button, Icon } from "@threadline/ui";
+import { Badge, Button } from "@threadline/ui";
 import { useEffect, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { muteKey, PAUSE_MS, pausedNow, useNotifyPrefs } from "../../shared/notifyPrefs";
@@ -283,12 +283,14 @@ export function NotificationsSection({ repo }: { repo: RepoInfo }) {
           <span className={base.rowText}>
             <span className={base.rowTitle}>{t("closedTitle")}</span>
             <span className={base.rowMeta}>{t("closedMeta")}</span>
+            {p && (
+              <span className={base.rowLinks}>
+                <button type="button" className={base.textLink} onClick={() => test.mutate("mac")} disabled={test.isPending}>
+                  {t("test")}
+                </button>
+              </span>
+            )}
           </span>
-          {p && (
-            <Button onClick={() => test.mutate("mac")} disabled={test.isPending}>
-              {t("test")}
-            </Button>
-          )}
           <Toggle on={p?.mac ?? false} disabled={!p} onChange={(mac) => change({ mac })} label={t("closedTitle")} />
         </div>
         <div className={base.row}>
@@ -428,24 +430,21 @@ export function NotificationsSection({ repo }: { repo: RepoInfo }) {
           <h3 className={base.subTitle}>{t("whereTitle")}</h3>
           <div className={base.card}>
             <div className={base.row}>
-              <span className={base.hostMark} aria-hidden>
-                <Icon name="comment" size={14} />
-              </span>
               <span className={base.rowText}>
                 <span className={base.rowTitle}>{t("discord")}</span>
                 <span className={base.rowMetaWrap}>{v.discord_hook ? "discord.com/api/webhooks/••••" : t("discordHow")}</span>
+                {v.discord_hook && (
+                  <span className={base.rowLinks}>
+                    <button type="button" className={base.textLink} onClick={() => test.mutate("discord")} disabled={test.isPending}>
+                      {t("test")}
+                    </button>
+                    <button type="button" className={base.textLink} onClick={() => remove.mutate("discord")}>
+                      {t("remove")}
+                    </button>
+                  </span>
+                )}
               </span>
-              {v.discord_hook && (
-                <>
-                  <Button kind="ghost" onClick={() => test.mutate("discord")} disabled={test.isPending}>
-                    {t("test")}
-                  </Button>
-                  <Button kind="ghost" onClick={() => remove.mutate("discord")}>
-                    {t("remove")}
-                  </Button>
-                  <Toggle on={p.discord} onChange={(discord) => change({ discord })} label={t("discord")} />
-                </>
-              )}
+              {v.discord_hook && <Toggle on={p.discord} onChange={(discord) => change({ discord })} label={t("discord")} />}
             </div>
             {!v.discord_hook && (
               <HookForm
@@ -458,14 +457,23 @@ export function NotificationsSection({ repo }: { repo: RepoInfo }) {
               />
             )}
             <div className={base.row}>
-              <span className={base.hostMark} aria-hidden>
-                <Icon name="comment" size={14} />
-              </span>
               <span className={base.rowText}>
                 <span className={base.rowTitle}>{t("slack")}</span>
                 <span className={base.rowMetaWrap}>
                   {p.slack_via === "bot" && v.slack_bot ? (p.slack_channel ? t("inChannel", { channel: p.slack_channel }) : t("useBotMeta")) : v.slack_hook ? "hooks.slack.com/services/••••" : t("slackHow")}
                 </span>
+                {((p.slack_via === "webhook" && v.slack_hook) || (p.slack_via === "bot" && v.slack_bot && p.slack_channel)) && (
+                  <span className={base.rowLinks}>
+                    <button type="button" className={base.textLink} onClick={() => test.mutate("slack")} disabled={test.isPending}>
+                      {t("test")}
+                    </button>
+                    {p.slack_via === "webhook" && v.slack_hook && (
+                      <button type="button" className={base.textLink} onClick={() => remove.mutate("slack")}>
+                        {t("remove")}
+                      </button>
+                    )}
+                  </span>
+                )}
               </span>
               {v.slack_bot && (
                 <span className={base.segment} role="radiogroup" aria-label={t("slack")}>
@@ -475,16 +483,6 @@ export function NotificationsSection({ repo }: { repo: RepoInfo }) {
                     </button>
                   ))}
                 </span>
-              )}
-              {((p.slack_via === "webhook" && v.slack_hook) || (p.slack_via === "bot" && v.slack_bot && p.slack_channel)) && (
-                <Button kind="ghost" onClick={() => test.mutate("slack")} disabled={test.isPending}>
-                  {t("test")}
-                </Button>
-              )}
-              {p.slack_via === "webhook" && v.slack_hook && (
-                <Button kind="ghost" onClick={() => remove.mutate("slack")}>
-                  {t("remove")}
-                </Button>
               )}
               {((p.slack_via === "webhook" && v.slack_hook) || (p.slack_via === "bot" && v.slack_bot && p.slack_channel)) && <Toggle on={p.slack} onChange={(slack) => change({ slack })} label={t("slack")} />}
             </div>

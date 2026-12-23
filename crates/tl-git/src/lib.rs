@@ -11,7 +11,9 @@ pub struct GitCli;
 
 fn git(cwd: &Path, args: &[&str]) -> PortResult<String> {
     // Background reads like `git status` must not take the index lock a person's own commit needs.
+    // Paths come as they are named: quoted, a Korean file name matches no file of the repository.
     let out = Command::new("git")
+        .args(["-c", "core.quotepath=off"])
         .args(args)
         .env("GIT_OPTIONAL_LOCKS", "0")
         .current_dir(cwd)
@@ -664,7 +666,7 @@ impl Vcs for GitCli {
     }
 
     fn tracked(&self, repo: &Path, dir: &str) -> Vec<String> {
-        git(repo, &["-c", "core.quotepath=off", "ls-tree", "-r", "--name-only", "HEAD", "--", dir]).map(|out| out.lines().map(str::to_string).collect()).unwrap_or_default()
+        git(repo, &["ls-tree", "-r", "--name-only", "HEAD", "--", dir]).map(|out| out.lines().map(str::to_string).collect()).unwrap_or_default()
     }
 
     fn restore_dir(&self, repo: &Path, dir: &str) -> PortResult<()> {
@@ -679,7 +681,7 @@ impl Vcs for GitCli {
         let local = |b: &str| git(repo, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{b}")]).is_ok();
         let default_branch = self.default_branch(repo).or_else(|| ["main", "master"].into_iter().find(|b| local(b)).map(str::to_string)).or_else(|| current_branch(repo).ok()).unwrap_or_default();
         let since = format!("--since={days}.days");
-        let log = git(repo, &["-c", "core.quotepath=off", "log", "--branches", "--remotes", "--date-order", &since, "--name-only", "--format=%x1e%H%x1f%P%x1f%an%x1f%ct%x1f%s%x1f%b%x1d"])?;
+        let log = git(repo, &["log", "--branches", "--remotes", "--date-order", &since, "--name-only", "--format=%x1e%H%x1f%P%x1f%an%x1f%ct%x1f%s%x1f%b%x1d"])?;
         let refs = git(repo, &["for-each-ref", "--format=%(refname)%09%(objectname)", "refs/heads", "refs/remotes"]).unwrap_or_default();
         Ok(parse_history(&log, &refs, default_branch))
     }
