@@ -59,6 +59,8 @@ button.path:hover .pathIcon, button.path:focus-visible .pathIcon, .pathCopied .p
 .toolbarSide { display: flex; align-items: center; gap: var(--tl-space-5); min-width: 0; }
 .headerTools { display: flex; align-items: center; gap: var(--tl-space-3); min-width: 0; }
 
+/* An area named after a word in the code (a folder, a service): the word as code, so it reads as a name and not as untranslated copy. */
+.areaCode { font-family: var(--tl-mono); font-size: 0.92em; font-weight: var(--tl-weight-medium); letter-spacing: 0; }
 .scrollX { min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; }
 .scrollX:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 2px; }
 .scrollFade[data-more="end"] { mask-image: linear-gradient(to left, transparent, #000 40px); }

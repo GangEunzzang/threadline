@@ -470,7 +470,7 @@ export default {
     });
     await t.step("The architecture overview", async () => {
       await t.tap(t.page.getByRole("button", { name: /architecture$/ }));
-      await t.see(t.page.getByRole("heading", { name: "How the areas depend on each other" }));
+      await t.see(t.page.getByRole("heading", { name: "How the domains depend on each other" }));
       await t.see(t.page.getByRole("img", { name: "Diagram" }).first(), 20_000);
       await t.see(t.page.getByRole("cell", { name: /FastAPI/ }));
       await t.see(t.page.getByText("Generated", { exact: true }).first());
@@ -481,7 +481,7 @@ export default {
       await t.see(t.page.getByRole("list", { name: "Endpoint, Handler, Where" }).getByRole("listitem").filter({ hasText: "POST" }).filter({ hasText: "create_order" }));
       await t.see(t.page.getByRole("heading", { name: "Main flow" }));
       await t.see(t.page.getByRole("heading", { name: "Data it owns" }));
-      await t.see(t.page.getByRole("heading", { name: "How it talks to other areas" }));
+      await t.see(t.page.getByRole("heading", { name: "How it talks to other domains" }));
       await t.see(t.page.getByRole("img", { name: "Diagram" }).first(), 20_000);
       await t.see(t.page.getByRole("link", { name: "tests/orders/test_service.py" }));
       const broken = (await t.rpc("docs.get", { repo: t.repo })).score.broken.filter((b) => b.doc.startsWith("threadline/wiki/"));

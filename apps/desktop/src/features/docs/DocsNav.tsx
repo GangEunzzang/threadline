@@ -2,7 +2,8 @@ import type { DocDraft, DocEntry, DocHit, DocSource, DocsReady, FeatureId, NavIt
 import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
 import { useLang, useT, type Dict } from "../../shared/i18n";
-import { areaLabel } from "../../shared/areaLabel";
+import { areaLabel, sortAreas } from "../../shared/areaLabel";
+import { AreaName } from "../../shared/ui/AreaName";
 import { buildTree, changeKey, draftArea, isWikiPath, navPaths, wikiGroups, wikiName, type KindGroup, type PurposeGroup, type TreeNode } from "./model";
 import styles from "./Docs.module.css";
 
@@ -157,14 +158,14 @@ function DocRow({ doc, depth, selected, onOpen, parts }: { doc: { path: string; 
   );
 }
 
-function GroupHead({ id, label, count, open, onToggle, hint }: { id: string; label: string; count: number; open: boolean; onToggle: () => void; hint?: string }) {
+function GroupHead({ id, label, area, count, open, onToggle, hint }: { id: string; label: string; area?: string; count: number; open: boolean; onToggle: () => void; hint?: string }) {
   const t = useT(text);
   return (
     <button className={styles.groupHead} title={hint} aria-expanded={open} aria-controls={id} aria-label={t(open ? "collapse" : "expand", { name: label })} onClick={onToggle}>
       <span className={styles.chev} aria-hidden>
         <Icon name="chev" size={12} />
       </span>
-      <span className={styles.groupLabel}>{label}</span>
+      <span className={styles.groupLabel}>{area ? <AreaName name={area} /> : label}</span>
       <span className={styles.navCount}>{count}</span>
     </button>
   );
@@ -262,13 +263,13 @@ function WikiNav({ wiki, byPath, selected, onOpen, open }: { wiki: WikiPageView[
         <h2 className={styles.navTitle}>{t("wikiStart")}</h2>
         <ul className={styles.tree}>{start.map(row)}</ul>
       </section>
-      {groups.map((g) => {
+      {sortAreas(groups, (g) => g.name, lang).map((g) => {
         const label = g.name ? areaLabel(g.name, lang) : t("wikiAreas");
         const key = `wiki:${g.name}`;
         const id = `docs-wiki-${g.name || "areas"}`;
         return (
           <section key={g.name} className={styles.navSection} aria-label={label}>
-            <GroupHead id={id} label={label} count={g.pages.length} open={open.isOpen(key)} onToggle={() => open.toggle(key)} />
+            <GroupHead id={id} label={label} area={g.name || undefined} count={g.pages.length} open={open.isOpen(key)} onToggle={() => open.toggle(key)} />
             {open.isOpen(key) && (
               <ul className={styles.tree} id={id}>
                 {g.pages.map(row)}

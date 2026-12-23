@@ -1,7 +1,8 @@
 import type { DomainAreaView, DomainCard, Table } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
 import { areaLabel } from "./domainText";
-import { changeCounts, counts, coverage, coveragePercent, diagram, filterAreas, mapMode, sortAreas, touched } from "./model";
+import { compareAreas, isCodeArea, sortAreas } from "../../../shared/areaLabel";
+import { areaSpan, changeCounts, packAreas, counts, coverage, coveragePercent, diagram, filterAreas, mapMode, pageCounts, touched } from "./model";
 
 const card = (id: string, over: Partial<DomainCard> = {}): DomainCard => ({ id, name: id, area: "A", dirs: [], locked: false, endpoints: 1, tables: 0, jobs: 0, files: 1, tests: 0, docs: 0, docs_stale: 0, covered: 0, coverable: 0, commits: 0, changed_ms: null, mark: null, fresh: 0, ...over });
 const areas: DomainAreaView[] = [
@@ -14,7 +15,7 @@ describe("domain map filters", () => {
     expect(filterAreas(areas, "changed", null).map((a) => [a.name, a.domains.map((d) => d.id)])).toEqual([["Billing", ["invoices"]], ["Other", ["health"]]]);
     expect(filterAreas(areas, "noDocs", "Billing").map((a) => a.domains.map((d) => d.id))).toEqual([["payments"]]);
     expect(filterAreas(areas, "all", "Nowhere")).toEqual([]);
-    expect(counts(areas)).toEqual({ all: 3, changed: 2, noDocs: 2 });
+    expect(counts(areas)).toEqual({ all: 3, areas: 2, changed: 2, noDocs: 2 });
   });
 
   it("finds a domain by its name, id or folder", () => {
@@ -28,8 +29,29 @@ describe("domain map filters", () => {
     expect([areaLabel("Other", "ko"), areaLabel("Accounts and access", "ko"), areaLabel("Other", "en")]).toEqual(["기타", "계정과 권한", "Other"]);
     expect(areaLabel("Order", "ko")).toBe("Order");
     const named = ["Other", "Platform", "Order", "Content"].map((name) => ({ name, domains: [] }));
-    expect(sortAreas(named, (n) => areaLabel(n, "en"), "en").map((a) => a.name)).toEqual(["Content", "Order", "Platform", "Other"]);
-    expect(sortAreas(named, (n) => areaLabel(n, "ko"), "ko").at(-1)?.name).toBe("Other");
+    expect(sortAreas(named, (a) => a.name, "en").map((a) => a.name)).toEqual(["Content", "Platform", "Order", "Other"]);
+    expect(sortAreas(["Other", "crm", "Platform", "고객 관리", "Branch", "Accounts and access", "Content"], (a) => a, "ko")).toEqual(["Accounts and access", "Content", "Platform", "고객 관리", "Branch", "crm", "Other"]);
+    expect(compareAreas("Other", "zebra", "ko")).toBeGreaterThan(0);
+    expect([isCodeArea("Order"), isCodeArea("ai-usage"), isCodeArea("Platform"), isCodeArea("Customer care"), isCodeArea("고객")]).toEqual([true, true, false, false, false]);
+  });
+
+  it("counts the map once and gives short areas only the columns they fill", () => {
+    expect(counts(areas)).toEqual({ all: 3, areas: 2, changed: 2, noDocs: 2 });
+    expect([1, 2, 3, 4, 9].map((n) => areaSpan(n, 4))).toEqual([1, 2, 3, "row", "row"]);
+    expect(areaSpan(2, 2)).toBe("row");
+    const sized = (name: string, n: number) => ({ name, domains: Array.from({ length: n }) });
+    const list = [sized("a", 10), sized("b", 2), sized("c", 3), sized("d", 3), sized("e", 2), sized("f", 4), sized("g", 1), sized("Other", 1)];
+    const kind = (a: { name: string }) => (a.name === "Other" ? 3 : a.name === "g" ? 2 : 0);
+    expect(packAreas(list, 4, undefined, kind).map((a) => a.name)).toEqual(["a", "b", "e", "c", "d", "f", "g", "Other"]);
+    expect(packAreas(list, 4).map((a) => a.name)).toEqual(["a", "b", "e", "c", "g", "d", "Other", "f"]);
+    expect(packAreas(list, 1).map((a) => a.name)).toEqual(list.map((a) => a.name));
+    expect(packAreas(list, 4, (a) => a.name === "e", kind).map((a) => a.name)).toEqual(["a", "b", "c", "d", "e", "f", "g", "Other"]);
+  });
+
+  it("counts a domain page's rules and work from the rows it shows", () => {
+    const work = Array.from({ length: 120 }, (_, i) => ({ commit: `c${i}`, pr: null, feature: null, title: `Change ${i}`, at_ms: i, author: "a", files: 1 }));
+    expect(pageCounts({ rules: [], rules_everywhere: 14, work, work_total: 120 })).toEqual({ rules: 0, everywhere: 14, work: 120, workHidden: 0 });
+    expect(pageCounts({ rules: [], rules_everywhere: 0, work: work.slice(0, 100), work_total: 230 })).toEqual({ work: 230, workHidden: 130, rules: 0, everywhere: 0 });
   });
 
   it("measures coverage without dividing by nothing", () => {

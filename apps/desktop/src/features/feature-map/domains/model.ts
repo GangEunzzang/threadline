@@ -1,4 +1,4 @@
-import type { DomainAreaView, DomainCard, DomainChange, DomainUpdate, DomainsView, Table } from "@threadline/api-client";
+import type { DomainAreaView, DomainCard, DomainChange, DomainPage, DomainUpdate, DomainsView, Table } from "@threadline/api-client";
 import { create } from "zustand";
 
 export type Filter = "all" | "changed" | "noDocs";
@@ -14,14 +14,47 @@ export function filterAreas(areas: DomainAreaView[], filter: Filter, area: strin
     .filter((a) => a.domains.length > 0);
 }
 
-/** Areas in the order of the names on screen, with the catch-all last. */
-export function sortAreas(areas: DomainAreaView[], label: (name: string) => string, lang: string): DomainAreaView[] {
-  return [...areas].sort((a, b) => Number(a.name === "Other") - Number(b.name === "Other") || label(a.name).localeCompare(label(b.name), lang));
+/** The Map's numbers, counted once from the areas it draws: every header, tab and sentence that names one reads it here. */
+export function counts(areas: DomainAreaView[]): { all: number; areas: number; changed: number; noDocs: number } {
+  const all = areas.flatMap((a) => a.domains);
+  return { all: all.length, areas: areas.filter((a) => a.domains.length > 0).length, changed: all.filter((d) => d.commits > 0).length, noDocs: all.filter((d) => d.docs === 0).length };
 }
 
-export function counts(areas: DomainAreaView[]): { all: number; changed: number; noDocs: number } {
-  const all = areas.flatMap((a) => a.domains);
-  return { all: all.length, changed: all.filter((d) => d.commits > 0).length, noDocs: all.filter((d) => d.docs === 0).length };
+/** How many columns of the grid an area takes: as many as it has cards while that leaves room for a neighbour, else the whole row. */
+export function areaSpan(cards: number, columns: number): number | "row" {
+  return cards > 0 && cards < columns ? cards : "row";
+}
+
+/**
+ * Areas in the order they are drawn: a short area is followed by the next short ones that fit beside it, so a row is not left
+ * mostly empty. Only areas of the same `kind` (Threadline's names, names from the code, the catch-all) are brought together,
+ * so the kinds stay in their order; everything else keeps its place.
+ */
+export function packAreas<A extends { name: string; domains: unknown[] }>(areas: readonly A[], columns: number, folded: (area: A) => boolean = () => false, kind: (area: A) => number = () => 0): A[] {
+  const span = (a: A) => (folded(a) ? "row" : areaSpan(a.domains.length, columns));
+  const left = [...areas];
+  const out: A[] = [];
+  while (left.length) {
+    const first = left.shift() as A;
+    out.push(first);
+    let room = span(first);
+    if (room === "row") continue;
+    room = columns - room;
+    for (let i = 0; i < left.length && room > 0; ) {
+      const next = left[i] as A;
+      const takes = span(next);
+      if (takes !== "row" && takes <= room && kind(next) === kind(first)) {
+        room -= takes;
+        out.push(...left.splice(i, 1));
+      } else i++;
+    }
+  }
+  return out;
+}
+
+/** A domain page's rule and work numbers and the rows under them, from one place. */
+export function pageCounts(p: Pick<DomainPage, "rules" | "rules_everywhere" | "work" | "work_total">): { rules: number; everywhere: number; work: number; workHidden: number } {
+  return { rules: p.rules.length, everywhere: p.rules_everywhere, work: p.work_total, workHidden: Math.max(0, p.work_total - p.work.length) };
 }
 
 /** How much of a domain its docs mention, 0 to 1; 0 when there is nothing to mention. */

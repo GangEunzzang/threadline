@@ -1,18 +1,19 @@
 import type { DomainAreaView, DomainCard, DomainUpdate, DomainsView, RepoInfo } from "@threadline/api-client";
 import { Badge, Button, Icon, StateCard } from "@threadline/ui";
-import { type KeyboardEvent, type ReactNode, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { TidyButton, TidyReview } from "../../../entities/tidy";
 import { useLang, useT } from "../../../shared/i18n";
 import { Notice } from "../../../shared/Notice";
 import { useRoute } from "../../../shared/route";
 import { ScreenHeader } from "../../../shared/ScreenHeader";
 import { ago } from "../../../shared/time";
-import { Page, PageTitle, Segmented } from "../../../shared/ui";
+import { areaKind, sortAreas } from "../../../shared/areaLabel";
+import { AreaName, Page, PageTitle, Segmented } from "../../../shared/ui";
 import { usePopover } from "../../../shared/usePopover";
 import { useDomainActions, useDomains } from "./api";
 import { areaLabel, domainText } from "./domainText";
 import styles from "./Domains.module.css";
-import { changeCounts, counts, coverage, coveragePercent, filterAreas, sortAreas, touched, useClosedAreas, type Filter } from "./model";
+import { areaSpan, changeCounts, packAreas, counts, coverage, coveragePercent, filterAreas, touched, useClosedAreas, type Filter } from "./model";
 
 const nf = new Intl.NumberFormat();
 const NO_AREAS: string[] = [];
@@ -142,12 +143,12 @@ function Skeleton() {
   );
 }
 
-function AreaItem({ label, count, checked, onPick }: { label: string; count: number; checked: boolean; onPick: () => void }) {
+function AreaItem({ label, area, count, checked, onPick }: { label: string; area?: string; count: number; checked: boolean; onPick: () => void }) {
   return (
-    <button type="button" role="menuitemradio" aria-checked={checked} className={styles.menuItem} autoFocus={checked} onClick={onPick}>
+    <button type="button" role="menuitemradio" aria-checked={checked} aria-label={label} className={styles.menuItem} autoFocus={checked} onClick={onPick}>
       <span className={styles.menuCheck}>{checked && <Icon name="check" size={12} />}</span>
       <span className={styles.menuLabel} title={label}>
-        {label}
+        {area ? <AreaName name={area} /> : label}
       </span>
       <span className={styles.menuCount}>{count}</span>
     </button>
@@ -175,7 +176,7 @@ function AreaMenu({ areas, value, onChange }: { areas: DomainAreaView[]; value: 
   return (
     <span ref={root} className={styles.menuWrap}>
       <button ref={button} type="button" className={styles.menuButton} aria-haspopup="menu" aria-expanded={open} aria-label={t("areaOf", { area: shown })} onClick={() => setOpen(!open)}>
-        <span className={styles.menuButtonText}>{shown}</span>
+        <span className={styles.menuButtonText}>{value === null ? shown : <AreaName name={value} />}</span>
         <Icon name="down" size={12} />
       </button>
       {open && (
@@ -183,7 +184,7 @@ function AreaMenu({ areas, value, onChange }: { areas: DomainAreaView[]; value: 
           <AreaItem label={t("allAreas")} count={total} checked={value === null} onPick={() => pick(null)} />
           <span className={styles.menuRule} aria-hidden />
           {areas.map((a) => (
-            <AreaItem key={a.name} label={areaLabel(a.name, lang)} count={a.domains.length} checked={value === a.name} onPick={() => pick(a.name)} />
+            <AreaItem key={a.name} label={areaLabel(a.name, lang)} area={a.name} count={a.domains.length} checked={value === a.name} onPick={() => pick(a.name)} />
           ))}
         </div>
       )}
@@ -205,12 +206,25 @@ export function DomainMap({ repo, tabs, view }: { repo: RepoInfo; tabs?: ReactNo
   const closed = useClosedAreas((s) => s.closed[repo.path]) ?? NO_AREAS;
   const setClosed = useClosedAreas((s) => s.set);
   const v = view;
-  const sorted = v ? sortAreas(v.areas, (name) => areaLabel(name, lang), lang) : [];
-  const shown = filterAreas(sorted, filter, area, find);
-  const n = v ? counts(v.areas) : { all: 0, changed: 0, noDocs: 0 };
+  const sorted = v ? sortAreas(v.areas, (a) => a.name, lang) : [];
+  const grid = useRef<HTMLDivElement>(null);
+  const [columns, setColumns] = useState(1);
+  const ready = !!v?.exists;
+  useLayoutEffect(() => {
+    const el = grid.current;
+    if (!el) return;
+    const measure = () => setColumns(Math.max(1, getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length));
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [ready]);
+  const filtered = filterAreas(sorted, filter, area, find);
+  const n = v ? counts(v.areas) : { all: 0, areas: 0, changed: 0, noDocs: 0 };
   const open = (id: string) => go({ name: "domain", domain: id });
   const narrowed = filter !== "all" || area !== null || find.trim() !== "";
   const folded = (name: string) => !find.trim() && area === null && closed.includes(name);
+  const shown = packAreas(filtered, columns, (a) => folded(a.name), (a) => areaKind(a.name));
   const allFolded = shown.length > 0 && shown.every((a) => closed.includes(a.name));
   const toggle = (name: string) => setClosed(repo.path, closed.includes(name) ? closed.filter((c) => c !== name) : [...closed, name]);
   const reset = () => {
@@ -255,7 +269,8 @@ export function DomainMap({ repo, tabs, view }: { repo: RepoInfo; tabs?: ReactNo
                 <div className={styles.top}>
                   <PageTitle
                     title={t.plural(n.all, "domainOne", "domainMany")}
-                    sub={t("summary", {
+                    sub={t(n.areas > 1 ? "summaryAreas" : "summary", {
+                      areas: t.plural(n.areas, "areaOne", "areaMany"),
                       endpoints: t.plural(v.endpoints, "endpointOne", "endpointMany", { n: nf.format(v.endpoints) }),
                       tables: t.plural(v.tables, "tableOne", "tableMany", { n: nf.format(v.tables) }),
                       frameworks: v.frameworks.join(", "),
@@ -295,23 +310,26 @@ export function DomainMap({ repo, tabs, view }: { repo: RepoInfo; tabs?: ReactNo
                     {find.trim() ? t("noneFound") : t("noneBody")}
                   </StateCard>
                 )}
-                <div className={styles.areas}>
+                <div className={styles.areas} ref={grid}>
                   {shown.map((a) => {
                     const label = areaLabel(a.name, lang);
                     const isFolded = folded(a.name);
+                    const counted = `area ${a.name}`;
                     return (
-                      <section key={a.name} className={styles.area} data-folded={isFolded || undefined} aria-label={label}>
+                      <section key={a.name} className={styles.area} data-folded={isFolded || undefined} data-span={isFolded ? undefined : areaSpan(a.domains.length, columns)} aria-label={label}>
                         <h2 className={styles.areaHead}>
                           <button type="button" className={styles.areaToggle} aria-expanded={!isFolded} onClick={() => toggle(a.name)}>
                             <span className={styles.areaChevron} data-folded={isFolded || undefined}>
                               <Icon name="down" size={12} />
                             </span>
-                            <span className={styles.areaTitle}>{label}</span>
-                            <span className={styles.areaCount}>{a.domains.length}</span>
+                            <AreaName name={a.name} className={styles.areaTitle} />
+                            <span className={styles.areaCount} data-count-of={counted}>
+                              {a.domains.length}
+                            </span>
                           </button>
                         </h2>
                         {!isFolded && (
-                          <ul className={styles.grid}>
+                          <ul className={styles.grid} data-count-list={counted}>
                             {a.domains.map((d) => (
                               <Card key={d.id} card={d} onOpen={() => open(d.id)} />
                             ))}
