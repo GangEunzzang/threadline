@@ -24,6 +24,13 @@ pub struct ClientCall {
     pub screens: Vec<String>,
 }
 
+impl ClientCall {
+    /// The path the request goes to, with the base URL's own part.
+    pub fn sent(&self) -> String {
+        format!("{}{}", self.base.as_deref().unwrap_or_default().trim_end_matches('/'), self.path)
+    }
+}
+
 /// What reading a client app's code found. Kept on this Mac, never in the repository.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ClientScan {
@@ -403,7 +410,7 @@ pub struct ScreenUses {
 
 /// Every call of a client matched against the backends: the first backend that answers wins, then one it seems meant for.
 pub fn placed(calls: &[ClientCall], backends: &[BackendSide]) -> Vec<ScreenUse> {
-    let mut out: Vec<ScreenUse> = calls.iter().map(|c| ScreenUse { method: c.method.clone(), path: c.path.clone(), file: c.file.clone(), line: c.line, ..ScreenUse::default() }).collect();
+    let mut out: Vec<ScreenUse> = calls.iter().map(|c| ScreenUse { method: c.method.clone(), path: c.sent(), file: c.file.clone(), line: c.line, ..ScreenUse::default() }).collect();
     for backend in backends {
         let endpoints = flat(backend.found);
         let list: Vec<&Endpoint> = endpoints.iter().map(|(e, _)| *e).collect();
@@ -570,7 +577,7 @@ pub fn backend_impact(before: &[Endpoint], after: &Assembled, backend: &str, cli
             if let Verdict::Endpoint(e) = was[i] {
                 by_key.entry(key_of(old[e])).or_default().extend(callers_of(client, call));
             } else if is[i] == Verdict::Missing {
-                broken.extend(callers_of(client, call).into_iter().map(|caller| BrokenCall { method: call.method.clone(), path: call.path.clone(), backend: backend.to_string(), caller }));
+                broken.extend(callers_of(client, call).into_iter().map(|caller| BrokenCall { method: call.method.clone(), path: call.sent(), backend: backend.to_string(), caller }));
             }
         }
     }
@@ -593,7 +600,7 @@ pub fn client_impact(client: &ClientSide, changed: &[String], backends: &[Backen
         .into_iter()
         .zip(&client.scan.calls)
         .filter(|(u, c)| u.state == UseState::Missing && files.contains(c.file.as_str()))
-        .flat_map(|(u, c)| callers_of(client, c).into_iter().map(move |caller| BrokenCall { method: c.method.clone(), path: c.path.clone(), backend: u.repo.clone().unwrap_or_default(), caller }))
+        .flat_map(|(u, c)| callers_of(client, c).into_iter().map(move |caller| BrokenCall { method: c.method.clone(), path: c.sent(), backend: u.repo.clone().unwrap_or_default(), caller }))
         .collect()
 }
 

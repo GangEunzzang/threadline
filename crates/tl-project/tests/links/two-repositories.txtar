@@ -1,0 +1,62 @@
+A web app and the backend it calls, in two repositories: parameters named differently on each side, a base URL from an
+env file with the prefix the backend mounts, a trailing slash only the backend writes, a proxy prefix only the client
+writes, a call no handler answers, a call to somebody else's API, and an endpoint nobody calls.
+-- web/package.json --
+{ "name": "web", "dependencies": { "next": "15", "axios": "1" } }
+-- web/.env.development --
+NEXT_PUBLIC_API=http://localhost:8000/api/v1
+-- web/src/lib/api.ts --
+import axios from "axios";
+
+const http = axios.create({ baseURL: process.env.NEXT_PUBLIC_API });
+
+export const listOrders = () => http.get("/orders");
+export const readOrder = (id: string) => http.get(`/orders/${id}`);
+export const refund = (id: string) => http.post(`/orders/${id}/refund`, { reason: "고객 요청" });
+export const addNote = (id: string) => http.post(`/orders/${id}/notes`, {}); // 서버에 아직 없어요
+export const rates = () => fetch("https://rates.example.com/v1/krw");
+-- web/src/app/orders/page.tsx --
+import { listOrders, rates } from "@/lib/api";
+export default function OrdersPage() { listOrders(); rates(); return <ul>주문</ul>; }
+-- web/src/app/orders/[orderId]/page.tsx --
+import { addNote, readOrder, refund } from "@/lib/api";
+export default function OrderPage({ params }) {
+  readOrder(params.orderId);
+  return <button onClick={() => refund(params.orderId).then(() => addNote(params.orderId))}>환불</button>;
+}
+-- api/requirements.txt --
+fastapi
+-- api/app/main.py --
+from fastapi import FastAPI
+
+from app.orders.router import router as orders
+
+app = FastAPI()
+app.include_router(orders, prefix="/api/v1")
+-- api/app/orders/router.py --
+from fastapi import APIRouter
+
+router = APIRouter(prefix="/orders")
+
+
+@router.get("/")
+def list_orders(): ...
+
+
+@router.get("/{order_id}")
+def read_order(order_id: int): ...
+
+
+@router.post("/{order_id}/refund")
+def refund(order_id: int): ...
+
+
+@router.delete("/{order_id}")
+def drop_order(order_id: int): ...
+-- expect --
+GET /api/v1/orders/ | /orders
+GET /api/v1/orders/{order_id} | /orders/[orderId]
+POST /api/v1/orders/{order_id}/refund | /orders/[orderId]
+DELETE /api/v1/orders/{order_id} |
+missing POST /api/v1/orders/{id}/notes | /orders/[orderId]
+elsewhere GET /v1/krw | /orders

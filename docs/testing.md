@@ -103,8 +103,12 @@ uv run --no-project --with-requirements crates/tl-project/tests/corpus/oracle-re
 |---|---|
 | Every endpoint, table, job, outside call, screen and client call is found, and none invented | the corpus above, `corpus/oracle.py`, `realuse/crosscheck.mjs` |
 | A count is the length of its list, everything is in one area, nothing points at something that isn't there, a search hit opens, reading again changes nothing, no text makes a reader panic | `cargo test -p tl-project --test map_invariants`, on every corpus case and committed fixture, as they are and damaged at random (`SEEDS=500` looks further after a reader changed) |
+| What makes one domain, and which domain reads whose tables | `corpus/grouping.txtar`: a `domain orders \| 2 endpoints, 1 tables, 0 jobs \| reads users` line in `expect`. A case with one such line has to list every domain |
+| Who calls an endpoint, what a screen uses and what a backend change breaks, across two repositories | `cargo test -p tl-project --test links`, against `tests/links/two-repositories.txtar` |
 | A commit changes exactly its part of the map and what a person named or placed stays; a moved file, another branch, rewritten history; drafted journeys run, and a broken screen fails its own journey at the step that broke | `cargo test -p tl-testkit --test map_follows_code`: real git, the real readers and real commands on a throwaway repository, compared after every step with a first reading of the same code |
 | Missing prerequisites ask, get fixed and the run goes on | `cargo test -p tl-testkit --test get_ready`, with stand-ins for Docker, the simulator and tools |
+
+**Prove a new test bites.** Break the product on purpose where the test looks (drop a prefix, skip a filter, return early), run the test, see it fail for that reason, and put the code back. In December 2026, 28 such breaks were tried on the map: the Rust tests that existed before missed 17 of them, and two got past the new ones until a case was added.
 
 A new promise goes in the row it belongs to. A rule that holds for every repository is an invariant, not an example.
 
