@@ -205,7 +205,7 @@ export function ConfluencePageView({ repo, doc, docs, open, scrollTo }: { repo: 
               <Button kind="ghost" icon={<Icon name="edit" size={14} />} disabled={!adf} onClick={() => adf && (setSaved(null), setEditing({ page: doc.page, from: adf }))}>
                 {t("edit")}
               </Button>
-              <Button kind="ghost" onClick={() => void openUrl(doc.url).catch(() => undefined)}>
+              <Button kind="ghost" icon={<Icon name="popOut" size={14} />} onClick={() => void openUrl(doc.url).catch(() => undefined)}>
                 {t("openIn")}
               </Button>
             </>

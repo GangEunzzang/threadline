@@ -85,6 +85,9 @@ function Props({ props }: { props: NotionProp[] }) {
   );
 }
 
+/** An empty line, which people leave under a page's title. */
+const isBlank = (b: Block) => b.type === "paragraph" && blockText(b).trim() === "" && !b.has_children;
+
 const blockText = (b: Block) => plain(bodyOf(b).rich_text);
 
 /** A page read from Notion, laid out as it is there: cover, icon, title, a row's properties, then its blocks. */
@@ -117,7 +120,7 @@ export function NotionPageView({ repo, page, workspace, open, scrollTo, right, c
         body(ctx)
       ) : (
         <div className={`${docClass("page")} ${onBodyClick ? styles.editable : ""}`} lang={docLang(blocks.map(blockText).join(" "))} data-selectable data-doc-body onClick={onBodyClick}>
-          {blocks.length === 0 ? <p className={styles.unsupported}>{t("empty")}</p> : <NotionBlocks blocks={blocks} ctx={ctx} heads={heads} />}
+          {blocks.length === 0 ? <p className={styles.unsupported}>{t("empty")}</p> : <NotionBlocks blocks={blocks.slice(Math.max(0, blocks.findIndex((b) => !isBlank(b))))} ctx={ctx} heads={heads} />}
         </div>
       )}
     </div>

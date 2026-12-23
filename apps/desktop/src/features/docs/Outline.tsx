@@ -11,7 +11,7 @@ const text: Dict<"onThisPage" | "earlier" | "later"> = {
 
 const HEADINGS = "h1, h2, h3, h4, h5, h6";
 /** A heading counts as reached once it is this close to the top of the pane; a jump leaves it above that line. */
-const REACHED = 96;
+const REACHED = 140;
 const FROM = 3;
 const ALL_LEVELS_UP_TO = 150;
 const WINDOW = 60;
@@ -34,10 +34,11 @@ function read(body: Element): Entry[] {
 
 const same = (a: Entry[], b: Entry[]) => a.length === b.length && a.every((h, i) => h.id === b[i]?.id && h.text === b[i]?.text && h.level === b[i]?.level);
 
-/** The outline without the doc's own title, two levels deep; a doc with very many headings keeps its top level only. */
+/** The outline without the doc's own title, two levels deep, or three when two are too few; a doc with very many headings keeps its top level only. */
 export function outlineRows(all: DocHeading[]): (DocHeading & { depth: number })[] {
   const list = all[0]?.level === 1 && all.filter((h) => h.level === 1).length === 1 ? all.slice(1) : all;
-  const levels = [...new Set(list.map((h) => h.level))].sort((a, b) => a - b).slice(0, 2);
+  const deepest = [...new Set(list.map((h) => h.level))].sort((a, b) => a - b).slice(0, 3);
+  const levels = list.filter((h) => deepest.slice(0, 2).includes(h.level)).length >= FROM ? deepest.slice(0, 2) : deepest;
   const rows = list.filter((h) => levels.includes(h.level)).map((h) => ({ ...h, depth: levels.indexOf(h.level) }));
   const kept = rows.length > ALL_LEVELS_UP_TO ? rows.filter((h) => h.depth === 0) : rows;
   return kept.length >= FROM ? kept : [];

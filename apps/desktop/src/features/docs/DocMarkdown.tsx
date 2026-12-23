@@ -466,7 +466,7 @@ function Blocks({ tokens, ctx, ids, marks, tasks, rows }: { tokens: Token[]; ctx
               <Tag key={i} id={ids.get(tok)} className={route ? styles.endpoint : undefined}>
                 {route ? (
                   <>
-                    <MethodChip method={route[1] ?? ""} />
+                    <MethodChip method={route[1] ?? ""} />{" "}
                     <span className={styles.route}>{route[2]}</span>
                   </>
                 ) : (

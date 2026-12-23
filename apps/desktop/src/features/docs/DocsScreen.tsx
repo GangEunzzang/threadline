@@ -1162,7 +1162,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                 </article>
               </div>
             ) : (
-            <div className={styles.docGrid}>
+            <div className={styles.docGrid} data-doc-width={!change && (entry?.generated || wikiPage) ? "full" : undefined}>
               <article ref={articleRef} className={`${styles.article} ${change ? styles.articleAlone : entry?.generated || wikiPage ? "" : styles.reading}`} aria-label={title}>
                 {accepted && (
                   <div className={styles.banner} role="status">
@@ -1344,13 +1344,13 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                             </Button>
                           ) : (
                             typeof current === "string" && (
-                              <Button kind="ghost" onClick={() => setMaking({ kind: "copy", title: notionDoc.title, text: current })}>
+                              <Button kind="ghost" icon={<Icon name="copy" size={14} />} onClick={() => setMaking({ kind: "copy", title: notionDoc.title, text: current })}>
                                 {t("copyToRepo")}
                               </Button>
                             )
                           )}
                           {editing?.path !== path && (
-                            <Button kind="ghost" onClick={() => void openUrl(notionDoc.url).catch(() => undefined)}>
+                            <Button kind="ghost" icon={<Icon name="popOut" size={14} />} onClick={() => void openUrl(notionDoc.url).catch(() => undefined)}>
                               {t("openInNotion")}
                             </Button>
                           )}

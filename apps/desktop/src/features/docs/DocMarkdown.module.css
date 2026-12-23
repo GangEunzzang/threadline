@@ -122,7 +122,7 @@
 .calloutBody { flex: 1; min-width: 0; }
 .calloutBox .calloutBody > :last-child { margin-bottom: 0; }
 .calloutBox .calloutBody > :first-child { margin-top: 0; }
-.calloutLabel { font-weight: var(--tl-weight-strong); }
+.calloutBody .calloutLabel { margin-bottom: 4px; font-weight: var(--tl-weight-strong); }
 .fill_gray { background: var(--n-gray-bg); }
 .fill_brown { background: var(--n-brown-bg); }
 .fill_orange { background: var(--n-orange-bg); }

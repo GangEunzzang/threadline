@@ -1,9 +1,10 @@
 .notion { display: flex; flex-direction: column; min-width: 0; }
 
-.crumbRow { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; min-height: 36px; margin: -8px -8px 2px; padding: 0 8px; border-radius: var(--tl-radius-control); background: color-mix(in srgb, var(--tl-panel) 94%, transparent); backdrop-filter: blur(6px); }
+.crumbRow { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; min-height: 36px; margin: -4px -8px 2px; padding: 0 8px; border-radius: var(--tl-radius-control); background: color-mix(in srgb, var(--tl-panel) 94%, transparent); backdrop-filter: blur(6px); }
 .crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; font-size: var(--tl-size-meta); color: var(--tl-muted); overflow: hidden; white-space: nowrap; }
 .crumb, .crumbHere, .crumbLink { display: inline-flex; align-items: center; gap: 5px; min-width: 0; height: 24px; padding: 0 6px; border-radius: var(--tl-radius-sm); }
 .crumb { flex: none; }
+.crumbs > .crumb:first-child { padding-left: 0; }
 .crumbLink { flex: 0 1 auto; }
 .crumbHere { flex: 0 2 auto; color: var(--tl-sub); }
 .crumbLink { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
@@ -76,6 +77,7 @@ li[data-checked="true"] > .todo > .todoText { color: var(--tl-muted); text-decor
 
 .columns { display: flex; gap: 28px; margin: 2px 0; }
 .column { flex: 1; min-width: 0; }
+.columns .column > :first-child { margin-top: 0; }
 @container docs (max-width: 720px) { .columns { flex-direction: column; gap: 0; } }
 
 .pageLink { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 30px; margin: 1px 0 1px -4px; padding: 3px 4px; border: 0; border-radius: var(--tl-radius-sm); background: none; color: var(--tl-ink); font: inherit; text-align: left; cursor: pointer; }

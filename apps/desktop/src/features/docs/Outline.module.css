@@ -3,6 +3,7 @@
 .list { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; box-shadow: inset 1px 0 0 var(--tl-line); }
 .row { position: relative; display: block; width: 100%; padding: 5px var(--tl-space-4) 5px var(--tl-space-5); border: 0; background: none; color: var(--tl-muted); font: inherit; font-size: var(--tl-size-meta); line-height: 1.45; text-align: left; cursor: pointer; transition: color var(--tl-dur-fast) var(--tl-ease); }
 .row[data-depth="1"] { padding-left: var(--tl-space-8); }
+.row[data-depth="2"] { padding-left: calc(var(--tl-space-8) + var(--tl-space-5)); }
 .rowText { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; word-break: keep-all; overflow-wrap: anywhere; }
 .row:hover { color: var(--tl-ink); }
 .row[aria-current] { color: var(--tl-ink); font-weight: var(--tl-weight-medium); }

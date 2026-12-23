@@ -3083,6 +3083,28 @@
               "pass_when": "Opening, typing and jumping never block the page's main thread past the budget, only a few screens of the doc are mounted, the far section is in view, and the API reference is an index that links to a page per group",
               "watch_out": "The budget is measured as the longest stretch the main thread could not run a timer, not as elapsed time.",
               "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Read long documents",
+              "steps": [
+                "Open a long Korean doc, one with wide tables, one with much code and an English README",
+                "Scroll the Korean doc, then pick a heading in On this page",
+                "Scroll the wide table sideways and unfold the long code block",
+                "Look at them in Solarized dark, and at a narrow window"
+              ],
+              "pass_when": "A full line holds 45 to 70 Korean or 65 to 105 Latin characters, no Korean word is cut between lines, the page never scrolls sideways, a wide table and a wide code line scroll inside themselves, and On this page marks the heading being read",
+              "watch_out": "Lines are measured from the text on screen, not from CSS, so a font that fails to load shows up here.",
+              "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Read a short README",
+              "steps": [
+                "Open the pocket fixture’s README",
+                "Look for On this page and the doc’s properties"
+              ],
+              "pass_when": "The doc’s title is at the top of the pane with nothing but its path above it, and a doc with fewer than three headings shows no outline",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs docs"
             }
           ]
         },

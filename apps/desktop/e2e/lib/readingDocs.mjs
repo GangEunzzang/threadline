@@ -151,3 +151,34 @@ export const READING = {
 };
 
 export const readingFiles = () => ({ [READING.korean.path]: longKorean(), [READING.tables.path]: tables(), [READING.code.path]: code(), [READING.readme.path]: readme() });
+
+/** Runs in the page: how many characters each full line of the doc's paragraphs holds, and any Korean word cut between two lines. */
+export function linesOf() {
+  const full = [];
+  const split = [];
+  const paragraphs = [...document.querySelectorAll("article [data-doc-body] p")].filter((p) => p.innerText.length > 100 && !p.querySelector("code, a"));
+  for (const p of paragraphs) {
+    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    let line = "";
+    let at = null;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      for (let i = 0; i < node.data.length; i++) {
+        const range = document.createRange();
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const box = range.getClientRects()[0];
+        if (box && box.width > 0) {
+          const middle = box.top + box.height / 2;
+          if (at !== null && middle - at > 8) {
+            if (/[가-힣]$/.test(line) && /[가-힣]/.test(node.data[i])) split.push(`${line.slice(-6)}|${node.data.slice(i, i + 6)}`);
+            full.push(line.trim().length);
+            line = "";
+          }
+          at = middle;
+        }
+        line += node.data[i];
+      }
+    }
+  }
+  return { full, split };
+}
