@@ -204,6 +204,17 @@ function Code({ text, lang }: { text: string; lang?: string }) {
   return <code>{parts ? <Parts parts={parts} /> : text}</code>;
 }
 
+/** A long name with places it may break when its table has no room: after `_`, `.`, `/` and a space and between the words of a CamelCase name, never inside a word. */
+function Name({ children }: { children: string }) {
+  const parts = children.split(/(?<=[_./])(?=\w)|(?<=\s)|(?<=[a-z])(?=[A-Z][a-z])/);
+  return parts.map((p, i) => (
+    <Fragment key={i}>
+      {i > 0 && <wbr />}
+      <span className={styles.part}>{p}</span>
+    </Fragment>
+  ));
+}
+
 function Inline({ tokens, ctx }: { tokens: Token[]; ctx: DocContext }) {
   return (
     <>
@@ -221,7 +232,7 @@ function Inline({ tokens, ctx }: { tokens: Token[]; ctx: DocContext }) {
             return <del key={i}><Inline tokens={(tok as Tokens.Del).tokens} ctx={ctx} /></del>;
           case "codespan": {
             const route = METHOD.exec(decodeEntities(tok.text));
-            if (!route) return <code key={i}>{decodeEntities(tok.text)}</code>;
+            if (!route) return tok.text.length > 16 ? <code key={i} className={styles.parts}><Name>{decodeEntities(tok.text)}</Name></code> : <code key={i}>{decodeEntities(tok.text)}</code>;
             return (
               <span key={i} className={styles.routeCode}>
                 <MethodChip method={route[1] ?? ""} />
@@ -370,14 +381,23 @@ const ROWS_STEP = 300;
 const HANGUL = /[\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/g;
 /** About how wide a line of text is, in ems: a Korean, Japanese or Chinese letter is nearly twice as wide as a Latin one. */
 const emsOf = (s: string) => s.length * 0.55 + (s.match(HANGUL)?.length ?? 0) * 0.35;
+/** A cell of names in code: `BRANCH_READ_ENABLED`, `app/orders.py`, `cursor_pk · upper_pk`. */
+const names = (s: string) => s.split(/[\s·,]+/).every((w) => /^[\w@./:()<>-]*[_./@:][\w@./:()<>-]*$|^[A-Z][a-z]\w*[A-Z]\w*$|^$/.test(w));
+/** The longest names that stay on one line, by how many columns the table has; a more crowded one lets them break. */
+const WHOLE_NAME = [0, 38, 38, 26];
 
-export type ColumnFit = "tight" | "medium" | "roomy";
-/** How each column of a table takes its room: short values stay on one line, long text keeps a width it can be read at. */
+export type ColumnFit = "tight" | "name" | "narrow" | "medium" | "roomy";
+/** How each column of a table takes its room: short values and, with few columns, names stay on one line; a text column is never so narrow that its longest cell needs more than about four lines. */
 export function columnFit(rows: string[][]): ColumnFit[] {
   const n = rows.reduce((max, r) => Math.max(max, r.length), 0);
   return Array.from({ length: n }, (_, c) => {
-    const widest = rows.reduce((max, r) => Math.max(max, emsOf(r[c] ?? "")), 0);
-    return widest <= 9 ? "tight" : widest <= 16 || n <= 4 ? "medium" : "roomy";
+    const cells = rows.map((r) => r[c] ?? "");
+    const widest = cells.reduce((max, s) => Math.max(max, emsOf(s)), 0);
+    if (widest <= 9) return "tight";
+    if (cells.every((s) => emsOf(s) <= 9 || names(s))) return cells.every((s) => s.length <= (WHOLE_NAME[n] ?? 0)) ? "tight" : "name";
+    // More than four columns scroll whatever the widths are, so long text there gets short rows rather than a narrow column.
+    if (n > 4) return widest <= 16 ? "narrow" : "roomy";
+    return widest <= 28 ? "narrow" : widest <= 40 || n <= 3 ? "medium" : "roomy";
   });
 }
 export const fitClass = (fit: ColumnFit | undefined) => (fit ? (styles[`col_${fit}`] ?? "") : "");

@@ -203,6 +203,9 @@ async function firstConnect(t, fixture, shot) {
     await t.tap(more);
     await t.see(t.page.getByRole("menuitem", { name: "Notion · nothing read yet" }));
     await t.page.keyboard.press("Escape");
+    const box = await card.boundingBox();
+    const main = await t.page.locator("main").boundingBox();
+    if (box.height > 48 || box.width < main.width - 24) throw new Error(`the line about Notion is ${Math.round(box.width)} by ${Math.round(box.height)}px beside docs`);
     await shots(t, `${shot}-docs-card`);
     await t.tap(card.getByRole("button", { name: "Choose what to read" }));
     await t.see(chooser(t).getByRole("button", { name: "Read 25 pages" }), 20_000);
@@ -566,6 +569,11 @@ export default {
       await t.rpc("notion.sources", { repo: t.repo, sources: [] });
       await reopen();
       const card = t.page.getByRole("region", { name: "Notion is connected · 5 pages and 2 databases shared" });
+      await t.tap(card.getByRole("button", { name: "Dismiss" }));
+      await reopen();
+      if (await card.count()) throw new Error("the line about Notion is back after it was dismissed");
+      await t.page.evaluate(() => localStorage.removeItem("threadline.notion.start.dismissed"));
+      await t.page.reload();
       notion.limit(1000, 30);
       await t.tap(card.getByRole("button", { name: "Choose what to read" }));
       await t.see(chooser(t).getByRole("alert").filter({ hasText: "Notion asked to slow down. Try again in 30 seconds." }));

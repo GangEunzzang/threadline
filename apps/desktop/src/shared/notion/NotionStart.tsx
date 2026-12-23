@@ -1,6 +1,6 @@
 import type { NotionView } from "@threadline/api-client";
-import { Button, StateCard } from "@threadline/ui";
-import { useState } from "react";
+import { Button, Icon, StateCard, type IconName } from "@threadline/ui";
+import { useState, type ReactNode } from "react";
 import { useT, type Dict } from "../i18n";
 import { Notice } from "../Notice";
 import { useNotionActions, useNotionLink } from "./api";
@@ -9,7 +9,7 @@ import { NotionIssueCard } from "./NotionIssueCard";
 import { notionStart } from "./start";
 import styles from "./Notion.module.css";
 
-const text: Dict<"reading" | "readingBody" | "settings" | "offer" | "offerOne" | "offerBoth" | "offerMore" | "offerBody" | "choose" | "shareTitle" | "shareBody" | "shareBodyBrowser" | "recount" | "checking"> = {
+const text: Dict<"reading" | "readingBody" | "settings" | "offer" | "offerOne" | "offerBoth" | "offerMore" | "offerBody" | "choose" | "shareTitle" | "shareBody" | "shareBodyBrowser" | "recount" | "checking" | "dismiss"> = {
   en: {
     reading: "Reading your pages from Notion…",
     readingBody: "They appear in the Notion section of the list as soon as they are read.",
@@ -25,6 +25,7 @@ const text: Dict<"reading" | "readingBody" | "settings" | "offer" | "offerOne" |
     shareBodyBrowser: "Sign in again and tick the pages to share on Notion’s screen, or add {integration} to a page under ••• → Connections. Then check again.",
     recount: "Check again",
     checking: "Checking…",
+    dismiss: "Dismiss",
   },
   ko: {
     reading: "Notion에서 문서를 읽는 중…",
@@ -41,6 +42,7 @@ const text: Dict<"reading" | "readingBody" | "settings" | "offer" | "offerOne" |
     shareBodyBrowser: "다시 로그인해 Notion 화면에서 공유할 문서를 선택하거나, 문서의 ••• → 연결에서 {integration}을(를) 추가해 주세요. 그다음 다시 확인해 주세요.",
     recount: "다시 확인",
     checking: "확인하는 중…",
+    dismiss: "닫기",
   },
 };
 
@@ -49,20 +51,54 @@ const count: Dict<"pageOne" | "pages" | "dbOne" | "dbs"> = {
   ko: { pageOne: "문서 {n}개", pages: "문서 {n}개", dbOne: "데이터베이스 {n}개", dbs: "데이터베이스 {n}개" },
 };
 
-/** Docs with Notion connected and nothing read from it yet: the choice of what to read (one click, here), the first read as it runs, or what to share first. Nothing otherwise. */
-export function NotionStart({ repo, view, onSettings }: { repo: string; view: NotionView | undefined; onSettings: () => void }) {
+const DISMISSED = "threadline.notion.start.dismissed";
+const seen = (): Record<string, string> => {
+  try {
+    return JSON.parse(localStorage.getItem(DISMISSED) ?? "{}") as Record<string, string>;
+  } catch {
+    return {};
+  }
+};
+
+/** One line across the screen: what is going on, what to do about it at the right, and a way to put it aside. */
+function Bar({ icon, title, body, wraps, busy, actions, onDismiss }: { icon: IconName; title: string; body: string; /** The body is instructions, so it is never cut. */ wraps?: boolean; busy?: boolean; actions: ReactNode; onDismiss?: () => void }) {
+  const t = useT(text);
+  return (
+    <section className={styles.bar} aria-label={title} role={busy ? "status" : undefined}>
+      <span className={styles.barIcon} aria-hidden>
+        <Icon name={icon} size={14} />
+      </span>
+      <span className={styles.barText} data-wraps={wraps || undefined}>
+        <span className={styles.barTitle}>{title}</span>
+        <span className={styles.barBody} title={wraps ? undefined : body}>{body}</span>
+      </span>
+      <span className={styles.barActions}>
+        {actions}
+        {onDismiss && <Button kind="ghost" className={styles.barDismiss} aria-label={t("dismiss")} title={t("dismiss")} icon={<Icon name="x" size={12} />} onClick={onDismiss} />}
+      </span>
+    </section>
+  );
+}
+
+/** Docs with Notion connected and nothing read from it yet: the choice of what to read (one click, here), the first read as it runs, or what to share first. Nothing otherwise. Beside docs it is one line under the strip (`bar`); on an empty Docs screen it is a card. */
+export function NotionStart({ repo, view, bar, onSettings }: { repo: string; view: NotionView | undefined; bar?: boolean; onSettings: () => void }) {
   const t = useT(text);
   const n = useT(count);
   const actions = useNotionActions(repo);
   const link = useNotionLink();
   const [choosing, setChoosing] = useState(false);
+  const [aside, setAside] = useState(() => seen()[repo]);
+  const dismiss = (what: string) => {
+    localStorage.setItem(DISMISSED, JSON.stringify({ ...seen(), [repo]: what }));
+    setAside(what);
+  };
   if (!view || view.connection.state === "off") return null;
   const c = view.connection;
   const issue = c.issue ?? view.issue;
   // A read that went wrong is said here, where the pages are expected, with the way on.
   if (issue) {
     return (
-      <div className={styles.start} data-notion-start="issue">
+      <div className={`${styles.start} ${bar ? styles.startInset : ""}`} data-notion-start="issue">
         <NotionIssueCard issue={issue} integration={c.integration} busy={view.syncing || actions.sync.isPending} onConnect={onSettings} onRetry={view.sources.length > 0 ? () => actions.sync.mutate() : undefined} />
       </div>
     );
@@ -77,32 +113,34 @@ export function NotionStart({ repo, view, onSettings }: { repo: string; view: No
   if (view.syncing && view.docs.length === 0 && view.sources.length > 0) {
     return (
       <div className={styles.start} data-notion-start="reading">
-        <StateCard size="inline" icon="reload" role="status" title={t("reading")} actions={settings}>
-          {t("readingBody")}
-        </StateCard>
+        {bar ? (
+          <Bar busy icon="reload" title={t("reading")} body={t("readingBody")} actions={settings} />
+        ) : (
+          <StateCard size="inline" icon="reload" role="status" title={t("reading")} actions={settings}>
+            {t("readingBody")}
+          </StateCard>
+        )}
       </div>
     );
   }
   if (start === "none") return null;
   if (start === "share") {
+    const body = t(c.via === "browser" ? "shareBodyBrowser" : "shareBody", { integration: c.integration || "Threadline" });
+    const again = (
+      <Button kind={bar ? "secondary" : "primary"} disabled={link.recount.isPending} onClick={() => link.recount.mutate()}>
+        {link.recount.isPending ? t("checking") : t("recount")}
+      </Button>
+    );
+    if (bar && aside === "share") return null;
     return (
       <div className={styles.start} data-notion-start="share">
-        <StateCard
-          size="inline"
-          icon="eyes"
-          tone="you"
-          title={t("shareTitle")}
-          actions={
-            <>
-              <Button kind="primary" disabled={link.recount.isPending} onClick={() => link.recount.mutate()}>
-                {link.recount.isPending ? t("checking") : t("recount")}
-              </Button>
-              {settings}
-            </>
-          }
-        >
-          {t(c.via === "browser" ? "shareBodyBrowser" : "shareBody", { integration: c.integration || "Threadline" })}
-        </StateCard>
+        {bar ? (
+          <Bar wraps icon="eyes" title={t("shareTitle")} body={body} actions={<>{settings}{again}</>} onDismiss={() => dismiss("share")} />
+        ) : (
+          <StateCard size="inline" icon="eyes" tone="you" title={t("shareTitle")} actions={<>{again}{settings}</>}>
+            {body}
+          </StateCard>
+        )}
         {link.recount.error && <Notice>{link.recount.error.message}</Notice>}
       </div>
     );
@@ -114,24 +152,21 @@ export function NotionStart({ repo, view, onSettings }: { repo: string; view: No
       : c.pages > 0
         ? t.plural(c.pages, "offerOne", "offer")
         : t("offerBoth", { pages: n.plural(0, "pageOne", "pages"), databases: n.plural(c.databases, "dbOne", "dbs") });
+  const choose = (
+    <Button kind={bar ? "secondary" : "primary"} onClick={() => setChoosing(true)}>
+      {t("choose")}
+    </Button>
+  );
+  if (bar && aside === "choose") return null;
   return (
     <div className={styles.start} data-notion-start="choose">
-      <StateCard
-        size="inline"
-        icon="docs"
-        tone="you"
-        title={title}
-        actions={
-          <>
-            <Button kind="primary" onClick={() => setChoosing(true)}>
-              {t("choose")}
-            </Button>
-            {settings}
-          </>
-        }
-      >
-        {t("offerBody")}
-      </StateCard>
+      {bar ? (
+        <Bar icon="docs" title={title} body={t("offerBody")} actions={<>{settings}{choose}</>} onDismiss={() => dismiss("choose")} />
+      ) : (
+        <StateCard size="inline" icon="docs" tone="you" title={title} actions={<>{choose}{settings}</>}>
+          {t("offerBody")}
+        </StateCard>
+      )}
       {choosing && <NotionChooser repo={repo} onClose={() => setChoosing(false)} />}
     </div>
   );

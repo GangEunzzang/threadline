@@ -3143,6 +3143,7 @@
               "steps": [
                 "Open a long Korean doc, one with wide tables, one with much code and an English README",
                 "Scroll the Korean doc, then pick a heading in On this page",
+                "In a low window, change the doc’s type below a long outline",
                 "Scroll the wide table sideways and unfold the long code block",
                 "Look at them in Solarized dark, and at a narrow window"
               ],

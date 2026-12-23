@@ -51,6 +51,16 @@ button.treeTwist:focus-visible { outline: 2px solid var(--tl-focus); outline-off
 @media (prefers-reduced-motion: reduce) { .treeTwist svg { transition: none; } }
 .skippedHead { margin: 0; padding: 12px 0 4px; font-size: var(--tl-size-meta); font-weight: var(--tl-weight-strong); color: var(--tl-sub); }
 .start { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.startInset { box-sizing: border-box; padding: var(--tl-space-4) var(--tl-space-5); border-bottom: 1px solid var(--tl-line); }
+.bar { box-sizing: border-box; display: flex; align-items: center; gap: var(--tl-space-4); width: 100%; min-height: 40px; padding: var(--tl-space-2) var(--tl-space-4) var(--tl-space-2) 20px; border-bottom: 1px solid var(--tl-line); background: var(--tl-panel); font-size: var(--tl-size-meta); }
+.barIcon { flex: none; display: inline-flex; color: var(--tl-muted); }
+.barText { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--tl-space-4); }
+.barText[data-wraps] { flex-wrap: wrap; row-gap: 0; }
+.barTitle { flex: none; max-width: 100%; color: var(--tl-ink); font-weight: var(--tl-weight-medium); }
+.barBody { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tl-muted); }
+.barText[data-wraps] .barBody { white-space: normal; }
+.barActions { flex: none; display: flex; align-items: center; gap: var(--tl-space-2); }
+.barDismiss { width: var(--tl-control); padding: 0; }
 @media (prefers-reduced-motion: reduce) { .choice { transition: none; } }
 .steps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: var(--tl-size-meta); color: var(--tl-sub); line-height: 1.5; }
 .steps li { padding-left: 2px; }
