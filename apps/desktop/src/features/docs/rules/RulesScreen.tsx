@@ -1,13 +1,14 @@
 import type { ConsentAsk, EnforceView, FeatureView, RepoInfo, RuleCheck, RuleFile, RuleFinding, RulePointer, RulesView } from "@threadline/api-client";
 import { Button, Icon, StateCard } from "@threadline/ui";
-import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useHookConsent } from "../../../entities/term-agent";
 import { useT } from "../../../shared/i18n";
 import { useMachine } from "../../../shared/machine";
 import { Notice } from "../../../shared/Notice";
 import { useRoute } from "../../../shared/route";
 import { ScreenHeader } from "../../../shared/ScreenHeader";
-import { ago } from "../../../shared/time";
+import { Page } from "../../../shared/ui";
+import { ago, relativeTime } from "../../../shared/time";
 import { DocMarkdown, type DocContext } from "../DocMarkdown";
 import { docBody, withTitle } from "../model";
 import { planContextHook, suggestCheck, useContextHook, useEnforce, useEnforceActions, useRuleActions, useRuleText, useRules } from "./api";
@@ -67,7 +68,9 @@ function Row({ file, tag, enforced = 0, onOpen }: { file: RuleFile; tag?: string
         <span className={styles.cellApplies}>
           <Applies file={file} />
         </span>
-        <span className={styles.cellChanged}>{file.changed_ms ? ago(file.changed_ms) : ""}</span>
+        <span className={styles.cellChanged} title={file.changed_ms ? new Date(file.changed_ms).toLocaleString() : undefined}>
+          {file.changed_ms ? relativeTime(file.changed_ms) : ""}
+        </span>
       </button>
     </li>
   );
@@ -223,13 +226,12 @@ function FindingCard({ finding, actions, onOpen, onSettled }: { finding: RuleFin
 function Starter({ view, page, primary, actions }: { view: RulesView; page: boolean; primary: boolean; actions: Actions }) {
   const t = useT(text);
   const go = useRoute((s) => s.go);
-  const size = page ? "page" : "inline";
   if (view.draft_ready) {
     return (
       <StateCard
         icon="docs"
         tone="you"
-        size={size}
+        size="inline"
         title={t("draftReady")}
         actions={
           <Button kind={primary ? "primary" : "secondary"} onClick={() => go({ name: "docs", path: "AGENTS.md" })}>
@@ -243,7 +245,7 @@ function Starter({ view, page, primary, actions }: { view: RulesView; page: bool
   }
   if (view.drafting) {
     return (
-      <StateCard icon="rules" size={size} title={t("drafting")} role="status">
+      <StateCard icon="rules" size="inline" title={t("drafting")} role="status">
         {t("draftingHelp")}
       </StateCard>
     );
@@ -251,28 +253,16 @@ function Starter({ view, page, primary, actions }: { view: RulesView; page: bool
   return (
     <StateCard
       icon="rules"
-      size={size}
+      size="inline"
       title={page ? t("emptyTitle") : t("starterTitle")}
       actions={
-        <Button kind={primary ? "primary" : "secondary"} size={page ? "large" : "default"} disabled={actions.draft.isPending} onClick={() => actions.draft.mutate()}>
+        <Button kind={primary ? "primary" : "secondary"} disabled={actions.draft.isPending} onClick={() => actions.draft.mutate()}>
           {t("draft")}
         </Button>
       }
     >
       {page ? t("emptyHelp") : t("starterHelp")}
     </StateCard>
-  );
-}
-
-/** A sentence with `{name}` slots filled by elements, so translations can order them freely. */
-function Mixed({ template, slots }: { template: string; slots: Record<string, ReactNode> }) {
-  return (
-    <>
-      {template.split(/(\{\w+\})/).map((part, i) => {
-        const key = /^\{(\w+)\}$/.exec(part)?.[1];
-        return <Fragment key={i}>{key && slots[key] ? slots[key] : part}</Fragment>;
-      })}
-    </>
   );
 }
 
@@ -357,9 +347,7 @@ function ContextSetting({ repo, actions }: { repo: string; actions: Actions }) {
           ))}
         </ul>
       )}
-      <p className={styles.panelFoot}>
-        <Mixed template={t("contextHow")} slots={{ command: <code className={styles.mono}>threadline context &lt;area&gt;</code>, tool: <code className={styles.mono}>get_context</code> }} />
-      </p>
+      <p className={styles.panelFoot}>{t("contextHow")}</p>
     </section>
   );
 }
@@ -388,24 +376,22 @@ function Overview({ repo, view, actions, enforce, enforceActions, onEdit, onEnfo
   );
   if (empty) {
     return (
-      <div className={styles.emptyPage}>
-        <Starter view={view} page primary actions={actions} />
+      <Page>
         {banners}
+        <Starter view={view} page primary actions={actions} />
         {enforce && corrections.length > 0 && (
-          <div className={`${styles.cards} ${styles.emptyExtras}`}>
+          <div className={styles.cards}>
             {corrections.map((g) => (
               <CorrectionCard key={g.id} group={g} view={enforce} actions={enforceActions} onEnforce={onEnforce} />
             ))}
           </div>
         )}
-        <div className={styles.emptyExtras}>
-          <ContextSetting repo={repo.path} actions={actions} />
-        </div>
-      </div>
+        <ContextSetting repo={repo.path} actions={actions} />
+      </Page>
     );
   }
   return (
-    <div className={styles.page}>
+    <Page>
       {banners}
       {(view.asks.length > 0 || view.findings.length > 0 || corrections.length > 0) && (
         <div className={styles.cards}>
@@ -433,7 +419,7 @@ function Overview({ repo, view, actions, enforce, enforceActions, onEdit, onEnfo
       {enforce && <EnforcedPanel view={enforce} actions={enforceActions} onEdit={onEdit} />}
       <Outside view={view} actions={actions} />
       <ContextSetting repo={repo.path} actions={actions} />
-    </div>
+    </Page>
   );
 }
 
@@ -635,11 +621,11 @@ export function RulesScreen({ repo, file }: { repo: RepoInfo; file?: string }) {
     return (
       <>
         {header}
-        <div className={styles.emptyPage}>
+        <Page>
           <StateCard icon="alert" tone="bad" title={t("loadFailed")} role="alert" actions={<Button onClick={() => void rules.refetch()}>{t("retry")}</Button>}>
             {rules.error.message}
           </StateCard>
-        </div>
+        </Page>
       </>
     );
   }
@@ -647,10 +633,12 @@ export function RulesScreen({ repo, file }: { repo: RepoInfo; file?: string }) {
     return (
       <>
         {header}
-        <div className={styles.page} aria-busy="true" aria-label={t("loading")}>
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <span key={i} className={styles.skeletonRow} />
-          ))}
+        <div aria-busy="true" aria-label={t("loading")}>
+          <Page>
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <span key={i} className={styles.skeletonRow} />
+            ))}
+          </Page>
         </div>
       </>
     );
@@ -662,11 +650,11 @@ export function RulesScreen({ repo, file }: { repo: RepoInfo; file?: string }) {
         {file && current ? (
           <Detail repo={repo} view={view} file={current} actions={actions} enforce={enforce.data} onEnforce={(rule) => enforceRule(rule, current.path)} onOpen={open} />
         ) : file ? (
-          <div className={styles.emptyPage}>
+          <Page>
             <StateCard icon="docs" title={t("notRead")} actions={<Button onClick={() => go({ name: "rules" })}>{t("back")}</Button>}>
               {t("gone")}
             </StateCard>
-          </div>
+          </Page>
         ) : (
           <Overview repo={repo} view={view} actions={actions} enforce={enforce.data} enforceActions={enforceActions} onEdit={setEditing} onEnforce={enforceRule} onOpen={open} />
         )}
