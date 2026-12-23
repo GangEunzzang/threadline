@@ -13,7 +13,7 @@ import { useComments } from "./comments";
 import { buildRows, fileModel, fileTree, nextStart, type Cell, type EditTarget, type FileState, type Row, type Side } from "./reviewModel";
 import { useVirtual } from "./useVirtual";
 import { useDiffPrefs, useViewed } from "./viewed";
-import { Truncate } from "../../shared/ui";
+import { Truncate, Segmented } from "../../shared/ui";
 import styles from "./Review.module.css";
 
 const text: Dict<
@@ -179,9 +179,10 @@ function Switch({ on, label, onChange, children }: { on: boolean; label: string;
   );
 }
 
-type Props = { repo: string; feature: FeatureView; wide: boolean; onWide: (wide: boolean) => void };
+/** `focus`: the file to open on, when the person came here from a file's row. */
+type Props = { repo: string; feature: FeatureView; wide: boolean; onWide: (wide: boolean) => void; focus?: string };
 
-export function ReviewPanel({ repo, feature, wide, onWide }: Props) {
+export function ReviewPanel({ repo, feature, wide, onWide, focus }: Props) {
   const t = useT(text);
   const [prefs, setPrefs] = useDiffPrefs();
   const kinds = useFileKinds(repo, feature);
@@ -202,7 +203,7 @@ export function ReviewPanel({ repo, feature, wide, onWide }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<EditTarget | null>(null);
   const [cursor, setCursor] = useState<number | null>(null);
-  const [wanted, setWanted] = useState<Set<string>>(() => new Set(order.slice(0, 4)));
+  const [wanted, setWanted] = useState<Set<string>>(() => new Set(focus ? [focus, ...order.slice(0, 4)] : order.slice(0, 4)));
   const comments = useComments((s) => s.byFeature[feature.id]);
   const agentName = agentLabel(feature.last_run?.agent ?? "claude_code");
   const addComment = useComments((s) => s.add);
@@ -252,6 +253,15 @@ export function ReviewPanel({ repo, feature, wide, onWide }: Props) {
     return at;
   };
   const activePath = rows[cursor ?? v.topIndex]?.path ?? order[0];
+  const focused = useRef<string | undefined>(undefined);
+  const { scrollTo } = v;
+  useEffect(() => {
+    if (!focus || focused.current === focus) return;
+    const at = rows.findIndex((r) => r.type === "file" && r.path === focus);
+    if (at < 0) return;
+    focused.current = focus;
+    scrollTo(at);
+  }, [focus, rows, scrollTo]);
 
   const goFile = (step: 1 | -1) => {
     const from = cursor !== null && cursor >= v.start && cursor < v.end ? cursor : v.topIndex;
@@ -449,29 +459,26 @@ export function ReviewPanel({ repo, feature, wide, onWide }: Props) {
   return (
     <div className={styles.review}>
       <div className={styles.toolbar}>
-        <span className={styles.segment} role="radiogroup" aria-label={t("which")}>
-          <button role="radio" aria-checked={!sinceMode} className={!sinceMode ? styles.segOn : styles.seg} onClick={() => setSinceMode(false)}>
-            {t("allChanges")}
-          </button>
-          <button
-            role="radio"
-            aria-checked={sinceMode}
-            disabled={!point.data}
-            title={point.data ? t("sinceTitle", { time: ago(point.data.at_ms) }) : t("sinceNone")}
-            className={sinceMode ? styles.segOn : styles.seg}
-            onClick={() => setSinceMode(true)}
-          >
-            {t("sinceReview")}
-          </button>
-        </span>
-        <span className={styles.segment} role="radiogroup" aria-label={t("layout")}>
-          <button role="radio" aria-checked={prefs.split} className={prefs.split ? styles.segOn : styles.seg} onClick={() => setPrefs({ split: true })}>
-            {t("split")}
-          </button>
-          <button role="radio" aria-checked={!prefs.split} className={!prefs.split ? styles.segOn : styles.seg} onClick={() => setPrefs({ split: false })}>
-            {t("unified")}
-          </button>
-        </span>
+        <Segmented
+          mode="radio"
+          label={t("which")}
+          value={sinceMode ? "since" : "all"}
+          onChange={(v) => setSinceMode(v === "since")}
+          options={[
+            { value: "all", label: t("allChanges") },
+            { value: "since", label: t("sinceReview"), disabled: !point.data, title: point.data ? t("sinceTitle", { time: ago(point.data.at_ms) }) : t("sinceNone") },
+          ]}
+        />
+        <Segmented
+          mode="radio"
+          label={t("layout")}
+          value={prefs.split ? "split" : "unified"}
+          onChange={(v) => setPrefs({ split: v === "split" })}
+          options={[
+            { value: "split", label: t("split") },
+            { value: "unified", label: t("unified") },
+          ]}
+        />
         <Switch on={prefs.wrap} label={t("wrapLabel")} onChange={(wrap) => setPrefs({ wrap })}>
           {t("wrap")}
         </Switch>

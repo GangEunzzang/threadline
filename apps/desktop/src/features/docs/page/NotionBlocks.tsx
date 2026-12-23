@@ -4,14 +4,15 @@ import { Icon, type IconName } from "@threadline/ui";
 import { Fragment, type ReactNode } from "react";
 import { useT, type Dict } from "../../../shared/i18n";
 import { useSkipReason } from "../../../shared/notion";
-import { Callout, CodeBlock, Diagram, Toggle } from "../DocMarkdown";
+import { ScrollX } from "../../../shared/ui";
+import { Callout, CodeBlock, columnFit, Diagram, fitClass, Toggle } from "../DocMarkdown";
 import { DatabaseView } from "./DatabaseView";
 import { bodyOf, fileUrl, host, isImageIcon, kidsOf, pageIdOf, plain, runs, tint, type Block, type Heading, type Rich } from "./notion";
 import styles from "./Page.module.css";
 
-const text: Dict<"unsupported" | "untitled" | "database" | "notRead" | "inNotion" | "aPage" | "aDatabase" | "contents" | "file" | "video" | "audio" | "pdf" | "embed" | "bookmark"> = {
-  en: { unsupported: "Notion has a {kind} block here that can’t be shown yet.", untitled: "Untitled", database: "Database", notRead: "Not read here: it isn’t among the pages chosen to read, or it isn’t shared with the integration. Opens in Notion.", inNotion: "Open in Notion", aPage: "A page in Notion", aDatabase: "A database in Notion", contents: "On this page", file: "File", video: "Video", audio: "Audio", pdf: "PDF", embed: "Embed", bookmark: "Link" },
-  ko: { unsupported: "여기에 아직 보여 줄 수 없는 Notion {kind} 블록이 있어요.", untitled: "제목 없음", database: "데이터베이스", notRead: "여기로 읽지 않은 문서예요. 읽기로 고른 문서가 아니거나 통합과 공유되지 않았어요. Notion에서 열려요.", inNotion: "Notion에서 열기", aPage: "Notion 문서", aDatabase: "Notion 데이터베이스", contents: "이 문서의 내용", file: "파일", video: "동영상", audio: "오디오", pdf: "PDF", embed: "임베드", bookmark: "링크" },
+const text: Dict<"unsupported" | "untitled" | "database" | "notRead" | "inNotion" | "aPage" | "aDatabase" | "contents" | "file" | "video" | "audio" | "pdf" | "embed" | "bookmark" | "table"> = {
+  en: { unsupported: "Notion has a {kind} block here that can’t be shown yet.", untitled: "Untitled", database: "Database", notRead: "Not read here: it isn’t among the pages chosen to read, or it isn’t shared with the integration. Opens in Notion.", inNotion: "Open in Notion", aPage: "A page in Notion", aDatabase: "A database in Notion", contents: "On this page", file: "File", video: "Video", audio: "Audio", pdf: "PDF", embed: "Embed", bookmark: "Link", table: "Table" },
+  ko: { unsupported: "여기에 아직 보여 줄 수 없는 Notion {kind} 블록이 있어요.", untitled: "제목 없음", database: "데이터베이스", notRead: "여기로 읽지 않은 문서예요. 읽기로 고른 문서가 아니거나 통합과 공유되지 않았어요. Notion에서 열려요.", inNotion: "Notion에서 열기", aPage: "Notion 문서", aDatabase: "Notion 데이터베이스", contents: "이 문서의 내용", file: "파일", video: "동영상", audio: "오디오", pdf: "PDF", embed: "임베드", bookmark: "링크", table: "표" },
 };
 
 /** What the blocks need from the screen around them. */
@@ -236,8 +237,9 @@ function One({ block, ctx, heads }: { block: Block; ctx: PageContext; heads: Map
       const rows = kidsOf(block);
       const width = Math.max(v.table_width ?? 0, ...rows.map((r) => bodyOf(r).cells?.length ?? 0));
       const cols = Array.from({ length: width }, (_, c) => c);
+      const fit = columnFit(rows.map((r) => (bodyOf(r).cells ?? []).map(plain)));
       return (
-        <div className={styles.tableWrap}>
+        <ScrollX className={styles.tableWrap} label={t("table")}>
           <table>
             <tbody>
               {rows.map((r, i) => (
@@ -245,7 +247,7 @@ function One({ block, ctx, heads }: { block: Block; ctx: PageContext; heads: Map
                   {cols.map((c) => {
                     const Cell = (v.has_column_header && i === 0) || (v.has_row_header && c === 0) ? "th" : "td";
                     return (
-                      <Cell key={c} scope={Cell === "th" ? (v.has_column_header && i === 0 ? "col" : "row") : undefined}>
+                      <Cell key={c} className={fitClass(fit[c])} scope={Cell === "th" ? (v.has_column_header && i === 0 ? "col" : "row") : undefined}>
                         <RichText rich={bodyOf(r).cells?.[c]} ctx={ctx} />
                       </Cell>
                     );
@@ -254,7 +256,7 @@ function One({ block, ctx, heads }: { block: Block; ctx: PageContext; heads: Map
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollX>
       );
     }
     case "column_list":

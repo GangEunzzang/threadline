@@ -1,6 +1,6 @@
 import type { Event } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { buildRuns, fileTree } from "./progress";
+import { buildRuns, fileTree, shortTarget } from "./progress";
 
 const ev = (at: number, kind: object) => ({ seq: at, feature_id: "FEAT-1", at_ms: at, v: 1, kind }) as unknown as Event;
 
@@ -31,5 +31,19 @@ describe("build progress", () => {
       ["", ["README.md"], 1, 0],
       ["src/cart", ["a.ts", "b.ts"], 5, 1],
     ]);
+  });
+});
+
+describe("shortTarget", () => {
+  const roots = ["/Users/mina/code/acme/.threadline/worktrees/FEAT-1", "/Users/mina/code/acme"];
+  it("drops the feature folder, the cd into a folder and variables set for the command", () => {
+    expect(shortTarget("cd /Users/mina/code/acme/.threadline/worktrees/FEAT-1 && ENVIRONMENT=test DATABASE_URL=sqlite:///./t.db .venv/bin/pytest tests -q", roots)).toBe(".venv/bin/pytest tests -q");
+    expect(shortTarget("cd /Users/mina/code/other; git status -sb | head -20", roots)).toBe("git status -sb | head -20");
+    expect(shortTarget("/Users/mina/code/acme/app/orders/router.py", roots)).toBe("app/orders/router.py");
+  });
+  it("cuts a temporary folder down to its last two names and keeps one line", () => {
+    expect(shortTarget("cat /private/var/folders/zz/abc123/T/tl-check-88213/acme/report.txt\necho done", roots)).toBe("cat …/acme/report.txt");
+    expect(shortTarget("ls /tmp/run/out/logs/app.log", roots)).toBe("ls …/logs/app.log");
+    expect(shortTarget("ls ~/code/acme", roots)).toBe("ls ~/code/acme");
   });
 });

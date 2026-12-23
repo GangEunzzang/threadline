@@ -17,7 +17,7 @@
 .verdictText { flex: none; font-weight: var(--tl-weight-strong); color: var(--tl-ink); }
 .pass svg { color: var(--tl-ok); }
 .fail svg { color: var(--tl-bad); }
-.command { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--tl-mono); font-size: var(--tl-size-meta); color: var(--tl-sub); }
+.command { composes: truncate from "../../shared/ui/ui.module.css"; flex: 0 1 auto; font-family: var(--tl-mono); font-size: var(--tl-size-meta); color: var(--tl-sub); }
 .meta { flex: none; margin-left: auto; white-space: nowrap; font-size: var(--tl-size-meta); color: var(--tl-muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .screenHead .meta { flex: 0 1 auto; margin-left: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cause { display: flex; flex-direction: column; gap: var(--tl-space-2); margin: 0; min-width: 0; }

@@ -74,7 +74,7 @@ impl WorkspaceProvider for SshHost {
                 p.fix = Some(format!("ssh {}", self.alias));
             }
             Probe::Slow => {
-                p.reason = Some(t!("{} isn’t answering.", "{}가 응답하지 않아요.", self.alias));
+                p.reason = Some(t!("{} isn’t answering.", "{}이(가) 응답하지 않아요.", self.alias));
                 p.fix = Some(format!("ssh {}", self.alias));
             }
             Probe::Missing => p.reason = Some(t!("ssh isn’t installed.", "ssh가 설치돼 있지 않아요.")),

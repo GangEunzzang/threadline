@@ -331,7 +331,7 @@ impl BotChannel for SlackBot {
             t!("Needs your Slack app tokens", "Slack 앱 토큰 필요")
         } else if connected {
             let team = auth.map(|a| a.team).unwrap_or_default();
-            t!("Connected as @{handle} in {team}", "{team}에 @{handle}로 연결됨")
+            t!("Connected as @{handle} in {team}", "{team}에 @{handle}(으)로 연결됨")
         } else if let Some(e) = error.filter(|_| running) {
             t!("Can't reach Slack: {e}. Trying again.", "Slack에 연결 못 함: {e}. 다시 시도 중")
         } else if running {

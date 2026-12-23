@@ -152,7 +152,7 @@ const text: Dict<
     sent: "{places}에 브리핑을 보냈어요.",
     goneLine: "{repo} 폴더를 읽을 수 없어서 그 저장소의 작업은 여기에 세지 않았어요.",
     seeInWork: "전체 작업에서 보기",
-    loadFailed: "{repo}를 불러오지 못했어요: {error}",
+    loadFailed: "{repo}을(를) 불러오지 못했어요: {error}",
     retry: "다시 시도",
     slow: "백그라운드 서비스가 저장소를 읽는 중…",
     keys: "↑↓ 이동 · Enter 열기",

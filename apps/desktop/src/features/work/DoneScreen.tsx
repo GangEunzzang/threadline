@@ -124,7 +124,7 @@ const text: Dict<
     allWork: "전체 작업 보기",
     noneNew: "마지막 확인 이후 새 항목이 없어요.",
     showAll: "전체 보기",
-    loadFailed: "{repo}를 불러오지 못했어요: {error}",
+    loadFailed: "{repo}을(를) 불러오지 못했어요: {error}",
     retry: "다시 시도",
     slow: "백그라운드 서비스가 저장소를 읽는 중…",
     keys: "↑↓ 이동 · Enter 열기 · X 선택",

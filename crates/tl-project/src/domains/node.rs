@@ -4,11 +4,13 @@
 use super::python::guards;
 use super::text::*;
 use super::{dir_of, file_name, Found, Sources};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use tl_core::domains::{CallKind, Endpoint, ExternalCall, Job, JobKind, Relation, RelationKind, Table};
 
 pub(crate) const JS: &[&str] = &["js", "ts", "mjs", "cjs"];
-const VERBS: &[&str] = &["get", "post", "put", "patch", "delete", "head", "options", "all"];
+const VERBS: &[&str] = &["get", "post", "put", "patch", "delete", "del", "head", "options", "all"];
+/// How code finds route files without naming them.
+const FOUND_AT_RUN_TIME: &[&str] = &["readdirSync(", "readdir(", "glob(", "globSync(", "import.meta.glob", "autoload", "AutoLoad", "autoLoad", "import("];
 /// Names a router usually has when a file only receives it: a Fastify plugin's instance, or `(app) => …`.
 const GIVEN: &[&str] = &["app", "router", "fastify", "server", "instance", "api", "routes"];
 const IMPLICIT: &str = "";
@@ -52,12 +54,141 @@ struct JsFile {
     guards: Vec<(String, String)>,
     /// A folder Fastify loads routes from, each sub-folder a prefix.
     autoload: Option<String>,
+    /// `export { default as orders } from "./orders"`: what a barrel passes on, `*` for everything.
+    passed_on: Vec<(String, JsImport)>,
+}
+
+fn method_of(verb: &str) -> String {
+    match verb {
+        "all" => "ANY".to_string(),
+        "del" => "DELETE".to_string(),
+        v => v.to_uppercase(),
+    }
+}
+
+/// A module's statements that a formatter spread over several lines, each on one line.
+fn import_lines(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut lines = text.lines();
+    while let Some(line) = lines.next() {
+        let t = line.trim();
+        let open = |s: &str| s.contains('{') && !s.contains('}');
+        if (t.starts_with("import ") || t.starts_with("export {") || t.starts_with("export type {") || (t.contains(" {") && ["const {", "let {", "var {"].iter().any(|d| t.starts_with(d)))) && open(t) {
+            let mut whole = t.to_string();
+            for more in lines.by_ref().take(200) {
+                whole.push(' ');
+                whole.push_str(more.trim());
+                if more.contains('}') {
+                    break;
+                }
+            }
+            out.push(whole);
+        } else {
+            out.push(t.to_string());
+        }
+    }
+    out
+}
+
+/// What a file exports from other modules, by the name it gives it.
+fn passed_on(text: &str) -> Vec<(String, JsImport)> {
+    let mut out = Vec::new();
+    for line in import_lines(text) {
+        let Some((what, module)) = line.strip_prefix("export ").and_then(|l| l.rsplit_once(" from ")).and_then(|(w, m)| Some((w.trim().to_string(), str_lit(m.trim_end_matches(';'))?))) else { continue };
+        if what == "*" {
+            out.push(("*".to_string(), JsImport { module, name: "*".to_string() }));
+        } else if let Some(name) = what.strip_prefix("* as ") {
+            out.push((name.trim().to_string(), JsImport { module, name: "*".to_string() }));
+        } else {
+            for part in what.trim_start_matches("type ").trim_matches(['{', '}', ' ']).split(',').map(str::trim).filter(|p| !p.is_empty()) {
+                let (name, alias) = part.split_once(" as ").map(|(n, a)| (n.trim(), a.trim())).unwrap_or((part, part));
+                out.push((alias.to_string(), JsImport { module: module.clone(), name: name.to_string() }));
+            }
+        }
+    }
+    out
+}
+
+/// `const PREFIX = "/v1"` across the files, without the names two files give different values.
+fn path_consts<'a>(texts: impl Iterator<Item = &'a str>) -> HashMap<String, String> {
+    let mut out: HashMap<String, String> = HashMap::new();
+    let mut clashing: Vec<String> = Vec::new();
+    for line in texts.flat_map(str::lines).filter(|l| l.contains("\"/") || l.contains("'/") || l.contains("`/")) {
+        let line = line.trim().trim_start_matches("export ").trim_start_matches("const ").trim_start_matches("let ").trim_start_matches("static ").trim_start_matches("readonly ");
+        let name = ident(line);
+        let Some(value) = line[name.len()..].split_once(['=', ':']).filter(|(between, _)| between.trim().is_empty() && !name.is_empty()).map(|(_, v)| v) else { continue };
+        let value = value.trim().strip_prefix("string").map(|v| v.trim_start().trim_start_matches('=')).unwrap_or(value);
+        let Some(path) = str_lit(value).filter(|v| v.starts_with('/') && !v.contains([' ', '$'])) else { continue };
+        match out.get(name) {
+            Some(old) if *old != path => clashing.push(name.to_string()),
+            _ => {
+                out.insert(name.to_string(), path);
+            }
+        }
+    }
+    out.retain(|k, _| !clashing.contains(k));
+    out
+}
+
+/// A path as the code writes it: a literal, a template with constants in it, a constant, or pieces joined with `+`.
+/// A constant nobody gives a value shows by its name.
+fn path_value(expr: &str, consts: &HashMap<String, String>) -> Option<String> {
+    let parts = split_top(expr, b'+');
+    if parts.len() > 1 {
+        return parts.iter().map(|p| path_value(p, consts)).collect();
+    }
+    let expr = expr.trim();
+    let named = |e: &str| consts.get(last_ident(e)).cloned();
+    let Some(lit) = str_lit(expr) else {
+        return expr.chars().all(|c| is_ident(c) || c == '.').then(|| named(expr)).flatten();
+    };
+    if !expr.starts_with('`') || !lit.contains("${") {
+        return Some(lit);
+    }
+    let mut out = String::new();
+    let mut rest = lit.as_str();
+    while let Some(open) = rest.find("${") {
+        let (inner, end) = balanced(rest, open + 1)?;
+        out.push_str(&rest[..open]);
+        out.push_str(&named(inner).unwrap_or_else(|| format!("{{{}}}", last_ident(inner))));
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    Some(out)
+}
+
+/// Calls of a method, with or without type arguments: `.get(` and `.get<{ Params: P }>(`, as (the dot, the bracket).
+fn method_calls<'a>(text: &'a str, name: &'a str) -> impl Iterator<Item = (usize, usize)> + 'a {
+    let dotted = format!(".{name}");
+    text.match_indices('.').filter(move |(at, _)| text[*at..].starts_with(&dotted)).filter_map(move |(at, _)| {
+        let after = at + 1 + name.len();
+        match text.as_bytes().get(after)? {
+            b'(' => Some((at, after)),
+            b'<' => {
+                let mut depth = 0;
+                for (i, c) in clip(&text[after..], 2_000).char_indices() {
+                    match c {
+                        '<' => depth += 1,
+                        '>' if text[..after + i].ends_with('=') => {}
+                        '>' => depth -= 1,
+                        ';' | '(' if depth == 0 => return None,
+                        _ => {}
+                    }
+                    if depth == 0 {
+                        return (text.as_bytes().get(after + i + 1) == Some(&b'(')).then_some((at, after + i + 1));
+                    }
+                }
+                None
+            }
+            _ => None,
+        }
+    })
 }
 
 pub(crate) fn js_imports(text: &str) -> HashMap<String, (String, String)> {
     let mut out = HashMap::new();
-    for line in text.lines() {
-        let t = line.trim();
+    for line in import_lines(text) {
+        let t = line.as_str();
         if let Some(rest) = t.strip_prefix("import ") {
             let Some((names, from)) = rest.rsplit_once(" from ") else { continue };
             let Some(module) = str_lit(from.trim_end_matches(';')) else { continue };
@@ -149,14 +280,19 @@ fn handlers(args: &[&str]) -> (String, Vec<String>) {
         let head = a.split('(').next().unwrap_or(a).trim();
         (head.chars().all(|c| is_ident(c) || c == '.') && !head.is_empty() && !["async", "function"].contains(&head)).then(|| head.to_string())
     };
+    let args: Vec<&str> = args.iter().flat_map(|a| match a.trim().strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+        Some(list) => split_top(list, b','),
+        None => vec![*a],
+    }).collect();
     let handler = args.last().and_then(|a| name(a)).unwrap_or_default();
     let mut auth: Vec<String> = Vec::new();
     for a in args.iter().take(args.len().saturating_sub(1)) {
-        let inner = a.trim().trim_start_matches('[').trim_end_matches(']');
-        for part in split_top(inner, b',') {
-            if let Some(n) = name(part).filter(|n| guards(last_ident(n)) || guards(n))
-                && !auth.contains(&n)
-            {
+        let given = match a.trim().strip_prefix('{') {
+            Some(options) => hooks(options.trim_end_matches('}')),
+            None => name(a).into_iter().collect(),
+        };
+        for n in given.into_iter().filter(|n| guards(last_ident(n)) || guards(n)) {
+            if !auth.contains(&n) {
                 auth.push(n);
             }
         }
@@ -164,8 +300,48 @@ fn handlers(args: &[&str]) -> (String, Vec<String>) {
     (handler, auth)
 }
 
-fn parse(text: &str) -> JsFile {
-    let mut file = JsFile { imports: js_imports(text).into_iter().map(|(k, (module, name))| (k, JsImport { module, name })).collect(), ..JsFile::default() };
+/// What Fastify runs before a handler, from its options: `preHandler: [app.authenticate]`.
+fn hooks(options: &str) -> Vec<String> {
+    let listed = ["onRequest", "preValidation", "preHandler"].iter().filter_map(|k| prop(options, k));
+    listed.flat_map(|v| split_top(v.trim_start_matches('[').trim_end_matches(']'), b',').into_iter().map(|p| p.split('(').next().unwrap_or(p).trim().to_string())).filter(|n| guards(last_ident(n))).collect()
+}
+
+/// The variable a chain of calls hangs on, however its lines are broken: `app` in `app\n  .get(…)\n  .get(`.
+fn chained_on(text: &str, at: usize) -> Option<String> {
+    let mut end = text[..at].trim_end().len();
+    for _ in 0..400 {
+        let head = &text[..end];
+        if !head.ends_with(')') {
+            let name = last_ident_before(head);
+            return (!name.is_empty()).then(|| name.to_string());
+        }
+        // Back over one `.verb(…)`: the opening bracket whose match ends here.
+        let mut open = None;
+        for (i, _) in head.match_indices('(').rev().take(4_000) {
+            if balanced(text, i).is_some_and(|(_, close)| close == end) {
+                open = Some(i);
+                break;
+            }
+        }
+        let before = text[..open?].trim_end();
+        let method = last_ident_before(before);
+        end = before[..before.len() - method.len()].trim_end().strip_suffix('.')?.trim_end().len();
+    }
+    None
+}
+
+fn last_ident_before(head: &str) -> &str {
+    let start = head.char_indices().rev().take_while(|(_, c)| is_ident(*c)).last().map(|(i, _)| i).unwrap_or(head.len());
+    &head[start..]
+}
+
+fn parse(text: &str, consts: &HashMap<String, String>) -> JsFile {
+    let mut file = JsFile { imports: js_imports(text).into_iter().map(|(k, (module, name))| (k, JsImport { module, name })).collect(), passed_on: passed_on(text), ..JsFile::default() };
+    let own = path_consts(std::iter::once(text));
+    let mut consts = consts.clone();
+    consts.extend(own);
+    let consts = &consts;
+    let quoted = Quoted::of(text);
     let starts = line_starts(text);
     for line in text.lines() {
         let t = line.trim();
@@ -174,7 +350,7 @@ fn parse(text: &str) -> JsFile {
             && is_router_call(right)
         {
             let name = ident(left.trim()).to_string();
-            let prefix = right.find("prefix").and_then(|i| strings(&right[i..]).into_iter().next()).unwrap_or_default();
+            let prefix = right.find("prefix").and_then(|i| right[i + 6..].split_once(':')).and_then(|(_, v)| path_value(split_top(v.split('}').next().unwrap_or(v), b',').first()?, consts)).unwrap_or_default();
             if !name.is_empty() && name != "module" {
                 file.routers.push((name, prefix));
             }
@@ -191,27 +367,33 @@ fn parse(text: &str) -> JsFile {
     }
     let known = |name: &str, file: &JsFile| file.routers.iter().any(|(r, _)| r == name) || (GIVEN.contains(&name) && !file.imports.contains_key(name));
     for verb in VERBS {
-        let marker = format!(".{verb}(");
-        for (at, _) in text.match_indices(&marker) {
+        for (at, open) in method_calls(text, verb).filter(|(at, _)| !quoted.holds(*at)) {
             let target = name_before(text, at);
-            let Some((inner, _)) = balanced(text, at + marker.len() - 1) else { continue };
+            let Some((inner, _)) = balanced(text, open) else { continue };
             let args = split_top(inner, b',');
-            let chained = text[..at].trim_end().ends_with(')');
-            if chained {
-                let Some((router, path)) = chain_route(text, at) else { continue };
-                if known(last_ident(router), &file) {
+            if text[..at].trim_end().ends_with(')')
+                && let Some((router, path)) = chain_route(text, at, consts)
+            {
+                if known(&router, &file) {
                     let (handler, auth) = handlers(&args);
-                    file.routes.push(Route { router: last_ident(router).to_string(), method: verb.to_uppercase(), path, handler, auth, line: line_at(&starts, at) });
+                    file.routes.push(Route { router, method: method_of(verb), path, handler, auth, line: line_at(&starts, at) });
                 }
                 continue;
             }
-            let router = last_ident(target);
-            let Some(path) = args.first().and_then(|a| str_lit(a)) else { continue };
-            if !known(router, &file) || args.len() < 2 || target.contains("this.") && !file.routers.iter().any(|(r, _)| r == router) || !(path.is_empty() || path.starts_with('/') || path.starts_with('*')) {
+            let chained = if target.is_empty() { chained_on(text, at) } else { None };
+            let router = chained.as_deref().unwrap_or(last_ident(target));
+            if !known(router, &file) || target.contains("this.") && !file.routers.iter().any(|(r, _)| r == router) {
+                continue;
+            }
+            // Koa lets a route have a name before its path.
+            let named = args.len() > 2 && args.first().and_then(|a| str_lit(a)).is_some_and(|n| !n.starts_with('/')) && args.get(1).and_then(|a| str_lit(a)).is_some_and(|p| p.starts_with('/'));
+            let args = if named { &args[1..] } else { &args[..] };
+            let Some(path) = args.first().and_then(|a| path_value(a, consts)) else { continue };
+            if args.len() < 2 || !(path.is_empty() || path.starts_with(['/', '*', '{'])) {
                 continue;
             }
             let (handler, auth) = handlers(&args[1..]);
-            file.routes.push(Route { router: router.to_string(), method: if *verb == "all" { "ANY".into() } else { verb.to_uppercase() }, path, handler, auth, line: line_at(&starts, at) });
+            file.routes.push(Route { router: router.to_string(), method: method_of(verb), path, handler, auth, line: line_at(&starts, at) });
         }
     }
     for (at, _) in text.match_indices(".route(") {
@@ -222,10 +404,10 @@ fn parse(text: &str) -> JsFile {
         }
         let args = split_top(inner, b',');
         if let Some(object) = inner.trim().strip_prefix('{').map(|o| o.trim_end_matches('}')) {
-            let Some(path) = prop(object, "url").or_else(|| prop(object, "path")).and_then(str_lit) else { continue };
+            let Some(path) = prop(object, "url").or_else(|| prop(object, "path")).and_then(|p| path_value(p, consts)) else { continue };
             let methods = prop(object, "method").map(strings).unwrap_or_default();
             let handler = prop(object, "handler").map(|h| h.split('(').next().unwrap_or(h).trim().to_string()).filter(|h| h.chars().all(|c| is_ident(c) || c == '.')).unwrap_or_default();
-            let auth: Vec<String> = ["preHandler", "onRequest", "preValidation"].iter().filter_map(|k| prop(object, k)).flat_map(|v| split_top(v.trim_start_matches('[').trim_end_matches(']'), b',').into_iter().map(|p| p.split('(').next().unwrap_or(p).trim().to_string())).filter(|n| guards(last_ident(n))).collect();
+            let auth = hooks(object);
             for m in methods {
                 file.routes.push(Route { router: router.to_string(), method: m.to_uppercase(), path: path.clone(), handler: handler.clone(), auth: auth.clone(), line: line_at(&starts, at) });
             }
@@ -252,11 +434,11 @@ fn parse(text: &str) -> JsFile {
                     file.autoload = prop(options.trim_start_matches('{').trim_end_matches('}'), "dir").and_then(|d| strings(d).into_iter().last());
                     continue;
                 }
-                let prefix = prop(options.trim_start_matches('{').trim_end_matches('}'), "prefix").and_then(str_lit).unwrap_or_default();
+                let prefix = prop(options.trim_start_matches('{').trim_end_matches('}'), "prefix").and_then(|p| path_value(p, consts)).unwrap_or_default();
                 file.mounts.push(Mount { parent: parent.to_string(), child: first.to_string(), prefix, auth: Vec::new() });
                 continue;
             }
-            let (prefix, rest) = match args.first().and_then(|a| str_lit(a)) {
+            let (prefix, rest) = match args.first().and_then(|a| path_value(a, consts)) {
                 Some(p) => (p, &args[1..]),
                 None => (String::new(), &args[..]),
             };
@@ -278,8 +460,12 @@ fn parse(text: &str) -> JsFile {
                 if name.is_empty() || !head.chars().all(|c| is_ident(c) || c == '.') {
                     continue;
                 }
+                // `makeReports(options)` may be a function that returns a router.
+                let made = name != head && file.imports.get(head).is_some_and(|i| i.module.starts_with(['.', '@', '~'])) && !guards(last_ident(head));
                 if name.starts_with("require(") || name == head {
                     named.push(name.to_string());
+                } else if made {
+                    named.push(head.to_string());
                 } else if guards(last_ident(head)) && !auth.contains(&head.to_string()) {
                     auth.push(head.to_string());
                 }
@@ -320,22 +506,27 @@ fn chain_base(text: &str, at: usize) -> Option<String> {
 }
 
 /// `router.route('/x').get(a).post(b)`: the router and path a chained verb belongs to.
-fn chain_route(text: &str, at: usize) -> Option<(&str, String)> {
+fn chain_route(text: &str, at: usize, consts: &HashMap<String, String>) -> Option<(String, String)> {
     let head = &text[..at];
     let start = head.rfind(".route(")?;
-    if head[start..].contains(';') || head[start..].matches('\n').count() > 12 {
+    let (inner, mut end) = balanced(text, start + 6)?;
+    // Every call between the `.route(…)` and here has to be chained on it.
+    while let Some(call) = text[end..at].trim_start().strip_prefix('.') {
+        let open = at - call.len() + ident(call).len();
+        end = balanced(text, open)?.1;
+    }
+    if !text[end..at].trim().is_empty() {
         return None;
     }
-    let (inner, _) = balanced(text, start + 6)?;
-    let path = str_lit(split_top(inner, b',').first()?)?;
-    Some((name_before(text, start), path))
+    let path = path_value(split_top(inner, b',').first()?, consts)?;
+    Some((chained_on(text, start)?, path))
 }
 
 type Node = (String, String);
 
 struct Graph<'a> {
     src: &'a Sources,
-    parsed: &'a HashMap<String, JsFile>,
+    parsed: &'a BTreeMap<String, JsFile>,
     edges: HashMap<Node, Vec<(Node, &'a Mount)>>,
 }
 
@@ -377,6 +568,13 @@ impl Graph<'_> {
                 return self.node(file, l, depth + 1);
             }
         }
+        for (given, from) in parsed.passed_on.iter().filter(|(given, _)| (given == name || given == "*") && name != "*" && depth < 5) {
+            let Some(target) = resolve_module(self.src, file, &from.module) else { continue };
+            let wanted = if given == "*" { name } else { &from.name };
+            if given != "*" || self.parsed.get(&target).is_some_and(|t| t.routers.iter().any(|(r, _)| r == wanted) || t.passed_on.iter().any(|(g, _)| g == wanted || g == "*")) {
+                return self.exported(&target, wanted, depth + 1);
+            }
+        }
         match parsed.routers.as_slice() {
             [(only, _)] if !parsed.routes.iter().any(|r| r.router != *only) => Some((file.to_string(), only.clone())),
             _ => Some((file.to_string(), IMPLICIT.to_string())),
@@ -405,12 +603,15 @@ impl Graph<'_> {
 }
 
 fn routes(src: &Sources, out: &mut Found) {
-    let mut parsed: HashMap<String, JsFile> = HashMap::new();
+    let mut parsed: BTreeMap<String, JsFile> = BTreeMap::new();
+    let consts = path_consts(src.of(JS).filter(|(rel, _)| !super::is_test(rel)).map(|(_, text)| text));
     for (rel, text) in src.of(JS) {
-        if super::is_test(rel) || !(VERBS.iter().any(|v| text.contains(&format!(".{v}("))) || text.contains(".use(") || text.contains(".register(") || text.contains("Router(")) {
+        let routed = VERBS.iter().any(|v| text.contains(&format!(".{v}(")) || text.contains(&format!(".{v}<"))) || [".use(", ".register(", ".route(", "Router("].iter().any(|m| text.contains(m));
+        let barrel = text.contains("export ") && text.contains(" from ");
+        if super::is_test(rel) || !(routed || barrel) {
             continue;
         }
-        parsed.insert(rel.to_string(), parse(text));
+        parsed.insert(rel.to_string(), parse(text, &consts));
     }
     let mut graph = Graph { src, parsed: &parsed, edges: HashMap::new() };
     let mut edges: HashMap<Node, Vec<(Node, &Mount)>> = HashMap::new();
@@ -424,11 +625,21 @@ fn routes(src: &Sources, out: &mut Found) {
     }
     graph.edges = edges;
     let autoload: Vec<String> = parsed.iter().filter_map(|(rel, f)| f.autoload.as_ref().map(|dir| if dir_of(rel).is_empty() { dir.trim_matches('/').to_string() } else { format!("{}/{}", dir_of(rel), dir.trim_matches('/')) })).collect();
-    let mut order: Vec<&String> = parsed.keys().collect();
-    order.sort();
-    for rel in order {
-        let file = &parsed[rel];
+    // A file that makes its own router and that nothing imports serves nothing, unless files are found at run time.
+    let by_name = !src.of(JS).any(|(rel, text)| !super::is_test(rel) && FOUND_AT_RUN_TIME.iter().any(|m| text.contains(m)));
+    let mut imported: HashSet<String> = HashSet::new();
+    for (rel, text) in src.of(JS).filter(|(rel, _)| by_name && !super::is_test(rel)) {
+        for marker in ["from ", "require(", "import "] {
+            imported.extend(text.match_indices(marker).filter_map(|(at, _)| str_lit(clip(&text[at + marker.len()..], 300))).filter_map(|m| resolve_module(src, rel, &m)));
+        }
+    }
+    let listens = parsed.values().any(|f| f.routers.iter().any(|(r, _)| r == "app" || r == "server"));
+    for (rel, file) in &parsed {
         if file.routes.is_empty() {
+            continue;
+        }
+        let router_only = src.get(rel).is_some_and(|t| t.contains("Router(") && !t.contains(".listen(") && !["express()", "fastify(", "Fastify(", "new Koa(", "new Hono("].iter().any(|m| t.contains(m)));
+        if by_name && listens && router_only && !imported.contains(rel) && !graph.edges.keys().any(|(f, _)| f == rel) {
             continue;
         }
         let text = src.get(rel).unwrap_or_default();
@@ -508,7 +719,10 @@ fn typeorm(rel: &str, text: &str, out: &mut Found) {
         let mut relations = Vec::new();
         for (marker, kind) in [("@ManyToOne(", RelationKind::BelongsTo), ("@OneToMany(", RelationKind::HasMany), ("@OneToOne(", RelationKind::HasOne), ("@ManyToMany(", RelationKind::ManyToMany)] {
             for (i, _) in body.match_indices(marker) {
-                let target = body[i + marker.len()..].split("=>").nth(1).map(|t| ident(t.trim())).unwrap_or_default();
+                let Some((args, _)) = balanced(body, i + marker.len() - 1) else { continue };
+                let first = split_top(args, b',').into_iter().next().unwrap_or_default();
+                let written = str_lit(first);
+                let target = written.as_deref().unwrap_or_else(|| first.split("=>").nth(1).map(|t| ident(t.trim())).unwrap_or_default());
                 if camel(target) && !relations.iter().any(|r: &Relation| r.to == target) {
                     relations.push(Relation { to: target.to_string(), kind });
                 }
@@ -522,7 +736,16 @@ fn typeorm(rel: &str, text: &str, out: &mut Found) {
 
 fn drizzle(rel: &str, text: &str, out: &mut Found) {
     let starts = line_starts(text);
-    for marker in ["pgTable(", "mysqlTable(", "sqliteTable("] {
+    let mut markers: Vec<String> = ["pgTable(", "mysqlTable(", "sqliteTable("].map(String::from).to_vec();
+    for (made, call) in [("pgSchema(", ".table("), ("mysqlSchema(", ".table("), ("pgTableCreator(", "("), ("mysqlTableCreator(", "("), ("sqliteTableCreator(", "(")] {
+        for at in words(text, made) {
+            let name = text[..at].trim_end().strip_suffix('=').map(|l| last_ident_before(l.trim_end())).unwrap_or_default();
+            if !name.is_empty() {
+                markers.push(format!("{name}{call}"));
+            }
+        }
+    }
+    for marker in &markers {
         for at in words(text, marker) {
             let Some((inner, _)) = balanced(text, at + marker.len() - 1) else { continue };
             let args = split_top(inner, b',');
@@ -666,7 +889,7 @@ mod tests {
         assert_eq!(
             rows(&fastify),
             vec![
-                "GET /v1/users/ routes/users.ts:2 listUsers []",
+                "GET /v1/users/ routes/users.ts:2 listUsers [fastify.authenticate]",
                 "PATCH /v1/users/:id routes/users.ts:3 updateUser [verifyToken]",
                 "POST /billing/invoices auto/billing/invoices.ts:2 createInvoice []",
                 "PUT /v1/users/:id routes/users.ts:3 updateUser [verifyToken]",

@@ -94,7 +94,7 @@ const text: Dict<
     found: "페이지",
     loading: "Confluence에 물어보는 중…",
     empty: "이 계정으로 볼 수 있는 스페이스가 아직 없어요.",
-    noMatch: "“{q}”와 맞는 것이 없어요.",
+    noMatch: "“{q}”와(과) 맞는 것이 없어요.",
     picked: "이미 추가됨",
     cancel: "취소",
     addN: "{n}개 추가",

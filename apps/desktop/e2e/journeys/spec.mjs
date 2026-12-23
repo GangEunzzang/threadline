@@ -236,9 +236,10 @@ export default {
       await t.tap(t.page.getByRole("tab", { name: /Spec/ }));
       await t.see(t.page.getByRole("heading", { name: "Who it's for" }));
     });
-    await t.step("The rail shows done-when, decisions and versions", async () => {
+    await t.step("The rail shows done-when status and versions, not a second copy of the list", async () => {
       const rail = t.page.getByRole("complementary", { name: "About this spec" });
-      await t.see(rail.getByText("A product with fewer than 5 left says how many are left"));
+      await t.see(rail.getByText("No report yet."));
+      if (await rail.getByText("A product with fewer than 5 left says how many are left").count()) throw new Error("the rail repeats the document's done-when list");
       await t.see(rail.getByText("History"));
       await t.see(rail.getByText("Approved").first());
     });

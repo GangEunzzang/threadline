@@ -148,7 +148,7 @@ pub fn apply(data_dir: &Path, changes: Vec<Change>, consent: Option<&str>) -> Re
         let path = first.path.display();
         match consent {
             None => return Err(t!("Threadline hasn't been allowed to add hooks to {path}. Look at what it would add first.", "{path}에 훅을 넣어도 되는지 아직 확인받지 않았어요. 먼저 추가될 내용을 확인해 주세요.", path = path)),
-            Some(given) if given != token(&changes) => return Err(t!("{path} changed since you looked. Look at what would be added again.", "확인한 뒤에 {path}가 바뀌었어요. 추가될 내용을 다시 확인해 주세요.", path = path)),
+            Some(given) if given != token(&changes) => return Err(t!("{path} changed since you looked. Look at what would be added again.", "확인한 뒤에 {path}이(가) 바뀌었어요. 추가될 내용을 다시 확인해 주세요.", path = path)),
             Some(_) => {}
         }
         for c in &changes {

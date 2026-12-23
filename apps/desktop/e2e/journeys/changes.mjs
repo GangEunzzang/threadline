@@ -42,10 +42,12 @@ export default {
       await t.see(footer().getByText("1 retry"));
       await t.see(footer().getByText("70k in · 4.3k out"));
       await t.see(footer().getByText("$0.84"));
-      await t.see(footer().getByText("2 runs have no cost: Codex didn’t name its model, so the cost can’t be estimated. The run ended before Codex reported tokens."));
+      const box = await footer().boundingBox();
+      if (!box || box.height > 44) throw new Error(`the usage line is ${Math.round(box?.height ?? 0)}px tall while folded`);
     });
     await t.step("Details list each run with its agent, time, tokens and cost", async () => {
       await t.tap(footer().getByRole("button", { name: "Details" }));
+      await t.see(footer().getByText("2 runs have no cost: Codex didn’t name its model, so the cost can’t be estimated. The run ended before Codex reported tokens."));
       const runs = footer().locator("li");
       await t.until(async () => (await runs.count()) === 3, { what: "three runs" });
       await t.see(runs.nth(0).getByText("Run 3"));
@@ -55,6 +57,11 @@ export default {
       await t.see(runs.nth(2).getByText("Claude Code"));
       await t.see(runs.nth(2).getByText("$0.84"));
       await footer().scrollIntoViewIfNeeded();
+      const cut = await footer().evaluate((el) => {
+        const edge = el.getBoundingClientRect().right;
+        return [...el.querySelectorAll("li > span")].filter((c) => c.scrollWidth > c.clientWidth + 1 || c.getBoundingClientRect().right > edge + 1).map((c) => c.textContent);
+      });
+      if (cut.length) throw new Error(`cut off in the runs table: ${cut.join(" | ")}`);
     });
     await t.step("Dark mode", async () => {
       await t.theme("dark");
@@ -223,7 +230,7 @@ export default {
       await t.lang("ko");
       await t.tap(t.page.getByRole("tab", { name: /빌드/ }));
       await t.tap(t.page.getByRole("tab", { name: /^커밋/ }));
-      await t.see("커밋할 변경 없음");
+      await t.see("커밋할 변경이 없어요");
       let english = [];
       await t.until(
         async () => {
@@ -325,6 +332,64 @@ export default {
     });
   },
 
+  "The build tab gives the stage to what was built": async (t) => {
+    await t.open(t.fixture("pocket"));
+    const stage = () => t.page.getByRole("tabpanel");
+    const build = () => t.tap(t.page.getByRole("tab", { name: /Build/ }));
+    let f;
+    await t.step("Before any build there is one card, no empty steps and no usage line", async () => {
+      t.scenario([{ mode: "plan", match: "Draft the spec", text: "The request is clear.", cost: 0.4 }, { mode: "edit", edits: Object.fromEntries(Array.from({ length: 18 }, (_, i) => [`mobile/screens/budget/Row${i}.tsx`, `export const row${i} = ${i};\n`])), tools: Array.from({ length: 9 }, (_, i) => ({ name: "Read", target: `mobile/screens/budget/Row${i}.tsx`, first: true })), text: "Built the rows." }]);
+      f = await t.rpc("feature.create", { repo: t.repo, description: "Budget rows" });
+      await t.rpc("spec.draft", { repo: t.repo, id: f.id });
+      await t.idle(f.id);
+      await t.goFeature(f.id);
+      await build();
+      await t.see("Nothing is built yet");
+      if (await stage().getByText("Steps", { exact: true }).count()) throw new Error("an empty Steps card shows before any build");
+      if (await t.page.locator("footer[aria-label='Usage']").count()) throw new Error("the usage line counts the spec draft under Build");
+    });
+    await t.step("After a build the whole tab scrolls as one", async () => {
+      await t.rpc("spec.approve", { repo: t.repo, id: f.id });
+      await t.rpc("message.send", { repo: t.repo, id: f.id, text: "Build it", agent: null, allow_commands: null, attachments: [] });
+      await t.idle(f.id);
+      await t.goFeature(f.id);
+      await build();
+      await t.see(/Claude Code · built in/);
+      await t.see(stage().getByRole("button", { name: /Show all \d+ steps/ }));
+      await t.see(stage().getByRole("button", { name: "Show all 18 files" }));
+      const inner = await stage().evaluate((el) => [...el.querySelectorAll("*")].filter((c) => /auto|scroll/.test(getComputedStyle(c).overflowY) && c.scrollHeight > c.clientHeight + 4).length);
+      if (inner) throw new Error(`${inner} scrolling areas inside the stage's own scroll`);
+      await stage().evaluate((el) => el.scrollTo(0, el.scrollHeight));
+      const card = await t.page.getByText("Next step", { exact: true }).boundingBox();
+      const top = (await stage().boundingBox()).y;
+      if (card && card.y + card.height > top) throw new Error("the Next step card stays pinned above the build");
+      await stage().evaluate((el) => el.scrollTo(0, 0));
+    });
+    await t.step("A file's row opens the diff, which takes the stage with one line above it", async () => {
+      await t.tap(stage().getByRole("button", { name: /Row11\.tsx/ }));
+      await t.see(t.page.getByRole("tab", { name: /^Changes/, selected: true }));
+      const diff = await t.page.getByRole("navigation", { name: "Changed files" }).boundingBox();
+      const box = await stage().boundingBox();
+      if (!diff || diff.height < box.height * 0.7) throw new Error(`the diff area is ${Math.round(diff?.height ?? 0)}px of a ${Math.round(box.height)}px stage`);
+      await t.see(stage().getByRole("status").getByText("Run checks on the changes"));
+      if (await t.page.getByText("Next step", { exact: true }).count()) throw new Error("the Next step card is pinned above the diff");
+    });
+    await t.step("Commit: the message is right under the branch, the files after it", async () => {
+      await t.tap(t.page.getByRole("tab", { name: /^Commit/ }));
+      const message = await t.page.locator("#commit-message").boundingBox();
+      const first = await stage().getByRole("checkbox").first().boundingBox();
+      if (!message || !first || message.y > first.y) throw new Error("the commit message is under the file list");
+      if (await t.page.getByRole("switch", { name: "Amend the last commit" }).count()) throw new Error("amend is offered with no commit to amend");
+    });
+    await t.step("Korean, Solarized dark", async () => {
+      await t.lang("ko");
+      await t.theme("solarized-dark");
+      await t.tap(t.page.getByRole("tab", { name: /빌드/ }));
+      await t.see("변경 내용 보기");
+      await t.see(t.page.locator("footer[aria-label='사용량']").getByText("실행 2건"));
+    });
+  },
+
   "Done when counts its top-level items everywhere": async (t) => {
     await t.open(t.fixture("api"));
     let f;
@@ -351,16 +416,14 @@ export default {
       const view = await t.rpc("feature.get", { repo: t.repo, id: f.id });
       if (view.done_when.total !== 3 || view.done_when.met !== 3 || view.criteria.length !== 3) throw new Error(JSON.stringify(view.done_when));
     });
-    await t.step("On Changes the list folds to one line and the diff gets the room", async () => {
+    await t.step("On Changes the diff has the stage to itself", async () => {
       await t.tap(t.page.getByRole("tab", { name: /^Changes/ }));
       await shot(t, "changes-light");
-      await t.see(t.page.getByRole("button", { name: /Done when.*3 of 3 met/ }));
-      if (await panel().getByRole("listitem").count()) throw new Error("the done-when items are open above the diff");
+      if (await panel().count()) throw new Error("the done-when list sits above the diff");
       const diff = await t.page.getByRole("navigation", { name: "Changed files" }).boundingBox();
-      if (!diff || diff.height < 380) throw new Error(`the diff area is ${Math.round(diff?.height ?? 0)}px tall`);
-      await t.tap(t.page.getByRole("button", { name: /Done when.*3 of 3 met/ }));
-      await t.see(panel().getByText("Status filter"));
-      await t.tap(t.page.getByRole("button", { name: /Done when.*3 of 3 met/ }));
+      const stage = await t.page.getByRole("tabpanel").boundingBox();
+      if (!diff || !stage || diff.height < stage.height * 0.7) throw new Error(`the diff area is ${Math.round(diff?.height ?? 0)}px of a ${Math.round(stage?.height ?? 0)}px stage`);
+      await t.tap(t.page.getByRole("tab", { name: "Progress" }));
     });
     await t.step("Ship's gate agrees and says ready", async () => {
       await t.tap(t.page.getByRole("tab", { name: /Checks/ }));
@@ -372,13 +435,21 @@ export default {
       await t.see(gate.getByLabel("Done", { exact: true }));
       await t.see(t.page.getByRole("tab", { name: /Ship/ }).getByText("Ready to ship"));
     });
+    await t.step("Runs quotes what the agent said, without the block it wrote for Threadline", async () => {
+      await t.more("Runs");
+      const runs = t.page.getByRole("region", { name: "Runs" });
+      await t.see(runs.getByText("Claude Code said"));
+      await t.see(runs.getByRole("columnheader", { name: "Scope" }));
+      const said = await runs.innerText();
+      for (const raw of ["```", "criteria", '"status"', "| Run |"]) if (said.includes(raw)) throw new Error(`the run's answer shows ${raw}`);
+    });
     await t.step("Dark mode", async () => {
       await t.theme("dark");
       await t.tap(t.page.getByRole("tab", { name: /Build/ }));
       await t.see(panel().getByText("3 of 3 met"));
       await shot(t, "progress-dark");
       await t.tap(t.page.getByRole("tab", { name: /^Changes/ }));
-      await t.see(t.page.getByRole("button", { name: /Done when.*3 of 3 met/ }));
+      await t.see(t.page.getByRole("navigation", { name: "Changed files" }));
       await shot(t, "changes-dark");
       await t.theme("light");
     });

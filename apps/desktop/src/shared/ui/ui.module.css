@@ -56,3 +56,17 @@ button.path:hover .pathIcon, button.path:focus-visible .pathIcon, .pathCopied .p
 .toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--tl-space-5); min-height: var(--tl-control); min-width: 0; }
 .toolbarSide { display: flex; align-items: center; gap: var(--tl-space-5); min-width: 0; }
 .headerTools { display: flex; align-items: center; gap: var(--tl-space-3); min-width: 0; }
+
+.scrollX { min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+.scrollX:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 2px; }
+.scrollFade[data-more="end"] { mask-image: linear-gradient(to left, transparent, #000 40px); }
+.scrollFade[data-more="start"] { mask-image: linear-gradient(to right, transparent, #000 40px); }
+.scrollFade[data-more="start end"] { mask-image: linear-gradient(to right, transparent, #000 40px calc(100% - 40px), transparent); }
+.quote { box-sizing: border-box; max-width: 100%; margin: 0; padding: 0 0 0 var(--tl-space-4); border: 0; border-left: 2px solid var(--tl-line-strong); border-radius: 0; background: none; color: var(--tl-sub); font: inherit; font-size: var(--tl-size-meta); line-height: 1.5; text-align: left; }
+.quoteLine { display: flex; align-items: baseline; gap: var(--tl-space-3); cursor: pointer; }
+.quoteLine:hover .quoteLabel { color: var(--tl-sub); }
+.quoteLine:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 1px; }
+.quoteBlock { display: flex; flex-direction: column; gap: var(--tl-space-2); }
+.quoteLabel { flex: none; font-size: var(--tl-size-micro); font-weight: var(--tl-weight-medium); color: var(--tl-muted); white-space: nowrap; }
+.quoteBody { min-width: 0; overflow-wrap: anywhere; }
+.quoteClamp { composes: truncate; }

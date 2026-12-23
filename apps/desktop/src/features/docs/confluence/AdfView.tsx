@@ -4,6 +4,7 @@ import { Icon, type IconName } from "@threadline/ui";
 import { createContext, Fragment, useContext, type ReactNode } from "react";
 import { useConfluenceFile } from "../../../shared/confluence";
 import { useLang, useT, type Dict } from "../../../shared/i18n";
+import { ScrollX } from "../../../shared/ui";
 import { Callout, CodeBlock, Toggle } from "../DocMarkdown";
 import page from "../page/Page.module.css";
 import type { Heading } from "../page/notion";
@@ -11,7 +12,7 @@ import { attr, dayOf, fileSize, jiraKey, macroParam, num, pageIdOf, share, statu
 import styles from "./Adf.module.css";
 
 const text: Dict<
-  | "info" | "note" | "tip" | "warning" | "error" | "success" | "decision" | "macro" | "openIn" | "noToc" | "noChildren" | "attachment" | "loading" | "missing" | "untitled" | "task" | "someone" | "expand"
+  | "info" | "note" | "tip" | "warning" | "error" | "success" | "decision" | "macro" | "openIn" | "noToc" | "noChildren" | "attachment" | "loading" | "missing" | "untitled" | "task" | "someone" | "expand" | "table"
 > = {
   en: {
     info: "Info",
@@ -32,6 +33,7 @@ const text: Dict<
     task: "Done",
     someone: "someone",
     expand: "Details",
+    table: "Table",
   },
   ko: {
     info: "정보",
@@ -52,6 +54,7 @@ const text: Dict<
     task: "완료",
     someone: "누군가",
     expand: "자세히",
+    table: "표",
   },
 };
 
@@ -348,6 +351,7 @@ function Macro({ node, inline }: { node: Adf; inline?: boolean }) {
 }
 
 function Table({ node }: { node: Adf }) {
+  const t = useT(text);
   const rows = node.content ?? [];
   const numbered = node.attrs?.isNumberColumnEnabled === true;
   const widths = (rows[0]?.content ?? []).flatMap((c) => {
@@ -359,7 +363,7 @@ function Table({ node }: { node: Adf }) {
   const isHead = (row: Adf) => (row.content ?? []).length > 0 && (row.content ?? []).every((c) => c.type === "tableHeader");
   const numbers = rows.map((row, r) => (isHead(row) ? "" : String(rows.slice(0, r + 1).filter((x) => !isHead(x)).length)));
   return (
-    <div className={page.tableWrap}>
+    <ScrollX className={page.tableWrap} label={t("table")}>
       <table className={styles.table} data-layout={attr(node, "layout") || undefined}>
         {sized && (
           <colgroup>
@@ -389,7 +393,7 @@ function Table({ node }: { node: Adf }) {
           })}
         </tbody>
       </table>
-    </div>
+    </ScrollX>
   );
 }
 
