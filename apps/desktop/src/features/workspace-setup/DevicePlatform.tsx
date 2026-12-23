@@ -4,6 +4,7 @@ import { Badge } from "@threadline/ui";
 import { BlockerCards } from "../../entities/blocker";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
+import { Coded } from "./Coded";
 import styles from "./DevicePlatform.module.css";
 
 type Key =
@@ -12,7 +13,7 @@ type Key =
 
 const text: Dict<Key> = {
   en: {
-    body: "The device map runs drive. Its screen shows in the run panel, and the journey command gets it as ANDROID_SERIAL on Android.",
+    body: "The device map runs drive. Its screen shows in the run panel, and the journey command gets it as `ANDROID_SERIAL` on Android.",
     label: "Device for map runs",
     auto: "Journey command decides",
     ios: "iOS Simulator",
@@ -33,7 +34,7 @@ const text: Dict<Key> = {
     phone: "phone",
   },
   ko: {
-    body: "지도 실행이 다루는 기기. 화면은 실행 패널에 보이고, Android에서는 사용 흐름 명령에 ANDROID_SERIAL로 전달.",
+    body: "지도 실행이 다루는 기기. 화면은 실행 패널에 보이고, Android에서는 사용 흐름 명령에 `ANDROID_SERIAL`로 전달.",
     label: "지도 실행 기기",
     auto: "사용 흐름 명령이 결정",
     ios: "iOS 시뮬레이터",
@@ -116,7 +117,7 @@ export function DevicePlatform({ repo, value, onChange }: { repo: string; value:
   const t = useT(text);
   return (
     <>
-      <span>{t("body")}</span>
+      <span><Coded>{t("body")}</Coded></span>
       <span className={styles.segment} role="radiogroup" aria-label={t("label")}>
         {CHOICES.map((c) => (
           <button key={c.key} type="button" role="radio" aria-checked={value === c.value} className={value === c.value ? styles.segOn : styles.seg} onClick={() => onChange(c.value)}>

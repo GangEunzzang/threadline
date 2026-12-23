@@ -48,8 +48,10 @@ function ServerMatrix({ hub, onCell }: { hub: ToolsHub; onCell: (s: HubServer, a
                   {s.scope === "project" && <span className={styles.tag}>{t("project")}</span>}
                   {s.ours && <span className={styles.tag}>{t("ours")}</span>}
                 </span>
-                <span className={styles.serverLine} title={serverLine(s)}>
-                  {serverLine(s)}
+                <span className={styles.serverLine}>
+                  <span className={styles.serverCmd} title={serverLine(s)}>
+                    {serverLine(s)}
+                  </span>
                   {s.secrets.length > 0 && (
                     <span className={styles.meta}>
                       <Icon name="lock" size={12} />

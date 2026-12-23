@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { call, type RepoInfo } from "@threadline/api-client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EditorScreen, StartScreen, SystemScreen } from "../features/design-system";
 import { StartFromImage } from "../features/design";
 import { DesignsScreen, ScreenDetail } from "../features/designs-library";
@@ -140,16 +140,20 @@ function Screens() {
     jumpFeature: () => setPalette((v) => (v === "features" ? false : "features")),
   });
 
+  // Setup opened on a repository that was already set up stays in the app's shell, and going anywhere else leaves it.
+  const [setupMode, setSetupMode] = useState<"shell" | "window" | null>(null);
+  if (!setupOpen && setupMode) setSetupMode(null);
+  if (setupOpen && !setupMode && setup.data) setSetupMode(setup.data.configured ? "shell" : "window");
+  const shown = useRef(view);
+  useEffect(() => {
+    if (shown.current !== view && useSetupDialog.getState().open) setSetupOpen(false);
+    shown.current = view;
+  }, [view, setSetupOpen]);
+
   if (!repo && !restored) return null;
   if (!repo) return <FirstRunScreen connected={connected} />;
-  if (setupOpen || (setup.data && !setup.data.configured && !skipped.includes(repo.path))) {
-    return (
-      <SetupScreen
-        repo={repo}
-        onClose={() => skipSetup(repo.path)}
-      />
-    );
-  }
+  const firstSetup = !!setup.data && !setup.data.configured && !skipped.includes(repo.path);
+  if (firstSetup || (setupOpen && setupMode !== "shell")) return <SetupScreen repo={repo} onClose={() => skipSetup(repo.path)} />;
 
   return (
     <div className={styles.shell}>
@@ -163,7 +167,9 @@ function Screens() {
         )}
         <div className={styles.content}>
           <div className={styles.screen}>
-            {!GLOBAL_VIEWS.has(view.name) && health && health.state !== "ready" ? (
+            {setupOpen && setupMode === "shell" && ready ? (
+              <SetupScreen repo={repo} inShell onClose={() => skipSetup(repo.path)} />
+            ) : !GLOBAL_VIEWS.has(view.name) && health && health.state !== "ready" ? (
               <RepoUnavailablePage repo={repo} state={health.state} />
             ) : checking && !GLOBAL_VIEWS.has(view.name) ? null : (
               <RepoScreens repo={repo} view={view} />

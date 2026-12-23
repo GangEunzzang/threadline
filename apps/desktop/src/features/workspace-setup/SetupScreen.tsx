@@ -9,9 +9,11 @@ import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { screenless, useRepoKind } from "../../shared/repoKind";
 import { useRoute } from "../../shared/route";
+import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useSetupDialog } from "../../shared/setupDialog";
 import { useTrySample } from "../../shared/useTrySample";
 import { Autosaver, type SaveState } from "./autosave";
+import { Coded } from "./Coded";
 import { readyCount, type RowState } from "./ready";
 import { Environments } from "./Environments";
 import { ComputerApps } from "./ComputerApps";
@@ -28,7 +30,7 @@ import { useNotion } from "../../shared/notion";
 type State = RowState;
 
 const text: Dict<
-  | "ready" | "needsAttention" | "optional" | "progress" | "count"
+  | "ready" | "needsAttention" | "optional" | "progress" | "count" | "countOptional" | "settings"
   | "notion" | "notionPageOne" | "notionPages" | "notionOff" | "notionOn" | "notionRevoked" | "notionSet" | "notionManage"
   | "repository" | "connected" | "detached" | "onBranch" | "branchAfter" | "clean" | "dirty" | "stays"
   | "agent" | "defaultAgent" | "and" | "installedOne" | "installedMany" | "noAgent"
@@ -43,7 +45,7 @@ const text: Dict<
   | "signedIn" | "runIt" | "trySample" | "startOwn" | "savedBefore" | "savedAfter" | "savedOnMac" | "record"
   | "environments" | "secrets" | "computer" | "foundList"
   | "saving" | "saved" | "notSaved" | "unsavedTitle" | "unsavedBody" | "closeAnyway"
-  | "guide" | "close" | "settingUp" | "setupTitle" | "almost" | "lead" | "looking" | "journeys"
+  | "guide" | "close" | "settingUp" | "setupTitle" | "almost" | "lead" | "leadFor" | "looking" | "journeys"
 > = {
   en: {
     ready: "Ready",
@@ -51,6 +53,7 @@ const text: Dict<
     optional: "Optional",
     progress: "Setup progress",
     count: "{done} of {total} ready",
+    countOptional: "{done} of {total} ready · {n} optional",
     repository: "Repository",
     connected: "Connected repositories",
     notion: "Notion",
@@ -84,7 +87,7 @@ const text: Dict<
     autoRepair: "Fix broken journeys on their own",
     autoRepairBody: "When an out-of-date screen’s journey fails, an agent updates it in its own feature and keeps the fix only if it passes. Each fix is one agent run.",
     featureDocs: "Feature docs",
-    featureDocsBody: "When a feature ships, write a short doc of what changed, the screens, the decisions and the journeys, and log map updates in threadline/map-changelog.md.",
+    featureDocsBody: "When a feature ships, write a short doc of what changed, the screens, the decisions and the journeys, and log map updates in `threadline/map-changelog.md`.",
     featureDocsLabel: "Write feature docs",
     featureDocsDir: "Folder for feature docs",
     preview: "App preview",
@@ -92,7 +95,7 @@ const text: Dict<
     previewCommand: "Command that starts the app",
     previewUrl: "Address of the running app",
     guides: "Design rules",
-    guidesBody: "Documents the agent follows when it draws designs, such as your design system's DESIGN-LANGUAGE.md. Files or folders, inside or outside this repository.",
+    guidesBody: "Documents the agent follows when it draws designs, such as your design system's `DESIGN-LANGUAGE.md`. Files or folders, inside or outside this repository.",
     guidesLabel: "Design rule documents, comma-separated",
     guidesFound: "Found in this repository: ",
     folders: "Feature folders",
@@ -111,10 +114,10 @@ const text: Dict<
     tidyHint: "Each look is one read-only agent run on your plan. Off: Tidy on the Map and in Docs looks when you ask.",
     docsHint: "Each draft is one read-only agent run. Nothing reaches the repository until you ship it.",
     docsIgnore: "Paths Docs leaves out",
-    docsIgnoreHint: "Docs already skips test folders such as fixtures/ and e2e/. Add more, comma-separated, or bring one back with !e2e.",
+    docsIgnoreHint: "Docs already skips test folders such as `fixtures/` and `e2e/`. Add more, comma-separated, or bring one back with `!e2e`.",
     commits: "Commits",
-    commitsBody: "Write it for me fills the commit message from this recipe. Use {id}, {title}, {summary}, {files} and {issue}.",
-    commitsHint: "Like thread/feat-3-coupons-in-cart, from the title’s own Latin words; a title with none gives thread/feat-3. Off gives thread/feat-3 for every feature. A branch that isn’t pushed yet is renamed at its next commit.",
+    commitsBody: "Write it for me fills the commit message from this recipe. Use `{id}`, `{title}`, `{summary}`, `{files}` and `{issue}`.",
+    commitsHint: "Like `thread/feat-3-coupons-in-cart`, from the title’s own Latin words; a title with none gives `thread/feat-3`. Off gives `thread/feat-3` for every feature. A branch that isn’t pushed yet is renamed at its next commit.",
     recipeLabel: "Commit message recipe",
     branchTitle: "Branch names",
     branchTitleLabel: "Name branches after the feature title",
@@ -122,7 +125,7 @@ const text: Dict<
     scopeBody: "If this repository holds more than one app, say which one Threadline maps and checks for design.",
     scopeApp: "Folder the app lives in",
     scopeIgnore: "Paths to leave out",
-    scopeHint: "Leave the folder empty to use the whole repository. Paths to leave out are comma-separated, like frontend/**.",
+    scopeHint: "Leave the folder empty to use the whole repository. Paths to leave out are comma-separated, like `frontend/**`.",
     design: "Design system",
     found: "Found ",
     tokensAfter: "",
@@ -153,8 +156,10 @@ const text: Dict<
     close: "Close",
     settingUp: "Setting up {name}",
     setupTitle: "Repository setup",
+    settings: "Settings",
     almost: "Almost ready. Here’s what Threadline found.",
     lead: "We checked your repository and filled in what we could. Change anything that looks wrong.",
+    leadFor: "How Threadline works in {name}. Changes save as you make them.",
     looking: "Looking at your repository…",
     device: "Device for map runs",
     journeys: "Journey command",
@@ -164,7 +169,8 @@ const text: Dict<
     needsAttention: "확인 필요",
     optional: "선택",
     progress: "설정 진행 상황",
-    count: "{total}개 중 {done}개 준비됨",
+    count: "필수 {total}개 중 {done}개 준비됨",
+    countOptional: "필수 {total}개 중 {done}개 준비됨 · 선택 {n}개",
     repository: "저장소",
     connected: "연결된 저장소",
     notion: "Notion",
@@ -198,7 +204,7 @@ const text: Dict<
     autoRepair: "깨진 사용 흐름 자동 수정",
     autoRepairBody: "변경 후 미확인 화면의 사용 흐름이 실패하면 에이전트가 별도 기능에서 고치고, 통과할 때만 유지. 수정마다 에이전트 실행 1회",
     featureDocs: "기능 문서",
-    featureDocsBody: "기능을 출시하면 바뀐 점, 화면, 결정, 사용 흐름을 짧은 문서로 기록하고 지도 갱신은 threadline/map-changelog.md에 기록",
+    featureDocsBody: "기능을 출시하면 바뀐 점, 화면, 결정, 사용 흐름을 짧은 문서로 기록하고 지도 갱신은 `threadline/map-changelog.md`에 기록",
     featureDocsLabel: "기능 문서 쓰기",
     featureDocsDir: "기능 문서 폴더",
     preview: "앱 미리보기",
@@ -206,7 +212,7 @@ const text: Dict<
     previewCommand: "앱을 띄우는 명령",
     previewUrl: "실행 중인 앱 주소",
     guides: "디자인 규칙",
-    guidesBody: "에이전트가 시안을 그릴 때 따르는 문서예요. 예: 디자인 시스템의 DESIGN-LANGUAGE.md. 이 저장소 안이나 밖의 파일·폴더를 넣을 수 있어요.",
+    guidesBody: "에이전트가 시안을 그릴 때 따르는 문서예요. 예: 디자인 시스템의 `DESIGN-LANGUAGE.md`. 이 저장소 안이나 밖의 파일·폴더를 넣을 수 있어요.",
     guidesLabel: "디자인 규칙 문서, 쉼표로 구분",
     guidesFound: "이 저장소에서 찾은 것: ",
     folders: "기능 폴더",
@@ -225,10 +231,10 @@ const text: Dict<
     tidyHint: "찾을 때마다 읽기 전용 에이전트를 한 번 실행해요. 끄면 지도와 문서의 정리를 누를 때만 찾아요.",
     docsHint: "만들 때마다 읽기 전용 에이전트를 한 번 실행해요. 출시하기 전에는 저장소에 아무것도 들어가지 않아요.",
     docsIgnore: "문서에서 뺄 경로",
-    docsIgnoreHint: "fixtures/, e2e/ 같은 테스트 폴더는 이미 빠져요. 더 뺄 경로를 쉼표로 적거나 !e2e처럼 다시 넣을 수 있어요.",
+    docsIgnoreHint: "`fixtures/`, `e2e/` 같은 테스트 폴더는 이미 빠져요. 더 뺄 경로를 쉼표로 적거나 `!e2e`처럼 다시 넣을 수 있어요.",
     commits: "커밋",
-    commitsBody: "대신 써 주기가 이 형식으로 커밋 메시지를 채워요. {id}, {title}, {summary}, {files}, {issue}를 쓸 수 있어요.",
-    commitsHint: "thread/feat-3-coupons-in-cart처럼 제목의 영문 단어를 넣어요. 영문 단어가 없으면 thread/feat-3이에요. 끄면 항상 thread/feat-3 형식이에요. 아직 푸시하지 않은 브랜치는 다음 커밋 때 이름이 바뀌어요.",
+    commitsBody: "대신 써 주기가 이 형식으로 커밋 메시지를 채워요. 쓸 수 있는 자리 표시: `{id}` `{title}` `{summary}` `{files}` `{issue}`",
+    commitsHint: "`thread/feat-3-coupons-in-cart`처럼 제목의 영문 단어를 넣어요. 영문 단어가 없으면 `thread/feat-3`이에요. 끄면 항상 `thread/feat-3` 형식이에요. 아직 푸시하지 않은 브랜치는 다음 커밋 때 이름이 바뀌어요.",
     recipeLabel: "커밋 메시지 형식",
     branchTitle: "브랜치 이름",
     branchTitleLabel: "브랜치 이름에 기능 제목 넣기",
@@ -236,7 +242,7 @@ const text: Dict<
     scopeBody: "저장소에 앱이 여러 개 있으면 Threadline이 지도를 만들고 디자인을 살필 앱을 골라요.",
     scopeApp: "앱이 있는 폴더",
     scopeIgnore: "뺄 경로",
-    scopeHint: "폴더를 비워 두면 저장소 전체를 봐요. 뺄 경로는 쉼표로 구분해요. 예: frontend/**",
+    scopeHint: "폴더를 비워 두면 저장소 전체를 봐요. 뺄 경로는 쉼표로 구분해요. 예: `frontend/**`",
     design: "디자인 시스템",
     found: "",
     tokensAfter: " 토큰",
@@ -267,13 +273,24 @@ const text: Dict<
     close: "닫기",
     settingUp: "{name} 설정",
     setupTitle: "저장소 설정",
+    settings: "설정",
     almost: "거의 다 됐어요. Threadline이 찾은 내용이에요.",
     lead: "저장소를 살펴보고 채울 수 있는 건 채웠어요. 틀린 게 있으면 고쳐요.",
+    leadFor: "{name}에서 Threadline이 일하는 방식이에요. 바꾸는 대로 저장돼요.",
     looking: "저장소를 살펴보는 중…",
     journeys: "사용 흐름 명령",
     device: "지도 실행 기기",
   },
 };
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className={styles.field}>
+      <span className={styles.fieldLabel}>{label}</span>
+      {children}
+    </label>
+  );
+}
 
 function Row({ state, title, children, action }: { state: State; title: string; children: ReactNode; action?: ReactNode }) {
   const t = useT(text);
@@ -282,11 +299,12 @@ function Row({ state, title, children, action }: { state: State; title: string; 
       <span className={`${styles.mark} ${styles[state]}`} aria-label={state === "ok" ? t("ready") : state === "fix" ? t("needsAttention") : t("optional")}>
         {state === "ok" ? <Icon name="check" size={12} /> : state === "fix" ? "!" : null}
       </span>
-      <span className={styles.rowText}>
+      <span className={styles.rowHead}>
         <span className={styles.rowTitle}>{title}</span>
-        <span className={styles.rowBody}>{children}</span>
+        {state === "optional" && <span className={styles.rowTag}>{t("optional")}</span>}
       </span>
       {action && <span className={styles.rowAction}>{action}</span>}
+      <span className={styles.rowBody}>{children}</span>
     </li>
   );
 }
@@ -374,7 +392,7 @@ function Form({ repo, report, noScreens, firstRun, closerRef, onSaveState, onDon
     design: noScreens ? null : report.design.tokens.length > 0 ? "ok" : "optional",
     github: report.github_blocked ? "optional" : "ok",
   };
-  const { done, total } = readyCount(Object.values(rows));
+  const { done, total, optional } = readyCount([...Object.values(rows), linked === "connected" ? "ok" : linked === "revoked" ? "fix" : "optional", rows.docs ? (config.tidy_auto ? "ok" : "optional") : null]);
 
   return (
     <>
@@ -382,7 +400,7 @@ function Form({ repo, report, noScreens, firstRun, closerRef, onSaveState, onDon
         <span role="progressbar" aria-valuenow={done} aria-valuemin={0} aria-valuemax={total} aria-label={t("progress")} className={styles.track}>
           <span className={styles.fill} ref={(el) => el?.style.setProperty("--share", String(total ? done / total : 0))} />
         </span>
-        <span className={styles.count}>{t("count", { done, total })}</span>
+        <span className={styles.count}>{optional > 0 ? t("countOptional", { done, total, n: optional }) : t("count", { done, total })}</span>
       </div>
       <ul className={styles.list} aria-label={t("foundList")}>
         {rows.repository && (
@@ -509,22 +527,24 @@ function Form({ repo, report, noScreens, firstRun, closerRef, onSaveState, onDon
           <Row state={rows.preview} title={t("preview")}>
             <span>{t("previewBody")}</span>
             <span className={styles.pair}>
-              <input
+              <Field label={t("previewCommand")}>
+<input
                 className={styles.input}
                 value={preview.command}
                 onChange={(e) => set({ preview: { ...preview, command: e.target.value } })}
                 placeholder="npm run dev"
                 spellCheck={false}
-                aria-label={t("previewCommand")}
               />
-              <input
+</Field>
+              <Field label={t("previewUrl")}>
+<input
                 className={styles.input}
                 value={preview.url}
                 onChange={(e) => set({ preview: { ...preview, url: e.target.value } })}
                 placeholder="http://localhost:3000"
                 spellCheck={false}
-                aria-label={t("previewUrl")}
               />
+</Field>
             </span>
           </Row>
         )}
@@ -540,7 +560,7 @@ function Form({ repo, report, noScreens, firstRun, closerRef, onSaveState, onDon
         )}
         {rows.guides && (
           <Row state={rows.guides} title={t("guides")}>
-            <span>{t("guidesBody")}</span>
+            <span><Coded>{t("guidesBody")}</Coded></span>
             <input
               className={styles.input}
               value={(config.design_guides ?? []).join(", ")}
@@ -561,22 +581,24 @@ function Form({ repo, report, noScreens, firstRun, closerRef, onSaveState, onDon
           <Row state={rows.folders} title={t("folders")}>
             <span>{t("foldersBody")}</span>
             <span className={styles.pair}>
-              <input
+              <Field label={t("foldersSetup")}>
+<input
                 className={styles.input}
                 value={config.setup ?? ""}
                 onChange={(e) => set({ setup: e.target.value || null })}
                 placeholder="npm install"
                 spellCheck={false}
-                aria-label={t("foldersSetup")}
               />
-              <input
+</Field>
+              <Field label={t("foldersCopy")}>
+<input
                 className={styles.input}
                 value={(config.copy ?? []).join(", ")}
                 onChange={(e) => set({ copy: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
                 placeholder=".env, .env.local"
                 spellCheck={false}
-                aria-label={t("foldersCopy")}
               />
+</Field>
             </span>
             <span className={styles.hint}>{t("foldersHint")}</span>
             <span className={styles.hint}>{t("foldersShared")}</span>
@@ -593,24 +615,26 @@ function Form({ repo, report, noScreens, firstRun, closerRef, onSaveState, onDon
           <Row state={rows.scope} title={t("scope")}>
             <span>{t("scopeBody")}</span>
             <span className={styles.pair}>
-              <input
+              <Field label={t("scopeApp")}>
+<input
                 className={styles.input}
                 value={config.app ?? ""}
                 onChange={(e) => set({ app: e.target.value || null })}
                 placeholder="mobile"
                 spellCheck={false}
-                aria-label={t("scopeApp")}
               />
-              <input
+</Field>
+              <Field label={t("scopeIgnore")}>
+<input
                 className={styles.input}
                 value={(config.ignore ?? []).join(", ")}
                 onChange={(e) => set({ ignore: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
                 placeholder="frontend/**"
                 spellCheck={false}
-                aria-label={t("scopeIgnore")}
               />
+</Field>
             </span>
-            <span className={styles.hint}>{t("scopeHint")}</span>
+            <span className={styles.hint}><Coded>{t("scopeHint")}</Coded></span>
           </Row>
         )}
         {rows.docs && (
@@ -637,7 +661,7 @@ function Form({ repo, report, noScreens, firstRun, closerRef, onSaveState, onDon
               spellCheck={false}
               aria-label={t("docsIgnore")}
             />
-            <span className={styles.hint}>{t("docsIgnoreHint")}</span>
+            <span className={styles.hint}><Coded>{t("docsIgnoreHint")}</Coded></span>
           </Row>
         )}
         {rows.docs && (
@@ -656,7 +680,7 @@ function Form({ repo, report, noScreens, firstRun, closerRef, onSaveState, onDon
             title={t("featureDocs")}
             action={<button role="switch" aria-checked={!config.no_feature_docs} aria-label={t("featureDocsLabel")} className={config.no_feature_docs ? styles.switch : styles.switchOn} onClick={() => set({ no_feature_docs: !config.no_feature_docs })} />}
           >
-            <span>{t("featureDocsBody")}</span>
+            <span><Coded>{t("featureDocsBody")}</Coded></span>
             {!config.no_feature_docs && (
               <input
                 className={styles.input}
@@ -671,7 +695,7 @@ function Form({ repo, report, noScreens, firstRun, closerRef, onSaveState, onDon
         )}
         {rows.commits && (
           <Row state={rows.commits} title={t("commits")}>
-            <span>{t("commitsBody")}</span>
+            <span><Coded>{t("commitsBody")}</Coded></span>
             <textarea
               className={styles.recipe}
               rows={3}
@@ -697,7 +721,7 @@ function Form({ repo, report, noScreens, firstRun, closerRef, onSaveState, onDon
               />
             }
           >
-            <span>{t("commitsHint")}</span>
+            <span><Coded>{t("commitsHint")}</Coded></span>
           </Row>
         )}
         {rows.environments && (
@@ -744,13 +768,17 @@ function Form({ repo, report, noScreens, firstRun, closerRef, onSaveState, onDon
         )}
       </ul>
       <div className={styles.actions}>
-        <Button kind={firstRun ? "primary" : "secondary"} onClick={() => void leave("sample")} disabled={busy}>
-          {t("trySample")}
-        </Button>
-        <Button onClick={() => void leave("feature")} disabled={busy}>
-          {t("startOwn")}
-        </Button>
-        <span className={styles.spacer} />
+        {firstRun && (
+          <>
+            <Button kind="primary" onClick={() => void leave("sample")} disabled={busy}>
+              {t("trySample")}
+            </Button>
+            <Button onClick={() => void leave("feature")} disabled={busy}>
+              {t("startOwn")}
+            </Button>
+            <span className={styles.spacer} />
+          </>
+        )}
         {onMac ? (
           <span className={styles.note}>{t("savedOnMac")}</span>
         ) : (
@@ -774,7 +802,8 @@ function SaveNote({ state, error }: { state: SaveState; error: string | null }) 
   );
 }
 
-export function SetupScreen({ repo, onClose }: { repo: RepoInfo; onClose?: () => void }) {
+/** `inShell`: shown in the main panel beside the sidebar, for a repository that is already set up. */
+export function SetupScreen({ repo, onClose, inShell = false }: { repo: RepoInfo; onClose?: () => void; inShell?: boolean }) {
   const t = useT(text);
   const report = useQuery({ queryKey: keys.setup(repo.path), queryFn: () => call("repo.setup", { repo: repo.path }), refetchOnMount: "always" });
   const kind = useRepoKind(repo.path);
@@ -801,33 +830,43 @@ export function SetupScreen({ repo, onClose }: { repo: RepoInfo; onClose?: () =>
     else setAsking(true);
   };
   const ready = fresh && firstRun !== null && (kind !== undefined || waited);
+  const Body = inShell ? "div" : "main";
+  const tools = (
+    <>
+      <SaveNote state={save.state} error={save.error} />
+      <a className={styles.link} href={GUIDE_URL} target="_blank" rel="noreferrer">
+        {t("guide")}
+      </a>
+      {onClose && (
+        <Button kind="ghost" onClick={() => void close()}>
+          {t("close")}
+        </Button>
+      )}
+    </>
+  );
 
   return (
     <div className={styles.screen}>
-      <div className={styles.top} data-tauri-drag-region>
-        <SaveNote state={save.state} error={save.error} />
-        <a className={styles.link} href={GUIDE_URL} target="_blank" rel="noreferrer">
-          {t("guide")}
-        </a>
-        {onClose && (
-          <Button kind="ghost" onClick={() => void close()}>
-            {t("close")}
-          </Button>
-        )}
-      </div>
-      <main className={styles.main}>
+      {inShell ? (
+        <ScreenHeader crumbs={[{ label: t("settings"), to: { name: "settings" } }, { label: t("setupTitle") }]} right={tools} />
+      ) : (
+        <div className={styles.top} data-tauri-drag-region>
+          {tools}
+        </div>
+      )}
+      <Body className={styles.main}>
         <div className={styles.column}>
           <div className={styles.intro}>
-            <span className={styles.eyebrow}>{t("settingUp", { name: repo.name })}</span>
-            <h1 className={styles.title}>{firstRun === false ? t("setupTitle") : t("almost")}</h1>
-            <p className={styles.lead}>{t("lead")}</p>
+            {!inShell && <span className={styles.eyebrow}>{t("settingUp", { name: repo.name })}</span>}
+            <h1 className={inShell ? styles.pageTitle : styles.title}>{firstRun === false ? t("setupTitle") : t("almost")}</h1>
+            <p className={styles.lead}>{inShell ? t("leadFor", { name: repo.name }) : t("lead")}</p>
           </div>
           {report.error && <Notice>{report.error.message}</Notice>}
           {!ready && !report.error && <p className={styles.note}>{t("looking")}</p>}
           {ready && <Form repo={repo} report={fresh} noScreens={screenless(kind)} firstRun={firstRun === true} closerRef={closer} onSaveState={setSave} onDone={done} />}
           {sample.error && <Notice onDismiss={() => sample.reset()}>{sample.error.message}</Notice>}
         </div>
-      </main>
+      </Body>
       {asking && (
         <ConfirmDialog title={t("unsavedTitle")} action={t("closeAnyway")} danger onConfirm={() => onClose?.()} onClose={() => setAsking(false)}>
           <p className={styles.dialogLine}>{t("unsavedBody")}</p>

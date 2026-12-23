@@ -24,7 +24,8 @@
 .warnDot { display: inline-block; width: 6px; height: 6px; margin-left: var(--tl-space-2); border-radius: 50%; background: var(--tl-you); vertical-align: middle; }
 .nameCell { padding: var(--tl-space-4) var(--tl-space-6); text-align: left; font-weight: 400; min-width: 260px; max-width: 420px; }
 .serverName { display: flex; align-items: center; gap: var(--tl-space-4); font-weight: var(--tl-weight-medium); color: var(--tl-ink); }
-.serverLine { display: flex; align-items: center; gap: var(--tl-space-5); min-width: 0; margin-top: var(--tl-space-1); font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.serverLine { display: flex; align-items: center; gap: var(--tl-space-5); min-width: 0; margin-top: var(--tl-space-1); font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-muted); white-space: nowrap; }
+.serverCmd { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .meta { display: inline-flex; align-items: center; gap: var(--tl-space-2); flex: none; font-family: var(--tl-font); font-size: var(--tl-size-micro); color: var(--tl-sub); }
 .tag { display: inline-flex; align-items: center; gap: var(--tl-space-2); height: 18px; padding: 0 var(--tl-space-3); border-radius: var(--tl-radius-sm); background: var(--tl-soft); color: var(--tl-sub); font-size: var(--tl-size-micro); font-weight: var(--tl-weight-medium); flex: none; }
 .cell { text-align: center; width: 104px; padding: 0; }
