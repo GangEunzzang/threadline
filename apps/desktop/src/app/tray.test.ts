@@ -45,9 +45,9 @@ describe("menu bar item", () => {
       [
         "3 waiting on you · 2 running · 1 failed",
         "---",
-        "acme-shop · FEAT-1 · Gift cards — Spec waiting for your approval",
         "acme-shop · FEAT-2 · Bulk export of orders — The agent asked: Should the export include refunds?",
         "pocket · FEAT-1 · Savings goal on Home — Ready to ship",
+        "acme-shop · FEAT-1 · Gift cards — Spec waiting for your approval",
         "acme-shop · FEAT-3 · Wishlist — Last run failed",
         "---",
         "New feature…",
@@ -59,7 +59,7 @@ describe("menu bar item", () => {
       ].join("\n"),
     );
     const first = m.entries[2];
-    expect(first).toMatchObject({ kind: "link", url: "threadline://open?repo=%2Fr%2Facme%20shop&feature=FEAT-1" });
+    expect(first).toMatchObject({ kind: "link", url: "threadline://open?repo=%2Fr%2Facme%20shop&feature=FEAT-2" });
   });
 
   it("counts agents in Threadline's terminals and sessions outside it", () => {

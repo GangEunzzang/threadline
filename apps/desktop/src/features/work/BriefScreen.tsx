@@ -268,7 +268,6 @@ function ChangeRow({ change }: { change: Change }) {
     <div className={styles.row}>
       <button className={styles.open} data-nav onClick={onOpen} aria-label={`${label}: ${id} · ${title}`}>
         <StatusIcon state={icon} progress={icon === "active" ? 0.5 : 1} />
-        <span className={styles.label}>{label}</span>
         <span className={styles.id}>{id}</span>
         <span className={styles.name} title={title}>
           {title}
@@ -276,6 +275,7 @@ function ChangeRow({ change }: { change: Change }) {
         <span className={styles.what} title={detail}>
           {detail}
         </span>
+        <span className={styles.label}>{label}</span>
         <span className={styles.repo} title={change.repo.name}>
           {change.repo.name}
         </span>

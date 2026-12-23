@@ -15,7 +15,10 @@ const TOOLS_JOURNEYS = ["Tools for agents: one server for several agents", "Tool
 const toolsHome = (work, journey) => join(work, "tools-home", String(TOOLS_JOURNEYS.indexOf(journey)));
 
 const KOREAN_WALK = "Every page in Korean: no destructive primary";
-/** Where the walk keeps a picture of every page (SETTINGS_SHOTS=<folder>); SETTINGS_FIXTURE=bigco walks the big backend instead of the sparse app. */
+/**
+ * Where the walk keeps a picture of every page (SETTINGS_SHOTS=<folder>). SETTINGS_FIXTURE=bigco walks the big backend instead of the sparse app,
+ * and SETTINGS_FIXTURE=<a copy of a repository> walks that one. SETTINGS_WINDOWS=1280x800:dark,1024x768:light walks other windows than the two it holds.
+ */
 const SHOTS = process.env.SETTINGS_SHOTS;
 const notion = await startNotion();
 
@@ -273,9 +276,15 @@ export default {
   },
 
   [KOREAN_WALK]: async (t) => {
-    const fixture = process.env.SETTINGS_FIXTURE === "bigco" ? "bigco" : "pocket";
+    const real = process.env.SETTINGS_FIXTURE?.startsWith("/") ? process.env.SETTINGS_FIXTURE : null;
+    const fixture = real ? "real" : process.env.SETTINGS_FIXTURE === "bigco" ? "bigco" : "pocket";
+    const windows = process.env.SETTINGS_WINDOWS?.split(",").map((w) => [...w.split(":")[0].split("x").map(Number), w.split(":")[1] ?? "light"]) ?? [[1440, 900, "solarized-dark"], [1728, 1084, "light"]];
     await t.step("A repository with Notion connected and crash reports, in Korean", async () => {
-      if (fixture === "bigco") await bigRepo(t, { chat: 1 });
+      if (real) {
+        await t.open(real);
+        const setup = await t.rpc("repo.setup", { repo: t.repo });
+        if (!setup.configured) await t.rpc("config.save", { repo: t.repo, config: setup.config });
+      } else if (fixture === "bigco") await bigRepo(t, { chat: 1 });
       else await t.open(t.fixture("pocket"));
       const ids = seedNotion(notion);
       const c = await t.rpc("notion.connect", { token: NOTION_TOKEN });
@@ -284,7 +293,7 @@ export default {
       await t.lang("ko");
       await t.nav("설정");
     });
-    for (const [width, height, theme] of [[1440, 900, "solarized-dark"], [1728, 1084, "light"]]) {
+    for (const [width, height, theme] of windows) {
       await t.step(`${width}×${height}, ${theme}: no page has a filled button that disconnects, deletes or clears`, async () => {
         await t.page.setViewportSize({ width, height });
         await t.theme(theme);
@@ -315,7 +324,7 @@ export default {
         }
         if (bad.length) throw new Error(bad.join("\n"));
         if (SHOTS) {
-          for (const [file, view] of [["agent-tools", { name: "agent-tools" }], ["resources", { name: "resources" }], ["ports", { name: "ports" }], ["automations", { name: "automations" }]]) {
+          for (const [file, view] of [["agent-tools", { name: "agent-tools" }], ["resources", { name: "resources" }], ["ports", { name: "ports" }], ["automations", { name: "automations" }], ["shortcuts", { name: "shortcuts" }]]) {
             await t.page.evaluate(([repo, v]) => localStorage.setItem(`threadline.view.${repo}`, JSON.stringify(v)), [t.repo, view]);
             await t.page.reload();
             await t.see(t.page.locator("main h1").first(), 15_000);
@@ -342,8 +351,8 @@ export default {
       return !!el && el.matches(":focus-visible") && getComputedStyle(el).outlineStyle !== "none";
     });
     const status = () => t.page.locator("aside").getByRole("button", { name: /^\d+ agents ready$/ });
-    // why: the app's window turns on tab-to-links, which makes Tab stop at every control; the test build of WebKit has it off, where Option+Tab does the same.
-    const TAB = process.env.E2E_BROWSER === "webkit" ? "Alt+Tab" : "Tab";
+    // why: the app's window turns on tab-to-links (wry sets WKPreferences.tabFocusesLinks), so Tab stops at every control. The macOS test build of WebKit has it off, where Option+Tab does the same; on Linux WebKit plain Tab already stops everywhere and Alt+Tab moves nothing.
+    const TAB = process.env.E2E_BROWSER === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
     await t.step("Open the status details and press Esc: focus is back on the status row, with its ring", async () => {
       await t.open(t.fixture());
       await t.see(status(), 15_000);
@@ -459,11 +468,31 @@ export default {
       await h1.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {
         throw new Error(`${view.name} has no headline`);
       });
-      return h1.evaluate((el) => {
+      const measure = () => h1.evaluate((el) => {
         let p = el.parentElement;
         while (p && !/(auto|scroll)/.test(getComputedStyle(p).overflowY)) p = p.parentElement;
-        return { left: Math.round(el.getBoundingClientRect().left * 2) / 2, always: !!p && getComputedStyle(p).overflowY === "scroll" };
+        const box = el.getBoundingClientRect();
+        // What takes the headline's box away, when it has none: it left the page (a screen swaps its loading tree for the loaded one, and the node found a moment ago is no longer in it), or an ancestor is not drawn.
+        let gone = el.isConnected ? "" : "the node was replaced";
+        for (let a = el; a && !gone; a = a.parentElement) {
+          const cs = getComputedStyle(a);
+          if (cs.display === "none" || cs.contentVisibility === "hidden" || a.hidden) gone = `${a.tagName.toLowerCase()}.${String(a.className).split(" ")[0]} display:${cs.display} hidden:${a.hidden}`;
+        }
+        return { left: Math.round(box.left * 2) / 2, width: box.width, always: !!p && getComputedStyle(p).overflowY === "scroll", gone, said: (el.textContent ?? "").slice(0, 40), heads: document.querySelectorAll("main h1").length };
       });
+      let last;
+      let noted = false;
+      const laid = await t.until(async () => {
+        last = await measure();
+        if (last.width === 0 && !noted) {
+          noted = true;
+          console.log(`       ${view.name}: the headline "${last.said}" was in the page with no box yet (${last.gone || "no hidden ancestor"}; ${last.heads} h1 in main)`);
+        }
+        return last.width > 0 ? last : null;
+      }, { what: `${view.name}'s headline to have a box` }).catch(() => {
+        throw new Error(`${view.name}: the headline "${last?.said}" has no box (${last?.gone || "no hidden ancestor"}; ${last?.heads} h1 in main)`);
+      });
+      return { left: laid.left, always: laid.always };
     };
     await t.step("A repository with a feature", async () => {
       await t.open(t.fixture());

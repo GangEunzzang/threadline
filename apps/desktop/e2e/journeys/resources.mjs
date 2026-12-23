@@ -71,8 +71,12 @@ export default {
   "The sidebar names the agents it found": async (t) => {
     await t.open(t.fixture());
     await t.step("Claude Code and Codex are ready", async () => {
-      await t.see("2 agents ready", 15_000);
-      await t.see(t.page.locator("aside").getByRole("button", { name: "Claude Code · Codex ready" }));
+      const row = t.page.locator("aside").getByRole("button", { name: "2 agents ready", exact: true });
+      await t.see(row, 15_000);
+      await t.tap(row);
+      await t.see(t.page.getByRole("dialog", { name: "Status" }).getByText("Claude Code · Codex ready"));
+      await t.page.keyboard.press("Escape");
+      await t.until(async () => (await t.page.getByRole("dialog", { name: "Status" }).count()) === 0, { what: "the details to close" });
     });
     await t.step("Still ready after a reload, never “No agent found” on the way", async () => {
       await t.page.reload();

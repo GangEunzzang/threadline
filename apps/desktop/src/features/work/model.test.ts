@@ -65,6 +65,15 @@ describe("all work", () => {
     expect(sortRows(rows).map((r) => r.f.id)).toEqual(["NEED", "RUN", "IDLE"]);
   });
 
+  it("orders what waits on you by what is asked: questions, ready to ship, approvals, then what failed; newest first inside each", () => {
+    const asked = feature("ASKED", { asked: { kind: "question", text: "Which one?", at_ms: 1 }, spec_approved: true, build_started: true, stages: stages({ spec: "done", build: "needs_you" }), updated_ms: 1 } as Partial<FeatureView>);
+    const failed = feature("FAILED", { spec_approved: true, build_started: true, last_run: run(false), stages: stages({ spec: "done", build: "failed" }), updated_ms: 9 } as Partial<FeatureView>);
+    const older = feature("SPEC-OLD", { stages: stages({ spec: "needs_you" }), updated_ms: 2 });
+    const newer = feature("SPEC-NEW", { stages: stages({ spec: "needs_you" }), updated_ms: 5 });
+    const rows = sortRows(rowsOf(repo, [failed, older, newer, asked]));
+    expect(rows.map((r) => `${r.f.id}:${r.need?.kind}`)).toEqual(["ASKED:decide", "SPEC-NEW:approve", "SPEC-OLD:approve", "FAILED:failed"]);
+  });
+
   it("counts an agent CLI in the feature's terminal", () => {
     const term = (feature: string, state: "working" | "waiting") => ({ pane: `p-${feature}`, repo: repo.path, feature, agent: "codex", state, at_ms: 1 });
     const rows = rowsOf(repo, [feature("WORK"), feature("WAIT", { stages: stages({ spec: "needs_you" }) }), feature("ELSEWHERE")], [term("WORK", "working"), term("WAIT", "waiting"), { ...term("ELSEWHERE", "waiting"), repo: "/other" }]);
