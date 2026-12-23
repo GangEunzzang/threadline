@@ -676,6 +676,7 @@ unit\tPost Run actions/checkout@v4\t2026-03-02T10:01:04.1000000Z [command]/usr/b
             assert!(text.contains(part), "missing {part:?} in:\n{text}");
         }
         assert!(!text.contains("lint"));
+        assert_eq!(crate::system_text::sent_prompt(&text).map(|s| s.kind), Some(crate::system_text::SentPrompt::CiFix));
         assert_eq!(prompt(&pr(1, vec![check("unit", CheckState::Pass)], "clean"), &[]), "");
     }
 
