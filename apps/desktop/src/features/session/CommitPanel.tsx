@@ -6,13 +6,14 @@ import { shortPaths } from "../../entities/source";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
+import { Truncate } from "../../shared/ui";
 import { useCommitAction, useCommitDiff, useCommitStatus } from "./api";
 import { partPatch, splitPatch, type Hunk } from "./commitModel";
 import styles from "./Commit.module.css";
 
 const text: Dict<
   | "branch" | "folder" | "basedOn" | "checksOut" | "everything" | "checkingOut" | "loading" | "clean" | "cleanSub" | "nothing" | "nothingSub" | "moreFiles" | "fewerFiles" | "stageAll" | "unstageAll" | "stageLabel" | "partly"
-  | "part" | "partLabel" | "wholeFile" | "more" | "message" | "messagePh" | "write" | "writing" | "amend" | "amendNone" | "amendPushed"
+  | "part" | "partLabel" | "wholeFile" | "more" | "message" | "messagePh" | "write" | "writing" | "amend" | "amendPushed"
   | "commitOne" | "commit" | "commitNone" | "commitAllOne" | "commitAll" | "amendButton" | "committing" | "done" | "amended" | "added" | "modified" | "deleted" | "partsLoading" | "working" | "hint"
 > = {
   en: {
@@ -42,7 +43,6 @@ const text: Dict<
     write: "Write it for me",
     writing: "Writing…",
     amend: "Amend the last commit",
-    amendNone: "No commit of this feature to amend yet",
     amendPushed: "Already pushed",
     commitOne: "Commit {n} file",
     commitNone: "Commit",
@@ -68,9 +68,9 @@ const text: Dict<
     everything: "전체 체크아웃",
     checkingOut: "체크아웃하는 중…",
     loading: "기능 폴더 읽는 중…",
-    clean: "커밋할 변경 없음",
+    clean: "커밋할 변경이 없어요",
     cleanSub: "기능 폴더의 변경이 모두 커밋됐어요. 출시 단계에서 이어 가세요.",
-    nothing: "아직 바뀐 파일 없음",
+    nothing: "아직 바뀐 파일이 없어요",
     nothingSub: "에이전트가 파일을 바꾸면 여기서 나눠 커밋할 수 있어요.",
     moreFiles: "파일 {n}개 모두 보기",
     fewerFiles: "줄여서 보기",
@@ -87,7 +87,6 @@ const text: Dict<
     write: "대신 써 주기",
     writing: "쓰는 중…",
     amend: "마지막 커밋 고치기",
-    amendNone: "아직 고칠 이 기능의 커밋 없음",
     amendPushed: "이미 푸시됨",
     commitOne: "파일 {n}개 커밋",
     commitNone: "커밋",
@@ -236,12 +235,14 @@ export function CommitPanel({ repo, feature }: { repo: string; feature: FeatureV
       {fullCheckout.error && <Notice onDismiss={() => fullCheckout.reset()}>{fullCheckout.error.message}</Notice>}
       <dl className={styles.meta}>
         <dt>{t("branch")}</dt>
-        <dd data-selectable title={status.data?.branch ?? run.branch}>
-          {status.data?.branch ?? run.branch}
+        <dd data-selectable>
+          <Truncate middle>{status.data?.branch ?? run.branch}</Truncate>
         </dd>
         <dt>{t("folder")}</dt>
-        <dd data-selectable title={run.worktree}>
-          {shortPaths(run.worktree, [repo])}
+        <dd data-selectable>
+          <Truncate middle title={run.worktree}>
+            {shortPaths(run.worktree, [repo])}
+          </Truncate>
         </dd>
         <dt>{t("basedOn")}</dt>
         <dd data-selectable>{run.base.slice(0, 7)}</dd>
@@ -249,7 +250,7 @@ export function CommitPanel({ repo, feature }: { repo: string; feature: FeatureV
           <>
             <dt>{t("checksOut")}</dt>
             <dd className={styles.partial}>
-              <span data-selectable title={feature.partial_checkout.join(", ")}>
+              <span className={styles.partialList} data-selectable title={feature.partial_checkout.join(", ")}>
                 {feature.partial_checkout.join(", ")}
               </span>
               <button className={styles.link} disabled={fullCheckout.isPending || run.running} onClick={() => fullCheckout.mutate()}>
@@ -272,6 +273,53 @@ export function CommitPanel({ repo, feature }: { repo: string; feature: FeatureV
         <StateCard icon={untouched ? "branch" : "check"} tone={untouched ? "neutral" : "ok"} title={t(untouched ? "nothing" : "clean")} size="inline">
           {t(untouched ? "nothingSub" : "cleanSub")}
         </StateCard>
+      )}
+      {files.length === 0 && canAmend && !amending && (
+        <div className={styles.amendRow}>
+          <button role="switch" aria-checked={false} aria-label={t("amend")} className={styles.switch} onClick={() => setAmend(true)} />
+          <span className={styles.amendLabel}>{t("amend")}</span>
+          <Truncate className={styles.subject}>{`“${head.subject}”`}</Truncate>
+        </div>
+      )}
+      {(files.length > 0 || amending) && (
+        <div className={styles.compose}>
+          <div className={styles.messageHead}>
+            <label htmlFor="commit-message" className={styles.messageLabel}>
+              {t("message")}
+            </label>
+            <Button kind="ghost" disabled={draft.isPending} onClick={() => draft.mutate()}>
+              {draft.isPending ? t("writing") : t("write")}
+            </Button>
+          </div>
+          <textarea
+            id="commit-message"
+            className={styles.message}
+            rows={4}
+            value={message}
+            placeholder={t("messagePh")}
+            onChange={(e) => setMessage(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                void submit();
+              }
+            }}
+          />
+          {head && (
+          <div className={styles.amendRow}>
+            <button role="switch" aria-checked={amending} aria-label={t("amend")} disabled={!canAmend} className={amending ? styles.switchOn : styles.switch} onClick={() => setAmend(!amending)} />
+            <span className={canAmend ? styles.amendLabel : `${styles.amendLabel} ${styles.muted}`}>{t("amend")}</span>
+            <Truncate className={styles.subject}>{`“${head.subject}”${head.pushed ? ` · ${t("amendPushed")}` : ""}`}</Truncate>
+          </div>
+          )}
+          <div className={styles.actions}>
+            <span className={styles.note}>{t("hint")}</span>
+            <Button disabled={busy || draft.isPending || (everything && files.length === 0)} onClick={() => void submit()}>
+              {commit.isPending ? t("committing") : amending ? t("amendButton") : everything ? (files.length === 0 ? t("commitNone") : t.plural(files.length, "commitAllOne", "commitAll")) : t.plural(stagedFiles.length, "commitOne", "commit")}
+            </Button>
+          </div>
+        </div>
       )}
       {files.length > 0 && (
         <>
@@ -305,8 +353,8 @@ export function CommitPanel({ repo, feature }: { repo: string; feature: FeatureV
                   <span className={`${styles.kind} ${styles[`kind_${f.kind}`]}`} title={t(f.kind)}>
                     {LETTER[f.kind]}
                   </span>
-                  <button className={styles.path} title={f.path} onClick={() => setSelected(f.path)}>
-                    {f.path}
+                  <button className={styles.path} onClick={() => setSelected(f.path)}>
+                    <Truncate middle>{f.path}</Truncate>
                   </button>
                   {state === "partial" && <span className={styles.partial}>{t("partly")}</span>}
                   <span className={styles.stat}>
@@ -324,44 +372,6 @@ export function CommitPanel({ repo, feature }: { repo: string; feature: FeatureV
           )}
           {current && <Parts key={current.path} repo={repo} feature={feature} file={current} busy={busy} onPart={(patch, off) => part.mutate({ patch, off })} />}
         </>
-      )}
-      {(files.length > 0 || canAmend) && (
-        <div className={styles.compose}>
-          <div className={styles.messageHead}>
-            <label htmlFor="commit-message" className={styles.messageLabel}>
-              {t("message")}
-            </label>
-            <Button kind="ghost" disabled={draft.isPending} onClick={() => draft.mutate()}>
-              {draft.isPending ? t("writing") : t("write")}
-            </Button>
-          </div>
-          <textarea
-            id="commit-message"
-            className={styles.message}
-            rows={4}
-            value={message}
-            placeholder={t("messagePh")}
-            onChange={(e) => setMessage(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                e.preventDefault();
-                void submit();
-              }
-            }}
-          />
-          <div className={styles.amendRow}>
-            <button role="switch" aria-checked={amending} aria-label={t("amend")} disabled={!canAmend} className={amending ? styles.switchOn : styles.switch} onClick={() => setAmend(!amending)} />
-            <span className={canAmend ? "" : styles.muted}>{t("amend")}</span>
-            <span className={styles.subject}>{head ? `“${head.subject}”${head.pushed ? ` · ${t("amendPushed")}` : ""}` : t("amendNone")}</span>
-          </div>
-          <div className={styles.actions}>
-            <span className={styles.note}>{t("hint")}</span>
-            <Button disabled={busy || draft.isPending || (everything && files.length === 0)} onClick={() => void submit()}>
-              {commit.isPending ? t("committing") : amending ? t("amendButton") : everything ? (files.length === 0 ? t("commitNone") : t.plural(files.length, "commitAllOne", "commitAll")) : t.plural(stagedFiles.length, "commitOne", "commit")}
-            </Button>
-          </div>
-        </div>
       )}
     </div>
   );
