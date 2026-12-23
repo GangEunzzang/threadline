@@ -31,8 +31,8 @@ async function built(t, edits) {
 }
 
 async function checksTab(t) {
-  await t.tap(t.page.getByRole("tab", { name: /Checks/ }));
-  await t.see(t.page.getByRole("button", { name: /Run checks|Run again/ }).first());
+  await t.tap(t.page.getByRole("tab", { name: /Checks|점검/ }));
+  await t.see(t.page.getByRole("button", { name: /Run checks|Run again|점검 실행|다시 실행/ }).first());
 }
 
 export default {

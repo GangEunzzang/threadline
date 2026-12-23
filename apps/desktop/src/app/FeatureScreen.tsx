@@ -334,9 +334,14 @@ function defaultTab(f: FeatureView): Tab {
  * (`*` holds always); once something new needs you, it opens there.
  */
 function openingTab(f: FeatureView, stored: Tab | null, storedNeed: string | null): Tab {
+  if (stored && (storedNeed === "*" || storedNeed === needMark(f))) return stored;
+  return needOf(f)?.tab ?? stored ?? defaultTab(f);
+}
+
+/** What the feature waits on, as a mark that is the same in every language. */
+function needMark(f: FeatureView): string {
   const need = needOf(f);
-  if (stored && (storedNeed === "*" || storedNeed === (need?.text ?? ""))) return stored;
-  return need?.tab ?? stored ?? defaultTab(f);
+  return need ? `${need.kind}:${need.tab}:${f.asked?.at_ms ?? ""}` : "";
 }
 
 export function FeatureScreen({ repo, id }: { repo: RepoInfo; id: FeatureId }) {
@@ -374,7 +379,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
   const [active, setActiveState] = useState<Tab>(() => openingTab(f, localStorage.getItem(tabKey) as Tab | null, localStorage.getItem(tabNeedKey)));
   const setActive = (t: Tab) => {
     localStorage.setItem(tabKey, t);
-    localStorage.setItem(tabNeedKey, needOf(f)?.text ?? "");
+    localStorage.setItem(tabNeedKey, needMark(f));
     setActiveState(t);
   };
   const [tool, setToolState] = useState<Tool | null>(null);
