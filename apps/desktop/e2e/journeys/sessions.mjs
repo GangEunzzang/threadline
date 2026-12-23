@@ -144,6 +144,58 @@ export default {
       await t.see("Cart total and quantity");
     });
   },
+  "A tool's own runs stay out of the list": async (t) => {
+    const ops = JSON.stringify(Array.from({ length: 6 }, (_, i) => ({ op: "rename_screen", screen: `screen-${i}`, name: `Screen ${i}` })), null, 1);
+    await t.step("Sessions a person started and runs a tool started", async () => {
+      await t.open(t.fixture());
+      seedClaudeSession(t, t.repo);
+      seedRun(t, "naming-1", [{ user: "Name this chat from the user's first request.\n\nRequest: stack coupons" }, { agent: "Coupon stacking" }]);
+      seedRun(t, "tidy-1", [{ user: "Tidy this project's app map and docs index. Both were drafted by rules from the code, so names and groups can be poor.\n\nMap:\n-" }, { agent: `Two names read better.\n\n\`\`\`json\n${ops}\n\`\`\`` }]);
+      seedRun(t, "link-1", [{ user: "file:///Users/mina/notes/plan-for-the-quarter.md" }, { agent: "Read it." }, { user: "Now list the next steps from it" }]);
+      await t.nav("Sessions");
+      await t.see("Cart total and quantity");
+    });
+    const list = t.page.getByRole("table", { name: "Sessions" });
+    await t.step("Only what a person started is listed, named in words", async () => {
+      await t.see(list.getByRole("button", { name: "Now list the next steps from it" }));
+      const text = await list.innerText();
+      for (const leaked of ["Name this chat", "Tidy this project", "file://", "/Users/"]) if (text.includes(leaked)) throw new Error(`the list shows “${leaked}”`);
+      if ((await list.getByRole("row").count()) !== 3) throw new Error("two sessions and the header row were expected");
+    });
+    await t.step("System runs shows them, marked", async () => {
+      await t.tap(t.page.getByRole("button", { name: /^System runs\s*2$/ }));
+      await t.see(list.getByRole("button", { name: "Looking for map and docs clean-ups" }));
+      await t.see(list.getByRole("button", { name: "Naming a chat for another app" }));
+      await t.see(list.getByText("System", { exact: true }).first());
+    });
+    const panel = t.page.getByRole("complementary", { name: "Looking for map and docs clean-ups" });
+    await t.step("Its prompt is not my message and its JSON is folded", async () => {
+      await t.tap(list.getByRole("button", { name: "Looking for map and docs clean-ups" }));
+      await t.see(panel.getByText("Two names read better."));
+      await t.see(panel.getByRole("button", { name: "Instruction the tool sent" }));
+      await t.see(panel.getByRole("button", { name: /lines of JSON/ }));
+      const shown = await panel.innerText();
+      if (shown.includes("Tidy this project") || shown.includes("rename_screen")) throw new Error("the prompt or the raw JSON shows before it is opened");
+      if (await panel.getByRole("button", { name: "Continue in a new feature" }).count()) throw new Error("a tool's run offers to be continued");
+      await t.tap(panel.getByRole("button", { name: /lines of JSON/ }));
+      await t.see(panel.getByText(/rename_screen/).first());
+    });
+    await t.step("Clicking the row again closes it", async () => {
+      await t.tap(list.getByRole("button", { name: "Looking for map and docs clean-ups" }));
+      await panel.waitFor({ state: "detached" });
+    });
+    await t.step("Korean", async () => {
+      await t.lang("ko");
+      await t.see(t.page.getByRole("button", { name: /^시스템 실행\s*2$/ }));
+      await t.see(t.page.getByRole("button", { name: "지도·문서 정리 제안 찾기" }));
+      await t.see(t.page.getByRole("button", { name: "다시 읽기" }));
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("button", { name: "다른 앱의 대화 제목 짓기" }));
+      await t.see(t.page.getByRole("button", { name: "도구가 보낸 지시" }));
+    });
+  },
   "Search every session": async (t) => {
     const shop = t.fixture();
     const api = t.fixture("api");
@@ -169,20 +221,20 @@ export default {
       if (!(await found.innerText()).includes("I will add a freeShipping flag")) throw new Error("the found message isn't the one clicked");
     });
     await t.step("Only what I asked", async () => {
-      await t.tap(t.page.getByRole("radio", { name: "I asked" }));
+      await t.tap(t.page.getByRole("tab", { name: "I asked" }));
       await t.see(results(t).getByText("2 matches"));
       if (await results(t).getByText("Agent", { exact: true }).count()) throw new Error("an agent message is still listed");
     });
     await t.step("Tool calls", async () => {
-      await t.tap(t.page.getByRole("radio", { name: "Tool calls" }));
+      await t.tap(t.page.getByRole("tab", { name: "Tool calls" }));
       await t.see("No message mentions “free shipping” with these filters.");
       await t.page.getByRole("textbox", { name: "Search every message…" }).fill("npm test");
       await t.see(results(t).getByText("Bash npm test -- cart"));
-      await t.tap(t.page.getByRole("radio", { name: "Anyone" }));
+      await t.tap(t.page.getByRole("tab", { name: "Anyone" }));
     });
     await t.step("All repositories", async () => {
       await t.page.getByRole("textbox", { name: "Search every message…" }).fill("free shipping");
-      await t.tap(t.page.getByRole("radio", { name: "All repositories" }));
+      await t.tap(t.page.getByRole("tab", { name: "All repositories" }));
       await t.see(results(t).getByRole("button", { name: "Shipping rates endpoint" }));
       await t.tap(results(t).getByRole("button", { name: "Shipping rates endpoint" }));
       await t.see(t.page.getByRole("button", { name: /^Open in api-/ }));

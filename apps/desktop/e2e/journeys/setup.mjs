@@ -211,6 +211,17 @@ export default {
       await t.nav("Repository setup");
       await t.see(t.page.getByLabel("Checks command"));
     });
+    await t.step("It opens beside the sidebar, with labelled fields and no first-run buttons", async () => {
+      await t.see(t.page.locator("aside").getByRole("button", { name: "Brief", exact: true }));
+      await t.see(t.page.getByRole("navigation", { name: "Breadcrumb" }).getByText("Repository setup"));
+      for (const label of ["Command that starts the app", "Address of the running app", "Setup command for new feature folders", "Folder the app lives in"]) await t.see(t.page.locator("label").filter({ hasText: label }).first());
+      for (const gone of ["Start my own feature", "Try it with a sample feature"]) if (await t.page.getByRole("button", { name: gone }).count()) throw new Error(`"${gone}" shows on a repository already in use`);
+      await t.see(t.page.locator("code", { hasText: "{title}" }).first());
+      const foot = t.page.getByText(/Changes save as you make them, (to|on this Mac)/).last();
+      await foot.scrollIntoViewIfNeeded();
+      const [box, view] = [await foot.boundingBox(), t.page.viewportSize()];
+      if (!box || box.y + box.height > view.height - 24) throw new Error(`the last line sits ${view.height - (box ? box.y + box.height : 0)}px from the window's bottom edge`);
+    });
     await t.step("Change the checks command", async () => {
       await t.page.getByLabel("Checks command").fill("npm test -- --quiet");
       await t.tap(t.page.getByRole("button", { name: "Close", exact: true }));
@@ -330,7 +341,8 @@ export default {
     });
     await t.step("The ready count is the checks on screen", async () => {
       const [ready, fix] = [await marks("Ready"), await marks("Needs attention")];
-      await t.see(t.page.getByText(`${ready} of ${ready + fix} ready`, { exact: true }));
+      const optional = await marks("Optional");
+      await t.see(t.page.getByText(`${ready} of ${ready + fix} ready · ${optional} optional`, { exact: true }));
       await t.tap(t.page.getByRole("button", { name: "Close", exact: true }));
     });
     let f;

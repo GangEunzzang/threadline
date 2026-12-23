@@ -32,6 +32,7 @@ function savedRepo(): RepoInfo | null {
 }
 
 const viewKey = (repo: string) => `threadline.view.${repo}`;
+const pageKey = (repo: string) => `threadline.page.${repo}`;
 
 function savedView(repo: RepoInfo | null): View {
   if (!repo) return { name: "features" };
@@ -43,8 +44,22 @@ function savedView(repo: RepoInfo | null): View {
   }
 }
 
+/** The repository's own page to land on when switching to it: never a page that belongs to no repository, such as Settings. */
+function savedPage(repo: RepoInfo | null): View {
+  if (!repo) return { name: "features" };
+  try {
+    const raw = localStorage.getItem(pageKey(repo.path)) ?? localStorage.getItem(viewKey(repo.path));
+    const view = raw ? (JSON.parse(raw) as View) : null;
+    return view && !GLOBAL_VIEWS.has(view.name) ? view : { name: "features" };
+  } catch {
+    return { name: "features" };
+  }
+}
+
 function remember(repo: RepoInfo | null, view: View) {
-  if (repo && view.name !== "new") localStorage.setItem(viewKey(repo.path), JSON.stringify(view));
+  if (!repo || view.name === "new") return;
+  localStorage.setItem(viewKey(repo.path), JSON.stringify(view));
+  if (!GLOBAL_VIEWS.has(view.name)) localStorage.setItem(pageKey(repo.path), JSON.stringify(view));
 }
 
 const REPOS_KEY = "threadline.repos";
@@ -76,7 +91,9 @@ export const useRoute = create<RouteState>((set) => ({
       else localStorage.removeItem(REPO_KEY);
       const repos = repo ? (s.repos.some((r) => r.path === repo.path) ? s.repos.map((r) => (r.path === repo.path ? repo : r)) : [...s.repos, repo]) : s.repos;
       keepRepos(repos);
-      return { repo, view: savedView(repo), history: [], repos };
+      const view = savedPage(repo);
+      remember(repo, view);
+      return { repo, view, history: [], repos };
     }),
   removeRepo: (path) =>
     set((s) => {
@@ -86,7 +103,9 @@ export const useRoute = create<RouteState>((set) => ({
       const next = repos[0] ?? null;
       if (next) localStorage.setItem(REPO_KEY, JSON.stringify(next));
       else localStorage.removeItem(REPO_KEY);
-      return { repos, repo: next, view: savedView(next), history: [] };
+      const view = savedPage(next);
+      remember(next, view);
+      return { repos, repo: next, view, history: [] };
     }),
   replaceRepo: (from, repo) =>
     set((s) => {

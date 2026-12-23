@@ -120,7 +120,7 @@ export default {
     mkdirSync(join(home, ".claude"), { recursive: true });
     writeFileSync(settings, JSON.stringify(theirs, null, 2) + "\n");
     await t.open(rulesRepo(t), { name: "rules" });
-    const toggle = () => t.page.getByRole("switch", { name: "Give agents this context when a session starts" });
+    const toggle = () => t.page.getByRole("switch", { name: "Hand it over when a session starts" });
     const ours = () => (JSON.parse(readFileSync(settings, "utf8")).hooks.SessionStart ?? []).flatMap((g) => g.hooks).filter((h) => h.command.includes(" context-hook "));
     await t.step("Off by default: nothing is installed", async () => {
       await t.see(toggle());

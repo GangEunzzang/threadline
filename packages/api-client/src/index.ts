@@ -548,6 +548,7 @@ export type { MessageHit } from "./generated/MessageHit";
 export type { SnippetPart } from "./generated/SnippetPart";
 export type { IndexProgress } from "./generated/IndexProgress";
 export type { SessionSummary } from "./generated/SessionSummary";
+export type { SystemRun } from "./generated/SystemRun";
 export type { SessionTurn } from "./generated/SessionTurn";
 export type { SessionView } from "./generated/SessionView";
 export type { SnapshotChange } from "./generated/SnapshotChange";

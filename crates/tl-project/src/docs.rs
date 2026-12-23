@@ -11,6 +11,8 @@ const MAX_DOCS: usize = 2_000;
 const MAX_TEXT: u64 = 2 * 1024 * 1024;
 const MAX_DATED: usize = 200;
 const MAX_SEARCHED: usize = 20_000;
+/// Rule files, after everything that isn't one is dropped: a big repository must not push them out.
+const MAX_RULE_FILES: usize = 20_000;
 const MAX_SOURCE: u64 = 512 * 1024;
 const WORKERS: usize = 8;
 const SOURCE_EXT: &[&str] = &["py", "ts", "tsx", "js", "jsx", "mjs", "cjs", "go", "rs", "java", "kt", "kts", "rb", "php", "cs", "swift", "scala", "vue", "svelte", "dart", "ex", "exs"];
@@ -348,23 +350,29 @@ impl DocFiles for LocalDocs {
     }
 
     fn rule_candidates(&self, root: &Path) -> Vec<String> {
+        let slashed = |p: &Path| p.to_string_lossy().replace('\\', "/");
+        let is_rule = |file: &Path, base: &Path, home: bool| file.strip_prefix(base).is_ok_and(|rel| tl_core::rules::classify(&slashed(rel), home).is_some());
         let mut files = Vec::new();
-        crate::walk_files(root, 6, &mut files);
         for dir in tl_core::rules::RULE_DIRS {
             crate::walk_files(&root.join(dir), 4, &mut files);
         }
+        crate::walk_files(root, 6, &mut files);
+        files.retain(|f| is_rule(f, root, false));
         if let Some(home) = home() {
+            let mut own = Vec::new();
             for dir in [".claude", ".codex", ".gemini", ".cursor", ".agents"] {
                 let base = home.join(dir);
                 if let Ok(entries) = fs::read_dir(&base) {
-                    files.extend(entries.flatten().map(|e| e.path()).filter(|p| p.is_file()));
+                    own.extend(entries.flatten().map(|e| e.path()).filter(|p| p.is_file()));
                 }
                 for sub in ["rules", "skills", "agents", "commands", "prompts"] {
-                    crate::walk_files(&base.join(sub), 3, &mut files);
+                    crate::walk_files(&base.join(sub), 3, &mut own);
                 }
             }
+            own.retain(|f| is_rule(f, &home, true));
+            files.extend(own);
         }
-        files.into_iter().map(|f| f.to_string_lossy().replace('\\', "/")).take(20_000).collect()
+        files.iter().map(|f| slashed(f)).take(MAX_RULE_FILES).collect()
     }
 
     fn rule_home(&self) -> Option<String> {
@@ -499,6 +507,25 @@ mod tests {
         writer.join().expect("writer");
         let left: Vec<String> = fs::read_dir(d.join("docs")).expect("dir").chain(fs::read_dir(d.join("threadline")).expect("dir")).filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".tmp")).collect();
         assert!(left.is_empty(), "{left:?}");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn rule_files_are_found_however_many_other_files_the_repository_holds() {
+        let d = std::env::temp_dir().join(format!("tl-docs-rules-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join(".claude/skills/review")).expect("dirs");
+        fs::create_dir_all(d.join("app/cache")).expect("dirs");
+        for i in 0..(MAX_RULE_FILES + 50) {
+            fs::write(d.join(format!("app/cache/{i}.pyc")), "").expect("w");
+        }
+        fs::write(d.join("AGENTS.md"), "# Rules\n").expect("w");
+        fs::write(d.join(".claude/CLAUDE.md"), "# Guide\n").expect("w");
+        fs::write(d.join(".claude/skills/review/SKILL.md"), "# Review\n").expect("w");
+        let found = LocalDocs::default().rule_candidates(&d);
+        let has = |rel: &str| found.iter().any(|f| f.ends_with(rel) && f.starts_with(&d.to_string_lossy().replace('\\', "/")));
+        assert!(has("/AGENTS.md") && has("/.claude/CLAUDE.md") && has("/.claude/skills/review/SKILL.md"), "{} found", found.len());
+        assert!(!found.iter().any(|f| f.ends_with(".pyc")));
         let _ = fs::remove_dir_all(&d);
     }
 

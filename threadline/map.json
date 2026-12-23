@@ -141,6 +141,7 @@
               "name": "Change the checks command later",
               "steps": [
                 "Sidebar gear → Repository setup",
+                "It opens beside the sidebar with labelled fields",
                 "Change the checks command",
                 "Close",
                 "Open it again in dark and in Korean"
@@ -283,12 +284,13 @@
               "steps": [
                 "Two repositories and a gone one; move one folder away",
                 "Sidebar and All work",
-                "Features, Designs, Map, Docs and Releases of the moved one",
+                "Open the moved one: its pages leave the sidebar",
+                "Settings, then back to the other repository",
                 "Korean, dark",
                 "Locate folder…",
                 "Remove from sidebar"
               ],
-              "pass_when": "The sidebar says Folder not found, every screen shows one card (no banners, no skeletons), Locate folder… re-points it and lists its feature, and Remove from sidebar drops the other",
+              "pass_when": "The sidebar says Folder not found and hides the repository's pages, the screen shows one card (no banners, no skeletons), switching back from Settings lands on Features, Locate folder… re-points it and lists its feature, and Remove from sidebar drops the other",
               "watch_out": "The daemon keeps an opened repository in memory, so health comes from repo.check, not from a failing features.list",
               "command": "node apps/desktop/e2e/run.mjs work"
             },
@@ -3262,6 +3264,17 @@
               "pass_when": "Docs shows a card saying no page is shared and how to share one, never an empty list; once pages are shared the card asks what to read and the five pages come in; when Notion turns the request away the chooser says so and offers nothing to read, a read turned away shows its card in Docs, and Try again reads the pages",
               "watch_out": "Runs against fakes/notion.mjs; never a real workspace.",
               "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "Pages a wiki links to come with it",
+              "steps": [
+                "Pick only Product wiki, whose columns hold a link block, a page mention and a link in text",
+                "Rewrite the app's store as an older build left it; sync",
+                "Link one more page inside a column without the wiki's edit time moving; Docs → ⋯ → Sync now"
+              ],
+              "pass_when": "The three linked pages are read with the wiki and open in the reader; with the store as an older build left it and nothing edited in Notion, the next sync walks the wiki again and the three pages come back; Sync now walks every page again and finds a page linked later",
+              "watch_out": "The older store is made by editing local_state in the app's SQLite file; Sync now walks every picked page again, so it costs a request or two per page.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
             }
           ]
         },
@@ -3846,7 +3859,8 @@
             "apps/desktop/src/features/session/ChatRows.tsx",
             "crates/tl-core/src/session_search.rs",
             "crates/tl-store/src/session_index.rs",
-            "crates/tl-daemon/src/session_search.rs"
+            "crates/tl-daemon/src/session_search.rs",
+            "crates/tl-core/src/system_text.rs"
           ],
           "journeys": [
             {
@@ -3860,6 +3874,20 @@
               ],
               "pass_when": "The transcript reads back and a feature is made from it",
               "watch_out": "Sessions are read from CLAUDE_CONFIG_DIR / CODEX_HOME; the harness points both at its own home",
+              "command": "node apps/desktop/e2e/run.mjs sessions"
+            },
+            {
+              "name": "A tool's own runs stay out of the list",
+              "steps": [
+                "A person's session, another app's chat-naming run, a tidy run with a JSON answer, and a session whose first message is only a file link",
+                "Sessions",
+                "System runs",
+                "Open the tidy run, open its JSON",
+                "Click the row again",
+                "Korean, dark"
+              ],
+              "pass_when": "The list shows only what a person started, named in words and never by a prompt, a link or a path; System runs brings the tools' runs in, marked; a tool's prompt is a folded line rather than the person's bubble and a long JSON answer is folded; clicking the open row closes the panel",
+              "watch_out": "A run is recognised by how its first message opens (crates/tl-core/src/system_text.rs) or by the session id Threadline kept for its own side runs",
               "command": "node apps/desktop/e2e/run.mjs sessions"
             },
             {

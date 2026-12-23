@@ -675,7 +675,7 @@ pub enum Request {
     #[serde(rename = "notion.sources")]
     NotionSources { repo: String, sources: Vec<tl_core::notion::NotionPlace> },
     #[serde(rename = "notion.sync")]
-    NotionSync { repo: String },
+    NotionSync { repo: String, /** Walks every page again, whatever its edit time says, to find pages added below one. */ #[serde(default)] #[ts(optional)] full: Option<bool> },
     /// Everything shared with the integration as a tree, with what this repository reads ticked.
     #[serde(rename = "notion.shared")]
     NotionShared { repo: String },

@@ -10,6 +10,8 @@ import { showKeys, useBinding } from "../shared/keymap";
 import { panelsOf, usePlugins } from "../entities/plugin";
 import { useUnreadDoneCount } from "../features/work";
 import { usePopover } from "../shared/usePopover";
+import { useRepoHealth } from "../shared/repoHealth";
+import { useSetupDialog } from "../shared/setupDialog";
 
 const text: Dict<
   | "main" | "more" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "automations" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting" | "rules" | "rulesWaiting" | "decisions" | "issues"
@@ -102,12 +104,16 @@ export function Sidebar({ connection, waiting, needsYou, docChanges, rulesWaitin
   const setGuide = useGuide((s) => s.setOpen);
   const view = useRoute((s) => s.view);
   const go = useRoute((s) => s.go);
+  const repoPath = useRoute((s) => s.repo?.path);
+  const { health } = useRepoHealth(repoPath, connection === "connected");
+  const repoGone = !!health && health.state !== "ready";
   const panels = panelsOf(usePlugins(connection === "connected").data);
-  const navItem = (on: boolean) => ({ className: on ? `${styles.navItem} ${styles.navActive}` : styles.navItem, "aria-current": on ? ("page" as const) : undefined });
+  const inSetup = useSetupDialog((d) => d.open);
+  const navItem = (current: boolean, on = current && !inSetup) => ({ className: on ? `${styles.navItem} ${styles.navActive}` : styles.navItem, "aria-current": on ? ("page" as const) : undefined });
   const onFeatures = view.name === "features" || view.name === "inbox" || view.name === "feature";
   const doneNew = useUnreadDoneCount(connection === "connected");
   const onDone = view.name === "done" || view.name === "review";
-  const onMore = ["agents", "resources", "settings", "bots", "agent-tools", "shortcuts"].includes(view.name);
+  const onMore = inSetup || ["agents", "resources", "settings", "bots", "agent-tools", "shortcuts"].includes(view.name);
   const pick = (fn: () => void) => () => {
     setMoreOpen(false);
     fn();
@@ -148,7 +154,7 @@ export function Sidebar({ connection, waiting, needsYou, docChanges, rulesWaitin
         <span className={styles.kbdHint}>{showKeys(paletteKeys)}</span>
       </button>
       <RepoList connected={connection === "connected"} />
-      <div className={styles.groups}>
+      {!repoGone && <div className={styles.groups}>
         <nav className={styles.nav} aria-label={t("work")}>
           <div className={styles.groupHead}>
             <span className={styles.groupTitle}>{t("work")}</span>
@@ -218,8 +224,8 @@ export function Sidebar({ connection, waiting, needsYou, docChanges, rulesWaitin
             {t("automations")}
           </button>
         </nav>
-      </div>
-      {panels.length > 0 && (
+      </div>}
+      {!repoGone && panels.length > 0 && (
         <nav className={styles.nav} aria-label={t("plugins")}>
           <span className={styles.groupTitle}>{t("plugins")}</span>
           {panels.map((p) => (
@@ -241,18 +247,18 @@ export function Sidebar({ connection, waiting, needsYou, docChanges, rulesWaitin
           </button>
           {moreOpen && (
             <div className={styles.footMenu} role="menu" aria-label={t("more")}>
-              <button role="menuitem" className={styles.footItem} aria-current={["settings", "bots", "agent-tools"].includes(view.name) ? "page" : undefined} onClick={pick(() => go({ name: "settings" }))}>
+              <button role="menuitem" className={styles.footItem} aria-current={!inSetup && ["settings", "bots", "agent-tools"].includes(view.name) ? "page" : undefined} onClick={pick(() => go({ name: "settings" }))}>
                 <Icon name="settings" />
                 <span className={styles.navLabel}>{t("settings")}</span>
               </button>
-              <button role="menuitem" className={styles.footItem} aria-current={view.name === "agents" || view.name === "resources" ? "page" : undefined} onClick={pick(() => go({ name: "agents" }))}>
+              <button role="menuitem" className={styles.footItem} aria-current={!inSetup && (view.name === "agents" || view.name === "resources") ? "page" : undefined} onClick={pick(() => go({ name: "agents" }))}>
                 <Icon name="agents" />
                 <span className={styles.navLabel}>{t("agents")}</span>
               </button>
-              <button role="menuitem" className={styles.footItem} onClick={pick(onSetup)}>
+              {!repoGone && <button role="menuitem" className={styles.footItem} aria-current={inSetup ? "page" : undefined} onClick={pick(onSetup)}>
                 <Icon name="folder" />
                 <span className={styles.navLabel}>{t("setup")}</span>
-              </button>
+              </button>}
               <button role="menuitem" className={styles.footItem} onClick={pick(onShortcuts)}>
                 <Icon name="keyboard" />
                 <span className={styles.navLabel}>{t("shortcuts")}</span>

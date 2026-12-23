@@ -229,7 +229,7 @@ impl App {
             })
         };
         let quotes: Vec<String> = group.quotes.iter().map(|q| format!("- {}", short(&q.text, 200))).collect();
-        let prompt = format!("A person keeps correcting coding agents with messages like these:\n\n{}\n\nWrite the one rule for an AGENTS.md that would have prevented them: a single imperative line, at most 90 characters, in the language they are written in. Reply with the line only.", quotes.join("\n"));
+        let prompt = format!("{}\n\n{}\n\nWrite the one rule for an AGENTS.md that would have prevented them: a single imperative line, at most 90 characters, in the language they are written in. Reply with the line only.", tl_core::system_text::RULE_NAME_OPENER, quotes.join("\n"));
         let started = (|| -> AppResult<()> {
             let driver = self.agent_driver(None)?;
             let model = self.repo_config().ok().flatten().and_then(|c| c.models.get(driver.id()).cloned()).unwrap_or_default();

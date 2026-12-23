@@ -1,6 +1,6 @@
 {
   "inline-style": 0,
-  "journey-fixed-sleep": 46,
+  "journey-fixed-sleep": 45,
   "journey-raised-timeout": 29,
   "journey-hand-rolled-poll": 4,
   "journey-unbounded-loop": 0,
@@ -11,7 +11,7 @@
   "request-path-unwrap": 0,
   "lint-suppression": 31,
   "todo-without-issue": 0,
-  "extra-primary-button": 87,
+  "extra-primary-button": 84,
   "clipped-without-ellipsis": 5,
   "date-format-bypass": 2,
   "layout-baseline": 2,

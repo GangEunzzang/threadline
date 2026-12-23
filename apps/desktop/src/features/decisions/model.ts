@@ -53,3 +53,11 @@ export function sourceRoute(link: string | null): { name: "feature"; id: string 
   if (/^https?:\/\//.test(link)) return { url: link };
   return null;
 }
+
+const plain = (s: string) => s.toLowerCase().replace(/[\s.,!?。…:;'"“”‘’-]+/g, "");
+
+/** A draft whose decision only repeats its title says it once. */
+export function saysTheSame(title: string, decision: string): boolean {
+  const [a, b] = [plain(title), plain(decision)];
+  return a === b || (a.length >= 8 && b.startsWith(a) && b.length - a.length <= 2);
+}

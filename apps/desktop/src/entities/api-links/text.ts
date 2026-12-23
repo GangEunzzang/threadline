@@ -101,7 +101,7 @@ export const linkText: Dict<
     stillReading: "아직 코드를 읽는 중이에요.",
     more: "{n}개 더",
     partOf: "{project} 프로젝트",
-    none: "연결된 저장소 없음",
+    none: "연결된 저장소가 없어요.",
     noneHint: "백엔드와 그 API를 호출하는 웹·모바일 앱을 연결하세요. API마다 호출하는 화면이 보이고, 변경이 어디에 닿는지 알 수 있어요.",
     connect: "연결",
     disconnect: "연결 끊기",
