@@ -363,11 +363,11 @@ fn parse(lines: &[&str]) -> Vec<Value> {
                 let l = lines[j];
                 let top = marker(l).filter(|(_, o, k)| l.len() - l.trim_start().len() < 2 && *o == ordered && k.is_some() == task.is_some());
                 if let Some((width, _, tick)) = top {
-                    items.push((tick, vec![l[width.min(l.len())..].to_string()]));
+                    items.push((tick, vec![l[l.floor_char_boundary(width)..].to_string()]));
                 } else if l.trim().is_empty() && lines.get(j + 1).is_some_and(|n| n.starts_with("  ")) || l.starts_with("  ") {
                     let cut = l.len().min(l.len() - l.trim_start().len()).min(if ordered { 3 } else { 2 });
                     if let Some(last) = items.last_mut() {
-                        last.1.push(l[cut..].to_string());
+                        last.1.push(l[l.floor_char_boundary(cut)..].to_string());
                     }
                 } else {
                     break;

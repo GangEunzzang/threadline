@@ -170,7 +170,7 @@ pub struct TestedCode {
 
 impl TestedCode {
     pub fn short(&self) -> &str {
-        &self.commit[..self.commit.len().min(7)]
+        &self.commit[..self.commit.floor_char_boundary(7)]
     }
 }
 

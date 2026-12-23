@@ -105,7 +105,7 @@ pub(crate) fn split_top(s: &str, sep: u8) -> Vec<&str> {
         }
         i += 1;
     }
-    let last = s[start.min(s.len())..].trim();
+    let last = s[s.floor_char_boundary(start)..].trim();
     if !last.is_empty() {
         out.push(last);
     }

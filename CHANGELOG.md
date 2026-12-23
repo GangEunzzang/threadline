@@ -261,6 +261,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- **The background service no longer stops on a screen file with Korean text or an emoji near an API call.** Reading which screens reach a call looked at the 200 bytes after each use and could cut inside a character, which ended the service ("end byte index … is not a char boundary"). That window, the 800-byte one for generated API clients, indentation trimming in doc pins and in lists written to Confluence, and pairing-code display now cut between characters. A new ratchet (`byte-capped-slice`) counts slices cut at a computed length, and a test runs every reader of the project crate over the fixtures with Korean, emoji and combining marks inserted throughout.
 - **Collected work shows as soon as All work opens**: the list is asked for again when the screen opens, instead of showing what the sidebar's count had read before anything was collected (up to twenty seconds of an empty list).
 - **A missing folder gets its card once**: the card with **Locate folder…** is in All work; the Brief names the folders in one line with **Show in All work**.
 - **Done and Review say the same two numbers**: Done's **Review one by one** carries how many features its finished runs belong to, and Review says "3 finished in 2 features" above its list.
