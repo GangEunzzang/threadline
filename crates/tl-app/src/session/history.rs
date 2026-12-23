@@ -16,6 +16,7 @@ impl App {
                 linked.entry(session).or_insert((id.clone(), view.title.clone(), here));
             }
         }
+        let side: HashMap<String, tl_core::system_text::SystemRun> = self.side_runs().into_iter().filter_map(|r| Some((r.session?, r.kind.into()))).collect();
         let mut rows: Vec<SessionRow> = self
             .inner
             .ports
@@ -28,6 +29,11 @@ impl App {
             })
             .map(|(mut summary, resumable)| {
                 let link = linked.get(&summary.id);
+                if let Some(run) = side.get(&summary.id) {
+                    summary.system = Some(*run);
+                } else if link.is_some() {
+                    summary.system = None;
+                }
                 // A session Threadline started opens with the prompt it sent; the feature's title says what the chat is.
                 if let Some((_, title, true)) = link {
                     summary.title = title.clone();

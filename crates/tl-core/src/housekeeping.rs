@@ -102,6 +102,9 @@ pub struct SideRun {
     pub cached_input_tokens: Option<u64>,
     #[serde(default)]
     pub output_tokens: Option<u64>,
+    /// The agent's session for the run, so Sessions can tell it from a person's chat.
+    #[serde(default)]
+    pub session: Option<String>,
 }
 
 /// How many side runs are kept per repository.
@@ -442,7 +445,7 @@ mod tests {
     #[test]
     fn side_runs_are_ledger_rows_and_a_lost_one_has_ended() {
         use crate::cost::{CostGap, PriceTable};
-        let side = |id: &str, ok: Option<bool>, cost| SideRun { id: id.into(), kind: SideKind::Tidy, auto: true, feature: None, agent: "claude_code".into(), started_ms: 5, duration_ms: ok.map(|_| 900), cost_usd: cost, ok, model: None, input_tokens: None, cached_input_tokens: None, output_tokens: None };
+        let side = |id: &str, ok: Option<bool>, cost| SideRun { id: id.into(), kind: SideKind::Tidy, auto: true, feature: None, agent: "claude_code".into(), started_ms: 5, duration_ms: ok.map(|_| 900), cost_usd: cost, ok, model: None, input_tokens: None, cached_input_tokens: None, output_tokens: None, session: None };
         let got = side_records(&[side("a", Some(true), Some(0.31)), side("b", None, None), side("c", None, None)], |_| None, |id| id == "b", &PriceTable::standard());
         assert_eq!(got.iter().map(|r| (r.side, r.auto, r.ok)).collect::<Vec<_>>(), vec![(Some(SideKind::Tidy), true, Some(true)), (Some(SideKind::Tidy), true, None), (Some(SideKind::Tidy), true, Some(false))]);
         assert_eq!(got[1].gap, Some(CostGap::Running));

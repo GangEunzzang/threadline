@@ -71,7 +71,7 @@ export default {
     });
     await t.step("Korean", async () => {
       await t.lang("ko");
-      await t.see("아직 자동화 없음");
+      await t.see("아직 자동화가 없어요");
     });
   },
 };

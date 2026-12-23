@@ -14,7 +14,7 @@ import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
-import { relativeTime } from "../../shared/time";
+import { absoluteDate, relativeTime, ago } from "../../shared/time";
 import styles from "./Thread.module.css";
 
 const text: Dict<
@@ -140,9 +140,8 @@ const text: Dict<
 
 const FEW = 8;
 
-function clock(ms: number): string {
-  const d = new Date(ms);
-  return `${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+function dateTime(ms: number): string {
+  return absoluteDate(ms, { time: true });
 }
 
 /** A list that shows its first few rows until asked for the rest. */
@@ -236,7 +235,7 @@ function SessionRow({ session, prompts }: { session: ThreadSession; prompts: Ses
           {prompts.map((p, i) => (
             <li key={i} className={styles.prompt}>
               <button className={styles.promptLine} onClick={() => setFull(full === i ? null : i)} aria-expanded={full === i} disabled={p.text.trim() === p.title}>
-                <span className={styles.promptAt}>{p.at_ms ? clock(p.at_ms) : String(i + 1).padStart(2, "0")}</span>
+                <span className={styles.promptAt}>{p.at_ms ? dateTime(p.at_ms) : String(i + 1).padStart(2, "0")}</span>
                 <span className={styles.promptTitle}>{p.title}</span>
               </button>
               {full === i && <pre className={styles.promptText}>{p.text}</pre>}
@@ -267,7 +266,7 @@ function TimelineRow({ item }: { item: TimelineItem }) {
   const byAgent = item.kind === "session" || item.kind === "prompt";
   return (
     <li className={styles.event}>
-      <span className={styles.eventAt}>{clock(item.at_ms)}</span>
+      <span className={styles.eventAt}>{dateTime(item.at_ms)}</span>
       <span className={`${styles.eventIcon} ${item.kind === "pr_merged" ? styles.eventOk : ""}`} title={t(`k_${item.kind}`)}>
         <Icon name={KIND_ICON[item.kind]} size={12} />
       </span>
@@ -319,7 +318,7 @@ function Body({ detail, repo, ci }: { detail: ThreadDetail; repo: RepoInfo; ci?:
               .join(" · ")}
           </span>
           <span className={styles.subSep}>·</span>
-          <span>{t("updated", { when: relativeTime(thread.updated_ms) })}</span>
+          <span>{t("updated", { when: ago(thread.updated_ms) })}</span>
         </p>
         {thread.branches.length > 0 && (
           <p className={styles.branches} aria-label={t("branches")}>

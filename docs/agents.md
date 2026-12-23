@@ -204,7 +204,7 @@ A block looks like `Blocked by rule "Don't add comments" (AGENTS.md): 50% of 12 
 
 ### The pointer at session start
 
-A person can turn on **Rules → Context for agents → Give agents this context when a session starts** for a repository. A Claude Code or Codex session started there then begins with three lines: how many rule files, docs and areas Threadline holds for the repository, and the two ways to ask (`threadline context …`, `get_context`). It is a pointer, never the rules themselves; call for the briefing when you know where you will work. It is off by default, the hook sits next to the person's other hooks, and turning it off removes only it.
+A person can turn on **Rules → Context for agents → Hand it over when a session starts** for a repository. A Claude Code or Codex session started there then begins with three lines: how many rule files, docs and areas Threadline holds for the repository, and the two ways to ask (`threadline context …`, `get_context`). It is a pointer, never the rules themselves; call for the briefing when you know where you will work. It is off by default, the hook sits next to the person's other hooks, and turning it off removes only it.
 
 ## Test the app in a browser
 

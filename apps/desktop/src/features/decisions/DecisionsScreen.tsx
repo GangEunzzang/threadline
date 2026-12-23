@@ -6,18 +6,19 @@ import { useT } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
-import { ago } from "../../shared/time";
+import { Page, Segmented } from "../../shared/ui";
+import { monthLabel, ago } from "../../shared/time";
 import { useDecisionActions, useDecisions } from "./api";
 import styles from "./Decisions.module.css";
-import { areasOf, byMonth, counts, filter, FILTERS, sourceRoute, tone, type StatusFilter } from "./model";
+import { areasOf, byMonth, counts, filter, FILTERS, saysTheSame, sourceRoute, tone, type StatusFilter } from "./model";
 import { text } from "./text";
 
 type Actions = ReturnType<typeof useDecisionActions>;
 
-function monthLabel(month: string, undated: string): string {
+function monthOf(month: string, undated: string): string {
   if (!month) return undated;
   const [y, m] = month.split("-").map(Number);
-  return new Date(y ?? 1970, (m ?? 1) - 1, 1).toLocaleDateString(undefined, { year: "numeric", month: "long" });
+  return monthLabel(y ?? 1970, m ?? 1);
 }
 
 function From({ draft }: { draft: DecisionDraft }) {
@@ -55,78 +56,79 @@ export function ProposalCard({ draft, view, actions, focused }: { draft: Decisio
     if (focused) ref.current?.scrollIntoView({ block: "center" });
   }, [focused]);
   const busy = actions.accept.isPending || actions.dismiss.isPending;
-  const where = view.private ? t("writesPrivate") : t("writesTo", { dir: view.convention.dir });
   const replaceable = view.decisions.filter((x) => x.status === "accepted" || x.status === "proposed");
   return (
     <section ref={ref} className={focused ? `${styles.card} ${styles.focused}` : styles.card} aria-label={d.title}>
-      <span className={styles.cardIcon} aria-hidden>
-        <Icon name="decision" size={16} />
-      </span>
-      <div className={styles.cardText}>
-        <h2 className={styles.cardTitle}>{d.title}</h2>
-        <p className={styles.cardMeta}>
-          <From draft={draft} />
-          <span className={styles.meta}>{ago(draft.at_ms)}</span>
-          {d.area && <span className={styles.chip}>{d.area}</span>}
-        </p>
-        {edit ? (
-          <div className={styles.form}>
-            <Field label={t("fieldTitle")}>{(id) => <input id={id} className={styles.input} value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} />}</Field>
-            <div className={styles.formRow}>
-              <Field label={t("fieldArea")}>
-                {(id) => (
-                  <select id={id} className={styles.select} value={d.area ?? ""} onChange={(e) => setD({ ...d, area: e.target.value || null })}>
-                    <option value="">{t("noArea")}</option>
-                    {areasOf(view).map((a) => (
-                      <option key={a} value={a}>
-                        {a}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </Field>
-              <Field label={t("fieldSupersedes")}>
-                {(id) => (
-                  <select id={id} className={styles.select} value={d.supersedes ?? ""} onChange={(e) => setD({ ...d, supersedes: e.target.value || null })}>
-                    <option value="">{t("nothing")}</option>
-                    {replaceable.map((x) => (
-                      <option key={x.path} value={x.path}>
-                        {x.number != null ? `${x.number}. ${x.title}` : x.title}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </Field>
-            </div>
-            <Field label={t("fieldContext")}>{(id) => <textarea id={id} className={styles.textarea} rows={2} value={d.context} onChange={(e) => setD({ ...d, context: e.target.value })} />}</Field>
-            <Field label={t("fieldDecision")}>{(id) => <textarea id={id} className={styles.textarea} rows={2} value={d.decision} onChange={(e) => setD({ ...d, decision: e.target.value })} />}</Field>
-            <Field label={t("fieldConsequences")}>{(id) => <textarea id={id} className={styles.textarea} rows={2} value={d.consequences} onChange={(e) => setD({ ...d, consequences: e.target.value })} />}</Field>
+      <h3 className={styles.cardTitle}>{d.title}</h3>
+      <p className={styles.cardMeta}>
+        <From draft={draft} />
+        <span className={styles.meta}>{ago(draft.at_ms)}</span>
+        {d.area && <span className={styles.chip}>{d.area}</span>}
+      </p>
+      {edit ? (
+        <div className={styles.form}>
+          <Field label={t("fieldTitle")}>{(id) => <input id={id} className={styles.input} value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} />}</Field>
+          <div className={styles.formRow}>
+            <Field label={t("fieldArea")}>
+              {(id) => (
+                <select id={id} className={styles.select} value={d.area ?? ""} onChange={(e) => setD({ ...d, area: e.target.value || null })}>
+                  <option value="">{t("noArea")}</option>
+                  {areasOf(view).map((a) => (
+                    <option key={a} value={a}>
+                      {a}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            <Field label={t("fieldSupersedes")}>
+              {(id) => (
+                <select id={id} className={styles.select} value={d.supersedes ?? ""} onChange={(e) => setD({ ...d, supersedes: e.target.value || null })}>
+                  <option value="">{t("nothing")}</option>
+                  {replaceable.map((x) => (
+                    <option key={x.path} value={x.path}>
+                      {x.number != null ? `${x.number}. ${x.title}` : x.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
           </div>
-        ) : (
-          <dl className={styles.sections}>
-            <dt>{t("context")}</dt>
-            <dd>{d.context}</dd>
-            <dt>{t("decision")}</dt>
-            <dd>{d.decision}</dd>
-            {d.consequences && (
-              <>
-                <dt>{t("consequences")}</dt>
-                <dd>{d.consequences}</dd>
-              </>
-            )}
-          </dl>
-        )}
-        <p className={styles.where}>{where}</p>
-      </div>
+          <Field label={t("fieldContext")}>{(id) => <textarea id={id} className={styles.textarea} rows={2} value={d.context} onChange={(e) => setD({ ...d, context: e.target.value })} />}</Field>
+          <Field label={t("fieldDecision")}>{(id) => <textarea id={id} className={styles.textarea} rows={2} value={d.decision} onChange={(e) => setD({ ...d, decision: e.target.value })} />}</Field>
+          <Field label={t("fieldConsequences")}>{(id) => <textarea id={id} className={styles.textarea} rows={2} value={d.consequences} onChange={(e) => setD({ ...d, consequences: e.target.value })} />}</Field>
+        </div>
+      ) : (
+        <dl className={styles.sections}>
+          {d.context && (
+            <>
+              <dt>{t(draft.kind === "spec" ? "question" : "context")}</dt>
+              <dd>{d.context}</dd>
+            </>
+          )}
+          {!saysTheSame(d.title, d.decision) && (
+            <>
+              <dt>{t("decision")}</dt>
+              <dd>{d.decision}</dd>
+            </>
+          )}
+          {d.consequences && (
+            <>
+              <dt>{t("consequences")}</dt>
+              <dd>{d.consequences}</dd>
+            </>
+          )}
+        </dl>
+      )}
       <div className={styles.cardActions}>
-        <Button kind="ghost" disabled={busy} onClick={() => actions.dismiss.mutate(draft.id)}>
-          {t("dismiss")}
+        <Button disabled={busy} onClick={() => actions.accept.mutate(d)}>
+          {t("keep")}
         </Button>
         <Button kind="ghost" onClick={() => setEdit(!edit)}>
           {edit ? t("doneEditing") : t("edit")}
         </Button>
-        <Button disabled={busy} onClick={() => actions.accept.mutate(d)}>
-          {t("keep")}
+        <Button kind="ghost" disabled={busy} onClick={() => actions.dismiss.mutate(draft.id)}>
+          {t("dismiss")}
         </Button>
       </div>
     </section>
@@ -249,14 +251,7 @@ function Timeline({ view, actions }: { view: DecisionsView; actions: Actions }) 
           <Icon name="search" size={14} />
           <input aria-label={t("search")} placeholder={t("search")} value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
-        <span className={styles.segment} role="tablist" aria-label={t("statusFilter")}>
-          {FILTERS.map((f) => (
-            <button key={f} role="tab" aria-selected={status === f} className={status === f ? styles.segOn : styles.seg} onClick={() => setStatus(f)}>
-              {t(f)}
-              <span className={styles.segCount}>{n[f]}</span>
-            </button>
-          ))}
-        </span>
+        <Segmented label={t("statusFilter")} value={status} onChange={setStatus} options={FILTERS.map((f) => ({ value: f, label: t(f), count: n[f] }))} />
         <select aria-label={t("fieldArea")} className={styles.select} value={area} onChange={(e) => setArea(e.target.value)}>
           <option value="">{t("allAreas")}</option>
           {areasOf(view).map((a) => (
@@ -276,7 +271,7 @@ function Timeline({ view, actions }: { view: DecisionsView; actions: Actions }) 
       ) : (
         byMonth(shown).map((g) => (
           <div key={g.month} className={styles.month}>
-            <h3 className={styles.monthTitle}>{monthLabel(g.month, t("undated"))}</h3>
+            <h3 className={styles.monthTitle}>{monthOf(g.month, t("undated"))}</h3>
             <ul className={styles.items}>
               {g.items.map((d) => (
                 <Row key={d.path} d={d} all={view.decisions} open={open === d.path} onToggle={() => setOpen(open === d.path ? null : d.path)} onJump={jump} view={view} actions={actions} />
@@ -299,11 +294,11 @@ export function DecisionsScreen({ repo, id }: { repo: RepoInfo; id?: string }) {
     return (
       <>
         {header}
-        <div className={styles.emptyPage}>
+        <Page>
           <StateCard icon="alert" tone="bad" size="page" title={t("loadFailed")} role="alert" actions={<Button onClick={() => void q.refetch()}>{t("retry")}</Button>}>
             {q.error.message}
           </StateCard>
-        </div>
+        </Page>
       </>
     );
   }
@@ -311,10 +306,12 @@ export function DecisionsScreen({ repo, id }: { repo: RepoInfo; id?: string }) {
     return (
       <>
         {header}
-        <div className={styles.page} aria-busy="true" aria-label={t("loading")}>
-          {[0, 1, 2, 3, 4].map((i) => (
-            <span key={i} className={styles.skeleton} />
-          ))}
+        <div aria-busy="true" aria-label={t("loading")}>
+          <Page>
+            {[0, 1, 2, 3, 4].map((i) => (
+              <span key={i} className={styles.skeleton} />
+            ))}
+          </Page>
         </div>
       </>
     );
@@ -326,20 +323,22 @@ export function DecisionsScreen({ repo, id }: { repo: RepoInfo; id?: string }) {
       {header}
       <div className={styles.body}>
         {empty ? (
-          <div className={styles.emptyPage}>
-            <StateCard icon="decision" size="page" title={t("emptyTitle")}>
+          <Page>
+            <StateCard icon="decision" size="inline" title={t("emptyTitle")}>
               {t("emptyHelp")}
             </StateCard>
-          </div>
+          </Page>
         ) : (
-          <div className={styles.page}>
+          <Page>
             {error && <Notice onDismiss={() => [actions.accept, actions.dismiss, actions.status].forEach((m) => m.reset())}>{error.message}</Notice>}
             {view.proposals.length > 0 && (
               <section className={styles.proposals} aria-label={t("caught")}>
                 <header className={styles.sectionHead}>
-                  <h2 className={styles.sectionTitle}>{t("caught")}</h2>
-                  <span className={styles.count}>{view.proposals.length}</span>
-                  <span className={styles.sectionHint}>{t("caughtHint")}</span>
+                  <h2 className={styles.sectionTitle}>
+                    {t("caught")}
+                    <span className={styles.count}>{view.proposals.length}</span>
+                  </h2>
+                  <p className={styles.sectionHint}>{view.private ? t("caughtHintPrivate") : t("caughtHint", { dir: view.convention.dir })}</p>
                 </header>
                 {view.proposals.map((p) => (
                   <ProposalCard key={p.id} draft={p} view={view} actions={actions} focused={p.id === id} />
@@ -347,7 +346,7 @@ export function DecisionsScreen({ repo, id }: { repo: RepoInfo; id?: string }) {
               </section>
             )}
             {view.decisions.length > 0 && <Timeline view={view} actions={actions} />}
-          </div>
+          </Page>
         )}
       </div>
     </>

@@ -7,7 +7,7 @@ import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRecordOnMac } from "../../shared/recordPlace";
 import { useT, type Dict } from "../../shared/i18n";
-import { relativeTime } from "../../shared/time";
+import { ago } from "../../shared/time";
 import styles from "./Spec.module.css";
 import { Questions } from "./Questions";
 import { SpecDoc } from "./SpecDoc";
@@ -260,7 +260,7 @@ export function SpecPanel({ repo, feature, wide, onWide }: { repo: string; featu
           <textarea id="spec-body" className={styles.editor} value={body} onChange={(e) => onChange(e.target.value)} />
         </>
       )}
-      {!editing && !drafting && !showDraftCard && <SpecDoc repo={repo} feature={feature} meta={t(feature.spec_approved ? "metaApproved" : "metaDraft", { id: feature.id, when: relativeTime(feature.updated_ms) })} />}
+      {!editing && !drafting && !showDraftCard && <SpecDoc repo={repo} feature={feature} meta={t(feature.spec_approved ? "metaApproved" : "metaDraft", { id: feature.id, when: ago(feature.updated_ms) })} />}
       {(save.error || approve.error || review.error || draft.error) && <Notice>{(save.error ?? approve.error ?? review.error ?? draft.error)?.message ?? ""}</Notice>}
     </div>
   );

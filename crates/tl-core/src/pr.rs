@@ -237,7 +237,7 @@ impl ReviewThread {
             (Some(p), None) => format!(" on {p}"),
             _ => String::new(),
         };
-        let mut out = format!("A review conversation{at} on {url}:\n");
+        let mut out = format!("{}{at} on {url}:\n", crate::system_text::REVIEW_REPLY_OPENER);
         for c in &self.comments {
             out.push_str(&format!("\n{}: {}\n", c.author, c.body.trim()));
         }

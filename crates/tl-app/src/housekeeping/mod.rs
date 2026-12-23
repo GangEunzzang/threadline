@@ -110,7 +110,7 @@ impl App {
         Ok(())
     }
 
-    fn side_runs(&self) -> Vec<SideRun> {
+    pub(crate) fn side_runs(&self) -> Vec<SideRun> {
         side_runs_from(self.inner.ports.store.local(SIDE_KEY).ok().flatten().as_deref())
     }
 
@@ -126,7 +126,7 @@ impl App {
     /// Keeps a run that already ended on the ledger: one the service made outside any repository's own flow, such as trying an agent entry.
     pub fn note_side_run(&self, kind: SideKind, agent: &str, started_ms: i64, duration_ms: u64, ok: bool, cost_usd: Option<f64>) {
         let id = format!("{}#{started_ms}-{}", self.repo().display(), SIDE_SEQ.fetch_add(1, Ordering::Relaxed));
-        let run = SideRun { id, kind, auto: false, feature: None, agent: agent.into(), started_ms, duration_ms: Some(duration_ms), cost_usd, ok: Some(ok), model: None, input_tokens: None, cached_input_tokens: None, output_tokens: None };
+        let run = SideRun { id, kind, auto: false, feature: None, agent: agent.into(), started_ms, duration_ms: Some(duration_ms), cost_usd, ok: Some(ok), model: None, input_tokens: None, cached_input_tokens: None, output_tokens: None, session: None };
         let Ok(_writing) = SIDE_WRITE.lock() else { return };
         let mut runs = self.side_runs();
         runs.push(run);
@@ -138,7 +138,7 @@ impl App {
     pub(crate) fn start_side(&self, kind: SideKind, auto: bool, feature: Option<&FeatureId>, driver: &Arc<dyn AgentDriver>, request: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
         let now = self.inner.ports.clock.now_ms();
         let id = format!("{}#{now}-{}", self.repo().display(), SIDE_SEQ.fetch_add(1, Ordering::Relaxed));
-        let run = SideRun { id: id.clone(), kind, auto, feature: feature.cloned(), agent: driver.id().into(), started_ms: now, duration_ms: None, cost_usd: None, ok: None, model: request.model.model.clone(), input_tokens: None, cached_input_tokens: None, output_tokens: None };
+        let run = SideRun { id: id.clone(), kind, auto, feature: feature.cloned(), agent: driver.id().into(), started_ms: now, duration_ms: None, cost_usd: None, ok: None, model: request.model.model.clone(), input_tokens: None, cached_input_tokens: None, output_tokens: None, session: None };
         if let Ok(_writing) = SIDE_WRITE.lock() {
             let mut runs = self.side_runs();
             runs.push(run);
@@ -156,6 +156,7 @@ impl App {
                     r.output_tokens = Some(r.output_tokens.unwrap_or(0) + u.output_tokens);
                 }),
                 AgentEvent::Context { model: Some(m), .. } => app.edit_side_run(&key, |r| r.model = Some(m.clone())),
+                AgentEvent::Session(session) => app.edit_side_run(&key, |r| r.session = Some(session.clone())),
                 AgentEvent::Finished { ok, duration_ms, cost_usd, .. } => {
                     app.edit_side_run(&key, |r| {
                         r.ok = Some(*ok);

@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { call, type MessageHit, type RepoInfo, type SessionHit, type SessionRow, type Transcript } from "@threadline/api-client";
-import { Button, Icon } from "@threadline/ui";
+import { call, type MessageHit, type RepoInfo, type SessionHit, type SessionRow, type SystemRun, type Transcript } from "@threadline/api-client";
+import { Badge, Button, Icon, StateCard } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
 import { Markdown } from "../../shared/Markdown";
 import { Notice } from "../../shared/Notice";
@@ -8,9 +8,12 @@ import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { useSessionJump, type SessionTarget } from "../../shared/sessionJump";
 import { ScreenHeader } from "../../shared/ScreenHeader";
+import { classifyPrompt } from "../../shared/systemPrompt";
 import { relativeTime } from "../../shared/time";
+import { Page, PageTitle, Segmented, SidePanel, Truncate } from "../../shared/ui";
+import { usePopover } from "../../shared/usePopover";
 import { useT, type Dict } from "../../shared/i18n";
-import { filterRows, filtered, folderOf, NO_FILTERS, placeOf, searchParams, turnAt, type AgentFilter, type Place, type Range, type RoleFilter, type Scope, type SearchFilters, type Where } from "./model";
+import { filterRows, filtered, folderOf, modelLabel, NO_FILTERS, placeOf, replyParts, searchParams, turnAt, type AgentFilter, type Place, type Range, type RoleFilter, type Scope, type SearchFilters, type TextPart, type Where } from "./model";
 import styles from "./Sessions.module.css";
 
 const text: Dict<
@@ -21,11 +24,43 @@ const text: Dict<
   | "scope" | "thisRepo" | "allRepos" | "role" | "anyRole" | "role_user" | "role_agent" | "role_tool" | "when" | "range_any" | "range_day" | "range_week" | "range_month" | "range_year"
   | "results" | "matchesOne" | "matches" | "moreInSessionOne" | "moreInSession" | "noHits" | "noHitsFiltered" | "clearFilters" | "noneToSearch" | "indexing" | "searching" | "more" | "later"
   | "who_user" | "who_agent" | "who_tool" | "found" | "foundOne" | "inRepo" | "openRepo" | "otherRepo" | "collected" | "openThread" | "leftOut"
+  | "rescanHelp" | "startedInHelp" | "help_threadline" | "help_terminal" | "help_vscode" | "help_script" | "help_orca" | "help_other" | "noFeature"
+  | "systemChip" | "systemChipHelp" | "systemTag" | "systemNote" | "promptLine" | "showAll" | "showLess" | "codeLines" | "codeLinesLang" | "existing" | "existingMenu"
+  | `run_${SystemRun}`
 > = {
   en: {
     title: "Session history",
     sub: "Every agent chat on this repository, from Threadline, the terminal or your editor",
-    rescan: "Read ~/.claude and ~/.codex again",
+    rescan: "Read again",
+    rescanHelp: "Reads the sessions Claude Code and Codex saved on this Mac again",
+    startedInHelp: "The app the chat was started in, and its folder when that is not the repository’s own",
+    help_threadline: "Started in a Threadline feature",
+    help_terminal: "Started with the agent’s command line in a terminal",
+    help_vscode: "Started from an editor extension",
+    help_script: "Started by a script or another tool through the agent’s SDK, with nobody typing",
+    help_orca: "Started in Orca",
+    help_other: "Started by an app Threadline doesn’t know yet ({origin})",
+    noFeature: "Not part of a feature",
+    systemChip: "System runs",
+    systemChipHelp: "Runs a tool started for itself, such as looking for clean-ups or naming a chat",
+    systemTag: "System",
+    systemNote: "A tool started this run for itself. Nobody typed its first message.",
+    promptLine: "Instruction the tool sent",
+    showAll: "Show all",
+    showLess: "Show less",
+    codeLines: "{n} lines of code",
+    codeLinesLang: "{n} lines of {lang}",
+    existing: "In an existing feature",
+    existingMenu: "Continue in an existing feature",
+    run_tidy: "Looking for map and docs clean-ups",
+    run_docs_sort: "Sorting docs by type",
+    run_docs_answer: "Answering a question from the docs",
+    run_rule_summary: "Summarising a rule file",
+    run_rule_name: "Wording a rule from corrections",
+    run_report_wording: "Wording a work report",
+    run_review_reply: "Drafting a review reply",
+    run_agent_trial: "Trying an agent",
+    run_naming: "Naming a chat for another app",
     search: "Search every message…",
     all: "All",
     threadline: "In Threadline",
@@ -47,9 +82,9 @@ const text: Dict<
     place_threadline: "Threadline",
     place_terminal: "Terminal",
     place_vscode: "Editor",
-    place_script: "Script",
+    place_script: "Automated",
     place_orca: "Orca",
-    place_other: "Elsewhere",
+    place_other: "Another app",
     meta: "{agent}{model} · {messages}",
     messagesOne: "{n} message",
     messages: "{n} messages",
@@ -106,8 +141,37 @@ const text: Dict<
   },
   ko: {
     title: "세션 기록",
-    sub: "이 저장소의 모든 에이전트 대화. Threadline, 터미널, 에디터 어디서 시작했든",
-    rescan: "~/.claude, ~/.codex 다시 읽기",
+    sub: "Threadline, 터미널, 에디터에서 이 저장소로 나눈 모든 에이전트 대화",
+    rescan: "다시 읽기",
+    rescanHelp: "Claude Code와 Codex가 이 Mac에 저장한 세션을 다시 읽어요",
+    startedInHelp: "대화를 시작한 앱. 저장소 폴더가 아니면 그 폴더도 함께",
+    help_threadline: "Threadline 기능에서 시작",
+    help_terminal: "터미널에서 에이전트 명령으로 시작",
+    help_vscode: "에디터 확장에서 시작",
+    help_script: "스크립트나 다른 도구가 에이전트 SDK로 시작. 직접 입력한 대화 아님",
+    help_orca: "Orca에서 시작",
+    help_other: "Threadline이 아직 모르는 앱에서 시작 ({origin})",
+    noFeature: "기능에 속하지 않음",
+    systemChip: "시스템 실행",
+    systemChipHelp: "정리 제안 찾기나 대화 제목 짓기처럼 도구가 스스로 돌린 실행",
+    systemTag: "시스템",
+    systemNote: "도구가 스스로 돌린 실행이에요. 첫 메시지는 직접 입력한 것이 아니에요.",
+    promptLine: "도구가 보낸 지시",
+    showAll: "전체 보기",
+    showLess: "접기",
+    codeLines: "코드 {n}줄",
+    codeLinesLang: "{lang} {n}줄",
+    existing: "기존 기능에서",
+    existingMenu: "기존 기능에서 이어 가기",
+    run_tidy: "지도·문서 정리 제안 찾기",
+    run_docs_sort: "문서 종류 분류",
+    run_docs_answer: "문서에 물은 질문 답하기",
+    run_rule_summary: "규칙 파일 요약",
+    run_rule_name: "교정에서 규칙 문장 만들기",
+    run_report_wording: "작업 보고서 다듬기",
+    run_review_reply: "리뷰 답글 초안",
+    run_agent_trial: "에이전트 시험 실행",
+    run_naming: "다른 앱의 대화 제목 짓기",
     search: "모든 메시지에서 찾기…",
     all: "전체",
     threadline: "Threadline에서",
@@ -129,9 +193,9 @@ const text: Dict<
     place_threadline: "Threadline",
     place_terminal: "터미널",
     place_vscode: "에디터",
-    place_script: "스크립트",
+    place_script: "자동 실행",
     place_orca: "Orca",
-    place_other: "기타",
+    place_other: "다른 앱",
     meta: "{agent}{model} · {messages}",
     messagesOne: "메시지 {n}개",
     messages: "메시지 {n}개",
@@ -166,8 +230,8 @@ const text: Dict<
     matches: "{n}건",
     moreInSessionOne: "이 세션에 {n}건 더",
     moreInSession: "이 세션에 {n}건 더",
-    noHits: "“{query}”가 나온 메시지가 없어요.",
-    noHitsFiltered: "이 조건으로는 “{query}”가 나온 메시지가 없어요.",
+    noHits: "“{query}”에 맞는 메시지가 없어요.",
+    noHitsFiltered: "이 조건으로는 “{query}”에 맞는 메시지가 없어요.",
     clearFilters: "조건 지우기",
     noneToSearch: "아직 검색할 에이전트 세션이 없어요.",
     indexing: "세션을 검색 색인에 읽는 중… {done}/{total}",
@@ -192,20 +256,41 @@ function label(agent: string): string {
   return agent === "codex" ? "Codex" : agent === "claude_code" ? "Claude Code" : agent;
 }
 
-function Segments<V extends string>({ value, options, onChange, name }: { value: V; options: { id: V; label: string }[]; onChange: (v: V) => void; name: string }) {
+/** What the side panel shows: a session from the list, or one a search found (also in another repository). */
+type Shown = { agent: string; id: string; title: string; branch: string | null; model: string | null; messages: number | null; system: SystemRun | null; row: SessionRow | null; n?: number; elsewhere?: RepoInfo; thread?: string | null };
+
+/** A feature to go on in, picked from a menu beside the panel's one primary. */
+function ExistingMenu({ features, disabled, onPick }: { features: { id: string; title: string }[]; disabled: boolean; onPick: (id: string) => void }) {
+  const t = useT(text);
+  const { open, setOpen, root, button } = usePopover<HTMLSpanElement>();
   return (
-    <div className={styles.segments} role="radiogroup" aria-label={name}>
-      {options.map((o) => (
-        <button key={o.id} role="radio" aria-checked={value === o.id} className={`${styles.segment} ${value === o.id ? styles.segmentOn : ""}`} onClick={() => onChange(o.id)}>
-          {o.label}
-        </button>
-      ))}
-    </div>
+    <span className={styles.menuWrap} ref={root}>
+      <Button ref={button} kind="secondary" aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)}>
+        {t("existing")}
+        <Icon name="down" size={12} />
+      </Button>
+      {open && (
+        <span className={styles.menu} role="menu" aria-label={t("existingMenu")}>
+          {features.map((f) => (
+            <button
+              key={f.id}
+              role="menuitem"
+              className={styles.menuItem}
+              title={f.title}
+              onClick={() => {
+                setOpen(false);
+                onPick(f.id);
+              }}
+            >
+              <span className={styles.menuId}>{f.id}</span>
+              <span className={styles.menuLabel}>{f.title}</span>
+            </button>
+          ))}
+        </span>
+      )}
+    </span>
   );
 }
-
-/** What the side panel shows: a session from the list, or one a search found (also in another repository). */
-type Shown = { agent: string; id: string; title: string; branch: string | null; model: string | null; messages: number | null; row: SessionRow | null; n?: number; elsewhere?: RepoInfo; thread?: string | null };
 
 function Detail({ repo, shown, onClose, onElsewhere }: { repo: RepoInfo; shown: Shown; onClose: () => void; onElsewhere: (repo: RepoInfo) => void }) {
   const t = useT(text);
@@ -227,76 +312,94 @@ function Detail({ repo, shown, onClose, onElsewhere }: { repo: RepoInfo; shown: 
     },
   });
   const idle = (features.data ?? []).filter((f) => !f.last_run?.running && f.group !== "shipped");
-  const meta = [label(s.agent), s.model, s.messages !== null && t.plural(s.messages, "messagesOne", "messages"), s.branch && t("branch", { name: s.branch })].filter(Boolean).join(" · ");
+  const system = s.system ?? transcript.data?.summary.system ?? null;
+  const title = system ? t(`run_${system}`) : s.title || t("untitled");
+  const meta = [label(s.agent), s.model && modelLabel(s.model), s.messages !== null && t.plural(s.messages, "messagesOne", "messages"), s.branch && t("branch", { name: s.branch })].filter(Boolean).join(" · ");
+  const feature = row?.feature ?? null;
+  const canContinue = !!row && row.resumable && !system;
+  const next: { label: string; icon: "send" | "plus"; run: () => void } | null = shown.elsewhere
+    ? { label: t("openRepo", { repo: shown.elsewhere.name }), icon: "send", run: () => onElsewhere(shown.elsewhere!) }
+    : !row && shown.thread
+      ? { label: t("openThread"), icon: "send", run: () => go({ name: "thread", id: shown.thread! }) }
+      : feature
+        ? { label: t("open", { id: feature }), icon: "send", run: () => go({ name: "feature", id: feature }) }
+        : canContinue
+          ? { label: t("continueNew"), icon: "plus", run: () => adopt.mutate(null) }
+          : null;
+  const footer = next && (
+    <>
+      {canContinue && feature && (
+        <Button kind="ghost" onClick={() => adopt.mutate(null)} disabled={adopt.isPending}>
+          {t("newFrom")}
+        </Button>
+      )}
+      {canContinue && !feature && idle.length > 0 && <ExistingMenu features={idle} disabled={adopt.isPending} onPick={(id) => adopt.mutate(id)} />}
+      <Button kind="primary" icon={<Icon name={next.icon} size={12} />} onClick={next.run} disabled={adopt.isPending}>
+        {next.label}
+      </Button>
+    </>
+  );
   return (
-    <aside className={styles.detail} aria-label={s.title || t("untitled")}>
-      <div className={styles.detailHead}>
-        <div className={styles.detailTitleRow}>
-          <h2 className={styles.detailTitle}>{s.title || t("untitled")}</h2>
-          <button className={styles.close} aria-label={t("close")} onClick={onClose}>
-            <Icon name="x" size={14} />
-          </button>
-        </div>
-        <span className={styles.detailMeta}>{meta}</span>
+    <SidePanel title={title} onClose={onClose} footer={footer} className={styles.detail}>
+      <div className={styles.detailMeta}>
+        {system && <Badge>{t("systemTag")}</Badge>}
+        <span title={s.model ?? undefined}>{meta}</span>
       </div>
+      {system && <p className={styles.note}>{t("systemNote")}</p>}
+      {shown.elsewhere && <p className={styles.note}>{t("otherRepo", { repo: shown.elsewhere.name })}</p>}
+      {row && !row.resumable && !system && <p className={styles.note}>{t("cantResume", { agent: label(s.agent) })}</p>}
+      {adopt.error && <Notice onDismiss={() => adopt.reset()}>{adopt.error.message}</Notice>}
       <div className={styles.turns}>
         {transcript.isPending && <span className={styles.muted}>{t("readingOne")}</span>}
         {transcript.error && <Notice>{transcript.error.message}</Notice>}
-        {transcript.data && <Turns data={transcript.data} at={s.n} />}
+        {transcript.data && <Turns data={transcript.data} at={s.n} system={!!system} />}
       </div>
-      {!row && (shown.elsewhere || shown.thread) && (
-        <div className={styles.detailActions}>
-          {shown.elsewhere && <span className={styles.muted}>{t("otherRepo", { repo: shown.elsewhere.name })}</span>}
-          {shown.elsewhere ? (
-            <Button kind="primary" onClick={() => onElsewhere(shown.elsewhere!)}>
-              {t("openRepo", { repo: shown.elsewhere.name })}
-            </Button>
-          ) : (
-            <Button kind="primary" onClick={() => go({ name: "thread", id: shown.thread! })}>
-              {t("openThread")}
-            </Button>
-          )}
-        </div>
-      )}
-      {row && <div className={styles.detailActions}>
-        {adopt.error && <Notice onDismiss={() => adopt.reset()}>{adopt.error.message}</Notice>}
-        {!row.resumable && <span className={styles.muted}>{t("cantResume", { agent: label(s.agent) })}</span>}
-        {row.feature ? (
-          <>
-            <Button kind="primary" icon={<Icon name="send" size={12} />} onClick={() => go({ name: "feature", id: row.feature! })}>
-              {t("open", { id: row.feature })}
-            </Button>
-            {row.resumable && (
-              <Button kind="ghost" onClick={() => adopt.mutate(null)} disabled={adopt.isPending}>
-                {t("newFrom")}
-              </Button>
-            )}
-          </>
-        ) : (
-          row.resumable && (
-            <>
-              <Button kind="primary" icon={<Icon name="plus" size={12} />} onClick={() => adopt.mutate(null)} disabled={adopt.isPending}>
-                {t("continueNew")}
-              </Button>
-              {idle.length > 0 && (
-                <select className={styles.select} value="" aria-label={t("continueIn")} onChange={(e) => e.target.value && adopt.mutate(e.target.value)} disabled={adopt.isPending}>
-                  <option value="">{t("continueIn")}</option>
-                  {idle.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.id} · {f.title}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </>
-          )
-        )}
-      </div>}
-    </aside>
+    </SidePanel>
   );
 }
 
-function Turns({ data, at }: { data: Transcript; at?: number }) {
+const LONG = 600;
+
+/** A message the person typed. A long one is cut with a way to read all of it, never cut for good. */
+function UserTurn({ text: body, open: initially }: { text: string; open: boolean }) {
+  const t = useT(text);
+  const [open, setOpen] = useState(initially);
+  const long = body.length > LONG;
+  return (
+    <>
+      {long && !open ? `${body.slice(0, LONG).trimEnd()}…` : body}
+      {long && (
+        <button className={styles.inlineMore} aria-expanded={open} onClick={() => setOpen(!open)}>
+          {t(open ? "showLess" : "showAll")}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** What a tool sent in the person's name: one muted line that opens to the instruction itself. */
+function PromptTurn({ line, body }: { line: string; body: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={styles.fold}>
+      <button className={styles.foldHead} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className={open ? styles.chevOpen : styles.chev} aria-hidden>
+          <Icon name="chev" size={10} />
+        </span>
+        {line}
+      </button>
+      {open && <pre className={styles.foldBody}>{body}</pre>}
+    </div>
+  );
+}
+
+function CodeFold({ part }: { part: Extract<TextPart, { kind: "code" }> }) {
+  const t = useT(text);
+  const lang = part.lang.toLowerCase() === "json" ? "JSON" : part.lang;
+  return <PromptTurn line={lang ? t("codeLinesLang", { n: part.lines, lang }) : t("codeLines", { n: part.lines })} body={part.text} />;
+}
+
+function Turns({ data, at, system }: { data: Transcript; at?: number; system: boolean }) {
   const t = useT(text);
   const target = turnAt(at, data.omitted, data.turns.length);
   const found = useRef<HTMLElement | null>(null);
@@ -308,10 +411,15 @@ function Turns({ data, at }: { data: Transcript; at?: number }) {
     <>
       {at !== undefined && target === null && <span className={styles.muted}>{t("leftOut")}</span>}
       {data.omitted > 0 && <span className={styles.muted}>{t("omitted", { n: data.omitted })}</span>}
-      {data.turns.map((turn, i) =>
-        turn.role === "user" ? (
+      {data.turns.map((turn, i) => {
+        const sent = turn.role === "user" ? (system ? { label: t("promptLine") } : classifyPrompt(turn.text)) : null;
+        return sent ? (
+          <div key={i} className={i === target ? styles.found : undefined} {...mark(i)}>
+            <PromptTurn line={sent.label} body={turn.text} />
+          </div>
+        ) : turn.role === "user" ? (
           <div key={i} className={`${styles.user} ${i === target ? styles.found : ""}`} {...mark(i)}>
-            {turn.text.length > 600 && i !== target ? `${turn.text.slice(0, 600)}…` : turn.text}
+            <UserTurn text={turn.text} open={i === target} />
           </div>
         ) : turn.role === "agent" ? (
           <div key={i} className={`${styles.agentTurn} ${i === target ? styles.found : ""}`} {...mark(i)}>
@@ -319,15 +427,15 @@ function Turns({ data, at }: { data: Transcript; at?: number }) {
               <Icon name="agents" size={11} color="var(--tl-accent)" />
               {label(data.summary.agent)}
             </span>
-            <Markdown text={turn.text} />
+            {replyParts(turn.text).map((part, k) => (part.kind === "code" ? <CodeFold key={k} part={part} /> : <Markdown key={k} text={part.text} />))}
           </div>
         ) : (
           <span key={i} className={`${styles.tool} ${i === target ? styles.found : ""}`} title={turn.text} {...mark(i)}>
             <Icon name="chev" size={10} />
-            {turn.text}
+            <span className={styles.toolText}>{turn.text}</span>
           </span>
-        ),
-      )}
+        );
+      })}
       {(data.later ?? 0) > 0 && <span className={styles.muted}>{t("later", { n: data.later ?? 0 })}</span>}
     </>
   );
@@ -336,7 +444,7 @@ function Turns({ data, at }: { data: Transcript; at?: number }) {
 function Snippet({ message }: { message: MessageHit }) {
   return (
     <>
-      {message.parts.map((p, i) => (p.hit ? <mark key={i} className={styles.mark}>{p.text}</mark> : <span key={i}>{p.text}</span>))}
+      {message.parts.map((p, i) => (p.hit ? <mark key={i} className={styles.mark}>{p.text}</mark> : <span key={i}>{p.text.replace(/```[\w+-]*\s?/g, "")}</span>))}
     </>
   );
 }
@@ -367,26 +475,26 @@ function Results({ repo, query, filters, onFilters, selected, onOpen }: { repo: 
         </p>
       )}
       {search.isSuccess && hits.length === 0 && !indexing && (
-        <div className={styles.none}>
-          <p className={styles.noneTitle}>{indexed === 0 && !filtered(filters) ? t("noneToSearch") : filtered(filters) ? t("noHitsFiltered", { query }) : t("noHits", { query })}</p>
-          {filtered(filters) && (
-            <Button kind="secondary" onClick={() => onFilters({ ...NO_FILTERS, scope: filters.scope })}>
-              {t("clearFilters")}
-            </Button>
-          )}
-        </div>
+        <StateCard
+          icon="search"
+          size="inline"
+          title={indexed === 0 && !filtered(filters) ? t("noneToSearch") : filtered(filters) ? t("noHitsFiltered", { query }) : t("noHits", { query })}
+          actions={filtered(filters) ? <Button onClick={() => onFilters({ ...NO_FILTERS, scope: filters.scope })}>{t("clearFilters")}</Button> : undefined}
+        />
       )}
       {hits.length > 0 && (
         <ul className={styles.results} aria-label={t("results")}>
           {hits.map((h) => {
             const on = selected?.agent === h.agent && selected.id === h.id;
             const rest = h.matches - h.messages.length;
+            const title = h.system ? t(`run_${h.system}`) : h.title || t("untitled");
             return (
               <li key={`${h.repo}:${h.agent}:${h.id}`} className={styles.hit}>
                 <div className={styles.hitHead}>
-                  <button className={styles.hitTitle} onClick={() => onOpen(h, h.messages[0]?.n)} aria-pressed={on}>
-                    {h.title || t("untitled")}
+                  <button className={styles.hitTitle} onClick={() => onOpen(h, h.messages[0]?.n)} aria-pressed={on} title={title}>
+                    {title}
                   </button>
+                  {h.system && <Badge>{t("systemTag")}</Badge>}
                   <span className={styles.hitMeta}>
                     {[label(h.agent), filters.scope === "all" && h.repo_name, h.feature ?? (h.thread ? t("collected") : null), t.plural(h.matches, "matchesOne", "matches")].filter(Boolean).join(" · ")}
                   </span>
@@ -415,6 +523,8 @@ function Results({ repo, query, filters, onFilters, selected, onOpen }: { repo: 
   );
 }
 
+const SYSTEM = "threadline.sessions.system";
+
 export function SessionsScreen({ repo }: { repo: RepoInfo }) {
   const t = useT(text);
   const [jump] = useState(() => useSessionJump.getState().jump);
@@ -431,6 +541,7 @@ export function SessionsScreen({ repo }: { repo: RepoInfo }) {
   const [query, setQuery] = useState(asked.trim());
   const [where, setWhere] = useState<Where>("all");
   const [filters, setFilters] = useState<SearchFilters>(NO_FILTERS);
+  const [withSystem, setWithSystem] = useState(() => localStorage.getItem(SYSTEM) === "1");
   const [selected, setSelected] = useState<SessionTarget | null>(open);
   const [hit, setHit] = useState<SessionHit | null>(null);
   useEffect(() => {
@@ -438,135 +549,159 @@ export function SessionsScreen({ repo }: { repo: RepoInfo }) {
     return () => clearTimeout(timer);
   }, [typed]);
   const sessions = useQuery({ queryKey: ["sessions", repo.path, ""], queryFn: () => call("sessions.list", { repo: repo.path, query: "" }), placeholderData: (prev) => prev });
-  const rows = filterRows(sessions.data ?? [], where, filters.agent);
+  const all = sessions.data ?? [];
+  const systemRuns = filterRows(all, where, filters.agent, true).length - filterRows(all, where, filters.agent).length;
+  const rows = filterRows(all, where, filters.agent, withSystem);
   const keyOf = (r: SessionRow) => `${r.summary.agent}:${r.summary.id}`;
   const selectedKey = selected ? `${selected.agent}:${selected.id}` : null;
-  const row = (sessions.data ?? []).find((r) => keyOf(r) === selectedKey) ?? null;
+  const row = all.find((r) => keyOf(r) === selectedKey) ?? null;
   const elsewhere = hit && hit.repo !== repo.path ? (repos.find((r) => r.path === hit.repo) ?? { path: hit.repo, name: hit.repo_name, branch: "" }) : undefined;
   const shown: Shown | null = !selected
     ? null
     : row
-      ? { agent: row.summary.agent, id: row.summary.id, title: row.summary.title, branch: row.summary.branch, model: row.summary.model, messages: row.summary.messages, row, n: selected.n }
+      ? { agent: row.summary.agent, id: row.summary.id, title: row.summary.title, branch: row.summary.branch, model: row.summary.model, messages: row.summary.messages, system: row.summary.system ?? null, row, n: selected.n }
       : hit && hit.agent === selected.agent && hit.id === selected.id
-        ? { agent: hit.agent, id: hit.id, title: hit.title, branch: hit.branch, model: null, messages: null, row: null, n: selected.n, elsewhere, thread: hit.thread }
+        ? { agent: hit.agent, id: hit.id, title: hit.title, branch: hit.branch, model: null, messages: null, system: hit.system ?? null, row: null, n: selected.n, elsewhere, thread: hit.thread }
         : sessions.isSuccess
-          ? { agent: selected.agent, id: selected.id, title: "", branch: null, model: null, messages: null, row: null, n: selected.n }
+          ? { agent: selected.agent, id: selected.id, title: "", branch: null, model: null, messages: null, system: null, row: null, n: selected.n }
           : null;
-  const place = (r: SessionRow) => {
-    const p: Place = placeOf(r);
-    const folder = p === "threadline" ? "" : folderOf(r, repo.path);
-    return folder ? `${t(`place_${p}`)} · ${folder}` : t(`place_${p}`);
-  };
-  const none = sessions.isSuccess && (sessions.data?.length ?? 0) === 0 && !query;
+  const none = sessions.isSuccess && all.length === 0 && !query;
   const openElsewhere = (other: RepoInfo) => {
     setRepo(other);
     setJump({ query, ...(selected ? { open: selected } : {}) });
     go({ name: "sessions" });
   };
+  const toggleSystem = () => {
+    localStorage.setItem(SYSTEM, withSystem ? "0" : "1");
+    setWithSystem(!withSystem);
+  };
   return (
     <>
-      <ScreenHeader crumbs={[{ label: t("title") }]} />
+      <ScreenHeader
+        crumbs={[{ label: t("title") }]}
+        tools={
+          <Button kind="ghost" icon={<Icon name="reload" size={14} />} title={t("rescanHelp")} onClick={() => void sessions.refetch()} disabled={sessions.isFetching}>
+            {t("rescan")}
+          </Button>
+        }
+      />
       <div className={styles.body}>
         <div className={styles.main}>
-          <div className={styles.top}>
-            <div className={styles.heading}>
-              <h1 className={styles.title}>{t("title")}</h1>
-              <p className={styles.sub}>{t("sub")}</p>
+          <Page>
+            <PageTitle title={t("title")} sub={t("sub")} />
+            <div className={styles.filters}>
+              <div className={styles.toolbar}>
+                <label className={styles.searchBox}>
+                  <Icon name="search" size={14} />
+                  <input className={styles.searchInput} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t("search")} aria-label={t("search")} />
+                </label>
+                {query ? (
+                  <Segmented label={t("scope")} value={filters.scope} onChange={(scope: Scope) => setFilters({ ...filters, scope })} options={[{ value: "repo", label: t("thisRepo") }, { value: "all", label: t("allRepos") }]} />
+                ) : (
+                  <Segmented label={t("where")} value={where} onChange={setWhere} options={[{ value: "all", label: t("all") }, { value: "threadline", label: t("threadline") }, { value: "outside", label: t("outside") }]} />
+                )}
+                <Segmented label={t("whichAgent")} value={filters.agent} onChange={(agent: AgentFilter) => setFilters({ ...filters, agent })} options={[{ value: "any", label: t("anyAgent") }, { value: "claude_code", label: t("claude_code") }, { value: "codex", label: t("codex") }]} />
+              </div>
+              {query && (
+                <div className={styles.toolbar}>
+                  <Segmented
+                    label={t("role")}
+                    value={filters.role}
+                    onChange={(role: RoleFilter) => setFilters({ ...filters, role })}
+                    options={[{ value: "any", label: t("anyRole") }, { value: "user", label: t("role_user") }, { value: "agent", label: t("role_agent") }, { value: "tool", label: t("role_tool") }]}
+                  />
+                  <Segmented label={t("when")} value={filters.range} onChange={(range: Range) => setFilters({ ...filters, range })} options={(["any", "day", "week", "month", "year"] as const).map((r) => ({ value: r, label: t(`range_${r}`) }))} />
+                </div>
+              )}
+              {!query && systemRuns > 0 && (
+                <div className={styles.toolbar}>
+                  <button className={styles.chip} aria-pressed={withSystem} title={t("systemChipHelp")} onClick={toggleSystem}>
+                    {t("systemChip")}
+                    <span className={styles.chipCount}>{systemRuns}</span>
+                  </button>
+                </div>
+              )}
             </div>
-            <Button kind="ghost" icon={<Icon name="down" size={13} />} onClick={() => void sessions.refetch()} disabled={sessions.isFetching}>
-              {t("rescan")}
-            </Button>
-          </div>
-          <div className={styles.toolbar}>
-            <label className={styles.searchBox}>
-              <Icon name="search" size={14} />
-              <input className={styles.searchInput} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t("search")} aria-label={t("search")} />
-            </label>
-            {query ? (
-              <Segments name={t("scope")} value={filters.scope} onChange={(scope: Scope) => setFilters({ ...filters, scope })} options={[{ id: "repo", label: t("thisRepo") }, { id: "all", label: t("allRepos") }]} />
-            ) : (
-              <Segments name={t("where")} value={where} onChange={setWhere} options={[{ id: "all", label: t("all") }, { id: "threadline", label: t("threadline") }, { id: "outside", label: t("outside") }]} />
+            {sessions.error && <Notice>{sessions.error.message}</Notice>}
+            {query && (
+              <div className={styles.section}>
+                <Results
+                  repo={repo}
+                  query={query}
+                  filters={filters}
+                  onFilters={setFilters}
+                  selected={selected}
+                  onOpen={(h, n) => {
+                    setHit(h);
+                    setSelected({ agent: h.agent, id: h.id, ...(n !== undefined ? { n } : {}) });
+                  }}
+                />
+              </div>
             )}
-            <Segments name={t("whichAgent")} value={filters.agent} onChange={(agent: AgentFilter) => setFilters({ ...filters, agent })} options={[{ id: "any", label: t("anyAgent") }, { id: "claude_code", label: t("claude_code") }, { id: "codex", label: t("codex") }]} />
-          </div>
-          {query && (
-            <div className={styles.toolbar}>
-              <Segments
-                name={t("role")}
-                value={filters.role}
-                onChange={(role: RoleFilter) => setFilters({ ...filters, role })}
-                options={[{ id: "any", label: t("anyRole") }, { id: "user", label: t("role_user") }, { id: "agent", label: t("role_agent") }, { id: "tool", label: t("role_tool") }]}
-              />
-              <select className={styles.select} value={filters.range} aria-label={t("when")} onChange={(e) => setFilters({ ...filters, range: e.target.value as Range })}>
-                {(["any", "day", "week", "month", "year"] as const).map((r) => (
-                  <option key={r} value={r}>
-                    {t(`range_${r}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          {sessions.error && <Notice>{sessions.error.message}</Notice>}
-          {query && (
-            <Results
-              repo={repo}
-              query={query}
-              filters={filters}
-              onFilters={setFilters}
-              selected={selected}
-              onOpen={(h, n) => {
-                setHit(h);
-                setSelected({ agent: h.agent, id: h.id, ...(n !== undefined ? { n } : {}) });
-              }}
-            />
-          )}
-          {!query && sessions.isPending && <p className={styles.state}>{t("loading")}</p>}
-          {none && (
-            <div className={styles.empty}>
-              <p className={styles.emptyTitle}>{t("empty")}</p>
-              <p className={styles.state}>{t("emptyHint")}</p>
-            </div>
-          )}
-          {!query && sessions.isSuccess && !none && rows.length === 0 && <p className={styles.state}>{t("noMatch")}</p>}
-          {!query && rows.length > 0 && (
-            <table className={styles.table} aria-label={t("list")}>
-              <thead>
-                <tr>
-                  <th>{t("session")}</th>
-                  <th>{t("agent")}</th>
-                  <th>{t("feature")}</th>
-                  <th>{t("startedIn")}</th>
-                  <th>{t("last")}</th>
-                  <th className={styles.num}>{t("msgs")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => {
-                  const key = keyOf(r);
-                  const pick = () => setSelected({ agent: r.summary.agent, id: r.summary.id });
-                  return (
-                    <tr key={key} className={key === selectedKey ? styles.rowOn : undefined} onClick={pick}>
-                      <td className={styles.cellTitle}>
-                        <button className={styles.rowButton} onClick={pick} aria-pressed={key === selectedKey}>
-                          {r.summary.title || t("untitled")}
-                        </button>
-                      </td>
-                      <td className={styles.cellAgent}>
-                        <Icon name="agents" size={12} color={r.summary.agent === "codex" ? "var(--tl-sub)" : "var(--tl-accent)"} />
-                        {label(r.summary.agent)}
-                      </td>
-                      <td className={styles.cellMuted}>{r.feature ? `${r.feature} · ${r.feature_title ?? ""}` : "—"}</td>
-                      <td className={styles.cellMuted} title={r.summary.cwd}>
-                        {place(r)}
-                      </td>
-                      <td className={styles.cellMuted}>{relativeTime(r.summary.updated_ms)}</td>
-                      <td className={`${styles.cellMuted} ${styles.num}`}>{r.summary.messages}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
+            {!query && sessions.isPending && <p className={styles.state}>{t("loading")}</p>}
+            {none && (
+              <StateCard icon="stack" title={t("empty")}>
+                {t("emptyHint")}
+              </StateCard>
+            )}
+            {!query && sessions.isSuccess && !none && rows.length === 0 && <StateCard icon="search" size="inline" title={t("noMatch")} />}
+            {!query && rows.length > 0 && (
+              <table className={styles.table} aria-label={t("list")}>
+                <thead>
+                  <tr>
+                    <th>{t("session")}</th>
+                    <th>{t("agent")}</th>
+                    <th>{t("feature")}</th>
+                    <th title={t("startedInHelp")}>{t("startedIn")}</th>
+                    <th>{t("last")}</th>
+                    <th className={styles.num}>{t("msgs")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => {
+                    const key = keyOf(r);
+                    const on = key === selectedKey;
+                    const pick = () => setSelected(on ? null : { agent: r.summary.agent, id: r.summary.id });
+                    const title = r.summary.system ? t(`run_${r.summary.system}`) : r.summary.title || t("untitled");
+                    const place: Place = placeOf(r);
+                    const folder = place === "threadline" ? "" : folderOf(r, repo.path);
+                    const feature = r.feature ? `${r.feature} · ${r.feature_title ?? ""}` : "";
+                    return (
+                      <tr key={key} className={on ? styles.rowOn : undefined} onClick={pick}>
+                        <td>
+                          <span className={styles.cellTitle}>
+                            <button
+                              className={styles.rowButton}
+                              title={title}
+                              aria-pressed={on}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                pick();
+                              }}
+                            >
+                              {title}
+                            </button>
+                            {r.summary.system && <Badge>{t("systemTag")}</Badge>}
+                          </span>
+                        </td>
+                        <td className={styles.cellAgent}>
+                          <Icon name="agents" size={12} color={r.summary.agent === "codex" ? "var(--tl-sub)" : "var(--tl-accent)"} />
+                          {label(r.summary.agent)}
+                        </td>
+                        <td className={styles.cellMuted}>{feature ? <Truncate>{feature}</Truncate> : <span className={styles.dash} title={t("noFeature")}>—</span>}</td>
+                        <td className={styles.cellMuted} title={`${t(`help_${place}`, { origin: r.summary.origin || "?" })}${folder ? `\n${folder}` : ""}`}>
+                          {t(`place_${place}`)}
+                          {folder && <span className={styles.folder}> · {folder}</span>}
+                        </td>
+                        <td className={styles.cellMuted}>{relativeTime(r.summary.updated_ms)}</td>
+                        <td className={`${styles.cellMuted} ${styles.num}`}>{r.summary.messages.toLocaleString()}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </Page>
         </div>
         {shown && <Detail key={`${selectedKey}:${selected?.n ?? ""}`} repo={repo} shown={shown} onClose={() => setSelected(null)} onElsewhere={openElsewhere} />}
       </div>

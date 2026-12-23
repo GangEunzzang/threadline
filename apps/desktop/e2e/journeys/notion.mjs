@@ -777,7 +777,7 @@ export default {
       if (notion.titleOf(page.page) !== "Checkout" || !text.includes("paragraph:") || text.includes("heading_1: Checkout")) throw new Error(text);
       const reference = v.published.find((p) => p.path === "threadline/reference/environment.md");
       if (!notion.text(reference.page).some((l) => l.startsWith("table"))) throw new Error(notion.text(reference.page).join("\n"));
-      await t.see(/Last publish now: \d+ created, 0 updated\./);
+      await t.see(/Last publish just now: \d+ created, 0 updated\./);
       await t.see(kindRow(t, "docs").getByText(/in Notion → Engineering docs$/));
       await shots(t, "publish-done");
     });
