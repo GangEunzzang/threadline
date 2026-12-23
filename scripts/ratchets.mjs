@@ -76,6 +76,8 @@ const raisedTimeout = (line) => {
   return false;
 };
 
+const fixedParticle = (l) => /[가-힣]/.test(l) && /\{[\w.:?#]*\}[”`)\]]?(으로|은|는|이|가|을|를|과|와|로)(?=[ ,.:"]|\\n)/.test(l);
+
 const PRIMARY = /kind=(?:"primary"|\{[^}\n]*"primary")/g;
 
 /** Every primary button in a file after its first: a screen has one next step (docs/DESIGN.md → Shared UI). */
@@ -163,6 +165,10 @@ export const RULES = {
     what: "CSS that cuts a line with overflow: hidden and no ellipsis (use Truncate, or `composes: truncate from` shared/ui/ui.module.css)",
     hits: () => STYLES().flatMap((path) => clippedRules(readFileSync(path, "utf8")).map((line) => `${relative(ROOT, path)}:${line}`)),
   },
+  "fixed-korean-particle": {
+    what: "Korean text with a fixed particle after a placeholder (write the marker: {name}이(가), 을(를), 은(는), 와(과), (으)로; format() and t! pick the form)",
+    hits: () => byLine([...APP_CODE(), ...RUST_SOURCES()], fixedParticle, { prepare: beforeTests }),
+  },
   "date-format-bypass": {
     what: "dates formatted outside shared/time.ts (use timeAgo, ago, absoluteDate, monthLabel or clock)",
     hits: () => byLine(APP_CODE().filter((f) => !f.endsWith("apps/desktop/src/shared/time.ts")), (l) => /toLocaleDateString\(|toLocaleTimeString\(|Intl\.(DateTimeFormat|RelativeTimeFormat)/.test(l)),
@@ -199,6 +205,7 @@ function selfTest() {
   check("before tests", beforeTests("fn a() { x.unwrap() }\n#[cfg(test)]\nmod tests { fn b() { y.unwrap() } }").includes("x.unwrap") && !beforeTests("fn a() {}\n#[cfg(test)]\nmod tests { y.unwrap() }").includes("y.unwrap"));
   check("clipped rule", clippedRules(".a { overflow: hidden; white-space: nowrap; }\n.b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }\n.c { overflow: hidden; }").join() === "1");
   check("primary pattern", "<Button kind=\"primary\"> <Button kind={a ? \"primary\" : \"ghost\"}> <Button kind=\"ghost\">".match(PRIMARY).length === 2);
+  check("fixed particle", fixedParticle('ko: "{path}는 폴더가 아니에요."') && fixedParticle('"“{q}”와 맞는 문서가 없어요."') && !fixedParticle('ko: "{path}은(는) 폴더가 아니에요."') && !fixedParticle('ko: "파일 {n}개가 바뀌었어요"') && !fixedParticle('en: "{path} is not a folder."'));
   console.log("ratchets self-test passed");
 }
 

@@ -130,7 +130,7 @@ const text: Dict<
     checks: "점검",
     ship: "출시",
     shipped: "출시됨",
-    working: "{agent}가 작업하고 있어요",
+    working: "{agent}이(가) 작업하고 있어요",
     subChat: "왼쪽 채팅에 적어 주세요. 에이전트는 자기 브랜치에서 작업해요.",
     subBelow: "아래에서 하나를 골라 주세요.",
     subDone: "이 기능은 끝났어요.",

@@ -1,0 +1,187 @@
+Two FastAPI services in one repository whose files share names (`main.py`, `routers/users.py`), relative imports with
+several dots, dependency-injected handler classes, a WebSocket, generated client code and tests that hold routes of
+their own.
+-- services/accounts/requirements.txt --
+fastapi==0.115.0
+SQLAlchemy>=2
+-- services/accounts/accounts/__init__.py --
+-- services/accounts/accounts/main.py --
+from fastapi import FastAPI
+
+from .routers import users
+from .routers.sessions import router as sessions
+
+app = FastAPI()
+
+app.include_router(users.router, prefix="/accounts")
+app.include_router(sessions, prefix="/accounts")
+-- services/accounts/accounts/routers/__init__.py --
+-- services/accounts/accounts/routers/users.py --
+from typing import Annotated
+
+from fastapi import APIRouter, Depends
+
+from ..deps import UserService, get_user_service
+from ..models import User
+
+router = APIRouter(prefix="/users")
+
+Service = Annotated[UserService, Depends(get_user_service)]
+
+
+@router.get("")
+def list_users(service: Service) -> list[dict]:
+    return service.all()
+
+
+@router.patch("/{user_id}")
+def rename_user(user_id: int, service: Service, name: str) -> dict:
+    return {}
+-- services/accounts/accounts/routers/sessions.py --
+from fastapi import APIRouter, Depends
+
+from ..deps import verify_token
+
+router = APIRouter(prefix="/sessions", dependencies=[Depends(verify_token)])
+
+
+@router.delete("/current")
+def sign_out() -> None: ...
+-- services/accounts/accounts/deps.py --
+class UserService:
+    def all(self) -> list[dict]:
+        return []
+
+
+def get_user_service() -> UserService:
+    return UserService()
+
+
+def verify_token() -> None: ...
+-- services/accounts/accounts/models.py --
+from sqlalchemy import Column, ForeignKey, Integer, String, Table
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+user_roles = Table(
+    "user_roles",
+    Base.metadata,
+    Column("user_id", ForeignKey("users.id"), primary_key=True),
+    Column("role_id", ForeignKey("roles.id"), primary_key=True),
+)
+
+
+class User(Base):
+    """사용자.
+
+    class Ghost(Base):
+        __tablename__ = "ghosts"
+    """
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), comment="이메일 (로그인 아이디)")
+    team_id: Mapped[int] = mapped_column(ForeignKey("teams.id"))
+    roles: Mapped[list["Role"]] = relationship(secondary=user_roles)
+
+
+class Role(Base):
+    __tablename__ = "roles"
+    id = Column(Integer, primary_key=True)
+
+
+class Team(Base):
+    __tablename__ = "teams"
+    __table_args__ = {"comment": "팀"}
+    id = Column(Integer, primary_key=True)
+    members = relationship("User")
+-- services/accounts/tests/test_users.py --
+import pytest
+from fastapi import FastAPI
+
+app = FastAPI()
+
+
+@app.get("/only-in-tests")
+def only_in_tests(): ...
+-- services/billing/requirements.txt --
+fastapi
+sqlmodel
+httpx
+-- services/billing/billing/__init__.py --
+-- services/billing/billing/main.py --
+from fastapi import FastAPI
+
+from billing.routers.users import router
+from billing.routers import hooks
+
+app = FastAPI()
+app.include_router(router)
+app.include_router(hooks.router, prefix="/hooks")
+-- services/billing/billing/routers/__init__.py --
+-- services/billing/billing/routers/users.py --
+from fastapi import APIRouter
+
+PREFIX = "/billing/users"
+router = APIRouter(prefix=PREFIX)
+
+
+@router.get("/{user_id}/invoices")
+def user_invoices(user_id: int) -> list[dict]:
+    return []
+-- services/billing/billing/routers/hooks.py --
+import httpx
+from fastapi import APIRouter, Request
+
+PREFIX = "/incoming"
+
+router = APIRouter(prefix=PREFIX)
+
+
+@router.post("/payments")
+async def payment_hook(request: Request) -> dict:
+    async with httpx.AsyncClient() as client:
+        await client.get("https://api.pay.example.com/v1/charges")
+    return {}
+-- services/billing/billing/models.py --
+from sqlmodel import Field, Relationship, SQLModel
+
+
+class InvoiceBase(SQLModel):
+    total: int
+
+
+class Invoice(InvoiceBase, table=True):
+    __tablename__ = "invoices"
+
+    id: int | None = Field(default=None, primary_key=True)
+    lines: list["InvoiceLine"] = Relationship(back_populates="invoice")
+
+
+class InvoiceLine(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    invoice_id: int = Field(foreign_key="invoices.id")
+    invoice: Invoice = Relationship(back_populates="lines")
+-- sdk/python/generated/client.py --
+class Client:
+    @app.get("/generated-nonsense")
+    def nope(self): ...
+-- expect --
+frameworks FastAPI, SQLAlchemy, SQLModel
+GET /accounts/users | services/accounts/accounts/routers/users.py | list_users | auth=
+PATCH /accounts/users/{user_id} | services/accounts/accounts/routers/users.py | rename_user | auth=
+DELETE /accounts/sessions/current | services/accounts/accounts/routers/sessions.py | sign_out | auth=verify_token
+GET /billing/users/{user_id}/invoices | services/billing/billing/routers/users.py | user_invoices | auth=
+POST /hooks/incoming/payments | services/billing/billing/routers/hooks.py | payment_hook | auth=
+table user_roles | user_roles | services/accounts/accounts/models.py | roles, users
+table users | User | services/accounts/accounts/models.py | Role, teams
+table roles | Role | services/accounts/accounts/models.py |
+table teams | Team | services/accounts/accounts/models.py | User
+table invoices | Invoice | services/billing/billing/models.py | InvoiceLine
+table invoiceline | InvoiceLine | services/billing/billing/models.py | Invoice
+call http httpx | api.pay.example.com | services/billing/billing/routers/hooks.py

@@ -117,7 +117,7 @@ const text: Dict<
     description: "설명",
     prTitle: "PR 제목",
     prDescription: "PR 설명",
-    drafted: "에이전트 요약, 완료 조건 진행, 결정 사항, 점검 결과로 초안을 썼어요. 제목에 {id}가 붙고, 설명에 스펙 링크가 들어가요.",
+    drafted: "에이전트 요약, 완료 조건 진행, 결정 사항, 점검 결과로 초안을 썼어요. 제목에 {id}이(가) 붙고, 설명에 스펙 링크가 들어가요.",
     branch: "브랜치",
     changes: "변경",
     filesOne: "파일 {n}개",

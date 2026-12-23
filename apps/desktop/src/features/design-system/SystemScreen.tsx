@@ -153,7 +153,7 @@ const text: Dict<
     notesPlaceholder: "예: 버튼 높이 40px. 화면마다 주요 버튼 하나. 카드 안에 카드 금지.",
     notesSaved: "저장됨",
     followsCode: "코드를 따라가요: 토큰 파일이 바뀌면 같이 바뀌어요. 여기서 고치려면 복제하세요.",
-    exported: "{file}로 내보냄",
+    exported: "{file}(으)로 내보냄",
     exportTitle: "디자인 세트 내보내기",
     groupColor: "색 · {n}",
     groupType: "글자 · {n}",

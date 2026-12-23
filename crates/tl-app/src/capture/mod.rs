@@ -292,7 +292,7 @@ impl App {
     }
 
     pub fn work_thread(&self, id: &str) -> AppResult<ThreadDetail> {
-        capture::thread(&self.collected().inputs(), id).ok_or_else(|| AppError::Rejected(t!("There is no collected thread {id}.", "수집된 스레드 {id}가 없어요.")))
+        capture::thread(&self.collected().inputs(), id).ok_or_else(|| AppError::Rejected(t!("There is no collected thread {id}.", "수집된 스레드 {id}이(가) 없어요.")))
     }
 
     /// Threads for an issue key, a pull request number or address, or text in a title or branch.

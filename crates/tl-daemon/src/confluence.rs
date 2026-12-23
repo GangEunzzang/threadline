@@ -175,7 +175,7 @@ impl ConfluenceDesk {
     /// A page read from Confluence with its document as Confluence keeps it.
     pub fn page(&self, app: &App, path: &str) -> Result<ConfluencePage, String> {
         let state = app.confluence_state();
-        let doc = state.docs.values().find(|d| d.path == path).ok_or_else(|| t!("{path} wasn't read from Confluence.", "{path}는 Confluence에서 가져온 문서가 아니에요."))?;
+        let doc = state.docs.values().find(|d| d.path == path).ok_or_else(|| t!("{path} wasn't read from Confluence.", "{path}은(는) Confluence에서 가져온 문서가 아니에요."))?;
         let adf: serde_json::Value = app.confluence_read(&adf_path(path)).and_then(|t| serde_json::from_str(&t).ok()).ok_or_else(|| t!("{} hasn't been read yet. Sync again.", "{} 문서를 아직 읽지 않았어요. 다시 동기화해 주세요.", doc.title))?;
         let mut below = Vec::new();
         let mut at = vec![doc.page.clone()];
@@ -259,7 +259,7 @@ impl ConfluenceDesk {
     /// nothing is written and both versions come back to choose from.
     pub fn save(&self, app: &App, path: &str, adf_doc: &serde_json::Value, base: u32, title: Option<&str>) -> Result<ConfluenceSaved, String> {
         let state = app.confluence_state();
-        let doc = state.docs.values().find(|d| d.path == path).cloned().ok_or_else(|| t!("{path} wasn't read from Confluence.", "{path}는 Confluence에서 가져온 문서가 아니에요."))?;
+        let doc = state.docs.values().find(|d| d.path == path).cloned().ok_or_else(|| t!("{path} wasn't read from Confluence.", "{path}은(는) Confluence에서 가져온 문서가 아니에요."))?;
         if adf_doc["type"] != "doc" || !adf_doc["content"].is_array() {
             return Err(t!("That isn't a page document.", "페이지 문서가 아니에요."));
         }
@@ -283,7 +283,7 @@ impl ConfluenceDesk {
     /// Reads one page again, taking Confluence's version over what is kept here.
     pub fn refresh(&self, app: &App, path: &str) -> Result<ConfluenceDoc, String> {
         let state = app.confluence_state();
-        let doc = state.docs.values().find(|d| d.path == path).cloned().ok_or_else(|| t!("{path} wasn't read from Confluence.", "{path}는 Confluence에서 가져온 문서가 아니에요."))?;
+        let doc = state.docs.values().find(|d| d.path == path).cloned().ok_or_else(|| t!("{path} wasn't read from Confluence.", "{path}은(는) Confluence에서 가져온 문서가 아니에요."))?;
         let page = self.link.with(|c| c.page(&doc.page)).map_err(|f| f.text())?;
         self.take(app, &page, &doc.source, &doc.space)
     }
@@ -314,7 +314,7 @@ impl ConfluenceDesk {
     /// Copies a page into the repository as a Markdown doc of its own. The page in Confluence stays as it is.
     pub fn copy_in(&self, app: &App, path: &str) -> Result<String, String> {
         let state = app.confluence_state();
-        let doc = state.docs.values().find(|d| d.path == path).ok_or_else(|| t!("{path} wasn't read from Confluence.", "{path}는 Confluence에서 가져온 문서가 아니에요."))?;
+        let doc = state.docs.values().find(|d| d.path == path).ok_or_else(|| t!("{path} wasn't read from Confluence.", "{path}은(는) Confluence에서 가져온 문서가 아니에요."))?;
         let text = app.confluence_read(path).ok_or_else(|| t!("{} hasn't been read yet. Sync again.", "{} 문서를 아직 읽지 않았어요. 다시 동기화해 주세요.", doc.title))?;
         let name = tl_core::notion::file_name(&doc.title, "");
         let stem = name.trim_end_matches(".md").trim_matches('-');
@@ -342,7 +342,7 @@ impl ConfluenceDesk {
             .docs
             .into_values()
             .find(|d| d.path == target || id.as_deref() == Some(d.page.as_str()) || d.title.eq_ignore_ascii_case(target.trim()))
-            .ok_or_else(|| t!("{target} isn't a page read from Confluence here. Pick it in Settings → Confluence first.", "{target}는 여기로 가져온 Confluence 페이지가 아니에요. 먼저 설정 → Confluence에서 골라 주세요."))
+            .ok_or_else(|| t!("{target} isn't a page read from Confluence here. Pick it in Settings → Confluence first.", "{target}은(는) 여기로 가져온 Confluence 페이지가 아니에요. 먼저 설정 → Confluence에서 골라 주세요."))
     }
 
     /// The comments on a page, newest thread last: those below it and those on a piece of its text, each with its replies.
@@ -423,7 +423,7 @@ impl ConfluenceDesk {
     /// Without `confirm` it only says what it would do.
     pub fn publish(&self, app: &App, path: &str, parent: Option<&str>, page: Option<&str>, title: Option<&str>, confirm: bool) -> Result<ConfluencePublish, String> {
         if is_confluence_path(path) {
-            return Err(t!("{path} is a page read from Confluence. Publish a doc of the repository.", "{path}는 Confluence에서 가져온 페이지예요. 저장소의 문서를 게시해 주세요."));
+            return Err(t!("{path} is a page read from Confluence. Publish a doc of the repository.", "{path}은(는) Confluence에서 가져온 페이지예요. 저장소의 문서를 게시해 주세요."));
         }
         let text = app.confluence_read(path).ok_or_else(|| t!("There is no doc at {path}.", "{path}에 문서가 없어요."))?;
         let (heading, doc) = adf::from_markdown(&text);
@@ -441,7 +441,7 @@ impl ConfluenceDesk {
                 let remote = self.link.with(|c| c.page(&known.page)).map_err(|f| f.text())?;
                 let at = remote["version"]["number"].as_u64().unwrap_or(0) as u32;
                 if at != known.version {
-                    return Err(t!("“{}” is at version {at} in Confluence, newer than the version {} read here. Sync, look at what changed, then publish again.", "“{}”은(는) Confluence에서 버전 {at}로, 여기서 읽은 버전 {}보다 새로워요. 동기화해서 바뀐 내용을 확인한 뒤 다시 게시해 주세요.", known.title, known.version));
+                    return Err(t!("“{}” is at version {at} in Confluence, newer than the version {} read here. Sync, look at what changed, then publish again.", "“{}”은(는) Confluence에서 버전 {at}(으)로, 여기서 읽은 버전 {}보다 새로워요. 동기화해서 바뀐 내용을 확인한 뒤 다시 게시해 주세요.", known.title, known.version));
                 }
                 let saved = self.link.with(|c| c.update_page(&known.page, &plan.title, &doc, at + 1, "").and_then(|_| c.page(&known.page))).map_err(|f| f.text())?;
                 let kept = self.take(app, &saved, &known.source, &known.space)?;

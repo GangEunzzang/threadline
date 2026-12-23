@@ -115,7 +115,7 @@ impl App {
         let p = self.provider(provider)?;
         let info = p.info(&self.inner.repo);
         if !info.ready {
-            return Err(AppError::Rejected(info.reason.unwrap_or_else(|| t!("{} can’t be used yet.", "{}를 아직 쓸 수 없어요.", info.label))));
+            return Err(AppError::Rejected(info.reason.unwrap_or_else(|| t!("{} can’t be used yet.", "{}을(를) 아직 쓸 수 없어요.", info.label))));
         }
         if let Some(old) = feature.cloud.as_ref().and_then(machine_of) {
             let _ = self.provider(&feature.cloud.as_ref().map(|c| c.provider.clone()).unwrap_or_default()).map(|p| p.destroy(&old));
@@ -209,7 +209,7 @@ impl App {
         if !found.ok {
             return not_ready(t!(
                 "{bin} isn’t installed on the cloud machine. Use Install {bin} there, or open its shell.",
-                "클라우드 머신에 {bin}이 설치돼 있지 않아요. ‘거기에 {bin} 설치’를 누르거나 셸을 열어 설치해 주세요."
+                "클라우드 머신에 {bin}이(가) 설치돼 있지 않아요. ‘거기에 {bin} 설치’를 누르거나 셸을 열어 설치해 주세요."
             ));
         }
         self.push_folder(id, p.as_ref(), &machine, worktree)?;
@@ -311,7 +311,7 @@ impl App {
         let feature_id = id.clone();
         self.cloud_job(id, move |app| {
             let out = p.exec(&machine, &format!("npm install -g --silent {package} 2>&1 || sudo npm install -g --silent {package} 2>&1"), &[])?;
-            let text = if out.ok { t!("{bin} is installed", "{bin}을 설치했어요") } else { t!("Installing {bin} failed: {}", "{bin}을 설치하지 못했어요: {}", String::from_utf8_lossy(&out.stdout).lines().last().unwrap_or_default()) };
+            let text = if out.ok { t!("{bin} is installed", "{bin}을(를) 설치했어요") } else { t!("Installing {bin} failed: {}", "{bin}을(를) 설치하지 못했어요: {}", String::from_utf8_lossy(&out.stdout).lines().last().unwrap_or_default()) };
             app.record(&feature_id, EventKind::CloudStep { text })?;
             Ok(())
         })?;
