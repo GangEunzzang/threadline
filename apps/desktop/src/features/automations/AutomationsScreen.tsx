@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { call, type Automation, type AutomationView, type RepoInfo } from "@threadline/api-client";
-import { Button, Icon } from "@threadline/ui";
+import { Button, Icon, StateCard } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { useMachine, useSetMachine } from "../../shared/machine";
@@ -22,8 +22,8 @@ const text: Dict<
   en: {
     automations: "Automations",
     lede: "Prompts that run on a schedule, on a push or when a pull request opens. Each run gets its own feature folder.",
-    shared: "Saved in threadline/config.json for the team · each Mac turns them on for itself",
-    onMac: "Saved on this Mac only",
+    shared: "The team shares them, and each Mac turns them on for itself.",
+    onMac: "They are saved on this Mac only.",
     new: "New automation",
     name: "Name",
     when: "When",
@@ -33,16 +33,16 @@ const text: Dict<
     offHere: "Off on this Mac",
     defaultAgent: "Default",
     emptyTitle: "No automations yet",
-    emptyText: "Run a prompt every night, on every push to main or for each new pull request. Each run starts a feature, and can run checks and open a draft PR.",
+    emptyText: "For example: check dependencies every night, refresh the docs on each push to main, or review every new pull request.",
     atOnce: "Agents at once",
-    atOnceMeta: "Scheduled runs wait while this many agents work in this repository. Also in Settings → This Mac.",
+    atOnceMeta: "Scheduled runs wait while this many agents work in this repository. Settings → This Mac holds the same value.",
     loadFailed: "Couldn’t load automations: {error}",
   },
   ko: {
     automations: "자동화",
-    lede: "일정, 푸시, 새 PR에 맞춰 실행하는 프롬프트 · 실행마다 새 기능 폴더",
-    shared: "threadline/config.json에 저장해 팀과 공유 · 켜고 끄기는 Mac별",
-    onMac: "이 Mac에만 저장",
+    lede: "일정, 푸시, 새 PR에 맞춰 프롬프트를 실행해요. 실행마다 기능 폴더가 따로 생겨요.",
+    shared: "팀이 함께 쓰고, 켜고 끄는 건 Mac마다 따로예요.",
+    onMac: "이 Mac에만 저장돼요.",
     new: "새 자동화",
     name: "이름",
     when: "실행 조건",
@@ -51,10 +51,10 @@ const text: Dict<
     next: "다음 실행 {time}",
     offHere: "이 Mac에서 꺼짐",
     defaultAgent: "기본값",
-    emptyTitle: "아직 자동화 없음",
-    emptyText: "매일 밤, main에 푸시될 때, 새 PR마다 프롬프트 실행 · 실행마다 새 기능, 점검과 초안 PR까지",
+    emptyTitle: "아직 자동화가 없어요",
+    emptyText: "예를 들면 매일 밤 의존성 점검, main에 푸시될 때마다 문서 갱신, 새 PR마다 리뷰를 맡길 수 있어요.",
     atOnce: "동시 작업 에이전트 수",
-    atOnceMeta: "이 저장소에서 이만큼 작업 중이면 예약 실행 대기 · 설정 → 이 Mac과 같은 값",
+    atOnceMeta: "이 저장소에서 이만큼 작업 중이면 예약 실행은 기다려요. 설정 → 이 Mac과 같은 값이에요.",
     loadFailed: "자동화를 불러오지 못했어요: {error}",
   },
 };
@@ -126,21 +126,22 @@ export function AutomationsScreen({ repo }: { repo: RepoInfo }) {
 
   return (
     <div className={screenStyles.body}>
-      <ScreenHeader crumbs={[{ label: t("automations") }]} />
+      <ScreenHeader
+        crumbs={[{ label: t("automations") }]}
+        right={
+          <Button kind={empty ? "primary" : "ghost"} icon={<Icon name="plus" size={14} />} onClick={startNew}>
+            {t("new")}
+          </Button>
+        }
+      />
       <div className={styles.split}>
         <div className={styles.list}>
-          <div className={styles.intro}>
-            <div className={styles.introText}>
-              <h1 className={styles.title}>{t("automations")}</h1>
-              <span className={styles.lede}>{t("lede")}</span>
-              <span className={styles.shared}>{t(onMac ? "onMac" : "shared")}</span>
-            </div>
-            {!empty && (
-              <Button icon={<Icon name="plus" size={13} />} onClick={startNew}>
-                {t("new")}
-              </Button>
-            )}
-          </div>
+          <header className={styles.intro}>
+            <h1 className={styles.title}>{t("automations")}</h1>
+            <p className={styles.lede}>
+              {t("lede")} {t(onMac ? "onMac" : "shared")}
+            </p>
+          </header>
           {list.error && <Notice>{t("loadFailed", { error: list.error.message })}</Notice>}
           {list.isLoading && (
             <div className={styles.skeleton} aria-hidden>
@@ -150,13 +151,9 @@ export function AutomationsScreen({ repo }: { repo: RepoInfo }) {
             </div>
           )}
           {empty && (
-            <div className={styles.empty}>
-              <h2 className={styles.emptyTitle}>{t("emptyTitle")}</h2>
-              <p className={styles.emptyText}>{t("emptyText")}</p>
-              <Button kind="primary" icon={<Icon name="plus" size={13} />} onClick={startNew}>
-                {t("new")}
-              </Button>
-            </div>
+            <StateCard icon="clock" size="inline" title={t("emptyTitle")}>
+              {t("emptyText")}
+            </StateCard>
           )}
           {views.length > 0 && (
             <div role="list">
@@ -181,7 +178,7 @@ export function AutomationsScreen({ repo }: { repo: RepoInfo }) {
               ))}
             </div>
           )}
-          {list.data && (
+          {list.data && !empty && (
             <div className={styles.foot}>
               <span className={styles.footText}>
                 <span className={styles.footTitle}>{t("atOnce")}</span>

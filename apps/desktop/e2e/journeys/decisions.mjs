@@ -58,7 +58,7 @@ export default {
       await t.nav("Decisions");
       await t.see(card(t).getByText(/Let's go with a retry table for failed exports/));
       await t.see(card(t).getByText(/How should failed exports be retried/));
-      await t.see(card(t).getByText("Goes into doc/adr"));
+      await t.see(/One you keep is written to doc\/adr/);
       await t.see(t.page.getByRole("button", { name: /Retry failed exports in process/ }));
     });
     await t.step("Dark mode shows the proposal", async () => {
@@ -131,7 +131,17 @@ export default {
       const draft = view.proposals.find((p) => p.title === TITLE);
       if (!draft) throw new Error(`titles: ${view.proposals.map((p) => p.title).join(" | ")}`);
     });
+    await t.step("In Korean the card asks once and says where the question came from", async () => {
+      await t.lang("ko");
+      const proposal = t.page.getByRole("region", { name: TITLE });
+      await t.see(proposal.getByText("질문", { exact: true }));
+      await t.see(proposal.getByRole("button", { name: "남기지 않기" }));
+      const words = await proposal.innerText();
+      if (/The spec for/.test(words)) throw new Error(`an English template is in the card:\n${words}`);
+      if (words.split(TITLE).length !== 3) throw new Error(`the title and the decision should each show once:\n${words}`);
+    });
     await t.step("Keeping it writes a file with a short name", async () => {
+      await t.lang("en");
       await t.tap(t.page.getByRole("region", { name: TITLE }).getByRole("button", { name: "Keep as a decision" }));
       await t.until(() => existsSync(join(t.repo, "doc/adr/0003-change-every-caller-and-leave-no-re-exports-behind.md")), { what: "the record file" });
       await t.see(t.page.getByRole("region", { name: "Decisions", exact: true }).getByRole("button", { name: new RegExp(TITLE) }));

@@ -298,9 +298,9 @@ pub fn draft(s: &Source) -> Option<DecisionDraft> {
         _ => title_of(&sentence),
     };
     let context = match (&kind, &s.before) {
-        (SourceKind::Spec, Some(q)) => format!("The spec for {} asked: {}", s.from, q.trim()),
+        (SourceKind::Spec, Some(q)) => q.trim().to_string(),
         (_, Some(b)) => short(b, SECTION),
-        _ => format!("Decided while working on {}.", s.from),
+        _ => crate::t!("Decided while working on {}.", "{} 작업 중에 정했어요.", s.from),
     };
     let id = format!("d{}", &crate::doc_index::text_hash(&format!("{}\n{}", s.link.as_deref().unwrap_or(&s.from), sentence))[..10]);
     Some(DecisionDraft { id, title, context, decision: short(&decision, SECTION), consequences: short(&consequences.join(" "), SECTION), date: date(s.at_ms), area: s.area.clone(), supersedes: None, kind, from: s.from.clone(), link: s.link.clone(), quote: short(&sentence, 200), at_ms: s.at_ms })
@@ -668,7 +668,7 @@ mod tests {
         assert!(title.chars().count() <= TITLE_CHARS + 2 && !title.contains('…'));
         let korean = Source { text: "재수출 없이 호출부를 직접 수정".into(), before: Some("기존 import 경로를 유지할까요?".into()), ..spec.clone() };
         assert_eq!(draft(&korean).expect("korean draft").title, "재수출 없이 호출부를 직접 수정");
-        assert!(d.context.starts_with("The spec for FEAT-2 asked"));
+        assert!(d.context.starts_with("Should the old import paths"), "the question alone: where it was asked shows beside it");
     }
 
     #[test]
