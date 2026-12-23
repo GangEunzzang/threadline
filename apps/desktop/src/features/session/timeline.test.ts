@@ -347,6 +347,12 @@ describe("a chat that reads cleanly", () => {
     expect(items.map((i) => (i.kind === "system" ? (i.times ?? 1) : i.kind))).toEqual([2, "user", 1]);
   });
 
+  it("says a system line once when only another system line sits between", () => {
+    const failed = (): Event => ev({ type: "checks_finished", ok: false, command: "npm test", output: "", duration_ms: 10 } as EventKind);
+    const items = buildTimeline([failed(), ev({ type: "feature_created" } as EventKind), failed()]);
+    expect(items.filter((i) => i.kind === "system").map((i) => (i.kind === "system" ? (i.times ?? 1) : 0))).toEqual([2, 1]);
+  });
+
   it("says a message Threadline sent twice in a row once", () => {
     const draft = (): Event => ev({ type: "message_sent", text: "Draft the spec from my request." });
     const items = buildTimeline([draft(), draft(), ev({ type: "message_sent", text: "again" }), ev({ type: "message_sent", text: "again" })]);

@@ -789,14 +789,27 @@ export function buildTimeline(events: Event[]): Item[] {
   return out;
 }
 
-/** The same system line twice in a row is one line that says how many times; so is a message Threadline sent for the person twice. */
+/**
+ * A system line said again before anyone spoke is one line that says how many times, also when another system line sits
+ * between the two; so is a message Threadline sent for the person twice in a row.
+ */
 function sayOnce(items: Item[]): Item[] {
   const out: Item[] = [];
   for (const item of items) {
     const before = out[out.length - 1];
-    if (item.kind === "system" && before?.kind === "system" && before.text === item.text && before.tone === item.tone && before.feature === item.feature) {
-      before.times = (before.times ?? 1) + 1;
-      continue;
+    if (item.kind === "system") {
+      let said: Item | undefined;
+      for (let i = out.length - 1; i >= 0 && out[i]?.kind === "system"; i--) {
+        const o = out[i];
+        if (o?.kind === "system" && o.text === item.text && o.tone === item.tone && o.feature === item.feature) {
+          said = o;
+          break;
+        }
+      }
+      if (said?.kind === "system") {
+        said.times = (said.times ?? 1) + 1;
+        continue;
+      }
     }
     if (item.kind === "user" && item.note && before?.kind === "user" && before.note && before.text === item.text) {
       before.times = (before.times ?? 1) + 1;

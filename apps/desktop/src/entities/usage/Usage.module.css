@@ -25,8 +25,5 @@
 .chipWrap:hover .chipPop, .chipWrap:focus-within .chipPop { display: block; }
 .chipPopTitle { display: block; font-size: var(--tl-size-body); font-weight: var(--tl-weight-strong); color: var(--tl-ink); }
 @container composer (max-width: 430px) {
-  .chipRest { display: none; }
-}
-@container composer (max-width: 340px) {
-  .chipWord { display: none; }
+  .chipRest, .chipWord { display: none; }
 }

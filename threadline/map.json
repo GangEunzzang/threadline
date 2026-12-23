@@ -1130,7 +1130,7 @@
                 "Compare version 1 with the current spec",
                 "Korean and dark"
               ],
-              "pass_when": "Done-when, decisions and versions show beside the spec, and the diff from v1 shows the added sections",
+              "pass_when": "The rail shows the done-when status and versions beside the spec without repeating the document's list, and the diff from v1 shows the added sections",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs spec"
             },
@@ -1732,9 +1732,10 @@
                 "Chat says the same count",
                 "Changes: the diff has the stage to itself",
                 "Checks → Mark as verified → Ship",
+                "Open Runs",
                 "Dark mode"
               ],
-              "pass_when": "Progress, chat and Ship's gate all say 3 of 3, each item shows its own evidence, and on Changes the diff takes at least 70% of the stage",
+              "pass_when": "Progress, chat and Ship's gate all say 3 of 3, each item shows its own evidence, and on Changes the diff takes at least 70% of the stage; Runs shows the agent's answer as a quote drawn through Markdown, with no fenced block or raw table",
               "watch_out": "Nested bullets are details of the item above them; they never get a checkbox of their own",
               "command": "node apps/desktop/e2e/run.mjs changes"
             },
