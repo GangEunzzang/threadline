@@ -249,7 +249,7 @@ A list is shown once: Features is one list behind one segmented control (**Needs
 
 ## Reading
 
-How a long document looks: a repository's Markdown, a wiki page, a Notion or Confluence page, and the editor over them. The styles are the `page` variant in `DocMarkdown.module.css`; Markdown in a panel (a spec, a review thread, a design note) uses the same rules one size smaller, and chat keeps its own compact renderer (`shared/Markdown`). The references were measured in a 1440px browser window in December 2026, Orca from its source (`markdown-preview.css`). Change a value here only with a newer measurement.
+How a long document looks: a repository's Markdown, a wiki page, a Notion or Confluence page, and the editor over them. The styles are the `page` variant in `DocMarkdown.module.css`; Markdown in a panel (a design note, an issue) uses the same rules one size smaller. Text an agent or a spec wrote goes through `shared/Markdown`: with `reading` (specs, release notes) it is 14px on 24px with 12px between paragraphs and at most 650px wide; without it, in chat, it stays compact at 13px. Both break Korean between words, scroll tables inside themselves and draw a web link as a link. The references were measured in a 1440px browser window in December 2026, Orca from its source (`markdown-preview.css`). Change a value here only with a newer measurement.
 
 | What | Value | Where it comes from |
 |---|---|---|

@@ -1128,9 +1128,10 @@
                 "Open an approved spec",
                 "Check the rail",
                 "Compare version 1 with the current spec",
-                "Korean and dark"
+                "Korean and dark",
+                "Open a spec written in Korean with a link in it"
               ],
-              "pass_when": "The rail shows the done-when status and versions beside the spec without repeating the document's list, and the diff from v1 shows the added sections",
+              "pass_when": "The rail shows the done-when status and versions beside the spec without repeating the document's list, the diff from v1 shows the added sections, and Korean text breaks between words with its link as a link",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs spec"
             },

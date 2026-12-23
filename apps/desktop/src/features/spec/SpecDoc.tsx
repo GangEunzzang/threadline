@@ -176,7 +176,7 @@ function Section({ heading, body, screens }: { heading: string; body: string; sc
         )}
         {notes.length > 0 && (
           <div className={styles.prose}>
-            <Markdown text={notes.length === 1 ? notes[0]! : notes.map((n) => `- ${n}`).join("\n")} />
+            <Markdown reading text={notes.length === 1 ? notes[0]! : notes.map((n) => `- ${n}`).join("\n")} />
           </div>
         )}
       </section>
@@ -186,7 +186,7 @@ function Section({ heading, body, screens }: { heading: string; body: string; sc
     <section className={styles.section}>
       <h3 className={styles.heading}>{title}</h3>
       <div className={styles.prose}>
-        <Markdown text={withoutTaskBoxes(body)} />
+        <Markdown reading text={withoutTaskBoxes(body)} />
       </div>
     </section>
   );
@@ -356,7 +356,7 @@ export function SpecDoc({ repo, feature, meta }: { repo: string; feature: Featur
           <p className={styles.meta}>{meta}</p>
           {doc.intro && (
             <div className={styles.prose}>
-              <Markdown text={doc.intro} />
+              <Markdown reading text={doc.intro} />
             </div>
           )}
           {doc.sections.map((s) => (
