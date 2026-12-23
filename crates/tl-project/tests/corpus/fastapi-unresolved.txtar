@@ -1,0 +1,35 @@
+FastAPI where one include is made in a loop over a list: which routers are served can't be read, so none may be
+called dead and none may be dropped.
+-- requirements.txt --
+fastapi
+-- app/__init__.py --
+-- app/main.py --
+from fastapi import FastAPI
+
+from app import carts, wishlists
+
+app = FastAPI()
+for module in (carts, wishlists):
+    app.include_router(module.router)
+-- app/carts.py --
+from fastapi import APIRouter
+
+router = APIRouter(prefix="/carts")
+
+
+@router.get("/{cart_id}")
+def read_cart(cart_id: int) -> dict:
+    return {}
+-- app/wishlists.py --
+from fastapi import APIRouter
+
+router = APIRouter(prefix="/wishlists")
+
+
+@router.get("")
+def list_wishlists() -> list:
+    return []
+-- expect --
+frameworks FastAPI
+GET /carts/{cart_id} | app/carts.py | read_cart
+GET /wishlists | app/wishlists.py | list_wishlists

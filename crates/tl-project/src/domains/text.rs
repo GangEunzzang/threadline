@@ -234,6 +234,88 @@ pub(crate) fn without_comments(text: &str) -> String {
     String::from_utf8(out).unwrap_or_else(|_| text.to_string())
 }
 
+/// Python with its comments and docstrings blanked out, keeping every offset and line where it was. A string that is a
+/// value stays; one that stands alone as a statement is documentation, whatever code it quotes.
+pub(crate) fn python_code(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = bytes.to_vec();
+    let mut i = 0;
+    let (mut line_start, mut depth) = (true, 0i32);
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\n' => {
+                line_start = depth <= 0;
+                i += 1;
+            }
+            b' ' | b'\t' | b'\r' => i += 1,
+            b'#' => {
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    out[i] = b' ';
+                    i += 1;
+                }
+            }
+            b'"' | b'\'' => {
+                let end = string_end(text, i).max(i + 1);
+                if line_start && ["\"\"\"", "\'\'\'"].iter().any(|q| text[i..].starts_with(q)) {
+                    out[i..end].iter_mut().filter(|b| **b != b'\n').for_each(|b| *b = b' ');
+                }
+                line_start = false;
+                i = end;
+            }
+            b => {
+                depth += i32::from(matches!(b, b'(' | b'[' | b'{')) - i32::from(matches!(b, b')' | b']' | b'}'));
+                // `r"""…"""` is a docstring too.
+                line_start = line_start && matches!(b, b'r' | b'R' | b'u' | b'U') && bytes.get(i + 1).is_some_and(|n| matches!(n, b'"' | b'\''));
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| text.to_string())
+}
+
+/// Where quoted strings sit, so a pattern found inside one isn't read as code. Template literals hold code and are left out.
+pub(crate) struct Quoted(Vec<(usize, usize)>);
+
+impl Quoted {
+    pub(crate) fn of(text: &str) -> Self {
+        let bytes = text.as_bytes();
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < bytes.len() {
+            if !matches!(bytes[i], b'"' | b'\'' | b'`') {
+                i += 1;
+                continue;
+            }
+            let end = string_end(text, i).max(i + 1);
+            if bytes[i] != b'`' {
+                out.push((i, end));
+            }
+            i = end;
+        }
+        Self(out)
+    }
+
+    pub(crate) fn holds(&self, at: usize) -> bool {
+        let i = self.0.partition_point(|(start, _)| *start < at);
+        i > 0 && at < self.0[i - 1].1
+    }
+}
+
+/// `{id:[0-9]{4}}`, `{sku: [A-Z]+}` and `{path:path}` without what limits the parameter, which no caller writes.
+pub(crate) fn plain_params(path: &str) -> String {
+    let mut out = String::new();
+    let mut rest = path;
+    while let Some(open) = rest.find('{') {
+        let Some((inner, end)) = balanced(rest, open) else { break };
+        let name = inner.split(':').next().unwrap_or(inner).trim();
+        out.push_str(&rest[..open]);
+        out.push_str(&format!("{{{name}}}"));
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Where the decorators or annotations stacked above the line of `at` begin.
 pub(crate) fn stack_start(text: &str, at: usize) -> usize {
     let mut start = text[..at].rfind('\n').map(|i| i + 1).unwrap_or(0);

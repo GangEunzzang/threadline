@@ -71,6 +71,23 @@ jq '.numbers' <out>/result.json
 
 Never commit anything from a run on a private repository: not the result, not the screenshots, not an example copied from them. Write a neutral shape into the fixture instead.
 
+## The map's ground truth
+
+`crates/tl-project/tests/corpus/*.txtar` says what a repository means, for every framework the map reads. One file is one small repository in the format Go's own tools test with (and the shape of tree-sitter's corpus: the input and what a person says it is, side by side): a description, the files after `-- path --` lines, then `-- expect --` with one line per endpoint, table, job and outside call.
+
+```
+GET /api/orders/{id} | app/orders.py | read_order | auth=current_user | res=OrderOut
+table orders | Order | app/models.py | users
+job cron nightly | app/tasks.py |
+```
+
+`cargo test -p tl-project --test corpus` compares both ways: a line the readers miss is **missing**, one they report that isn't there is **invented**, and either fails. `CORPUS=flask cargo test …` runs the cases with that in their name. An empty column, or a column left out, asks nothing; `auth=` with nothing after it says there is no guard.
+
+**Write `expect` from the source and the framework's documentation, before running the readers, and never by copying what they print.** A recorded snapshot only says the output did not change; both times the map was badly wrong, a snapshot would have kept it wrong.
+
+- **A new framework, or a shape of one we misread:** a new case, or the shape added to the framework's case, in the same change as the reader. Give it the awkward parts real code has: a router in another file under another name, a prefix kept in a constant, a call spread over lines with a comment in the middle, a route quoted in a docstring, a router nobody mounts, tests and generated files with routes of their own, Korean in every place a person writes.
+- **A shape found on a private repository:** rebuild it with neutral names. Nothing is copied.
+
 ## What CI runs, and when
 
 `scripts/ci-route.mjs` reads the files a change touches and turns jobs on. A path it can't place runs everything, so a new folder is safe by default. `node scripts/ci-route.mjs --files a,b` shows what a change would run; `--self-test` holds the cases and runs in CI.

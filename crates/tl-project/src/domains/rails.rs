@@ -18,6 +18,9 @@ struct Frame {
     member: Option<String>,
     /// The path nested resources start from: `/orders/:order_id`.
     nested: Option<String>,
+    /// The namespaces and scopes above, without the resources: where shallow member routes start.
+    scope: String,
+    shallow: bool,
 }
 
 fn singular(s: &str) -> String {
@@ -103,6 +106,16 @@ struct Routes<'a> {
     api_only: bool,
     controllers: Controllers<'a>,
     out: Vec<Endpoint>,
+    /// `concern :commentable do … end`: its lines, read again under every resource that names it.
+    concerns: HashMap<String, Vec<(u32, String)>>,
+}
+
+fn opens(line: &str) -> bool {
+    line.ends_with(" do") || line.contains(" do |") || line.ends_with('{') && !line.contains('}')
+}
+
+fn closes(line: &str) -> bool {
+    line == "end" || line.starts_with("end ") || line == "}"
 }
 
 impl Routes<'_> {
@@ -120,19 +133,34 @@ impl Routes<'_> {
 
     fn read(&mut self, file: &str, stack: &mut Vec<Frame>) {
         let Some(text) = self.src.get(file) else { return };
-        for (n, raw) in text.lines().enumerate() {
-            let line = raw.split(" #").next().unwrap_or(raw).trim();
-            let at = n as u32 + 1;
-            if line.is_empty() || line.starts_with('#') {
+        let lines: Vec<(u32, String)> = text.lines().enumerate().map(|(n, raw)| (n as u32 + 1, raw.split(" #").next().unwrap_or(raw).trim().to_string())).filter(|(_, l)| !l.is_empty() && !l.starts_with('#')).collect();
+        self.lines(file, &lines, stack);
+    }
+
+    /// The routes of concerns a resource names, under its frame.
+    fn concerned(&mut self, names: &str, frame: &Frame, file: &str) {
+        let names = if names.trim().starts_with(['[', '%']) { sym_list(names) } else { split_top(names, b',').iter().filter_map(|n| sym(n)).collect() };
+        for name in names {
+            if let Some(lines) = self.concerns.get(&name).cloned() {
+                self.lines(file, &lines, &mut vec![Frame::default(), frame.clone()]);
+            }
+        }
+    }
+
+    fn lines(&mut self, file: &str, lines: &[(u32, String)], stack: &mut Vec<Frame>) {
+        let mut skip_to = 0;
+        for (i, (at, line)) in lines.iter().enumerate() {
+            let (at, line) = (*at, line.as_str());
+            if i < skip_to {
                 continue;
             }
-            if line == "end" || line.starts_with("end ") {
+            if closes(line) {
                 if stack.len() > 1 {
                     stack.pop();
                 }
                 continue;
             }
-            let opens = line.ends_with(" do") || line.contains(" do |") || line.ends_with('{') && !line.contains('}');
+            let opens = opens(line);
             let top = stack.last().cloned().unwrap_or_default();
             let (word, rest) = line.split_once([' ', '(']).map(|(w, r)| (w, r.trim().trim_end_matches(')'))).unwrap_or((line, ""));
             let rest = rest.strip_suffix(" do").unwrap_or(rest);
@@ -140,6 +168,24 @@ impl Routes<'_> {
             let args = split_top(rest, b',');
             let mut frame = top.clone();
             match word {
+                "concern" => {
+                    let mut depth = 0;
+                    let end = lines[i..].iter().position(|(_, l)| {
+                        depth += i32::from(self::opens(l)) - i32::from(closes(l));
+                        depth <= 0
+                    });
+                    let end = end.map_or(lines.len(), |n| i + n);
+                    if let Some(name) = args.first().and_then(|a| sym(a)) {
+                        self.concerns.insert(name, lines.get(i + 1..end).unwrap_or_default().to_vec());
+                    }
+                    skip_to = end + 1;
+                    continue;
+                }
+                "concerns" => {
+                    self.concerned(rest, &top, file);
+                    continue;
+                }
+                "shallow" => frame.shallow = true,
                 "draw" => {
                     if let Some(name) = args.first().and_then(|a| sym(a)) {
                         let dir = if self.root.is_empty() { "config/routes".to_string() } else { format!("{}/config/routes", self.root) };
@@ -152,6 +198,7 @@ impl Routes<'_> {
                     let path = option(&args, "path").and_then(sym).unwrap_or_else(|| name.clone());
                     frame.path = join(top.nested.as_deref().unwrap_or(&top.path), &path);
                     frame.module = format!("{}{}/", top.module, option(&args, "module").and_then(sym).unwrap_or(name));
+                    frame.scope = frame.path.clone();
                     frame.controller = None;
                     frame.member = None;
                     frame.nested = None;
@@ -160,6 +207,7 @@ impl Routes<'_> {
                     let positional = args.first().filter(|a| !a.contains(": ") && !a.contains("=>")).and_then(|a| sym(a));
                     if let Some(path) = option(&args, "path").and_then(sym).or(positional) {
                         frame.path = join(top.nested.as_deref().unwrap_or(&top.path), &path);
+                        frame.scope = frame.path.clone();
                         frame.nested = None;
                     }
                     if let Some(module) = option(&args, "module").and_then(sym) {
@@ -172,9 +220,12 @@ impl Routes<'_> {
                     let only = option(&args, "only").map(sym_list);
                     let except = option(&args, "except").map(sym_list).unwrap_or_default();
                     let param = option(&args, "param").and_then(sym).unwrap_or_else(|| "id".to_string());
+                    let shallow = top.shallow || option(&args, "shallow") == Some("true");
                     for name in &names {
                         let segment = option(&args, "path").and_then(sym).unwrap_or_else(|| name.clone());
                         let base = join(top.nested.as_deref().unwrap_or(&top.path), &segment);
+                        // A shallow member doesn't repeat what it is nested in.
+                        let own = if shallow && top.nested.is_some() && plural_form { join(&top.scope, &segment) } else { base.clone() };
                         let controller = format!("{}{}", top.module, option(&args, "controller").and_then(sym).unwrap_or_else(|| if plural_form { name.clone() } else { plural(name) }));
                         for (action, method, suffix) in REST {
                             let wanted = only.as_ref().is_none_or(|o| o.iter().any(|a| a == action)) && !except.iter().any(|a| a == action);
@@ -182,12 +233,17 @@ impl Routes<'_> {
                                 continue;
                             }
                             let suffix = if plural_form { suffix.replace(":id", &format!(":{param}")) } else { suffix.replace("/:id", "") };
-                            self.emit(method, &format!("{base}{suffix}"), &controller, action, file, at);
+                            let on = if suffix.starts_with("/:") { &own } else { &base };
+                            self.emit(method, &format!("{on}{suffix}"), &controller, action, file, at);
                         }
                         frame.path = base.clone();
                         frame.controller = Some(controller);
-                        frame.member = Some(if plural_form { format!("{base}/:{param}") } else { base.clone() });
-                        frame.nested = Some(if plural_form { format!("{base}/:{}_{param}", singular(name)) } else { base });
+                        frame.member = Some(if plural_form { format!("{own}/:{param}") } else { base.clone() });
+                        frame.nested = Some(if plural_form { format!("{own}/:{}_{param}", singular(name)) } else { base });
+                        frame.shallow = shallow;
+                        if let Some(named) = option(&args, "concerns") {
+                            self.concerned(named, &frame, file);
+                        }
                     }
                 }
                 "member" => {
@@ -338,7 +394,7 @@ pub(crate) fn draft(src: &Sources, out: &mut Found) {
     for root in roots {
         let prefix = if root.is_empty() { String::new() } else { format!("{root}/") };
         let api_only = src.get(&format!("{prefix}config/application.rb")).is_some_and(|t| t.contains("api_only = true"));
-        let mut routes = Routes { src, root: root.clone(), api_only, controllers: Controllers { src, root: root.clone(), cache: HashMap::new() }, out: Vec::new() };
+        let mut routes = Routes { src, root: root.clone(), api_only, controllers: Controllers { src, root: root.clone(), cache: HashMap::new() }, out: Vec::new(), concerns: HashMap::new() };
         routes.read(&format!("{prefix}config/routes.rb"), &mut vec![Frame::default()]);
         if !routes.out.is_empty() {
             out.frameworks.insert("Rails");

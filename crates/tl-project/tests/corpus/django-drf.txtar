@@ -1,0 +1,149 @@
+Django with DRF: included urlconfs, a namespaced include as a tuple, a regex route, a function view behind a
+decorator, ViewSets on a nested router with extra actions, generic views, models with a base class, and Korean verbose names.
+-- requirements.txt --
+Django>=5
+djangorestframework
+-- manage.py --
+import os
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+-- config/settings.py --
+ROOT_URLCONF = "config.urls"
+-- config/urls.py --
+from django.contrib import admin
+from django.urls import include, path, re_path
+
+from orders import views as order_views
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("api/", include("orders.urls")),
+    path("api/people/", include(("people.urls", "people"), namespace="people")),
+    re_path(r"^export/(?P<year>[0-9]{4})/$", order_views.export_year),
+    # path("old/", order_views.old),
+]
+-- orders/__init__.py --
+-- orders/urls.py --
+from django.urls import include, path
+from rest_framework.routers import DefaultRouter
+
+from .views import OrderViewSet, TagList, webhook
+
+router = DefaultRouter()
+router.register(r"orders", OrderViewSet, basename="order")
+
+urlpatterns = [
+    path("", include(router.urls)),
+    path("tags/", TagList.as_view(), name="tags"),
+    path("webhook/<slug:source>/", webhook),
+]
+-- orders/views.py --
+from django.contrib.auth.decorators import login_required
+from rest_framework import generics, viewsets
+from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.permissions import AllowAny, IsAuthenticated
+
+from .models import Order, Tag
+from .serializers import OrderSerializer, TagSerializer
+
+
+class OrderViewSet(viewsets.ReadOnlyModelViewSet):
+    """주문 조회 (읽기 전용)."""
+
+    queryset = Order.objects.all()
+    serializer_class = OrderSerializer
+    permission_classes = [IsAuthenticated]
+
+    @action(detail=True, methods=["post"], url_path="cancel-now")
+    def cancel(self, request, pk=None): ...
+
+    @action(detail=False)
+    def recent(self, request): ...
+
+
+class TagList(generics.ListCreateAPIView):
+    queryset = Tag.objects.all()
+    serializer_class = TagSerializer
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def webhook(request, source): ...
+
+
+@login_required
+def export_year(request, year): ...
+-- orders/serializers.py --
+from rest_framework import serializers
+
+
+class OrderSerializer(serializers.ModelSerializer): ...
+class TagSerializer(serializers.ModelSerializer): ...
+-- orders/models.py --
+from django.conf import settings
+from django.db import models
+
+
+class TimeStamped(models.Model):
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        abstract = True
+
+
+class Tag(models.Model):
+    name = models.CharField("이름 (한글)", max_length=20)
+
+
+class Order(TimeStamped):
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, verbose_name="주문자")
+    tags = models.ManyToManyField(Tag, blank=True)
+
+    class Status(models.TextChoices):
+        OPEN = "open", "열림"
+
+    class Meta:
+        db_table = "shop_order"
+        verbose_name = "주문"
+-- people/__init__.py --
+-- people/urls.py --
+from django.urls import path
+
+from .views import PersonDetail
+
+app_name = "people"
+urlpatterns = [path("<int:pk>/", PersonDetail.as_view())]
+-- people/views.py --
+from rest_framework.views import APIView
+
+
+class PersonDetail(APIView):
+    def get(self, request, pk): ...
+
+    def delete(self, request, pk): ...
+-- people/models.py --
+from django.db import models
+
+
+class Person(models.Model):
+    manager = models.ForeignKey("self", null=True, on_delete=models.SET_NULL)
+    last_order = models.OneToOneField("orders.Order", null=True, on_delete=models.SET_NULL)
+-- people/migrations/0001_initial.py --
+from django.db import models
+
+
+class Ghost(models.Model): ...
+-- expect --
+frameworks Django, Django ORM
+GET /api/orders/ | orders/views.py | OrderViewSet.list | auth=IsAuthenticated
+GET /api/orders/{pk}/ | orders/views.py | OrderViewSet.retrieve | auth=IsAuthenticated
+POST /api/orders/{pk}/cancel-now/ | orders/views.py | OrderViewSet.cancel | auth=IsAuthenticated
+GET /api/orders/recent/ | orders/views.py | OrderViewSet.recent | auth=IsAuthenticated
+GET /api/tags/ | orders/views.py | TagList
+POST /api/tags/ | orders/views.py | TagList
+POST /api/webhook/{source}/ | orders/views.py | webhook
+GET /api/people/{pk}/ | people/views.py | PersonDetail
+DELETE /api/people/{pk}/ | people/views.py | PersonDetail
+ANY /export/{year}/ | orders/views.py | export_year | auth=login_required
+table orders_tag | Tag | orders/models.py |
+table shop_order | Order | orders/models.py | Tag, User
+table people_person | Person | people/models.py | Order, Person

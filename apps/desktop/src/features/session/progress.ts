@@ -1,5 +1,6 @@
 import type { Event, FileChange } from "@threadline/api-client";
 import { parsePlan, type PlanItem } from "./timeline";
+import { shortPaths } from "../../entities/source";
 
 export type ProgressStep = { tool: string; target: string; at: number; ms: number | null };
 export type BuildRun = { id: string; agent: string; asked: string; started: number; ms: number | null; ok: boolean | null; plan: PlanItem[]; steps: ProgressStep[] };
@@ -48,4 +49,18 @@ export function fileTree(files: FileChange[]): FileGroup[] {
     groups.set(dir, g);
   }
   return [...groups.values()].sort((a, b) => a.dir.localeCompare(b.dir));
+}
+
+const TEMP = /(?:\/private)?(?:\/var\/folders\/[^/\s]+\/[^/\s]+\/T|\/tmp)\/(?:[^/\s"'`]+\/)*(?=[^/\s"'`]+\/[^/\s"'`]+)/g;
+
+/**
+ * A step's target as a person would say it: no feature folder in front of every path, no `cd` into a folder first,
+ * no variables set for the command, and a temporary folder cut down to its last two names.
+ */
+export function shortTarget(target: string, roots: (string | undefined)[]): string {
+  return shortPaths(target.split("\n")[0] ?? "", roots)
+    .replace(TEMP, "…/")
+    .replace(/^cd\s+\S+\s*(&&|;)\s*/, "")
+    .replace(/^(?:[A-Z_][A-Z0-9_]*=\S*\s+)+/, "")
+    .replace(/\s+/g, " ");
 }
