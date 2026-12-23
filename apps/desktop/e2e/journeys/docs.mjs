@@ -1061,10 +1061,10 @@ export default {
           const v = await t.rpc("docs.get", { repo: t.repo });
           return !v.reading_code && v.wiki.length > 0 && v.docs.some((d) => d.path === group);
         },
-        { timeout: 90_000, what: "the reference pages and the wiki" },
+        { timeout: 90_000, what: "the reference pages and the wiki" }, // why: the daemon reads 1,171 routes and writes 44 reference pages and the wiki before the group exists
       ); // why: the daemon reads 1,171 routes and writes 44 reference pages before the group exists
       await t.open(t.repo, { name: "docs", path: group });
-      await t.see(main.getByRole("heading", { name: "API · ledger_entries", level: 1 }), 60_000);
+      await t.see(main.getByRole("heading", { name: "API · ledger_entries", level: 1 }), 60_000); // why: the first read of a 115-doc list on a shared runner takes most of this
     });
     await t.step("One row per endpoint: method, whole path, summary", async () => {
       await t.see(rows.first());
