@@ -68,6 +68,7 @@ describe("mergeResults", () => {
     const base = { domain: "orders", domain_name: "Orders", file: null, line: 0 };
     expect(domainHit({ ...base, kind: "domain", label: "Orders", method: null, path: null }, 0)).toEqual({ label: "Orders", hint: "", to: { name: "domain", domain: "orders" }, rank: 88 });
     expect(domainHit({ ...base, kind: "endpoint", label: "GET /orders/{id}", method: "GET", path: "/orders/{id}" }, 1)).toEqual({ label: "GET /orders/{id}", hint: "Orders", to: { name: "domain", domain: "orders", method: "GET", path: "/orders/{id}" }, rank: 80 });
+    expect(domainHit({ ...base, kind: "endpoint", label: "GET /health", method: "GET", path: "/health", file: "app/b.py" }, 1).to).toEqual({ name: "domain", domain: "orders", method: "GET", path: "/health", file: "app/b.py" });
     expect(domainHit({ ...base, kind: "table", label: "order_lines", method: null, path: null }, 30).rank).toBe(40);
   });
 });

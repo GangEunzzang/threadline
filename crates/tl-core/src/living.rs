@@ -119,6 +119,46 @@ pub struct LivingMap {
     pub removed: Vec<String>,
     #[serde(default)]
     pub repairs: Vec<JourneyRepair>,
+    /// With one map for every branch: screens the code checked out doesn't have, whole, until a branch has them again.
+    #[serde(default)]
+    pub aside: Vec<Aside>,
+    /// Commits that changed something and are on another branch than the one checked out.
+    #[serde(default)]
+    pub away: Vec<String>,
+    /// Screens a person kept though their route is gone.
+    #[serde(default)]
+    pub kept: Vec<String>,
+    /// Routes a person took off the map again by undoing the update that added them.
+    #[serde(default)]
+    pub left_out: Vec<String>,
+}
+
+/// A screen set aside, with where it was: its area, its place in it, and the screens that hang under it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Aside {
+    pub area: String,
+    /// The area's place among the areas.
+    pub area_at: usize,
+    pub at: usize,
+    pub screen: MapScreen,
+    #[serde(default)]
+    pub children: Vec<String>,
+}
+
+/// Whether every one of these commits was already looked at in an earlier update.
+pub fn seen_before<'a>(causes: &[ChangeCause], earlier: impl Iterator<Item = &'a [ChangeCause]>) -> bool {
+    let known: std::collections::HashSet<&str> = earlier.flatten().filter_map(|c| c.commit.as_deref()).collect();
+    !causes.is_empty() && causes.iter().all(|c| c.commit.as_deref().is_some_and(|id| known.contains(id)))
+}
+
+/// Whether these commits include every one of an earlier update's, as merging a branch looked at before does.
+pub fn covers(causes: &[ChangeCause], earlier: &[ChangeCause]) -> bool {
+    !earlier.is_empty() && earlier.iter().all(|c| c.commit.is_some() && causes.iter().any(|x| x.commit == c.commit))
+}
+
+/// Whether what is said to come from these causes is on another branch: each is a commit, and none is checked out.
+pub fn all_away(causes: &[ChangeCause], away: &[String]) -> bool {
+    !causes.is_empty() && causes.iter().all(|c| c.commit.as_ref().is_some_and(|id| away.contains(id)))
 }
 
 const KEEP_UPDATES: usize = 30;
@@ -325,6 +365,71 @@ fn causes_for(s: &MapScreen, changed: &[(ChangeCause, Vec<String>)]) -> Vec<Chan
 }
 
 impl LivingMap {
+    /// Takes screens the code had and this branch doesn't off the map, whole, for when a branch has them again.
+    pub fn set_aside(&mut self, map: &mut FeatureMap, now: &BTreeMap<String, Vec<String>>) {
+        let gone: Vec<String> = map.areas.iter().flat_map(|a| &a.screens).filter(|s| {
+            let r = normal_route(&s.route);
+            self.routes.contains(&r) && !now.contains_key(&r) && !self.kept.contains(&s.id)
+        }).map(|s| s.id.clone()).collect();
+        for id in gone {
+            self.put_aside(map, &id);
+        }
+        self.settle_parents(map);
+    }
+
+    /// Takes one screen off the map and keeps it.
+    pub fn put_aside(&mut self, map: &mut FeatureMap, id: &str) {
+        for (area_at, a) in map.areas.iter_mut().enumerate() {
+            if let Some(at) = a.screens.iter().position(|s| s.id == id) {
+                let screen = a.screens.remove(at);
+                self.aside.retain(|x| x.screen.id != screen.id && normal_route(&x.screen.route) != normal_route(&screen.route));
+                self.aside.push(Aside { area: a.name.clone(), area_at, at, screen, children: Vec::new() });
+                break;
+            }
+        }
+        map.areas.retain(|a| !a.screens.is_empty());
+        self.settle_parents(map);
+    }
+
+    /// Puts back the screens this code has again, where they were and as they were. Returns their ids.
+    pub fn bring_back(&mut self, map: &mut FeatureMap, now: &BTreeMap<String, Vec<String>>) -> Vec<String> {
+        let (back, rest): (Vec<Aside>, Vec<Aside>) = std::mem::take(&mut self.aside).into_iter().partition(|x| now.contains_key(&normal_route(&x.screen.route)));
+        self.aside = rest;
+        let mut ids = Vec::new();
+        // The last one set aside goes back first, so each place still means what it did.
+        for x in back.into_iter().rev() {
+            let on = |m: &FeatureMap, f: &dyn Fn(&MapScreen) -> bool| m.areas.iter().flat_map(|a| &a.screens).any(f);
+            if on(map, &|s| s.id == x.screen.id || normal_route(&s.route) == normal_route(&x.screen.route)) {
+                continue;
+            }
+            ids.push(x.screen.id.clone());
+            for s in map.areas.iter_mut().flat_map(|a| a.screens.iter_mut()).filter(|s| s.parent.is_none() && x.children.contains(&s.id)) {
+                s.parent = Some(x.screen.id.clone());
+            }
+            match map.areas.iter_mut().find(|a| a.name == x.area) {
+                Some(a) => a.screens.insert(x.at.min(a.screens.len()), x.screen),
+                None => map.areas.insert(x.area_at.min(map.areas.len()), MapArea { name: x.area, screens: vec![x.screen] }),
+            }
+        }
+        self.settle_parents(map);
+        ids
+    }
+
+    /// A screen whose parent is set aside hangs under nothing until the parent is back.
+    fn settle_parents(&mut self, map: &mut FeatureMap) {
+        let ids: Vec<String> = map.areas.iter().flat_map(|a| a.screens.iter().map(|s| s.id.clone())).collect();
+        for s in map.areas.iter_mut().flat_map(|a| a.screens.iter_mut()) {
+            if let Some(p) = s.parent.clone().filter(|p| !ids.contains(p))
+                && let Some(x) = self.aside.iter_mut().find(|x| x.screen.id == p)
+            {
+                if !x.children.contains(&s.id) {
+                    x.children.push(s.id.clone());
+                }
+                s.parent = None;
+            }
+        }
+    }
+
     pub fn record(&mut self, at_ms: i64, causes: Vec<ChangeCause>, changes: Vec<MapChange>) -> Option<&MapUpdate> {
         if changes.is_empty() {
             return None;
@@ -368,6 +473,7 @@ impl LivingMap {
                     }
                     map.areas.retain(|a| !a.screens.is_empty());
                     self.added.retain(|s| s != &c.screen);
+                    self.left_out.push(normal_route(&c.route));
                 }
                 MapChangeKind::Removed => self.removed.retain(|s| s != &c.screen),
                 MapChangeKind::OutOfDate => {}
@@ -396,13 +502,14 @@ impl LivingMap {
 
     /// What changed a screen since its last passing run, which started at `passed_ms`.
     pub fn out_of_date(&self, screen: &str, passed_ms: Option<i64>) -> Vec<ChangeCause> {
-        self.stale.get(screen).map(|list| list.iter().filter(|c| passed_ms.is_none_or(|p| c.at_ms > p)).cloned().collect()).unwrap_or_default()
+        self.stale.get(screen).map(|list| list.iter().filter(|c| passed_ms.is_none_or(|p| c.at_ms > p) && !all_away(std::slice::from_ref(c), &self.away)).cloned().collect()).unwrap_or_default()
     }
 
     /// A passing run that started after the changes clears them, and a new screen stops being new.
     pub fn passed(&mut self, screen: &str, started_ms: i64) {
         if let Some(list) = self.stale.get_mut(screen) {
-            list.retain(|c| c.at_ms > started_ms);
+            // A pass here says nothing about a change that is on another branch.
+            list.retain(|c| c.at_ms > started_ms || all_away(std::slice::from_ref(c), &self.away));
             if list.is_empty() {
                 self.stale.remove(screen);
             }
@@ -424,7 +531,7 @@ impl LivingMap {
     pub fn view(&self, follows: bool, auto_repair: bool) -> LivingView {
         LivingView {
             follows,
-            updates: self.updates.iter().rev().filter(|u| !u.undone).cloned().collect(),
+            updates: self.updates.iter().rev().filter(|u| !u.undone && !all_away(&u.causes, &self.away)).cloned().collect(),
             repairs: self.repairs.iter().rev().cloned().collect(),
             auto_repair,
         }

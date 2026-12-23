@@ -118,9 +118,10 @@ export function CommandPalette({ commands, only, onClose }: { commands: Command[
   });
   const domainHits = useMemo((): Command[] => {
     if (!query.trim() || only || asked !== query.trim() || domains.isPlaceholderData) return [];
-    return (domains.data ?? []).map((h, i) => {
+    return (domains.data ?? []).map((h, i, list) => {
       const hit = domainHit(h, i);
-      return { id: `domain-${h.kind}-${h.domain}-${h.label}`, label: hit.label, hint: hit.hint, tag: t(h.kind), group: "Domains", rank: hit.rank, run: () => go(hit.to) };
+      const twin = list.some((x) => x !== h && x.kind === h.kind && x.label === h.label && x.domain === h.domain);
+      return { id: `domain-${h.kind}-${h.domain}-${h.label}-${h.file ?? ""}`, label: hit.label, hint: twin && h.file ? h.file : hit.hint, tag: t(h.kind), group: "Domains", rank: hit.rank, run: () => go(hit.to) };
     });
   }, [domains.data, domains.isPlaceholderData, asked, query, only, go, t]);
   const hits = useMemo(() => {

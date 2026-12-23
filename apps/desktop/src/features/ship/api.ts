@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type FeatureId, type MergeStyle, type PrDraft, type PrStatus, type PrThreads, type Reaction, type ShipMethod } from "@threadline/api-client";
 import { keys } from "../../shared/queryKeys";
 
@@ -7,6 +7,8 @@ export function useShipOptions(repo: string, id: FeatureId, version: number, ena
     queryKey: keys.shipOptions(repo, id, version),
     queryFn: () => call("ship.options", { repo, id }),
     enabled,
+    // The feature moves while Ship is open, as when a screen check ends: an open confirm and a typed title stay.
+    placeholderData: keepPreviousData,
     refetchOnWindowFocus: true,
   });
 }
@@ -20,7 +22,7 @@ export function useShip(repo: string, id: FeatureId) {
 }
 
 export function useDraft(repo: string, id: FeatureId, version: number, enabled: boolean) {
-  return useQuery({ queryKey: ["pr-draft", repo, id, version], queryFn: () => call("ship.draft", { repo, id }), enabled, staleTime: Infinity });
+  return useQuery({ queryKey: ["pr-draft", repo, id, version], queryFn: () => call("ship.draft", { repo, id }), enabled, staleTime: Infinity, placeholderData: keepPreviousData });
 }
 
 export function usePrStatus(repo: string, id: FeatureId, url: string | null) {

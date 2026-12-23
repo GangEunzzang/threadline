@@ -126,6 +126,8 @@ function behindShop(t) {
   return { repo, bare };
 }
 const SPARSE = "The sparse map adds up and follows its code";
+const SHIPPED = "Shipping a feature updates the map";
+const BRANCHES = "The map kept on this Mac follows the branch";
 const FOLLOWS = "The map follows new commits";
 const OWN_COMMIT = "Map updates commit on their own";
 const LINKED = "Click from one screen to the next";
@@ -415,6 +417,92 @@ export default {
       const now = (await t.rpc("map.get", { repo: t.repo })).screens.find((s) => s.id === "payment-methods");
       if (now.out_of_date.length > 0 || now.health !== "passing") throw new Error(JSON.stringify(now));
     });
+  },
+
+  [SHIPPED]: async (t) => {
+    const map = { areas: [{ name: "Shop", screens: [shopScreen("home", "Home", "/", ["index.html", "src/cart.js"], "node journeys/home.mjs"), shopScreen("help", "Help", "/help.html", ["help.html"], "node journeys/home.mjs", "Read help")] }] };
+    const repo = t.fixture("shop", { files: { "help.html": "<!doctype html><title>Help</title>\n", "threadline/map.json": map } });
+    await t.open(repo, { name: "map" });
+    await followed(t);
+    let f;
+    await t.step("The agent builds a feature in its own folder", async () => {
+      t.scenario([{ mode: "edit", once: true, edits: { "deals.html": "<!doctype html><title>Deals</title>\n", "src/cart.js": "export const label = 'Pay less';\n" }, result: "Deals is a page of its own." }]);
+      f = await t.feature("Deals page\nA page with this week's deals.");
+      await followed(t);
+      const now = await t.rpc("map.get", { repo: t.repo });
+      if (now.living.updates.length || now.screens.some((s) => s.mark || s.out_of_date.length)) throw new Error("the map moved before the feature shipped");
+      if (existsSync(join(repo, "deals.html"))) throw new Error("the agent wrote in the checkout");
+    });
+    await t.step("Ship it: merge into main", async () => {
+      await t.goFeature(f.id);
+      await t.tap(t.page.getByRole("tab", { name: /Ship/ }));
+      await t.tap(t.page.getByRole("button", { name: "Merge into main" }));
+      await t.tap(t.page.getByRole("dialog").getByRole("button", { name: "Merge into main" }));
+      await t.until(async () => (await t.rpc("feature.get", { repo: t.repo, id: f.id })).shipped, { what: "the merge" });
+      if (!git(repo, "log", "--merges", "--format=%s", "main").includes(`Merge ${f.id}`) || !existsSync(join(repo, "deals.html"))) throw new Error(git(repo, "log", "--oneline", "--graph", "-n", "8"));
+    });
+    await t.step("The map has the new page, and only the changed screen is out of date", async () => {
+      await t.nav("Map");
+      await followed(t);
+      await t.see(t.page.getByText("Map updated · 2 changes"), 20_000);
+      await t.see(t.page.getByRole("heading", { name: "3 screens", exact: true }));
+      const now = await t.rpc("map.get", { repo: t.repo });
+      const said = now.living.updates[0].changes.map((c) => `${c.kind} ${c.screen} ${c.causes.every((x) => x.feature === f.id)}`).sort();
+      if (said.join() !== "added deals true,out_of_date home true") throw new Error(said.join());
+      const help = now.screens.find((s) => s.id === "help");
+      if (help.mark || help.out_of_date.length) throw new Error("Help was marked too");
+    });
+    await t.step("It is committed with what people wrote still in it", async () => {
+      const saved = JSON.parse(git(repo, "show", "HEAD:threadline/map.json")).areas.flatMap((a) => a.screens);
+      if (saved.map((s) => s.route).sort().join() !== "/,/deals.html,/help.html" || saved.find((s) => s.id === "home").journeys[0].name !== "Add to cart") throw new Error(JSON.stringify(saved));
+      if (!readFileSync(join(repo, "threadline/map-changelog.md"), "utf8").includes("New screen: Deals")) throw new Error("no changelog entry");
+      const left = git(repo, "status", "--porcelain", "--", "threadline/map.json", "deals.html", "src");
+      if (left) throw new Error(`left uncommitted: ${left}`);
+    });
+  },
+
+  [BRANCHES]: async (t) => {
+    const repo = t.fixture("pocket");
+    await t.open(repo, { name: "map" });
+    const screens = JSON.parse(readFileSync(join(repo, "threadline/map.json"), "utf8")).areas.flatMap((a) => a.screens).length;
+    const shows = async (n) => {
+      await followed(t);
+      await t.page.reload();
+      await t.see(t.page.getByRole("heading", { name: `화면 ${n}개`, exact: true }), 20_000);
+    };
+    await t.step("The record of a repository moves to this Mac", async () => {
+      await t.lang("ko");
+      await t.rpc("record.set", { repo: t.repo, mode: "private", committed: "keep" });
+      await shows(screens);
+    });
+    const gift = t.page.getByRole("listitem").filter({ hasText: "/gift" }).first();
+    await t.step("On a branch, a new screen joins the map and gets a name", async () => {
+      retried(() => git(repo, "checkout", "-q", "-b", "gifts"));
+      land(repo, "선물함", { "mobile/src/app/gift.tsx": "export default function Gift() {\n  return <Text>선물함</Text>;\n}\n", "mobile/src/app/categories/index.tsx": "export default function Categories() {\n  return <Text>분류</Text>;\n}\n" });
+      await shows(screens + 1);
+      const { map } = await t.rpc("map.get", { repo: t.repo });
+      Object.assign(map.areas.flatMap((a) => a.screens).find((s) => s.route === "/gift"), { name: "선물함 (매장)", locked: true });
+      await t.rpc("map.save", { repo: t.repo, map });
+      await t.page.reload();
+      await t.see(gift.getByText("선물함 (매장)"));
+      await t.see(t.page.getByText("지도 갱신 · 변경 2개"));
+    });
+    for (const time of ["", " again"]) {
+      await t.step(`Back on main it is gone${time}, and nothing is marked`, async () => {
+        retried(() => git(repo, "checkout", "-q", "main"));
+        await shows(screens);
+        if (await t.page.getByText("선물함 (매장)").count()) throw new Error("the branch's screen is still on the map");
+        if (await t.page.getByText(/지도 갱신/).count()) throw new Error("the note of the branch still shows");
+        const marked = (await t.rpc("map.get", { repo: t.repo })).screens.filter((s) => s.mark || s.out_of_date.length).map((s) => s.id);
+        if (marked.length) throw new Error(`marked on main: ${marked}`);
+      });
+      await t.step(`On the branch it is back${time} with its name`, async () => {
+        retried(() => git(repo, "checkout", "-q", "gifts"));
+        await shows(screens + 1);
+        await t.see(gift.getByText("선물함 (매장)"));
+        await t.see(t.page.getByText("지도 갱신 · 변경 2개"));
+      });
+    }
   },
 
   [FOLLOWS]: async (t) => {

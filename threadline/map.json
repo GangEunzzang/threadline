@@ -2689,6 +2689,29 @@
               "pass_when": "Counts are the cards at both sizes, the commit marks only the changed screen and the new one, the broken screen fails at the step that broke, and it passes with no marks once put back",
               "watch_out": "The journey reads the screen's own file, so it fails only when the screen breaks.",
               "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Shipping a feature updates the map",
+              "steps": [
+                "Have the agent build a feature that adds a page and changes a screen",
+                "Merge into main on Ship",
+                "Open Map"
+              ],
+              "pass_when": "Nothing moves before the merge; after it the new page is New and only the changed screen is Out of date, both because of the feature, and the map is committed with the written journeys in it",
+              "watch_out": "Real git: the feature is built in its own folder and merged into main.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "The map kept on this Mac follows the branch",
+              "steps": [
+                "Keep the record on this Mac",
+                "Commit a new screen on a branch and name it",
+                "Check out main",
+                "Check out the branch again, twice"
+              ],
+              "pass_when": "Main never shows the branch's screen, its note or its marks, and the branch has them back each time with the name it was given",
+              "watch_out": "With the record in the repository each branch has a map.json of its own; this is about the one map kept on this Mac.",
+              "command": "node apps/desktop/e2e/run.mjs map"
             }
           ]
         },

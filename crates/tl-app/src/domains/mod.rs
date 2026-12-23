@@ -6,7 +6,7 @@ use tl_core::domains::{
     self, apply_edit, assemble, changelog_entry, diff, doc_belongs, doc_words, fold_work, mentioned, model_name, path_key, pr_in_subject, Assembled, Domain, DomainAreaView, DomainCard, DomainDetail, DomainDoc, DomainEdit, DomainHit, DomainLiving, DomainMap, DomainMark, DomainPage,
     DomainScan, DomainThread, DomainUpdate, DomainWork, DomainsView, EndpointDetail, ModelRef, Owners, RepoKind, TableUse,
 };
-use tl_core::living::{feature_in_subject, ChangeCause};
+use tl_core::living::{covers, feature_in_subject, seen_before, ChangeCause};
 use tl_core::t;
 use tl_core::DocEntry;
 
@@ -138,6 +138,7 @@ impl App {
         let ports = &self.inner.ports;
         let head = ports.vcs.head(self.repo()).ok();
         let before = self.assembled();
+        let was_at = self.domain_scan().and_then(|s| s.head.clone());
         let mut scan = ports.maps.scan_domains(self.repo(), &self.scan_scope());
         scan.head = head.clone();
         scan.scanned_ms = ports.clock.now_ms();
@@ -148,17 +149,55 @@ impl App {
             c.assembled = None;
             c.reading = false;
         });
-        let Some(after) = self.assembled() else { return };
         let mut life = ports.store.domain_living().unwrap_or_default();
+        if self.record_private() {
+            self.domains_of_this_branch(&mut life, before.as_deref(), changed.is_none() && was_at.is_some() && was_at != head);
+        }
+        let Some(after) = self.assembled() else { return };
         if let (Some(before), Some(changed)) = (before, changed) {
-            let causes = changed.iter().map(|(c, _)| c.clone()).collect();
-            if let Some(update) = life.record(ports.clock.now_ms(), causes, diff(&before, &after, &changed)).cloned() {
+            let causes: Vec<ChangeCause> = changed.iter().map(|(c, _)| c.clone()).collect();
+            let changes = diff(&before, &after, &changed);
+            let told = life.updates.iter().any(|u| !u.seen && covers(&causes, &u.causes) && u.changes.iter().map(|c| (c.kind, &c.domain, &c.label)).eq(changes.iter().map(|c| (c.kind, &c.domain, &c.label))));
+            if !told
+                && !seen_before(&causes, life.updates.iter().map(|u| u.causes.as_slice()))
+                && let Some(update) = life.record(ports.clock.now_ms(), causes, changes).cloned()
+            {
                 self.log_domain_update(&update);
             }
         }
+        life.away = self.on_other_branches(life.updates.iter().flat_map(|u| &u.causes));
         life.head = head;
         self.keep_domain_map(&mut life, &after.map, "Update the domain map");
         let _ = ports.store.set_domain_living(&life);
+    }
+
+    /// A record kept on this Mac has one map for every branch: a domain a person named whose code is on another branch
+    /// waits aside, as they left it, and comes back with its code.
+    fn domains_of_this_branch(&self, life: &mut DomainLiving, before: Option<&Assembled>, moved: bool) {
+        let (Some(mut map), Some(scan)) = (self.saved_domains(), self.domain_scan()) else { return };
+        let saved = map.clone();
+        let here = |d: &Domain| scan.endpoints.iter().map(|e| &e.file).chain(scan.tables.iter().map(|t| &t.file)).chain(scan.jobs.iter().map(|j| &j.file)).any(|f| d.touches(f));
+        let (back, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut life.aside).into_iter().partition(|(_, d)| here(d));
+        life.aside = rest;
+        for (area, d) in back.into_iter().filter(|(_, d)| map.find(&d.id).is_none_or(|(_, on)| !on.locked)).collect::<Vec<_>>() {
+            map.areas.iter_mut().for_each(|a| a.domains.retain(|x| x.id != d.id));
+            match map.areas.iter_mut().find(|a| a.name == area) {
+                Some(a) => a.domains.push(d),
+                None => map.areas.push(tl_core::domains::DomainArea { name: area, domains: vec![d] }),
+            }
+        }
+        if moved {
+            let held = |id: &str| before.and_then(|b| b.detail(id)).is_some_and(|d| !d.endpoints.is_empty() || !d.tables.is_empty() || !d.jobs.is_empty());
+            for a in map.areas.iter_mut() {
+                let (stay, leave): (Vec<Domain>, Vec<Domain>) = std::mem::take(&mut a.domains).into_iter().partition(|d| !d.locked || here(d) || !held(&d.id));
+                a.domains = stay;
+                life.aside.extend(leave.into_iter().map(|d| (a.name.clone(), d)));
+            }
+        }
+        map.areas.retain(|a| !a.domains.is_empty());
+        if map != saved && self.inner.ports.maps.write_domains(self.repo(), &map).is_ok() {
+            self.domains_cache(|c| c.assembled = None);
+        }
     }
 
     /// Writes `threadline/domains.json` when the repository is set up and the map moved, in a commit of its own.
@@ -252,6 +291,7 @@ impl App {
             let _ = ports.store.set_domain_scan(&moved);
             self.domains_cache(|c| c.scan = Some(Arc::new(moved)));
             let mut life = ports.store.domain_living().unwrap_or_default();
+            life.away = self.on_other_branches(life.updates.iter().flat_map(|u| &u.causes));
             life.head = Some(head);
             let _ = ports.store.set_domain_living(&life);
             return;
@@ -418,7 +458,7 @@ impl App {
             jobs: found.details.iter().map(|d| d.jobs.len() as u32).sum(),
             specs: scan.specs.clone(),
             truncated: scan.truncated,
-            updates: life.updates.iter().rev().filter(|u| !u.seen).cloned().collect(),
+            updates: life.open().rev().cloned().collect(),
             follows,
             scanned_ms: Some(scan.scanned_ms).filter(|ms| *ms > 0),
             took_ms: scan.took_ms,
@@ -510,12 +550,13 @@ impl App {
         (None, 0)
     }
 
-    /// One endpoint by method and full path. Two services of one repository may answer the same one; `domain` says whose.
-    pub fn endpoint_detail(&self, method: &str, path: &str, domain: Option<&str>) -> AppResult<EndpointDetail> {
+    /// One endpoint by method and full path. Two services, or two files, of one repository may answer the same one:
+    /// `domain` and `file` say which.
+    pub fn endpoint_detail(&self, method: &str, path: &str, domain: Option<&str>, file: Option<&str>) -> AppResult<EndpointDetail> {
         let found = self.assembled().ok_or_else(|| AppError::Rejected(t!("The code hasn't been read yet.", "아직 코드를 읽지 않았어요.")))?;
         let key = path_key(path);
         let all: Vec<(&DomainDetail, &tl_core::domains::Endpoint)> = found.details.iter().flat_map(|d| d.endpoints.iter().map(move |e| (d, e))).filter(|(_, e)| e.method.eq_ignore_ascii_case(method) && path_key(&e.path) == key).collect();
-        let hit = all.into_iter().max_by_key(|(d, e)| (e.path == path, domain == Some(d.id.as_str()), std::cmp::Reverse((d.id.as_str(), e.line))));
+        let hit = all.into_iter().max_by_key(|(d, e)| (e.path == path, domain == Some(d.id.as_str()), file == Some(e.file.as_str()), std::cmp::Reverse((d.id.as_str(), e.line))));
         let (detail, endpoint) = hit.ok_or_else(|| AppError::Rejected(t!("No endpoint answers {method} {path}.", "{method} {path}에 응답하는 API가 없어요.")))?;
         let domain = found.map.find(&detail.id).map(|(_, d)| d.clone()).unwrap_or_default();
         let mut models = Vec::new();

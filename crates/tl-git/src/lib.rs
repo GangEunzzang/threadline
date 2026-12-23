@@ -229,6 +229,10 @@ impl Vcs for GitCli {
         git(dir, &["log", "-1", "--format=%ct", &commit]).ok()?.trim().parse::<i64>().ok().map(|s| s * 1000)
     }
 
+    fn on_another_branch(&self, dir: &Path, commit: &str) -> bool {
+        !self.is_ancestor(dir, commit, "HEAD") && git(dir, &["for-each-ref", "--count=1", "--contains", commit, "refs/heads", "refs/remotes"]).is_ok_and(|out| !out.is_empty())
+    }
+
     fn commits_since(&self, dir: &Path, since: &str) -> PortResult<Vec<tl_core::ports::CommitFiles>> {
         if !self.is_ancestor(dir, since, "HEAD") {
             return Err(PortError::new(format!("{since} isn't behind HEAD")));

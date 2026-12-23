@@ -97,11 +97,11 @@ export function linkRows(found: LinkFound, typed: string, start: (name: string) 
   return rows;
 }
 
-export type DomainTarget = { name: "domain"; domain: string; method?: string; path?: string };
+export type DomainTarget = { name: "domain"; domain: string; method?: string; path?: string; file?: string };
 
 /** A hit on the backend's domain map: the domain's page, with the endpoint open when the hit is one. */
 export function domainHit(h: DomainHit, index: number): { label: string; hint: string; to: DomainTarget; rank: number } {
   const rank = Math.max(40, (h.kind === "domain" ? 88 : 82) - index * 2);
-  if (h.kind === "endpoint" && h.method && h.path) return { label: `${h.method} ${h.path}`, hint: h.domain_name, to: { name: "domain", domain: h.domain, method: h.method, path: h.path }, rank };
+  if (h.kind === "endpoint" && h.method && h.path) return { label: `${h.method} ${h.path}`, hint: h.domain_name, to: { name: "domain", domain: h.domain, method: h.method, path: h.path, ...(h.file ? { file: h.file } : {}) }, rank };
   return { label: h.label, hint: h.kind === "table" ? h.domain_name : "", to: { name: "domain", domain: h.domain }, rank };
 }

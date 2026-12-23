@@ -39,7 +39,8 @@ function Section({ title, count, countOf, children }: { title: string; count?: n
   );
 }
 
-function EndpointRow({ e, fresh, selected, onOpen }: { e: Endpoint; fresh: boolean; selected: boolean; onOpen: () => void }) {
+/** `twin`: another file answers the same method and path, so the file says which one this is. */
+function EndpointRow({ e, twin, fresh, selected, onOpen }: { e: Endpoint; twin: boolean; fresh: boolean; selected: boolean; onOpen: () => void }) {
   const t = useT(domainText);
   return (
     <li>
@@ -57,7 +58,7 @@ function EndpointRow({ e, fresh, selected, onOpen }: { e: Endpoint; fresh: boole
           </span>
         )}
         <span className={styles.handlerName} title={`${e.file}:${e.line}`}>
-          {e.handler}
+          {twin ? e.file : e.handler}
         </span>
         <span className={styles.guard} title={e.auth.length ? t("guarded", { who: e.auth.join(", ") }) : undefined}>
           {e.auth.length > 0 && <Icon name="lock" size={12} />}
@@ -108,7 +109,7 @@ function Edit({ page, areas, repo, onDone }: { page: DomainPageView; areas: stri
 }
 
 /** One domain: its endpoints, data, docs, rules, recent work and tests. */
-export function DomainScreen({ repo, id, method, path }: { repo: RepoInfo; id: string; method?: string; path?: string }) {
+export function DomainScreen({ repo, id, method, path, file }: { repo: RepoInfo; id: string; method?: string; path?: string; file?: string }) {
   const t = useT(domainText);
   const lang = useLang((s) => s.lang);
   const go = useRoute((s) => s.go);
@@ -116,7 +117,7 @@ export function DomainScreen({ repo, id, method, path }: { repo: RepoInfo; id: s
   const [more, setMore] = useState({ of: "", n: FIRST });
   const [asked, setAsked] = useState("");
   const [only, setOnly] = useState<string | null>(null);
-  const [open, setOpen] = useState<{ method: string; path: string } | null>(method && path ? { method, path } : null);
+  const [open, setOpen] = useState<{ method: string; path: string; file?: string } | null>(method && path ? { method, path, file } : null);
   const [peek, setPeek] = useState<{ path: string; line: number } | null>(null);
   const [editing, setEditing] = useState(false);
   useEffect(() => {
@@ -250,13 +251,14 @@ export function DomainScreen({ repo, id, method, path }: { repo: RepoInfo; id: s
                     <ul className={styles.endpoints}>
                       {endpoints.map((e) => (
                         <EndpointRow
-                          key={`${e.method} ${e.path}`}
+                          key={`${e.method} ${e.path} ${e.file}`}
                           e={e}
+                          twin={loaded.some((x) => x !== e && x.method === e.method && x.path === e.path)}
                           fresh={p.endpoints.fresh.includes(`${e.method} ${e.path}`)}
-                          selected={open?.method === e.method && open.path === e.path}
+                          selected={open?.method === e.method && open.path === e.path && (!open.file || open.file === e.file)}
                           onOpen={() => {
                             setPeek(null);
-                            setOpen({ method: e.method, path: e.path });
+                            setOpen({ method: e.method, path: e.path, file: e.file });
                           }}
                         />
                       ))}
@@ -517,7 +519,7 @@ export function DomainScreen({ repo, id, method, path }: { repo: RepoInfo; id: s
             )}
           </Page>
         </div>
-        {open && <EndpointPanel key={`${open.method} ${open.path}`} repo={repo.path} domain={id} method={open.method} path={open.path} onClose={() => setOpen(null)} />}
+        {open && <EndpointPanel key={`${open.method} ${open.path} ${open.file ?? ""}`} repo={repo.path} domain={id} method={open.method} path={open.path} file={open.file} onClose={() => setOpen(null)} />}
         {!open && peek && (
           <SidePanel title={peek.path.split("/").pop() ?? peek.path} onClose={() => setPeek(null)} className={styles.panel}>
             <div className={styles.panelBody}>

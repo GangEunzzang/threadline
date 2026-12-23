@@ -571,9 +571,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DocsSort { repo } => json(repos.get(&repo)?.sort_docs().map_err(e)?),
         Request::DomainsGet { repo } => json(repos.get(&repo)?.domains_view().map_err(e)?),
         Request::DomainsDomain { repo, id, query, method, offset } => json(repos.get(&repo)?.domain_page(&id, query.as_deref().unwrap_or_default(), method.as_deref(), offset.unwrap_or(0)).map_err(e)?),
-        Request::DomainsEndpoint { repo, method, path, domain } => {
+        Request::DomainsEndpoint { repo, method, path, domain, file } => {
             let app = repos.get(&repo)?;
-            let mut detail = app.endpoint_detail(&method, &path, domain.as_deref()).map_err(e)?;
+            let mut detail = app.endpoint_detail(&method, &path, domain.as_deref(), file.as_deref()).map_err(e)?;
             detail.callers = tl_app::api_links::endpoint_callers(&detail.endpoint, &app.link_side(), &crate::api_links::peers(repos, &repo));
             json(detail)
         }

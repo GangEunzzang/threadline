@@ -401,6 +401,10 @@ pub trait Vcs: Send + Sync {
     fn commit_time(&self, _dir: &Path, _rev: &str) -> Option<i64> {
         None
     }
+    /// Whether a commit is on another branch and not on the one checked out. One no branch has any more is on neither.
+    fn on_another_branch(&self, _dir: &Path, _commit: &str) -> bool {
+        false
+    }
     /// Commits reachable from HEAD but not from `since`, oldest first, with the files each touched; an error when `since` isn't behind HEAD.
     fn commits_since(&self, _dir: &Path, _since: &str) -> PortResult<Vec<CommitFiles>> {
         Err(PortError::new("not supported"))
