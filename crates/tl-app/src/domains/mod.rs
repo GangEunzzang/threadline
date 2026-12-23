@@ -504,14 +504,12 @@ impl App {
         (None, 0)
     }
 
-    /// One endpoint by method and full path.
-    pub fn endpoint_detail(&self, method: &str, path: &str) -> AppResult<EndpointDetail> {
+    /// One endpoint by method and full path. Two services of one repository may answer the same one; `domain` says whose.
+    pub fn endpoint_detail(&self, method: &str, path: &str, domain: Option<&str>) -> AppResult<EndpointDetail> {
         let found = self.assembled().ok_or_else(|| AppError::Rejected(t!("The code hasn't been read yet.", "아직 코드를 읽지 않았어요.")))?;
         let key = path_key(path);
-        let hit = found.details.iter().find_map(|d| {
-            let exact = d.endpoints.iter().find(|e| e.path == path && e.method.eq_ignore_ascii_case(method));
-            exact.or_else(|| d.endpoints.iter().find(|e| path_key(&e.path) == key && e.method.eq_ignore_ascii_case(method))).map(|e| (d, e))
-        });
+        let all: Vec<(&DomainDetail, &tl_core::domains::Endpoint)> = found.details.iter().flat_map(|d| d.endpoints.iter().map(move |e| (d, e))).filter(|(_, e)| e.method.eq_ignore_ascii_case(method) && path_key(&e.path) == key).collect();
+        let hit = all.into_iter().max_by_key(|(d, e)| (e.path == path, domain == Some(d.id.as_str()), std::cmp::Reverse((d.id.as_str(), e.line))));
         let (detail, endpoint) = hit.ok_or_else(|| AppError::Rejected(t!("No endpoint answers {method} {path}.", "{method} {path}에 응답하는 API가 없어요.")))?;
         let domain = found.map.find(&detail.id).map(|(_, d)| d.clone()).unwrap_or_default();
         let mut models = Vec::new();

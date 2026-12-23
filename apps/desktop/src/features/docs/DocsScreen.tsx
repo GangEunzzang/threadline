@@ -42,7 +42,7 @@ import type { Block } from "./page/notion";
 
 const DocEditor = lazy(() => import("./editor/DocEditor"));
 const NotionEditor = lazy(() => import("./editor/NotionEditor"));
-import { band, byKind, byPurpose, changeKey, docBody, docCounts, filterDocs, partOf, findHeading, isWikiPath, openChanges, withTitle, type DocFilter } from "./model";
+import { band, byKind, byPurpose, changeKey, movedAnchor, docBody, docCounts, filterDocs, partOf, findHeading, isWikiPath, openChanges, withTitle, type DocFilter } from "./model";
 import { usePurposeLabel } from "./purposes";
 import styles from "./Docs.module.css";
 
@@ -214,8 +214,8 @@ const text: Dict<
     reviewMenu: "살펴볼 문서",
     more: "더 보기",
     tidy: "정리",
-    countsNotion: "Notion {n}",
-    countsConfluence: "Confluence {n}",
+    countsNotion: "Notion {n}개",
+    countsConfluence: "Confluence {n}개",
     metaShow: "저장소 메타 보기",
     notion: "Notion",
     fromNotion: "Notion에서 가져왔어요. Notion에서 수정하면 다음 동기화 때 반영돼요.",
@@ -473,7 +473,9 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   const visible = useMemo(() => filterDocs(listed.filter((d) => showMeta || d.kind !== "meta" || d.placed === "guess" || filter !== "all"), filter), [listed, showMeta, filter]);
   const groups = useMemo(() => byKind(visible, showMeta || filter !== "all"), [visible, showMeta, filter]);
   const counted = useMemo(() => all.filter((d) => !outside.has(d.path)), [all, outside]);
-  const tally = useMemo(() => docCounts(counted), [counted]);
+  // The parts of a split reference page are one document: the score counts the page, not each part.
+  const whole = useMemo(() => all.filter((d) => !(partOf(d.path) && known.has(partOf(d.path) ?? ""))), [all, known]);
+  const tally = useMemo(() => docCounts(listed), [listed]);
   const purposes = useMemo(() => byPurpose(visible), [visible]);
   const score = docs.data?.score ?? null;
   const showHealth = view === "health" && !!score;
@@ -616,6 +618,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
     const ids = Array.from(root?.querySelectorAll("[id]") ?? [], (e) => e.id);
     const found = findHeading(ids, id);
     reveal(paneRef.current, found ? root?.querySelector(`[id="${CSS.escape(found)}"]`) : null);
+    return !!found;
   }, []);
 
   const body = useMemo(() => (typeof shown === "string" && !notionDoc && !confluenceDoc ? withTitle(docBody(shown), title) : null), [shown, title, notionDoc, confluenceDoc]);
@@ -686,15 +689,17 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   useEffect(() => {
     if (!ready) return;
     const frame = window.requestAnimationFrame(() => {
-      if (anchor) scrollTo(anchor);
-      else if (topOf.current !== path) paneRef.current?.scrollTo({ top: 0 });
+      if (anchor) {
+        const moved = !scrollTo(anchor) && path && parts.has(path) && typeof current === "string" ? movedAnchor(current, path, anchor) : null;
+        if (moved) go({ name: "docs", path: moved.path, anchor: moved.anchor });
+      } else if (topOf.current !== path) paneRef.current?.scrollTo({ top: 0 });
       topOf.current = path;
       const query = mark && mark.path === path ? mark.query : "";
       if (query.trim()) needInDoc(articleRef.current, { text: query.trim() });
       highlight(paneRef.current, articleRef.current, query);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [ready, anchor, mark, path, scrollTo, current, change]);
+  }, [ready, anchor, mark, path, scrollTo, current, change, parts, go]);
 
   const askExamples = useMemo(() => [...new Set(listed.flatMap((d) => d.areas))].slice(0, 3), [listed]);
   const [tidying, setTidying] = useState(false);
@@ -1015,20 +1020,25 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               )}
             </span>
           )}
-          <span className={styles.stripTotal}>{counts}</span>
-          {notionOn && notion.data && notion.data.docs.length > 0 && (
-            <button
-              className={styles.stripItem}
-              title={t("notionJump")}
-              onClick={() => {
-                setQuery("");
-                setFilter("all");
-                setNotionJump((n) => n + 1);
-              }}
-            >
-              {t("countsNotion", { n: notion.data.docs.length })}
-            </button>
-          )}
+          <span className={styles.stripTotal}>
+            {counts}
+            {notionOn && notion.data && notion.data.docs.length > 0 && (
+              <>
+                {" · "}
+                <button
+                  className={styles.stripLink}
+                  title={t("notionJump")}
+                  onClick={() => {
+                    setQuery("");
+                    setFilter("all");
+                    setNotionJump((n) => n + 1);
+                  }}
+                >
+                  {t("countsNotion", { n: notion.data.docs.length })}
+                </button>
+              </>
+            )}
+          </span>
           {docs.data?.reading_code && (
             <span className={styles.stripBusy} role="status" title={t("readingCodeHelp")}>
               <span className={styles.spin} aria-hidden />
@@ -1143,7 +1153,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               <div className={styles.docGrid}>
                 <div className={styles.article}>
                 {error && <Notice onDismiss={clearErrors}>{error.message}</Notice>}
-                <DocsHealth check={check.data ?? null} checking={check.isFetching} score={score} docs={counted} drafts={drafts} busy={actions.gap.isPending} onOpen={(p) => open(p)} onDraft={(area, need) => actions.gap.mutate({ area, need })} onUpdate={(p) => actions.update.mutate(p)} onStop={(id) => stop.mutate(id)} onTidy={() => setTidying(true)} />
+                <DocsHealth check={check.data ?? null} checking={check.isFetching} score={score} docs={whole} outside={all.length - counted.length} drafts={drafts} busy={actions.gap.isPending} onOpen={(p) => open(p)} onDraft={(area, need) => actions.gap.mutate({ area, need })} onUpdate={(p) => actions.update.mutate(p)} onStop={(id) => stop.mutate(id)} onTidy={() => setTidying(true)} />
                 </div>
               </div>
             ) : showDb ? (

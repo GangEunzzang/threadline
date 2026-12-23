@@ -7,7 +7,7 @@ import { useMachine } from "../../../shared/machine";
 import { Notice } from "../../../shared/Notice";
 import { useRoute } from "../../../shared/route";
 import { ScreenHeader } from "../../../shared/ScreenHeader";
-import { CappedList, Page, PageTitle, Path } from "../../../shared/ui";
+import { CappedList, Dialog, Page, PageTitle, Path } from "../../../shared/ui";
 import { ago, relativeTime } from "../../../shared/time";
 import { DocMarkdown, type DocContext } from "../DocMarkdown";
 import { docBody, withTitle } from "../model";
@@ -15,7 +15,7 @@ import { planContextHook, suggestCheck, useContextHook, useEnforce, useEnforceAc
 import { CheckEditor, CorrectionCard, EnforcedPanel, type EnforceActions, type EnforceRule, type OpenEditor } from "./Enforce";
 import { checkFor, checksFor, draftFor, ordered } from "./enforceModel";
 import { enforceText } from "./enforceText";
-import { appliesTo, consentOf, fileName, inRepo, loadedInRuns, needsStarter, pairs, rulesWaiting, sides, tally, type Group } from "./model";
+import { appliesTo, asksFromRepo, consentOf, fileName, inRepo, loadedInRuns, needsStarter, pairs, rulesWaiting, sides, tally, type Group } from "./model";
 import styles from "./Rules.module.css";
 import { text } from "./text";
 
@@ -51,7 +51,7 @@ function Row({ file, tag, enforced = 0, onOpen }: { file: RuleFile; tag?: string
       <button className={styles.row} onClick={() => onOpen(file.path)} title={file.path}>
         <span className={styles.cellFile}>
           <span className={styles.fileTitle}>
-            <span className={styles.ellipsis}>{file.title}</span>
+            <span className={styles.ellipsis} data-quoted>{file.title}</span>
             {tag && <span className={styles.tag}>{tag}</span>}
             {!loaded && (
               <span className={styles.tag} title={file.kind === "instructions" || file.kind === "linked" ? t("notInRunsHelp") : t("notInRunsTools")}>
@@ -67,7 +67,7 @@ function Row({ file, tag, enforced = 0, onOpen }: { file: RuleFile; tag?: string
           </span>
           <code className={styles.filePath}>{file.path}</code>
         </span>
-        <span className={lines ? styles.cellRules : styles.cellNone}>{lines || t("noRules")}</span>
+        <span className={lines ? styles.cellRules : styles.cellNone} data-quoted={lines ? "" : undefined}>{lines || t("noRules")}</span>
         <span className={styles.cellApplies}>
           <Applies file={file} />
         </span>
@@ -113,33 +113,44 @@ function GroupSection({ group, own = false, enforce, onOpen }: { group: Group; o
   );
 }
 
-function ConsentCard({ asks, primary, actions }: { asks: ConsentAsk[]; primary: boolean; actions: Actions }) {
+/** The one question about folders outside the repository: a quiet line where it applies, answered in a dialog. */
+function ConsentLine({ asks, actions }: { asks: ConsentAsk[]; actions: Actions }) {
   const t = useT(text);
   const [open, setOpen] = useState(false);
   const consent = consentOf(asks);
   if (!consent) return null;
   const busy = actions.consent.isPending || actions.consentAll.isPending;
   const docs = (n: number) => t.plural(n, "docsOne", "docs");
-  const title = t("consentTitle");
+  const counts = { docs: docs(consent.files), folders: t.plural(consent.folders.length, "foldersOne", "folders") };
+  const answer = (allow: boolean) => actions.consentAll.mutate({ folders: consent.folders, allow }, { onSuccess: () => setOpen(false) });
   return (
-    <section className={styles.card} aria-label={title}>
-      <span className={`${styles.cardIcon} ${styles.you}`} aria-hidden>
-        <Icon name="folder" size={16} />
-      </span>
-      <div className={styles.cardText}>
-        <h2 className={styles.cardTitle}>{title}</h2>
-        <p className={styles.cardBody}>{t("consentBody", { docs: docs(consent.files), folders: t.plural(consent.folders.length, "foldersOne", "folders") })}</p>
-        <p className={styles.cardNote}>
-          <Icon name="lock" size={12} />
-          {t("consentNote")}
-        </p>
-        <button className={styles.linkedToggle} aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span className={open ? styles.chevOpen : styles.chev} aria-hidden>
-            <Icon name="chev" size={12} />
-          </span>
-          {open ? t("hideFolders") : t.plural(consent.folders.length, "showFolder", "showFolders")}
-        </button>
-        {open && (
+    <div className={styles.consentLine} role="group" aria-label={t("consentTitle")}>
+      <Icon name="folder" size={14} />
+      <span className={styles.consentText}>{t("consentLine", counts)}</span>
+      <Button kind="ghost" onClick={() => setOpen(true)}>
+        {t("consentReview")}
+      </Button>
+      {open && (
+        <Dialog
+          title={t("consentTitle")}
+          width="wide"
+          onClose={() => setOpen(false)}
+          footer={
+            <>
+              <Button kind="ghost" disabled={busy} onClick={() => answer(false)}>
+                {t("refuseAll")}
+              </Button>
+              <Button kind="primary" disabled={busy} onClick={() => answer(true)}>
+                {t("allowAll")}
+              </Button>
+            </>
+          }
+        >
+          <p className={styles.cardBody}>{t("consentBody", counts)}</p>
+          <p className={styles.cardNote}>
+            <Icon name="lock" size={12} />
+            {t("consentNote")}
+          </p>
           <CappedList
             items={asks}
             limit={FOLDERS}
@@ -148,10 +159,12 @@ function ConsentCard({ asks, primary, actions }: { asks: ConsentAsk[]; primary: 
             label={t("consentFolders")}
             render={(a) => (
               <li key={a.folder} className={styles.folderRow}>
-                <Path value={a.folder} copy={false} className={styles.folderPath} />
-                <span className={styles.folderMeta}>
-                  {docs(a.pointers.length)}
-                  {a.pointers[0] && ` · ${t("namedIn", { file: fileName(a.pointers[0].file) })}`}
+                <span className={styles.folderName}>
+                  <Path value={a.folder} copy={false} className={styles.folderPath} />
+                  <span className={styles.folderMeta}>
+                    {docs(a.pointers.length)}
+                    {a.pointers[0] && ` · ${t("namedIn", { file: fileName(a.pointers[0].file) })}`}
+                  </span>
                 </span>
                 <span className={styles.folderActions}>
                   <Button kind="ghost" disabled={busy} aria-label={t("refuseFolder", { folder: a.folder })} onClick={() => actions.consent.mutate({ folder: a.folder, allow: false })}>
@@ -164,17 +177,9 @@ function ConsentCard({ asks, primary, actions }: { asks: ConsentAsk[]; primary: 
               </li>
             )}
           />
-        )}
-      </div>
-      <div className={styles.cardActions}>
-        <Button kind="ghost" disabled={busy} onClick={() => actions.consentAll.mutate({ folders: consent.folders, allow: false })}>
-          {t("notNow")}
-        </Button>
-        <Button kind={primary ? "primary" : "secondary"} disabled={busy} onClick={() => actions.consentAll.mutate({ folders: consent.folders, allow: true })}>
-          {t("allowAll")}
-        </Button>
-      </div>
-    </section>
+        </Dialog>
+      )}
+    </div>
   );
 }
 
@@ -215,9 +220,9 @@ function FindingCard({ finding, actions, onOpen, onSettled }: { finding: RuleFin
             {pairs(finding).map(([x, y]) => (
               <li key={`${x.line}-${y.line}`} className={styles.pair}>
                 <span className={styles.pairFile}>{pairName(x.file)}</span>
-                <span className={styles.pairText}>{x.text}</span>
+                <span className={styles.pairText} data-quoted>{x.text}</span>
                 <span className={styles.pairFile}>{pairName(y.file)}</span>
-                <span className={styles.pairText}>{y.text}</span>
+                <span className={styles.pairText} data-quoted>{y.text}</span>
               </li>
             ))}
             {n > pairs(finding).length && <li className={styles.cardMeta}>{t("andMore", { n: n - pairs(finding).length })}</li>}
@@ -350,7 +355,7 @@ function Outside({ view, actions }: { view: RulesView; actions: Actions }) {
 const OWN_OPEN = "threadline.rules.own";
 
 /** The person's own agent setup: folded, and said to be no part of the repository. */
-function OwnSetup({ summary, count, children }: { summary: string; count: number; children: ReactNode }) {
+function OwnSetup({ summary, count, line, children }: { summary: string; count: number; line?: ReactNode; children: ReactNode }) {
   const t = useT(text);
   const [open, setOpen] = useState(() => localStorage.getItem(OWN_OPEN) === "open");
   const flip = () => {
@@ -368,6 +373,7 @@ function OwnSetup({ summary, count, children }: { summary: string; count: number
         <span className={styles.tag}>{t("ownTag")}</span>
         <span className={styles.ownSummary}>{summary}</span>
       </button>
+      {line}
       {open && (
         <div className={styles.ownBody}>
           <p className={styles.sectionHelp}>{t("ownHelp")}</p>
@@ -464,6 +470,8 @@ function Overview({ repo, view, actions, enforce, enforceActions, onEdit, onEnfo
       </Page>
     );
   }
+  const consentLine = <ConsentLine asks={view.asks} actions={actions} />;
+  const consentHere = asksFromRepo(view.asks) || side.ownFiles === 0;
   const summary = tally(side.own)
     .map((x) => `${t(x.key)} ${x.n}`)
     .join(" · ");
@@ -477,10 +485,7 @@ function Overview({ repo, view, actions, enforce, enforceActions, onEdit, onEnfo
             <h2 className={styles.sectionTitle}>{t("attention")}</h2>
             <span className={styles.groupCount}>{waiting}</span>
           </header>
-          <div className={styles.cards}>
-            <ConsentCard asks={view.asks} primary actions={actions} />
-            <CappedList items={side.repoFindings} limit={CARDS} step={CARDS * 2} as="div" className={styles.cards} render={(f) => <FindingCard key={f.id} finding={f} actions={actions} onOpen={onOpen} onSettled={setSettled} />} />
-          </div>
+          <CappedList items={side.repoFindings} limit={CARDS} step={CARDS * 2} as="div" className={styles.cards} render={(f) => <FindingCard key={f.id} finding={f} actions={actions} onOpen={onOpen} onSettled={setSettled} />} />
         </section>
       )}
       {corrected}
@@ -489,7 +494,7 @@ function Overview({ repo, view, actions, enforce, enforceActions, onEdit, onEnfo
           <h2 className={styles.sectionTitle}>{t("repoSection")}</h2>
           <span className={styles.groupCount}>{side.repoFiles}</span>
         </header>
-        {starter && <Starter view={view} page={false} primary={view.asks.length === 0} actions={actions} />}
+        {starter && <Starter view={view} page={false} primary actions={actions} />}
         {side.repo.length > 0 && (
           <div className={styles.table}>
             {columns}
@@ -498,10 +503,11 @@ function Overview({ repo, view, actions, enforce, enforceActions, onEdit, onEnfo
             ))}
           </div>
         )}
+        {consentHere && consentLine}
       </section>
       {enforce && <EnforcedPanel view={enforce} actions={enforceActions} onEdit={onEdit} />}
       {(side.ownFiles > 0 || side.ownFindings.length > 0 || view.allowed.length + view.refused.length + view.secrets.length > 0) && (
-        <OwnSetup summary={summary} count={side.ownFiles}>
+        <OwnSetup summary={summary} count={side.ownFiles} line={consentHere ? undefined : consentLine}>
           {side.ownFindings.length > 0 && (
             <section className={styles.group} aria-label={t("ownFindings")}>
               <header className={styles.groupHead}>
@@ -559,7 +565,7 @@ function KeyRule({ rule, file, enforce, onEnforce }: { rule: string; file: strin
   const on = checkFor(enforce, file, rule);
   return (
     <li className={styles.keyRule}>
-      <span className={styles.keyRuleText}>{rule}</span>
+      <span className={styles.keyRuleText} data-quoted>{rule}</span>
       {on ? (
         <span className={styles.enforcedMark}>
           <span className={styles.dotOk} aria-hidden />
@@ -650,7 +656,7 @@ function Detail({ repo, view, file, actions, enforce, onEnforce, onOpen }: { rep
           {file.summary && (
             <div className={styles.propBlock}>
               <span className={styles.propLabel}>{t("summary")}</span>
-              <span className={styles.propText}>{file.summary}</span>
+              <span className={styles.propText} data-quoted>{file.summary}</span>
             </div>
           )}
           {file.rules.length > 0 && (

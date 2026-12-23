@@ -2,7 +2,7 @@ import type { DocEntry, PendingDocChange } from "@threadline/api-client";
 import { Lexer, type Tokens } from "marked";
 import { describe, expect, it } from "vitest";
 import headingIds from "../../../../../crates/tl-core/src/fixtures/heading_ids.json";
-import { docCounts, partOf, band, buildTree, lineDiff, byKind, byPurpose, draftArea, changeKey, countChanges, diffBlocks, docBody, filterDocs, withTitle, navPaths, openChanges, resolveLink, uniqueSlugger, findHeading, headingId } from "./model";
+import { docCounts, movedAnchor, scoredDocs, partOf, band, buildTree, lineDiff, byKind, byPurpose, draftArea, changeKey, countChanges, diffBlocks, docBody, filterDocs, withTitle, navPaths, openChanges, resolveLink, uniqueSlugger, findHeading, headingId } from "./model";
 
 const doc = (path: string, title: string, more: Partial<DocEntry> = {}): DocEntry => ({ path, title, changed_ms: null, kind: "guide", summary: "", areas: [], screens: [], features: [], refs: [], stale: null, dup_of: null, placed: "rules", obsolete: false, purpose: null, purpose_reason: "", purpose_placed: "rules", stale_pins: 0, generated: false, ...more });
 
@@ -16,7 +16,14 @@ describe("buildTree", () => {
     ]);
     expect(tree.map((n) => n.name)).toEqual(["README.md", "CONTRIBUTING.md", "docs"]);
     const docs = tree[2];
-    expect(docs?.kind === "folder" && docs.children.map((n) => n.name)).toEqual(["z.md", "guide"]);
+    expect(docs?.kind === "folder" && docs.children.map((n) => n.name)).toEqual(["a.md", "z.md"]);
+  });
+
+  it("shows a folder that holds one doc as that doc, below the top level", () => {
+    const tree = buildTree([doc(".claude/skills/review/SKILL.md", "Review"), doc(".claude/skills/ship/SKILL.md", "Ship"), doc(".claude/skills/ship/notes/a.md", "A"), doc(".claude/skills/ship/notes/b.md", "B"), doc("guides/only.md", "Only")]);
+    const skills = tree.find((n) => n.name === ".claude/skills");
+    expect(skills?.kind === "folder" && skills.children.map((n) => (n.kind === "doc" ? n.doc.title : `${n.name}/`))).toEqual(["Review", "ship/"]);
+    expect(tree.find((n) => n.name === "guides")?.kind).toBe("folder");
   });
 });
 
@@ -184,5 +191,24 @@ describe("buildTree", () => {
   it("reads a chain of single folders as one row", () => {
     const tree = buildTree([doc("a/b/c/one.md", "One"), doc("a/b/c/two.md", "Two"), doc("README.md", "Readme")]);
     expect(tree.map((n) => n.name)).toEqual(["README.md", "a/b/c"]);
+  });
+});
+
+describe("docs health counts", () => {
+  it("reads how many docs are scored from the score itself", () => {
+    const parts = [{ part: "coverage" as const, points: 7, weight: 40, bad: 58, of: 70 }, { part: "freshness" as const, points: 24, weight: 25, bad: 7, of: 143 }];
+    expect(scoredDocs({ score: 76, parts, areas: [], broken: [], orphans: [], source: "domains" })).toBe(143);
+  });
+});
+
+describe("movedAnchor", () => {
+  const index = "# Database\n\n- [orders](database/sales.md#orders)\n- [order_items](database/sales.md#order_items)\n- [staging](database/sales.md)\n";
+  it("finds the part a heading of a split page moved to", () => {
+    expect(movedAnchor(index, "threadline/reference/database.md", "orders")).toEqual({ path: "threadline/reference/database/sales.md", anchor: "orders" });
+    expect(movedAnchor(index, "threadline/reference/database.md", "order_items")).toEqual({ path: "threadline/reference/database/sales.md", anchor: "order_items" });
+  });
+  it("is null when nothing on the page links to that heading", () => {
+    expect(movedAnchor(index, "threadline/reference/database.md", "users")).toBeNull();
+    expect(movedAnchor("See [below](#orders).", "docs/a.md", "orders")).toBeNull();
   });
 });

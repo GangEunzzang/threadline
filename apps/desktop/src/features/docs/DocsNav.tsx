@@ -150,7 +150,7 @@ function DocRow({ doc, depth, selected, onOpen, parts }: { doc: { path: string; 
       {unfolded && (
         <ul className={styles.partsList}>
           {mine.map((p) => (
-            <DocRow key={p.path} doc={{ path: p.path, title: p.title.replace(/^API · /, ""), stale: p.stale }} depth={1} selected={selected} onOpen={onOpen} />
+            <DocRow key={p.path} doc={{ path: p.path, title: p.title.replace(/^[^·]{1,40} · /, ""), stale: p.stale }} depth={1} selected={selected} onOpen={onOpen} />
           ))}
         </ul>
       )}

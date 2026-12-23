@@ -4,7 +4,7 @@ import { git } from "../lib/repo.mjs";
 import { richShop } from "../lib/rich.mjs";
 import { execFile } from "node:child_process";
 import { BIN, mcp } from "../lib/cli.mjs";
-import { BIG, bigRepoFiles } from "../lib/bigrepo.mjs";
+import { BIG, bigDatabaseFiles, bigRepoFiles } from "../lib/bigrepo.mjs";
 import { linesOf, READING, readingFiles } from "../lib/readingDocs.mjs";
 
 /** A hand-written doc as long as the longest generated ones: an index table of every section, then a section each with a table and a code block. */
@@ -271,7 +271,7 @@ export default {
       const reply = docsBlock([{ path: "docs/account/how-to.md", reason: "Account had no how-to", content: "# How to see past orders\n\n1. Sign in.\n2. Open Order history.\n" }]);
       t.scenario([{ mode: "plan", match: "\"Account\" area", text: reply, result: reply }]);
       const account = t.page.getByRole("region", { name: "Gaps" }).getByRole("listitem", { name: /^Account: \d+ of 100/ });
-      await t.tap(account.locator("div").filter({ hasText: "No how-to" }).getByRole("button", { name: "Draft this" }));
+      await t.tap(account.getByRole("button", { name: "Draft how-to" }));
       await t.see(t.page.getByRole("button", { name: /docs\/account\/how-to\.md/ }).first(), 30_000);
       const prompt = t.calls("claude").map((c) => c.prompt ?? "").find((p) => p.includes('"Account" area')) ?? "";
       if (!prompt.includes("src/account") || !prompt.includes("how-to page")) throw new Error("the round wasn't scoped to the area's code and gap");
@@ -324,7 +324,7 @@ export default {
       await t.tap(t.page.getByRole("button", { name: /^Docs health \d+ of 100/ }));
       const gaps = t.page.getByRole("region", { name: "Gaps" });
       await t.see(gaps.getByRole("listitem", { name: /^Missions: \d+ of 100/ }));
-      await t.see(gaps.getByRole("button", { name: "Draft this" }).first());
+      await t.see(gaps.getByRole("button", { name: /^Draft / }).first());
       if (await t.page.getByRole("button", { name: "API reference", exact: true }).count()) throw new Error("an empty reference page was generated for an app without an API");
     });
     await t.step("Dark", async () => {
@@ -552,7 +552,7 @@ export default {
       t.scenario([{ mode: "plan", match: "Write the prose of the wiki page", text: reply, result: reply }]);
       await t.tap(t.page.getByRole("button", { name: /^Docs health \d+ of 100/ }));
       const row = t.page.getByRole("region", { name: "Gaps" }).getByRole("listitem", { name: /^Health: / });
-      await t.tap(row.getByRole("button", { name: "Draft this" }).first());
+      await t.tap(row.getByRole("button", { name: /^Draft (this|overview)$/ }).first());
       await t.see(t.page.getByRole("button", { name: /threadline\/wiki\/health\.md/ }).first(), 30_000);
     });
     await t.step("A shop with screens and a sparse app get one too", async () => {
@@ -1227,6 +1227,153 @@ export default {
       await t.open(t.repo, { name: "docs", path: area.path });
       await t.see(rows.first(), 30_000);
       await fits("wiki");
+    });
+  },
+
+  "Docs counts agree": async (t) => {
+    const main = t.page.locator("main");
+    const num = (s) => Number(String(s).replaceAll(",", ""));
+    let score;
+    await t.step("A backend with 42 domains and 100+ docs", async () => {
+      await t.open(t.fixture("bigco", { files: bigRepoFiles() }), { name: "docs" });
+      await t.until(
+        async () => {
+          const v = await t.rpc("docs.get", { repo: t.repo });
+          score = v.score;
+          return !v.reading_code && v.wiki.length > 0 && v.generated.length > 0;
+        },
+        { timeout: 90_000, what: "the reference pages and the wiki" }, // why: the daemon reads 1,051 routes and writes 43 reference pages and the wiki before the counts settle
+      );
+      await t.page.reload();
+    });
+    await t.step("The strip and the health view count the same docs", async () => {
+      const strip = t.page.getByRole("toolbar", { name: "Docs health" });
+      await t.see(strip.getByText(/^[\d,]+ docs$/), 60_000); // why: the first read of a 113-doc list with its score on a shared runner
+      const total = num((await strip.getByText(/^[\d,]+ docs$/).textContent()).split(" ")[0]);
+      await t.tap(strip.getByRole("button", { name: /^Docs health \d+ of 100/ }));
+      await t.see(main.getByRole("heading", { name: "Docs health" }));
+      const line = await main.getByTestId("docs-unscored").textContent();
+      const some = /^([\d,]+) of ([\d,]+) docs are scored/.exec(line);
+      const all = /^All ([\d,]+) docs are scored/.exec(line);
+      if (!some && !all) throw new Error(`the health view doesn't say how many docs it scores: ${line}`);
+      const scored = num((some ?? all)[1]);
+      if (num((some ?? all)[some ? 2 : 1]) !== total) throw new Error(`the strip says ${total} docs, the health view: ${line}`);
+      const parts = main.getByRole("region", { name: "Breakdown" });
+      for (const part of ["Freshness", "Copies", "Orphans"]) {
+        const text = await parts.getByRole("listitem").filter({ hasText: part }).textContent();
+        const of = /of ([\d,]+) scored docs/.exec(text);
+        if (!of || num(of[1]) !== scored) throw new Error(`${part} counts other docs than the ${scored} scored: ${text}`);
+      }
+    });
+    await t.step("What is scored is called what the Map calls it", async () => {
+      if (score.source !== "domains") throw new Error(`expected domains, got ${score.source}`);
+      await t.see(main.getByText(`Scored per domain, ${score.areas.length} domains`));
+      await t.see(main.getByRole("region", { name: "Breakdown" }).getByText(new RegExp(`of ${score.areas.length} domains have`)));
+    });
+    await t.step("Every gap row has its own action and every dot its number", async () => {
+      const areas = main.getByRole("region", { name: "Gaps" }).getByRole("listitem");
+      await t.see(areas.first());
+      const n = await areas.count();
+      if (n > 9) throw new Error(`${n} rows mounted in a list capped at 8`);
+      for (let i = 0; i < Math.min(n, 8); i++) {
+        const names = await areas.nth(i).getByRole("button").evaluateAll((list) => list.map((b) => b.textContent.trim()).filter((x) => /^Draft/.test(x)));
+        if (new Set(names).size !== names.length) throw new Error(`an area repeats an action: ${names.join(", ")}`);
+        if (names.length && !/\d+ of 100/.test(await areas.nth(i).textContent())) throw new Error("an area's dot has no score beside it");
+      }
+    });
+    await t.step("The wiki overview counts domains and areas apart", async () => {
+      const domains = await t.rpc("domains.get", { repo: t.repo });
+      await t.tap(main.getByRole("tab", { name: "Wiki" }));
+      await t.tap(main.getByRole("region", { name: "Start here" }).getByRole("button").first());
+      const glance = main.getByRole("table").first();
+      await t.see(glance.getByRole("columnheader", { name: "값" }), 30_000);
+      const cells = await glance.getByRole("row").evaluateAll((rows) => rows.map((r) => [...r.children].map((c) => c.textContent.trim())));
+      const count = cells.find((r) => r[0] === "도메인")?.[1];
+      const total = domains.areas.reduce((sum, a) => sum + a.domains.length, 0);
+      if (num(count) !== total) throw new Error(`the wiki says ${count} domains, the Map has ${total}`);
+      if (cells.some((r) => r[0] === "영역" && num(r[1]) === total && domains.areas.length !== total)) throw new Error("domains are still counted as areas");
+      if (cells[0].some((c) => c === "")) throw new Error("the table has an empty header cell");
+    });
+    await t.step("Korean, dark", async () => {
+      await t.lang("ko");
+      await t.theme("dark");
+      await t.see(main.getByRole("tab", { name: "위키" }), 60_000); // why: changing the theme reloads the page and the 113-doc list with it
+    });
+  },
+
+  "A database reference in groups": async (t) => {
+    const main = t.page.locator("main");
+    const index = "threadline/reference/database.md";
+    const group = "threadline/reference/database/settlement-ledger.md";
+    const first = "settlement_adjustment_approval_history_00";
+    let view;
+    await t.step("A backend with 528 tables in 54 folders, some temporary", async () => {
+      await t.open(t.fixture("bigco", { files: { ...bigRepoFiles(), ...bigDatabaseFiles() } }), { name: "docs" });
+      await t.until(
+        async () => {
+          view = await t.rpc("docs.get", { repo: t.repo });
+          return !view.reading_code && view.generated.some((g) => g.page === "database" && g.items > 400) && view.docs.some((d) => d.path === group);
+        },
+        { timeout: 120_000, what: "the database reference and its pages" }, // why: the daemon reads 528 models and 1,051 routes and writes about 100 reference pages before the group exists
+      );
+    });
+    await t.step("The reference is an index: a row per group and every table one link away", async () => {
+      await t.open(t.repo, { name: "docs", path: index });
+      await t.see(main.getByRole("heading", { name: "데이터베이스 레퍼런스", level: 1 }), 60_000); // why: the first read of a 170-file docs list on a shared runner
+      await t.see(main.getByRole("link", { name: "settlement_ledger", exact: true }));
+      if ((await main.locator("article h2").count()) > 0) throw new Error("the index still holds table sections");
+      await t.tap(main.getByRole("button", { name: /^이름순으로 본 테이블 \d+개$/ }));
+      await t.see(main.getByRole("link", { name: first, exact: true }));
+    });
+    await t.step("Parts don't count as documents and fold under the page", async () => {
+      const whole = view.docs.filter((d) => !/^threadline\/reference\/[^/]+\/[^/]+\.md$/.test(d.path)).length;
+      await t.see(t.page.getByRole("toolbar", { name: "Docs health" }).getByText(`${whole} docs`, { exact: true }));
+      const scored = view.score.parts.find((p) => p.part === "freshness").of;
+      if (scored > whole) throw new Error(`${scored} docs are scored but only ${whole} documents exist`);
+      if (view.score.broken.some((b) => b.target.includes("reference/database.md#"))) throw new Error("a link to a table's old place on the single page is reported as broken");
+    });
+    await t.step("A group page: one row per column, only the facts there are", async () => {
+      await t.tap(main.getByRole("link", { name: "settlement_ledger", exact: true }));
+      await t.see(main.getByRole("heading", { name: "데이터베이스 · settlement_ledger", level: 1 }), 30_000);
+      await t.see(main.getByRole("heading", { name: first, level: 2 }));
+      const list = main.locator("[data-doc-fields]").first();
+      const rows = list.getByRole("listitem");
+      await t.see(rows.filter({ hasText: "id" }).filter({ hasText: "Integer" }).filter({ hasText: "PK" }).first());
+      await t.see(rows.filter({ hasText: "approval_state" }).filter({ hasText: "기본값" }).filter({ hasText: "waiting" }));
+      await t.see(rows.filter({ hasText: "FK" }).getByRole("link", { name: "inventory_adjustment_approval_history_00.id" }));
+      const plain = rows.filter({ hasText: "approved_at" });
+      if (!/널 허용/.test(await plain.textContent())) throw new Error("a nullable column doesn't say so");
+      const m = await list.evaluate((el) => ({ over: el.scrollWidth - el.clientWidth, tallest: Math.max(...[...el.children].map((r) => r.getBoundingClientRect().height)), cells: document.querySelectorAll("article td:empty").length }));
+      if (m.over > 1 || m.tallest > 80 || m.cells > 0) throw new Error(`the column list doesn't fit: ${JSON.stringify(m)}`);
+    });
+    await t.step("A temporary table has no marker in its name, and tables without columns are one fold", async () => {
+      const heads = await main.locator("article h2").allTextContents();
+      if (heads.some((h) => h.startsWith("#"))) throw new Error(`a heading keeps the marker: ${heads.find((h) => h.startsWith("#"))}`);
+      const text = await t.rpc("docs.read", { repo: t.repo, path: group });
+      if (!/settlement_picked_rows/.test(text) || /#settlement_picked_rows/.test(text) || !/`임시 테이블`/.test(text)) throw new Error("the temporary table isn't named without its marker and tagged");
+    });
+    await t.step("A key follows to the other group's page", async () => {
+      await t.tap(main.locator("[data-doc-fields]").first().getByRole("link", { name: "inventory_adjustment_approval_history_00.id" }));
+      await t.see(main.getByRole("heading", { name: "데이터베이스 · inventory_ledger", level: 1 }), 30_000);
+      await t.until(async () => ((await main.getByRole("heading", { name: "inventory_adjustment_approval_history_00", level: 2 }).boundingBox())?.y ?? 9999) < 500, { what: "the table the key points at, in view" });
+    });
+    await t.step("An old link to the single page lands on the table", async () => {
+      await t.open(t.repo, { name: "docs", path: index, anchor: first });
+      await t.see(main.getByRole("heading", { name: "데이터베이스 · settlement_ledger", level: 1 }), 60_000); // why: a full reload of the docs list, then the hop from the index to the part
+      await t.see(main.getByRole("heading", { name: first, level: 2 }));
+    });
+    await t.step("Korean, dark, narrow and wide", async () => {
+      const size = t.page.viewportSize();
+      await t.lang("ko");
+      await t.theme("dark");
+      for (const [w, h] of [[1024, 800], [1728, 1084]]) {
+        await t.page.setViewportSize({ width: w, height: h });
+        const list = main.locator("[data-doc-fields]").first();
+        await t.see(list.getByRole("listitem").first(), 60_000); // why: changing the theme reloads the page and the docs list with it
+        const over = await list.evaluate((el) => el.scrollWidth - el.clientWidth);
+        if (over > 1) throw new Error(`the column list runs ${over}px past its pane at ${w}`);
+      }
+      if (size) await t.page.setViewportSize(size);
     });
   },
 };

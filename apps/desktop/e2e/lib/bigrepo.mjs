@@ -26,6 +26,9 @@ const VERBS = [
   ["post", "/{item_id}/reject", "reject"], ["get", "/{item_id}/permissions", "read_permissions"], ["put", "/{item_id}/permissions", "replace_permissions"],
 ];
 
+/** Every endpoint's summary is a full sentence, as long as the ones real backends write: a short one hides a summary column squeezed to a sliver. */
+const SUMMARY = "분기 마감 전에 지점별 차이를 다시 확인하고, 권한이 없는 직원의 요청은 거절한 뒤 감사 로그에 남깁니다.";
+
 const pascal = (s) => s.split("_").map((p) => p[0].toUpperCase() + p.slice(1)).join("");
 const kebab = (s) => s.replaceAll("_", "-");
 
@@ -35,7 +38,7 @@ function router(slug, title) {
     const params = [...path.matchAll(/\{(\w+)\}/g)].map((m) => `${m[1]}: int`);
     if (method === "post" || method === "put" || method === "patch") params.push(`payload: ${pascal(slug)}In`);
     if (name.includes("permissions") || name === "approve" || name === "reject") params.push("staff=Depends(require_staff)");
-    lines.push("", `@router.${method}("${path}")`, `def ${name}_${slug}(${params.join(", ")}) -> dict:`, `    """${title}: ${name.replaceAll("_", " ")}."""`, `    return service.${name}(${params.filter((p) => p.endsWith(": int")).map((p) => p.split(":")[0]).join(", ")})`, "");
+    lines.push("", `@router.${method}("${path}")`, `def ${name}_${slug}(${params.join(", ")}) -> dict:`, `    """${title}: ${name.replaceAll("_", " ")}. ${SUMMARY}"""`, `    return service.${name}(${params.filter((p) => p.endsWith(": int")).map((p) => p.split(":")[0]).join(", ")})`, "");
   }
   return lines.join("\n");
 }
@@ -144,6 +147,44 @@ export function bigRepoFiles() {
   files["docs/architecture-overview-of-the-operations-platform-and-its-boundaries.md"] = `# 운영 플랫폼 아키텍처 개요: 도메인 경계와 데이터 흐름, 그리고 배포 단위\n\n도메인 ${DOMAINS.length}개가 FastAPI 서비스 하나에 모여 있습니다. 각 도메인은 \`app/<domain>\` 아래에 라우터, 서비스, 모델, 스키마를 둡니다.\n\n${DOMAINS.map(([s, t]) => `- \`app/${s}\` — ${t}`).join("\n")}\n`;
   files["docs/onboarding-first-week-checklist-for-new-backend-engineers.md"] = "# 새로 온 백엔드 엔지니어의 첫 주 체크리스트와 자주 묻는 질문 모음\n\n1. 저장소를 받고 `uv sync`를 실행합니다.\n2. `uv run pytest -q`가 통과하는지 확인합니다.\n3. 맡을 도메인의 운영 가이드를 읽습니다.\n";
   files["docs/decisions/0001-one-service-many-domains.md"] = "# 0001 · 서비스 하나에 여러 도메인을 두기로 한 결정\n\n배포 단위를 나누는 비용이 팀 규모보다 크다고 판단해 도메인을 폴더로만 나눕니다.\n";
+  return files;
+}
+
+const LEDGERS = ["settlement", "inventory", "membership", "delivery", "campaign", "attendance", "payroll", "consultation", "reservation", "partner", "survey", "catalog"];
+
+/**
+ * A data layer as wide as a large real one, for the database reference: 12 folders of 36 models (432 tables) with long
+ * names, Korean column comments, keys that point across folders, and temporary tables declared without a model.
+ *   t.fixture("bigco", { files: { ...bigRepoFiles(), ...bigDatabaseFiles() } })
+ */
+export function bigDatabaseFiles() {
+  const files = {};
+  const table = (area, i) => `${area}_adjustment_approval_history_${String(i).padStart(2, "0")}`;
+  LEDGERS.forEach((area, a) => {
+    const next = LEDGERS[(a + 1) % LEDGERS.length];
+    const lines = ["from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, MetaData, Numeric, String, Table", "", "from app.tables import Base", ""];
+    for (let i = 0; i < 36; i++) {
+      lines.push(
+        "",
+        `class ${pascal(table(area, i))}(Base):`,
+        `    __tablename__ = "${table(area, i)}"`,
+        "",
+        `    id = Column(Integer, primary_key=True, comment="기본 키")`,
+        `    ${next}_reference_id = Column(Integer, ForeignKey("${table(next, i)}.id"), nullable=False, comment="다음 원장의 같은 순번 행")`,
+        `    external_settlement_reference_code = Column(String(64), unique=True, nullable=False, comment="외부 정산 시스템의 참조 코드")`,
+        `    approval_state = Column(String(20), nullable=False, default="waiting", comment="승인 상태: waiting, approved, rejected")`,
+        `    adjusted_amount_including_tax = Column(Numeric(18, 4), nullable=True, comment="세금을 포함한 조정 금액")`,
+        `    last_modified_by_operator_account_identifier = Column(String(80), nullable=True, comment="마지막으로 고친 운영자 계정")`,
+        `    is_archived = Column(Boolean, nullable=False, default=False)`,
+        `    approved_at = Column(DateTime, nullable=True)`,
+        "",
+      );
+    }
+    files[`app/${area}_ledger/__init__.py`] = "";
+    files[`app/${area}_ledger/models.py`] = lines.join("\n");
+    files[`app/${area}_ledger/repository.py`] = `from sqlalchemy import Column, Integer, MetaData, String, Table\n\n# 조회 조건을 임시 테이블에 담아 조인한다\n${area.toUpperCase()}_PICKED_ROWS = Table(\n    "#${area}_picked_rows",\n    MetaData(),\n    Column("row_id", Integer, primary_key=True),\n    Column("reason", String(40)),\n)\n`;
+  });
+  files["docs/data-layer-notes-for-the-settlement-ledgers.md"] = `# 정산 원장 데이터 구조 메모\n\n조정 이력은 [${table("settlement", 0)}](../threadline/reference/database.md#${table("settlement", 0)}) 테이블에서 시작합니다.\n`;
   return files;
 }
 

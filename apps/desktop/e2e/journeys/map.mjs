@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { macCalls, pretendAndroid, pretendMac, SIM_UDID } from "../lib/mac.mjs";
-import { ROOT } from "../lib/paths.mjs";
+import { FIXTURES, ROOT } from "../lib/paths.mjs";
 import { batchDone, fleet, makeFrames } from "../lib/fleet.mjs";
 import { measureFps, measureUnits } from "../lib/stream.mjs";
 import { git } from "../lib/repo.mjs";
@@ -125,6 +125,7 @@ function behindShop(t) {
   git(repo, "checkout", "-q", "--detach", "HEAD~2");
   return { repo, bare };
 }
+const SPARSE = "The sparse map adds up and follows its code";
 const FOLLOWS = "The map follows new commits";
 const OWN_COMMIT = "Map updates commit on their own";
 const LINKED = "Click from one screen to the next";
@@ -338,6 +339,81 @@ export default {
     await t.step("Korean", async () => {
       await t.lang("ko");
       await t.see(t.page.getByText("사용 흐름 파일 없음", { exact: true }));
+    });
+  },
+
+  [SPARSE]: async (t) => {
+    // The journey looks at the screen's own file, so it fails when the screen breaks and for no other reason.
+    const look = [
+      'import { readFileSync, writeFileSync } from "node:fs";',
+      'const button = readFileSync("mobile/src/app/payment-methods.tsx", "utf8").includes("카드 추가");',
+      'const steps = [{ journey: "카드를 더한다", name: "결제 수단 열기", status: "pass" }, { journey: "카드를 더한다", name: "카드 추가 누르기", status: button ? "pass" : "fail", detail: button ? "" : "카드 추가 버튼이 없어요" }];',
+      'writeFileSync(`${process.env.THREADLINE_RUN_DIR}/manifest.json`, JSON.stringify({ steps }));',
+      "process.exit(button ? 0 : 1);",
+    ].join("\n");
+    const screen = "export default function PaymentMethods() {\n  return <Button title=\"카드 추가\" />;\n}\n";
+    const saved = JSON.parse(readFileSync(join(FIXTURES, "pocket/threadline/map.json"), "utf8"));
+    const card = saved.areas.flatMap((a) => a.screens).find((s) => s.id === "payment-methods");
+    card.journeys = [{ name: "카드를 더한다", steps: ["결제 수단 열기", "카드 추가 누르기"], pass_when: "카드가 목록에 있다", watch_out: "", command: "node journeys/look.mjs" }];
+    const repo = t.fixture("pocket", { files: { "threadline/map.json": saved, "journeys/look.mjs": look, "mobile/src/app/payment-methods.tsx": screen } });
+    const total = saved.areas.reduce((n, a) => n + a.screens.length, 0);
+    const tile = (name) => t.page.getByRole("listitem").filter({ hasText: name }).first();
+    await t.open(repo, { name: "map" });
+    await t.lang("ko");
+    await followed(t);
+    for (const [width, height] of [[1440, 900], [1728, 1084]]) {
+      await t.step(`${width}×${height}: the headline is the number of cards, and each opens itself`, async () => {
+        await t.page.setViewportSize({ width, height });
+        await t.see(t.page.getByRole("heading", { name: `화면 ${total}개`, exact: true }));
+        for (const a of saved.areas) {
+          const cards = t.page.getByRole("region", { name: a.name, exact: true }).getByRole("button", { expanded: false }).filter({ has: t.page.locator("code") });
+          if ((await cards.count()) !== a.screens.length) throw new Error(`${a.name} shows ${await cards.count()} of ${a.screens.length} screens`);
+        }
+        for (const s of saved.areas.map((a) => a.screens[0])) {
+          await t.tap(t.page.getByRole("button", { expanded: false }).filter({ has: t.page.locator("code", { hasText: new RegExp(`^${s.route.replace(/[[\]]/g, "\\$&")}$`) }) }));
+          await t.see(t.page.getByRole("region", { name: s.name, exact: true }));
+          await t.tap(t.page.getByRole("region", { name: s.name, exact: true }).getByRole("button", { name: "닫기", exact: true }));
+        }
+      });
+    }
+    const ran = async () => {
+      const before = (await t.rpc("map.runs", { repo: t.repo, screen: "payment-methods" }))[0]?.id;
+      await t.rpc("map.run", { repo: t.repo, screen: "payment-methods" });
+      return t.until(async () => {
+        const run = (await t.rpc("map.runs", { repo: t.repo, screen: "payment-methods" }))[0];
+        return run && run.id !== before && run.finished_ms ? run : null;
+      }, { what: "the run to end" });
+    };
+    await t.step("Its journey passes", async () => {
+      await ran();
+      await t.see(tile("Payment methods").getByText("2/2"));
+    });
+    await t.step("A commit breaks one screen and adds another: only those two are marked", async () => {
+      land(repo, "카드 추가를 옮기고 선물함을 더한다", { "mobile/src/app/payment-methods.tsx": screen.replace("카드 추가", "추가"), "mobile/src/app/gift.tsx": "export default function Gift() {\n  return <Text>선물함</Text>;\n}\n" });
+      await followed(t);
+      await t.page.reload();
+      await t.see(t.page.getByText("지도 갱신 · 변경 2개"), 15_000);
+      await t.see(t.page.getByRole("heading", { name: `화면 ${total + 1}개`, exact: true }));
+      await t.see(t.page.locator("code", { hasText: /^\/gift$/ }));
+      const marked = (await t.rpc("map.get", { repo: t.repo })).screens.filter((s) => s.mark || s.out_of_date.length > 0).map((s) => s.id);
+      if (marked.sort().join() !== "gift,payment-methods") throw new Error(`marked: ${marked}`);
+    });
+    await t.step("The broken screen fails its journey at the step that broke", async () => {
+      const run = await ran();
+      const failed = run.steps.filter((s) => s.status === "fail").map((s) => `${s.name}: ${s.detail}`);
+      if (failed.join() !== "카드 추가 누르기: 카드 추가 버튼이 없어요") throw new Error(JSON.stringify(run.steps));
+      await t.see(tile("Payment methods").getByText("변경 후 미확인"));
+      await t.see(tile("Payment methods").getByText("실패", { exact: true }));
+      await t.see(t.page.getByRole("region", { name: "Budget book", exact: true }).getByText("실패 1개", { exact: true }));
+      if ((await t.page.getByText("실패 1개", { exact: true }).count()) !== 2) throw new Error("the headline and the area don't both say one screen fails");
+    });
+    await t.step("Put back, it passes and the marks go", async () => {
+      land(repo, "카드 추가를 되돌린다", { "mobile/src/app/payment-methods.tsx": screen });
+      await followed(t);
+      await ran();
+      await t.see(tile("Payment methods").getByText("2/2"));
+      const now = (await t.rpc("map.get", { repo: t.repo })).screens.find((s) => s.id === "payment-methods");
+      if (now.out_of_date.length > 0 || now.health !== "passing") throw new Error(JSON.stringify(now));
     });
   },
 

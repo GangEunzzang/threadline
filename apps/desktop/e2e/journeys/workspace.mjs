@@ -427,6 +427,7 @@ export default {
       if (await chat.getByText("한국어 해석:").isVisible()) throw new Error("the translation's label is shown as an answer");
       await t.tap(chat.getByText("Show original"));
       await t.see(chat.getByText(KO));
+      for (const said of [EN, KO]) if (!(await chat.getByText(said).evaluate((el) => !!el.closest("[data-quoted]")))) throw new Error(`"${said.slice(0, 20)}…" isn't marked as the agent's words`);
     });
     await t.step("In Korean it is the other way round", async () => {
       await t.lang("ko");

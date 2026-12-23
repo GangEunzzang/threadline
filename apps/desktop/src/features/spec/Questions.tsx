@@ -108,7 +108,7 @@ export function Questions({ repo, feature }: { repo: string; feature: FeatureVie
   return (
     <section className={styles.questions} aria-label={t("label")}>
       <h3 className={styles.questionsTitle} data-open={open > 0}>{open > 0 ? t.plural(open, "openOne", "open") : t("allAnswered")}</h3>
-      <ul className={styles.questionList}>
+      <ul className={styles.questionList} data-quoted>
         {feature.questions.map((q) => (
           <Card key={q.id} repo={repo} feature={feature} q={q} settled={settled.has(q.id)} />
         ))}

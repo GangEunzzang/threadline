@@ -1,4 +1,4 @@
-import type { AreaHealth, DocEntry, DocKind, GapKind, NavItem, PendingDocChange, Purpose } from "@threadline/api-client";
+import type { AreaHealth, DocEntry, DocKind, DocsScore, GapKind, NavItem, PendingDocChange, Purpose } from "@threadline/api-client";
 import { Lexer, type Token, type Tokens } from "marked";
 import { KINDS } from "../../entities/ia";
 
@@ -37,7 +37,7 @@ export function buildTree(docs: DocEntry[]): TreeNode[] {
 }
 
 /** A folder that holds nothing but one folder reads as one row: `docs/api/v2`. */
-function squash(nodes: TreeNode[]): TreeNode[] {
+function squash(nodes: TreeNode[], depth = 0): TreeNode[] {
   return nodes.map((n) => {
     if (n.kind !== "folder") return n;
     let at = n;
@@ -46,7 +46,10 @@ function squash(nodes: TreeNode[]): TreeNode[] {
       at = at.children[0];
       name = `${name}/${at.name}`;
     }
-    return { kind: "folder", name, path: at.path, children: squash(at.children) };
+    const children = sortNodes(squash(at.children, depth + 1));
+    // Below the top level, a folder that holds one doc and nothing else is that doc: its path is on the row's hover.
+    if (depth > 0 && children.length === 1 && children[0]?.kind === "doc") return children[0];
+    return { kind: "folder", name, path: at.path, children };
   });
 }
 
@@ -349,6 +352,21 @@ export const DRAFTABLE: GapKind[] = ["no_docs", "no_overview", "no_reference", "
 /** The area a docs round started from the health view is for, from its marker. */
 export function draftArea(doc: string | null | undefined): string | null {
   return doc?.startsWith("area:") ? doc.slice(5) : null;
+}
+
+/** Where a heading a page used to hold went, when the page now only links to it: `[orders](database/sales.md#orders)` on a split reference page. */
+export function movedAnchor(text: string, path: string, anchor: string): { path: string; anchor: string } | null {
+  const id = slugify(anchor);
+  for (const m of text.matchAll(/\]\(([^)\s]+#[^)\s]+)\)/g)) {
+    const target = resolveLink(path, m[1] ?? "");
+    if (target.kind === "doc" && target.path !== path && target.anchor && slugify(target.anchor) === id) return { path: target.path, anchor: target.anchor };
+  }
+  return null;
+}
+
+/** How many docs the score counts: the freshness part is measured over every scored doc. */
+export function scoredDocs(score: DocsScore): number {
+  return score.parts.find((p) => p.part === "freshness")?.of ?? 0;
 }
 
 /** Areas with something to fix, weakest first. */

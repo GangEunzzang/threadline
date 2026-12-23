@@ -234,6 +234,11 @@ pub fn is_tool_name(s: &str) -> bool {
     !s.is_empty() && s.len() <= 40 && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')) && s.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
 }
 
+/// `sh: 1: ./e2e/run.sh: not found` is a script that isn't in the repository, not a program to install.
+fn names_a_file(line: &str) -> bool {
+    line.split(": not found").next().and_then(|l| l.rsplit(": ").next()).is_some_and(|name| name.contains('/'))
+}
+
 fn missing_tool(line: &str) -> Option<String> {
     let lower = line.to_lowercase();
     let word_after = |key: &str| lower.find(key).map(|i| lower[i + key.len()..].trim_start().split(|c: char| c.is_whitespace() || c == ':' || c == '\'' || c == '"').next().unwrap_or("").to_string());
@@ -245,7 +250,7 @@ fn missing_tool(line: &str) -> Option<String> {
     };
     let name = word_after("command not found:")
         .or_else(|| word_before(": command not found"))
-        .or_else(|| word_before(": not found").filter(|_| lower.starts_with("sh:") || lower.contains("sh: 1:")))
+        .or_else(|| word_before(": not found").filter(|_| lower.starts_with("sh:") || lower.contains("sh: 1:")).filter(|_| !names_a_file(&lower)))
         .or_else(|| lower.find("spawn ").and_then(|i| lower[i + 6..].split_whitespace().take(2).collect::<Vec<_>>().get(..2).filter(|w| w[1] == "enoent").map(|w| w[0].to_string())))
         .or_else(|| lower.strip_prefix("env: ").and_then(|r| r.strip_suffix(": no such file or directory")).map(str::to_string))
         .or_else(|| (lower.contains("명령이 없음") || lower.contains("명령을 찾을 수 없")).then(|| lower.split_whitespace().find(|w| is_tool_name(w)).unwrap_or("").to_string()))?;
@@ -645,6 +650,8 @@ mod tests {
     fn reads_missing_tools_ports_and_devices() {
         assert_eq!(detect("zsh: command not found: maestro"), vec![Hint::Cli("maestro".into())]);
         assert_eq!(detect("sh: glab: command not found"), vec![Hint::Cli("glab".into())]);
+        assert_eq!(detect("sh: 1: maestro: not found"), vec![Hint::Cli("maestro".into())]);
+        assert!(detect("sh: 1: ./e2e/run.sh: not found").is_empty(), "a script of the repository");
         assert_eq!(detect("Error: spawn op ENOENT"), vec![Hint::Cli("op".into())]);
         assert_eq!(detect("env: node: No such file or directory"), vec![Hint::Cli("node".into())]);
         assert_eq!(detect("Error: listen EADDRINUSE: address already in use :::3000"), vec![Hint::Port(3000)]);

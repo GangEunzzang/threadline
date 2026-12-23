@@ -178,7 +178,7 @@ export const RULES = {
     hits: () => {
       try {
         const all = JSON.parse(readFileSync(join(ROOT, "apps", "desktop", "e2e", "layout-baseline.json"), "utf8"));
-        return Object.entries(all).flatMap(([fixture, keys]) => keys.map((k) => `${fixture}: ${k}`));
+        return Object.entries(all).flatMap(([fixture, entry]) => (Array.isArray(entry) ? entry : Object.values(entry).flat()).map((k) => `${fixture}: ${k}`));
       } catch {
         return [];
       }

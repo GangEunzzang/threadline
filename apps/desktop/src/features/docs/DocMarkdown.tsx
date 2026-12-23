@@ -10,7 +10,8 @@ import { highlightCode, type CodePart } from "../../shared/highlight";
 import { ScrollX } from "../../shared/ui";
 import { Endpoints } from "./Endpoints";
 import { findHeading, headingText, resolveLink, uniqueSlugger, type DiffBlock } from "./model";
-import { routesOf } from "./tableLayout";
+import { Fields } from "./Fields";
+import { fieldsOf, routesOf } from "./tableLayout";
 import styles from "./DocMarkdown.module.css";
 
 const text: Dict<"added" | "removed" | "notDoc" | "outside" | "noImage" | "copy" | "copied" | "drawing" | "diagram" | "note" | "tip" | "important" | "warning" | "caution" | "moreRows" | "rowsShown" | "bigDiagram" | "draw" | "allLines" | "fewerLines" | "table" | "code"> = {
@@ -452,6 +453,8 @@ function Table({ table, ctx, rows }: { table: Tokens.Table; ctx: DocContext; row
 /** A table that lists endpoints reads as a list of them; any other table is a table. */
 function TableOrEndpoints({ table, ctx, rows }: { table: Tokens.Table; ctx: DocContext; rows?: number }) {
   const routes = useMemo(() => routesOf(table), [table]);
+  const fields = useMemo(() => (routes ? null : fieldsOf(table)), [table, routes]);
+  if (fields) return <Fields fields={fields} rows={rows} label={table.header.map((c) => plainText(c.tokens)).join(", ")} inline={(tokens) => <Inline tokens={tokens} ctx={ctx} />} />;
   if (!routes) return <Table table={table} ctx={ctx} rows={rows} />;
   return <Endpoints routes={routes} rows={rows} label={table.header.map((c) => plainText(c.tokens)).join(", ")} inline={(tokens) => <Inline tokens={tokens} ctx={ctx} />} link={(href, title, children) => <Link ctx={ctx} href={href} title={title} label={title ?? undefined}>{children}</Link>} />;
 }
@@ -845,7 +848,7 @@ function LongDoc({ source, ctx, marks, toggle }: { source: string; ctx: DocConte
 export const DocMarkdown = memo(function DocMarkdown({ source, diff, ctx, marks, variant, onToggleTask }: { source?: string; diff?: DiffBlock[]; ctx: DocContext; marks?: (raw: string) => ReactNode; variant?: "page"; onToggleTask?: (n: number) => void }) {
   if (!diff && (source ?? "").length >= CHUNKED_FROM) {
     return (
-      <div className={docClass(variant)} lang={docLang(source ?? "")} data-selectable data-doc-body={variant}>
+      <div className={docClass(variant)} lang={docLang(source ?? "")} data-selectable data-doc-body={variant} data-doc>
         <LongDoc source={source ?? ""} ctx={ctx} marks={marks} toggle={onToggleTask} />
       </div>
     );
@@ -862,7 +865,7 @@ function Whole({ source, diff, ctx, marks, variant, onToggleTask }: { source?: s
   const ids = useMemo(() => headingIds(parts), [parts]);
   const tasks = useMemo(() => (onToggleTask && !diff ? { base: 0, toggle: onToggleTask } : undefined), [onToggleTask, diff]);
   return (
-    <div className={docClass(variant)} lang={source === undefined ? undefined : docLang(source)} data-selectable data-doc-body={variant}>
+    <div className={docClass(variant)} lang={source === undefined ? undefined : docLang(source)} data-selectable data-doc-body={variant} data-doc>
       {parts.map((p, i) =>
         p.kind === "same" ? (
           <Blocks key={i} tokens={p.tokens} ctx={ctx} ids={ids} marks={marks} tasks={tasks} />

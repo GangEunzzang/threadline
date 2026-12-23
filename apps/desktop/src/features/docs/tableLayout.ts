@@ -50,3 +50,24 @@ export function routesOf(table: Tokens.Table): Routes | null {
   }
   return { rows };
 }
+
+const ATTRIBUTES = new Set(["Attributes", "속성"]);
+
+export type Fields = { rows: { name: string; kind: string; facts: Tokens.TableCell | null }[] };
+
+/**
+ * A table of named things with a type each and what else is known about them in a third column headed Attributes
+ * (the columns of a database table in the generated reference). Null for any other table.
+ */
+export function fieldsOf(table: Tokens.Table): Fields | null {
+  if (table.header.length !== 3 || table.rows.length === 0 || !ATTRIBUTES.has(plain(table.header[2]?.tokens ?? []).trim())) return null;
+  const rows: Fields["rows"] = [];
+  for (const row of table.rows) {
+    const name = loneToken(row[0]?.tokens ?? []);
+    if (name?.kind !== "code") return null;
+    const kind = loneToken(row[1]?.tokens ?? []);
+    const facts = row[2];
+    rows.push({ name: name.text, kind: kind?.kind === "code" ? kind.text : plain(row[1]?.tokens ?? []).trim(), facts: facts && facts.text.trim() !== "" ? facts : null });
+  }
+  return { rows };
+}

@@ -142,7 +142,8 @@ function inspect({ clicked }) {
  * Runs in the page: what is wrong with how the screen is laid out, whatever it shows.
  * Each violation is `{ rule, key, detail }`; `key` names the elements by tag and CSS-module class, never by their text, so it is stable across runs.
  */
-export function layout() {
+export function layout(options) {
+  const { english = true } = options ?? {};
   const out = [];
   const view = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
   const hit = (r, c) => ({ left: Math.max(r.left, c.left), top: Math.max(r.top, c.top), right: Math.min(r.right, c.right), bottom: Math.min(r.bottom, c.bottom) });
@@ -251,9 +252,141 @@ export function layout() {
     }
   }
 
-  // (d) More than one primary button to press.
-  const primaries = [...root.querySelectorAll("button")].filter((b) => /(^|\s)_?primary_/.test(typeof b.className === "string" ? b.className : "") && shown(b) && clipped(b, b.getBoundingClientRect()));
+  // (d) More than one primary button to press. The two halves of a split button (the action and its menu, touching) are one.
+  const filled = [...root.querySelectorAll("button")].filter((b) => /(^|\s)_?primary_/.test(typeof b.className === "string" ? b.className : "") && shown(b) && clipped(b, b.getBoundingClientRect()));
+  const touches = (a, b) => {
+    const [x, y] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
+    return Math.abs(x.top - y.top) <= 1 && Math.abs(x.height - y.height) <= 1 && Math.abs(x.right - y.left) <= 2;
+  };
+  const primaries = filled.filter((b) => !filled.some((a) => a !== b && a.parentElement === b.parentElement && touches(a, b)));
   if (primaries.length > 1) out.push({ rule: "primaries", key: `primaries ${primaries.length > 3 ? "4+" : primaries.length}`, detail: `${primaries.length} primary buttons: ${primaries.map((b) => `"${say(b)}"`).join(", ")}` });
+
+  // (e) The filled button undoes or removes something. The key holds the word from the list below, never the button's own text.
+  const DESTRUCTIVE = /연결 끊기|연결 해제|삭제|지우기|제거|초기화|버리기|폐기|되돌리기|로그아웃|disconnect|delete|remove|clear|reset|discard|erase|sign out|log out|revoke|uninstall/i;
+  for (const b of primaries) {
+    const word = DESTRUCTIVE.exec(b.getAttribute("aria-label") || b.textContent || "")?.[0];
+    if (word && !seen.has(`destructive-primary ${word.toLowerCase()}`)) {
+      seen.add(`destructive-primary ${word.toLowerCase()}`);
+      out.push({ rule: "destructive-primary", key: `destructive-primary ${word.toLowerCase()}`, detail: `"${say(b)}" is the filled primary button` });
+    }
+  }
+
+  /** An element with no class of its own is named with the nearest ancestor that has one. */
+  const within = (el) => {
+    const own = describe(el);
+    if (/[.[]/.test(own)) return own;
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) if (/[.[]/.test(describe(p))) return `${own} in ${describe(p)}`;
+    return own;
+  };
+  const lineHeight = (el) => {
+    const cs = getComputedStyle(el);
+    return Number.parseFloat(cs.lineHeight) || Number.parseFloat(cs.fontSize) * 1.5 || 20;
+  };
+  /** How many lines an element's own text takes. */
+  const linesOf = (el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const tops = new Set();
+    for (const r of range.getClientRects()) if (r.width >= 2 && r.height >= 6) tops.add(Math.round(r.top / 4));
+    return tops.size;
+  };
+
+  // (f) A squashed column: one cell wraps to many lines in a sliver of the table, so its row is several lines tall and the cells beside it are mostly empty.
+  const SQUASH_LINES = 5;
+  const SQUASH_WIDTH = 200;
+  let rows = 0;
+  for (const row of root.querySelectorAll("tr, [role=row]")) {
+    if (rows++ > 400) break;
+    if (row.closest(SKIP) || !shown(row)) continue;
+    const cells = [...row.children].filter((c) => c.matches("td, th, [role=cell], [role=gridcell], [role=columnheader]"));
+    if (cells.length < 2) continue;
+    const full = row.getBoundingClientRect();
+    for (const cell of cells) {
+      const box = cell.getBoundingClientRect();
+      if (tall(box) < SQUASH_LINES * lineHeight(cell)) continue;
+      const narrow = wide(box) < SQUASH_WIDTH || wide(box) < wide(full) * 0.2;
+      if (!narrow || linesOf(cell) < SQUASH_LINES) continue;
+      const roomy = cells.some((c) => c !== cell && wide(c.getBoundingClientRect()) > wide(box) * 1.5 && linesOf(c) <= 2);
+      if (roomy) once("squashed", row.closest("table, [role=table], [role=grid]") ?? row, `a ${Math.round(wide(box))}px column wraps "${say(cell)}" to ${linesOf(cell)} lines (${Math.round(tall(box))}px rows) beside wider columns of one or two lines`);
+    }
+  }
+
+  // (g) A list that grows with the data and shows all of it: more than 30 of the same row or card, with nothing that cuts it.
+  const UNCAPPED = 30;
+  const ROWISH = "li, tr, article, [role=row], [role=listitem], [role=option], [role=treeitem], [role=menuitem]";
+  const CAP = /더 보기|모두 보기|전체 보기|이전 메시지|show [\d,]+ more|show all|show more|earlier messages/i;
+  const capped = (list) => {
+    for (let p = list, up = 0; p && up < 3; p = p.parentElement, up++) {
+      if (p.querySelector("[data-count-more]")) return true;
+      if ([...p.querySelectorAll("button")].some((b) => CAP.test(b.textContent ?? ""))) return true;
+    }
+    return false;
+  };
+  for (const list of root.querySelectorAll("*")) {
+    // A document's own bullets and tables are its author's; the renderer cuts a table at 60 rows by itself.
+    if (list.children.length <= UNCAPPED || list.closest(SKIP) || list.matches("select, datalist, svg, [data-doc] ul, [data-doc] ol, [data-doc] tbody") || !shown(list)) continue;
+    const kinds = new Map();
+    for (const c of list.children) {
+      const classed = /[.[]/.test(describe(c));
+      if (!c.matches(ROWISH) && !(classed && c.matches("div, a, button, section, details"))) continue;
+      if (c.getBoundingClientRect().height < 12) continue;
+      kinds.set(describe(c), (kinds.get(describe(c)) ?? 0) + 1);
+    }
+    for (const [kind, n] of kinds) {
+      if (n <= UNCAPPED || capped(list)) continue;
+      const key = `uncapped ${within(list)} > ${kind}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ rule: "uncapped", key, detail: `${n} ${kind} in a row with no "show more", no group and no window over them` });
+    }
+  }
+
+  // (h) A Korean particle template that was never resolved: "파일이(가)", "A와(과) B".
+  const PARTICLE = /[이을와은]\([가를과는]\)|\((이|을|으|와|은)\)(가|를|로|과|는|나|라)?/;
+  for (const { el, text } of texts) {
+    if (el.closest("code, pre, kbd, [data-quoted], [data-doc]")) continue;
+    const m = PARTICLE.exec(text);
+    if (m) once("particle", el, `"${m[0]}" in "${say(el)}"`);
+  }
+
+  // (i) A count and the rows it counts: `data-count-of="name"` on the number, `data-count-list="name"` on the list under it.
+  const firstNumber = (el) => {
+    const raw = el.getAttribute("data-count") ?? /\d[\d,]*/.exec(el.textContent ?? "")?.[0];
+    return raw == null ? null : Number(String(raw).replaceAll(",", ""));
+  };
+  for (const el of root.querySelectorAll("[data-count-of]")) {
+    if (!shown(el)) continue;
+    const name = el.getAttribute("data-count-of");
+    let list = null;
+    for (let p = el.parentElement; p && !list; p = p.parentElement) list = [...p.querySelectorAll("[data-count-list]")].find((l) => l.getAttribute("data-count-list") === name) ?? null;
+    if (!list) continue;
+    const said = firstNumber(el);
+    const more = list.querySelector(":scope > [data-count-more]");
+    const mounted = [...list.children].filter((c) => !c.hasAttribute("data-count-more")).length;
+    const held = list.hasAttribute("data-count-total") ? Number(list.getAttribute("data-count-total")) : mounted + Number(more?.getAttribute("data-count-more") ?? 0);
+    const reachable = mounted + Number(more?.getAttribute("data-count-more") ?? 0);
+    if (said === null || said !== held || (list.hasAttribute("data-count-total") && more && reachable !== held)) {
+      const key = `count-mismatch ${name}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ rule: "count-mismatch", key, detail: `"${say(el)}" says ${said}, the list under it holds ${held} (${mounted} shown${more ? `, ${more.getAttribute("data-count-more")} behind "show more"` : ""})` });
+    }
+  }
+
+  // (j) A sentence in English in the Korean interface. Code, quoted material and a document's own text are not the interface's words.
+  if (english && (document.documentElement.lang || "").startsWith("ko")) {
+    const NOT_OURS = "code, pre, kbd, samp, blockquote, q, [data-quoted], [data-doc], [contenteditable=true], [lang]:not(html)";
+    for (const { el, text } of texts) {
+      if (el.closest(NOT_OURS) || mono(el)) continue;
+      const line = text.replace(/\s+/g, " ").trim();
+      const inline = getComputedStyle(el).display.startsWith("inline");
+      if (/[\u3131-\uD79D]/.test(line) || (inline && /[\u3131-\uD79D]/.test(el.parentElement?.textContent ?? ""))) continue;
+      // Words only: a path, a flag, an identifier or a file name is not part of a sentence ("POST /orders/bulk/archive" is one word).
+      const words = line.split(" ").filter((w) => /^[A-Za-z][A-Za-z'’-]*[.,:;!?]?$/.test(w));
+      const lower = words.filter((w) => /^[a-z]/.test(w)).length;
+      if (words.length >= 4 && lower >= 3) once("english", el, `"${say(el)}"`);
+    }
+  }
   return out;
 }
 
@@ -267,10 +400,12 @@ function sidebar() {
 }
 
 export class Crawler {
-  constructor(t, name, { layout: guard = false, report = false } = {}) {
+  constructor(t, name, { layout: guard = false, report = false, partial = false, english = true } = {}) {
     this.t = t;
     this.guard = guard;
+    this.english = english;
     this.reportOnly = report;
+    this.partial = partial;
     this.layout = new Map();
     this.page = t.page;
     this.name = name;
@@ -293,8 +428,19 @@ export class Crawler {
     this.page.on("pageerror", (e) => this.note(`page error: ${String(e?.message ?? e).slice(0, 300)}`));
   }
 
-  /** Transitions off, so a highlight is read once, not half-way through fading. */
+  /** A page that doesn't load in 45 s is a finding, not the end of the crawl: the rest is still measured. */
+  async reload() {
+    try {
+      await this.page.reload({ timeout: 45_000 }); // why: 300 reloads of a big repository in one run; a slow one on a busy runner is not a stall
+    } catch {
+      this.note("the page didn't finish loading within 45 s");
+      await this.page.goto(this.t.ui.url, { timeout: 45_000 }).catch(() => undefined); // why: the same 45 s for the second try
+    }
+  }
+
+  /** Transitions off, so a highlight is read once, not half-way through fading. Waits for the app to draw first: a reload on a busy machine can take seconds. */
   async calm() {
+    await this.page.locator("aside nav button").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
     await this.page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });
   }
 
@@ -327,6 +473,7 @@ export class Crawler {
     const n = this.states.length + 1;
     const state = { n, page: this.where, label, problems };
     this.states.push(state);
+    if (process.env.CRAWL_LOG) console.log(`       ${String(n).padStart(3)} ${this.where} › ${label}`);
     const fresh = this.guard ? await this.measure(state) : [];
     if (problems.length || this.all || fresh.length) {
       state.screenshot = `${String(n).padStart(3, "0")}-${slug(`${this.where}-${label}`) || "state"}.png`;
@@ -348,7 +495,7 @@ export class Crawler {
 
   /** Layout violations of the state on screen; returns the ones not seen before in this crawl. */
   async measure(state) {
-    const found = await this.page.evaluate(layout).catch(() => []);
+    const found = await this.page.evaluate(layout, { english: this.english }).catch(() => []);
     if (!found.length) return [];
     const route = await this.route();
     const fresh = [];
@@ -377,11 +524,11 @@ export class Crawler {
   }
 
   /** Every group of controls on the current page, then each new group a click reveals, up to PER_PAGE presses. */
-  async explore() {
+  async explore({ skip } = {}) {
     const done = new Set();
     let presses = 0;
     for (;;) {
-      const all = await this.page.evaluate(controls);
+      const all = (await this.page.evaluate(controls)).filter((c) => !skip?.(c));
       const next = all.find((c) => !done.has(c.group));
       if (!next || presses >= PER_PAGE) return;
       done.add(next.group);
@@ -428,13 +575,67 @@ export class Crawler {
   /** Back to a view a click left, so the rest of its list can still be pressed. */
   async go(view) {
     await this.page.evaluate(([repo, view]) => localStorage.setItem(`threadline.view.${repo}`, view), [this.t.repo, view]);
-    await this.page.reload();
+    await this.reload();
     await this.calm();
     await this.settle();
   }
 
+  /** Another window size and theme for what is visited next. Violations keep one list per fixture, whatever the window. */
+  async at({ width, height, theme }) {
+    await this.page.setViewportSize({ width, height });
+    await this.page.evaluate((name) => localStorage.setItem("threadline.theme", name), theme);
+    await this.reload();
+    await this.calm();
+    await this.settle();
+  }
+
+  /** Opens a view by route and checks it as it opens, pressing nothing. */
+  async look(where, view) {
+    this.where = where;
+    this.inDialog = false;
+    await this.page.evaluate(([repo, view]) => localStorage.setItem(`threadline.view.${repo}`, JSON.stringify(view)), [this.t.repo, view]);
+    await this.reload();
+    await this.calm();
+    await this.check("opened", null);
+  }
+
+  /** Every page of Settings, from its own list, so a page added later is walked too. `explore: false` only opens each. */
+  async settings({ label = "", explore = true } = {}) {
+    const nav = "main nav [role=group] > div > button:first-child";
+    this.where = `${label}settings`;
+    this.inDialog = false;
+    await this.page.evaluate(([repo, view]) => localStorage.setItem(`threadline.view.${repo}`, JSON.stringify(view)), [this.t.repo, { name: "settings", at: "general" }]);
+    await this.reload();
+    await this.calm();
+    await this.settle();
+    const names = await this.page.locator(nav).allTextContents();
+    if (names.length < 10) this.findings.push({ page: this.where, state: "opened", problem: `Settings lists ${names.length} pages; the crawler expected its whole list` });
+    const look = () => this.page.evaluate(() => [localStorage.getItem("threadline.lang"), localStorage.getItem("threadline.theme")]);
+    const before = await look();
+    for (let i = 0; i < names.length; i++) {
+      this.where = `${label}settings › ${names[i].trim()}`;
+      await this.page.locator(nav).nth(i).click();
+      await this.check("opened", null);
+      if (!explore) continue;
+      await this.explore({ skip: (c) => c.group.startsWith("nav:") });
+      // Language and Theme are settings too: pressing them must not change what the rest of the crawl measures.
+      if ((await look()).join() !== before.join()) {
+        await this.page.evaluate(([lang, theme]) => {
+          for (const [key, value] of [["threadline.lang", lang], ["threadline.theme", theme]]) {
+            if (value === null) localStorage.removeItem(key);
+            else localStorage.setItem(key, value);
+          }
+        }, before);
+        await this.reload();
+        await this.calm();
+        await this.settle();
+      }
+    }
+    return names.length;
+  }
+
   /** Visits every sidebar entry (or the ones `only` names, by position) and explores each. */
-  async run({ only, label = "" } = {}) {
+  async run({ only, label = "", explore = true } = {}) {
     await this.calm();
     const entries = await this.page.evaluate(sidebar);
     for (let i = 0; i < entries.length; i++) {
@@ -452,14 +653,14 @@ export class Crawler {
       if (!side.dialog && !side.takeover && side.current !== "page") this.findings.push({ page: this.where, state: "opened", problem: "the sidebar doesn't mark this page as current" });
       if (side.others && !side.dialog) this.findings.push({ page: this.where, state: "opened", problem: `${side.others} other sidebar entries still look current` });
       this.inDialog = side.dialog;
-      await this.explore();
+      if (explore) await this.explore();
       if (side.dialog) await this.page.keyboard.press("Escape");
       if (side.takeover) {
-        await this.page.reload();
+        await this.reload();
         await this.calm();
       }
     }
-    if (!only) await this.gearPages(label);
+    if (!only && explore) await this.gearPages(label);
     return entries;
   }
 
@@ -482,7 +683,7 @@ export class Crawler {
     this.where = where;
     this.inDialog = false;
     await this.page.evaluate(([repo, view]) => localStorage.setItem(`threadline.view.${repo}`, JSON.stringify(view)), [this.t.repo, view]);
-    await this.page.reload();
+    await this.reload();
     await this.calm();
     await this.check("opened", null);
     await this.explore();
@@ -497,8 +698,10 @@ export class Crawler {
 
 /** One journey's crawl, recorded as steps: one per pass, then a step that fails with every finding. */
 export async function crawl(t, name, passes, options) {
-  const c = new Crawler(t, name, options);
-  for (const [step, fn] of passes) await t.step(step, () => fn(c));
+  // CRAWL_PASSES=settings,generated runs only the passes whose name holds one of the words, and only reports.
+  const only = process.env.CRAWL_PASSES?.toLowerCase().split(",").filter(Boolean);
+  const c = new Crawler(t, name, only ? { ...options, partial: true } : options);
+  for (const [step, fn] of passes) if (!only || only.some((word) => step.toLowerCase().includes(word))) await t.step(step, () => fn(c));
   const r = c.report();
   const pages = new Set(c.states.map((s) => s.page)).size;
   console.log(`       crawled ${pages} pages, ${r.states} states, ${r.findings.length} findings`);
@@ -509,27 +712,43 @@ export async function crawl(t, name, passes, options) {
       throw new Error([...seen].map(([p, at]) => `${p}  @ ${at.slice(0, 3).join(" | ")}${at.length > 3 ? ` (+${at.length - 3})` : ""}`).join("\n"));
     }
   });
-  if (c.guard) await t.step("No new layout violation: overlapping text, cut-off text, raw paths or placeholders, more than one primary button", () => holdBaseline(c));
+  if (c.guard) await t.step("No new layout violation: overlap, cut-off text, raw paths or placeholders, primaries, squashed columns, uncapped lists, particles, counts, English sentences", () => holdBaseline(c));
   return r;
 }
 
+/** Who fixes a violation, from the page it was measured on: the list in the baseline is kept by owner so each can shrink its own. */
+const OWNERS = { feature: "feature", workers: "feature", thread: "feature", docs: "knowledge", rules: "knowledge", decisions: "knowledge", sessions: "knowledge", automations: "knowledge" };
+export const ownerOf = (key) => OWNERS[/ @ ([\w-]+)$/.exec(key)?.[1] ?? ""] ?? "rest";
+/** A fixture's baseline as one list, whether it is kept by owner or (older) as a plain list. */
+export const baselineKeys = (entry) => (Array.isArray(entry) ? entry : Object.values(entry ?? {}).flat());
+
 /**
  * Compares what the crawl measured with `layout-baseline.json`. A violation the file doesn't list fails; one it lists that is gone is reported so it can be removed.
- * `LAYOUT_BASELINE=write` rewrites this fixture's list from the run (for the first baseline, or after fixing violations).
+ * `LAYOUT_BASELINE=write` rewrites this fixture's lists from the run (for the first baseline, or after fixing violations).
  */
 function holdBaseline(c) {
   const all = existsSync(LAYOUT_BASELINE) ? JSON.parse(readFileSync(LAYOUT_BASELINE, "utf8")) : {};
-  const known = new Set(all[c.name] ?? []);
+  const known = new Set(baselineKeys(all[c.name]));
   const found = [...c.layout.values()];
   const fresh = found.filter((v) => !known.has(v.key));
   const gone = [...known].filter((k) => !c.layout.has(k));
-  console.log(`       layout: ${found.length} violations, ${fresh.length} new, ${gone.length} fixed since the baseline`);
+  const byRule = new Map();
+  for (const v of found) byRule.set(v.rule, (byRule.get(v.rule) ?? 0) + 1);
+  console.log(`       layout: ${found.length} violations, ${fresh.length} new, ${gone.length} fixed since the baseline${found.length ? ` (${[...byRule].map(([r, n]) => `${r} ${n}`).join(", ")})` : ""}`);
   if (c.reportOnly) {
     for (const v of found) console.log(`       ${v.key}\n           ${v.detail}  (${v.page} › ${v.state})`);
     return;
   }
-  if (process.env.LAYOUT_BASELINE === "write") {
-    all[c.name] = found.map((v) => v.key).sort();
+  if (c.partial && process.env.LAYOUT_BASELINE !== "add") {
+    for (const v of fresh) console.log(`       new: ${v.key}\n           ${v.detail}  (${v.page} › ${v.state})`);
+    return;
+  }
+  // `add` keeps what is listed and adds what this run found: for a run of some passes, when a rule is new.
+  if (process.env.LAYOUT_BASELINE === "write" || process.env.LAYOUT_BASELINE === "add") {
+    const owners = {};
+    const keys = process.env.LAYOUT_BASELINE === "add" ? [...new Set([...known, ...found.map((v) => v.key)])] : found.map((v) => v.key);
+    for (const key of keys.sort()) (owners[ownerOf(key)] ??= []).push(key);
+    all[c.name] = Object.fromEntries(Object.entries(owners).sort());
     writeFileSync(LAYOUT_BASELINE, `${JSON.stringify(Object.fromEntries(Object.entries(all).sort()), null, 2)}\n`);
     return;
   }
