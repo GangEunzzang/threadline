@@ -259,7 +259,7 @@ export function ProgressPanel({ repo, feature, onReview }: { repo: string; featu
           </button>
         )}
       </section>
-      <CriteriaList feature={feature} expects="build" />
+      <CriteriaList feature={feature} expects="build" limit={8} />
       {files.length > 0 && <FeatureScreensPanel repo={repo} feature={feature.id} />}
     </div>
   );

@@ -6,7 +6,7 @@ import { headline, level, notStarted, percent } from "./usage";
 
 const text: Dict<
   | "fiveHour" | "weekly" | "weeklyOf" | "other" | "resets" | "notStarted" | "apiKey" | "signedOutClaude" | "signedOutCodex" | "expiredClaude" | "expiredCodex"
-  | "denied" | "unavailable" | "unavailableWhy" | "fromRun" | "checked" | "stale" | "chip" | "chipLabel" | "full"
+  | "denied" | "unavailable" | "unavailableWhy" | "fromRun" | "checked" | "stale" | "limit" | "popTitle" | "chipLabel" | "full"
 > = {
   en: {
     fiveHour: "5-hour",
@@ -26,7 +26,8 @@ const text: Dict<
     fromRun: "From the last run · {when}",
     checked: "Checked {when}",
     stale: "Couldn’t refresh · {why}",
-    chip: "{label} {percent}",
+    limit: "limit",
+    popTitle: "{agent} plan limits",
     chipLabel: "{agent} limits: {list}",
     full: "Limit reached",
   },
@@ -48,7 +49,8 @@ const text: Dict<
     fromRun: "마지막 실행 기준 · {when}",
     checked: "{when} 확인",
     stale: "새로고침 실패 · {why}",
-    chip: "{label} {percent}",
+    limit: "한도",
+    popTitle: "{agent} 사용 한도",
     chipLabel: "{agent} 한도: {list}",
     full: "한도 도달",
   },
@@ -121,7 +123,10 @@ export function AgentLimits({ agent, report, loading }: { agent: string; report:
   );
 }
 
-/** A compact line of the agent's five-hour and weekly use, for the composer. Nothing when there is no reading. */
+/**
+ * The agent's plan limits beside Send: each percent with the name of its window, never a bare number, and the bars with
+ * their reset times on hover and focus. Nothing when there is no reading.
+ */
 export function LimitsChip({ agent, label, report }: { agent: string; label: string; report: UsageReport | undefined }) {
   const t = useT(text);
   const windows = headline(report).filter((w) => !(w.kind === "five_hour" && notStarted(w)));
@@ -130,20 +135,24 @@ export function LimitsChip({ agent, label, report }: { agent: string; label: str
   const tone = level(worst);
   const describe = (w: LimitWindow) => `${windowName(t, w)} ${percent(w.used_percent)}${w.resets_ms != null ? ` · ${t("resets", { time: resetTime(w.resets_ms) })}` : ""}`;
   const full = tone === "full" ? `${t("full")} · ` : "";
+  const at = windows.findIndex((x) => x.used_percent === worst);
   return (
-    <span className={`${styles.chip} ${tone === "full" ? styles.chipFull : tone === "high" ? styles.chipHigh : ""}`} title={windows.map(describe).join("\n")} aria-label={t("chipLabel", { agent: label, list: windows.map(describe).join(", ") })} data-agent={agent}>
-      {full}
-      {windows.map((w, i) => {
-        const at = windows.findIndex((x) => x.used_percent === worst);
-        return (
+    <span className={styles.chipWrap}>
+      <button type="button" className={`${styles.chip} ${tone === "full" ? styles.chipFull : tone === "high" ? styles.chipHigh : ""}`} aria-label={t("chipLabel", { agent: label, list: windows.map(describe).join(", ") })} data-agent={agent}>
+        {full}
+        {windows.map((w, i) => (
           <span key={`${w.kind}-${w.minutes}`} className={i === at ? undefined : styles.chipRest}>
             {i > at && " · "}
-            <span className={styles.chipLabel}>{windowName(t, w)} </span>
+            {windowName(t, w)} {i === at && <span className={styles.chipWord}>{t("limit")} </span>}
             {percent(w.used_percent)}
             {i < at && " · "}
           </span>
-        );
-      })}
+        ))}
+      </button>
+      <span className={styles.chipPop} role="tooltip">
+        <span className={styles.chipPopTitle}>{t("popTitle", { agent: label })}</span>
+        <AgentLimits agent={agent} report={report} loading={false} />
+      </span>
     </span>
   );
 }

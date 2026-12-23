@@ -366,6 +366,8 @@ export default {
       });
       if (box.send > box.frame - 4 || box.sendW < 28) throw new Error(`Send ends at ${Math.round(box.send)}px in a composer that ends at ${Math.round(box.frame)}px`);
       if (box.spill > 1) throw new Error(`the composer's row spills ${box.spill}px`);
+      const limit = (await chat.locator("button[data-agent]").innerText()).replace(/\s+/g, " ").trim();
+      if (!/^Weekly (limit )?58%$/.test(limit)) throw new Error(`the plan limit beside Send reads "${limit}"`);
       if (box.cut > 1 && box.pick < 44) throw new Error(`the model picker has ${box.pick}px for "${box.label}"`);
     };
     await t.step("A Claude run that leaves a weekly limit, context use and an hour-long cache", async () => {
@@ -387,11 +389,64 @@ export default {
         await fits();
       });
     }
+    await t.step("The limit says which windows and when they reset on hover", async () => {
+      await chat.locator("button[data-agent]").hover();
+      const tip = chat.getByRole("tooltip");
+      await t.see(tip.getByText("Claude Code plan limits"));
+      await t.see(tip.getByText("5-hour"));
+      await t.see(tip.getByText(/resets/).first());
+      await t.page.mouse.move(0, 0);
+    });
     await t.step("Dark mode", async () => {
       await t.theme("dark");
       await t.see(divider);
       await fits();
       await shot(t, "composer-dark");
+    });
+  },
+
+  "An answer in two languages shows one": async (t) => {
+    await t.open(t.fixture("pocket"));
+    const chat = t.page.getByRole("region", { name: /Chat with the agent|에이전트와 채팅/ });
+    const EN = "No, I haven't started yet. Nothing in this folder has changed so far.";
+    const KO = "아니요, 아직 시작하지 않았어요. 지금까지 이 작업 폴더에서 바뀐 건 없어요.";
+    let f;
+    await t.step("An agent answers in English, then the same in Korean", async () => {
+      t.scenario([
+        { match: "started", mode: "edit", edits: null, text: `${EN}\n\n---\n\n한국어 해석:\n\n${KO}` },
+        { match: "break", mode: "edit", error: true, edits: null, text: "Looking at the screen first.", result: "connection reset by peer (os error 54)" },
+      ]);
+      f = await t.feature("Budget alerts\nWarn when a category goes over its budget.", { build: false });
+      await t.rpc("message.send", { repo: t.repo, id: f.id, text: "Have you started?", agent: null, allow_commands: null, attachments: [] });
+      await t.idle(f.id);
+      await t.goFeature(f.id);
+      await t.see(chat.getByText(EN));
+    });
+    await t.step("In English the Korean half is behind Show original", async () => {
+      if (await chat.getByText(KO).isVisible()) throw new Error("both halves are shown");
+      if (await chat.getByText("한국어 해석:").isVisible()) throw new Error("the translation's label is shown as an answer");
+      await t.tap(chat.getByText("Show original"));
+      await t.see(chat.getByText(KO));
+    });
+    await t.step("In Korean it is the other way round", async () => {
+      await t.lang("ko");
+      await t.see(chat.getByText(KO));
+      if (await chat.getByText(EN).isVisible()) throw new Error("the English half is shown in a Korean window");
+      await t.see(chat.getByText("원문 보기"));
+    });
+    await t.step("A run that stops says so in a quiet line and quotes the agent", async () => {
+      await t.rpc("message.send", { repo: t.repo, id: f.id, text: "break it", agent: null, allow_commands: null, attachments: [] });
+      await t.idle(f.id);
+      const line = chat.getByText("끝나기 전에 멈췄어요.");
+      await t.see(line);
+      const colours = await line.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(document.documentElement).getPropertyValue("--tl-bad")]);
+      const probe = await t.page.evaluate((c) => { const d = document.createElement("i"); d.style.color = c; document.body.append(d); const v = getComputedStyle(d).color; d.remove(); return v; }, colours[1]);
+      if (colours[0] === probe) throw new Error("the stopped line is a red sentence");
+      await t.see(chat.getByRole("button", { name: /Claude Code의 말/ }).getByText("connection reset by peer (os error 54)"));
+    });
+    await t.step("Solarized dark", async () => {
+      await t.theme("solarized-dark");
+      await t.see(chat.getByText("끝나기 전에 멈췄어요."));
     });
   },
 

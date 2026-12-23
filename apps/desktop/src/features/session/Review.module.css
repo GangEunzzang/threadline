@@ -1,9 +1,5 @@
 .review { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); overflow: hidden; background: var(--tl-panel); }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; border-bottom: 1px solid var(--tl-line); background: var(--tl-sunken); }
-.segment { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--tl-radius-control); background: var(--tl-soft); flex: none; }
-.seg, .segOn { height: 24px; padding: 0 10px; border: 0; border-radius: var(--tl-radius-sm); background: none; color: var(--tl-sub); font: inherit; font-size: var(--tl-size-meta); font-weight: var(--tl-weight-medium); white-space: nowrap; cursor: pointer; }
-.segOn { background: var(--tl-raised); color: var(--tl-ink); box-shadow: inset 0 0 0 1px var(--tl-line); }
-.seg:focus-visible, .segOn:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 1px; }
 .switchLabel { display: inline-flex; align-items: center; gap: 6px; font-size: var(--tl-size-meta); color: var(--tl-sub); white-space: nowrap; }
 .switch, .switchOn { width: 30px; height: 18px; border-radius: 999px; border: 0; padding: 0; background: var(--tl-line-strong); position: relative; flex: none; cursor: pointer; transition: background var(--tl-dur-fast) var(--tl-ease); }
 .switch::after, .switchOn::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--tl-panel); transition: transform var(--tl-dur-fast) var(--tl-ease); }
@@ -93,7 +89,6 @@ span.no { cursor: default; }
 .agentWho { flex: none; font-weight: var(--tl-weight-strong); color: var(--tl-accent-deep); }
 .agentText { flex: 1; min-width: 0; color: var(--tl-ink); }
 .sinceEmpty { margin: 0; padding: 10px 12px; font-size: var(--tl-size-meta); color: var(--tl-muted); border-bottom: 1px solid var(--tl-line); }
-.seg:disabled { color: var(--tl-muted); opacity: 0.6; cursor: default; }
 @container stage (max-width: 560px) {
   .tree { flex-basis: 148px; }
 }

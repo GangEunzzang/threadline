@@ -7,8 +7,10 @@ import { useMermaid } from "../../shared/mermaid";
 import { useT, type Dict } from "../../shared/i18n";
 import { useDocImage } from "./api";
 import { highlightCode, type CodePart } from "../../shared/highlight";
-import { findHeading, headingText, resolveLink, uniqueSlugger, type DiffBlock } from "./model";
 import { ScrollX } from "../../shared/ui";
+import { Endpoints } from "./Endpoints";
+import { findHeading, headingText, resolveLink, uniqueSlugger, type DiffBlock } from "./model";
+import { routesOf } from "./tableLayout";
 import styles from "./DocMarkdown.module.css";
 
 const text: Dict<"added" | "removed" | "notDoc" | "outside" | "noImage" | "copy" | "copied" | "drawing" | "diagram" | "note" | "tip" | "important" | "warning" | "caution" | "moreRows" | "rowsShown" | "bigDiagram" | "draw" | "allLines" | "fewerLines" | "table" | "code"> = {
@@ -427,6 +429,13 @@ function Table({ table, ctx, rows }: { table: Tokens.Table; ctx: DocContext; row
   );
 }
 
+/** A table that lists endpoints reads as a list of them; any other table is a table. */
+function TableOrEndpoints({ table, ctx, rows }: { table: Tokens.Table; ctx: DocContext; rows?: number }) {
+  const routes = useMemo(() => routesOf(table), [table]);
+  if (!routes) return <Table table={table} ctx={ctx} rows={rows} />;
+  return <Endpoints routes={routes} rows={rows} label={table.header.map((c) => plainText(c.tokens)).join(", ")} inline={(tokens) => <Inline tokens={tokens} ctx={ctx} />} link={(href, title, children) => <Link ctx={ctx} href={href} title={title}>{children}</Link>} />;
+}
+
 function Blocks({ tokens, ctx, ids, marks, tasks, rows }: { tokens: Token[]; ctx: DocContext; ids: Map<Token, string>; marks?: (raw: string) => ReactNode; tasks?: Tasks; rows?: number }) {
   const t = useT(text);
   const groups = useMemo(() => grouped(tokens), [tokens]);
@@ -536,7 +545,7 @@ function Blocks({ tokens, ctx, ids, marks, tasks, rows }: { tokens: Token[]; ctx
             );
           }
           case "table":
-            return <Table key={i} table={tok as Tokens.Table} ctx={ctx} rows={rows} />;
+            return <TableOrEndpoints key={i} table={tok as Tokens.Table} ctx={ctx} rows={rows} />;
           case "html": {
             const images = imgSources(tok.text);
             const words = tagText(tok.text);
