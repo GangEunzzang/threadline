@@ -3,6 +3,7 @@ import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
 import { useLang, useT, type Dict } from "../../shared/i18n";
 import { areaLabel, sortAreas } from "../../shared/areaLabel";
+import { CappedList } from "../../shared/ui";
 import { AreaName } from "../../shared/ui/AreaName";
 import { buildTree, changeKey, draftArea, isWikiPath, navPaths, wikiGroups, wikiName, type KindGroup, type PurposeGroup, type TreeNode } from "./model";
 import styles from "./Docs.module.css";
@@ -93,6 +94,10 @@ const text: Dict<
   },
 };
 
+/** A group, a folder or a split page shows this many rows before "Show n more". */
+const ROWS = 30;
+const ROWS_MORE = 60;
+
 export type NavMode = "type" | "purpose" | "site" | "folders" | "wiki";
 
 const COLLAPSED = "threadline.docs.collapsed";
@@ -141,18 +146,24 @@ function DocRow({ doc, depth, selected, onOpen, parts }: { doc: { path: string; 
       </button>
       {mine.length > 0 && (
         <button className={styles.partsToggle} aria-expanded={unfolded} aria-label={t(unfolded ? "collapse" : "expand", { name: doc.title || doc.path })} title={t("partsCount", { n: mine.length })} onClick={() => parts?.open.toggle(key)}>
-          <span className={styles.navCount}>{mine.length}</span>
+          <span className={styles.navCount} data-count-of={key}>
+            {mine.length}
+          </span>
           <span className={styles.chev} aria-hidden>
             <Icon name="chev" size={12} />
           </span>
         </button>
       )}
       {unfolded && (
-        <ul className={styles.partsList}>
-          {mine.map((p) => (
-            <DocRow key={p.path} doc={{ path: p.path, title: p.title.replace(/^[^·]{1,40} · /, ""), stale: p.stale }} depth={1} selected={selected} onOpen={onOpen} />
-          ))}
-        </ul>
+        <CappedList
+          className={styles.partsList}
+          items={mine}
+          limit={ROWS}
+          step={ROWS_MORE}
+          reveal={mine.findIndex((p) => p.path === selected)}
+          countOf={key}
+          render={(p) => <DocRow key={p.path} doc={{ path: p.path, title: p.title.replace(/^[^·]{1,40} · /, ""), stale: p.stale }} depth={1} selected={selected} onOpen={onOpen} />}
+        />
       )}
     </li>
   );
@@ -211,10 +222,17 @@ function SiteItems({ items, depth, byPath, selected, onOpen, open }: { items: Na
   );
 }
 
-function FolderItems({ nodes, depth, selected, onOpen, open }: { nodes: TreeNode[]; depth: number; selected: string | null; onOpen: (path: string) => void; open: ReturnType<typeof useCollapsed> }) {
+const holds = (n: TreeNode, path: string | null): boolean => (n.kind === "doc" ? n.doc.path === path : n.children.some((c) => holds(c, path)));
+
+function FolderItems({ nodes, depth, selected, onOpen, open, className }: { nodes: TreeNode[]; depth: number; selected: string | null; onOpen: (path: string) => void; open: ReturnType<typeof useCollapsed>; className?: string }) {
   return (
-    <>
-      {nodes.map((n) => {
+    <CappedList
+      className={className}
+      items={nodes}
+      limit={ROWS}
+      step={ROWS_MORE}
+      reveal={nodes.findIndex((n) => holds(n, selected))}
+      render={(n) => {
         if (n.kind === "doc") return <DocRow key={n.doc.path} doc={n.doc} depth={depth} selected={selected} onOpen={onOpen} />;
         const key = `folder:${n.path}`;
         const isOpen = open.isOpen(key);
@@ -227,15 +245,11 @@ function FolderItems({ nodes, depth, selected, onOpen, open }: { nodes: TreeNode
               <Icon name="folder" size={14} />
               <span className={styles.ellipsis}>{n.name}</span>
             </button>
-            {isOpen && (
-              <ul>
-                <FolderItems nodes={n.children} depth={depth + 1} selected={selected} onOpen={onOpen} open={open} />
-              </ul>
-            )}
+            {isOpen && <FolderItems nodes={n.children} depth={depth + 1} selected={selected} onOpen={onOpen} open={open} />}
           </li>
         );
-      })}
-    </>
+      }}
+    />
   );
 }
 
@@ -448,11 +462,7 @@ export function DocsNav({ mode, groups, purposes, purposeLabel, purposeHelp, sit
                   {g.blocks.map((b) => (
                     <div key={b.area ?? ""} role="group" aria-label={b.area ? areaLabel(b.area, lang) : t("noArea")}>
                       {(g.blocks.length > 1 || b.area) && <div className={styles.areaHead}>{b.area ? areaLabel(b.area, lang) : t("noArea")}</div>}
-                      <ul className={styles.tree}>
-                        {b.docs.map((d) => (
-                          <DocRow key={d.path} doc={d} depth={0} selected={selected} onOpen={(p) => onOpen(p)} parts={parts} />
-                        ))}
-                      </ul>
+                      <CappedList className={styles.tree} items={b.docs} limit={ROWS} step={ROWS_MORE} reveal={b.docs.findIndex((d) => d.path === selected || partsOf?.get(d.path)?.some((p) => p.path === selected))} render={(d) => <DocRow key={d.path} doc={d} depth={0} selected={selected} onOpen={(p) => onOpen(p)} parts={parts} />} />
                     </div>
                   ))}
                 </div>
@@ -473,11 +483,7 @@ export function DocsNav({ mode, groups, purposes, purposeLabel, purposeHelp, sit
                   {g.blocks.map((b) => (
                     <div key={b.area ?? ""} role="group" aria-label={b.area ? areaLabel(b.area, lang) : t("noArea")}>
                       {(g.blocks.length > 1 || b.area) && <div className={styles.areaHead}>{b.area ? areaLabel(b.area, lang) : t("noArea")}</div>}
-                      <ul className={styles.tree}>
-                        {b.docs.map((d) => (
-                          <DocRow key={d.path} doc={d} depth={0} selected={selected} onOpen={(p) => onOpen(p)} parts={parts} />
-                        ))}
-                      </ul>
+                      <CappedList className={styles.tree} items={b.docs} limit={ROWS} step={ROWS_MORE} reveal={b.docs.findIndex((d) => d.path === selected || partsOf?.get(d.path)?.some((p) => p.path === selected))} render={(d) => <DocRow key={d.path} doc={d} depth={0} selected={selected} onOpen={(p) => onOpen(p)} parts={parts} />} />
                     </div>
                   ))}
                 </div>
@@ -508,9 +514,7 @@ export function DocsNav({ mode, groups, purposes, purposeLabel, purposeHelp, sit
       )}
       {mode === "folders" && (
         <section className={styles.navSection}>
-          <ul className={styles.tree}>
-            <FolderItems nodes={buildTree(partsOf ? [...docs, ...[...partsOf.values()].flat()] : docs)} depth={0} selected={selected} onOpen={(p) => onOpen(p)} open={open} />
-          </ul>
+          <FolderItems className={styles.tree} nodes={buildTree(partsOf ? [...docs, ...[...partsOf.values()].flat()] : docs)} depth={0} selected={selected} onOpen={(p) => onOpen(p)} open={open} />
         </section>
       )}
     </>

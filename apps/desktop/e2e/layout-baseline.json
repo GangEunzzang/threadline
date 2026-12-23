@@ -1,10 +1,6 @@
 {
   "bigco": {
-    "knowledge": [
-      "uncapped ul in ul.tree > li @ docs",
-      "uncapped ul.partsList > li @ docs",
-      "uncapped ul.tree > li @ docs"
-    ]
+    "knowledge": []
   },
   "pocket": {}
 }

@@ -151,6 +151,8 @@ li[aria-expanded="false"] > .folder .chev { transform: none; }
 .partsToggle:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: -2px; }
 .partsToggle[aria-expanded="false"] .chev { transform: none; }
 li:has(> .partsToggle) > .docItem { padding-right: 52px; }
+.sideList li[data-count-more] { padding-left: 18px; }
+.sideList .partsList > li[data-count-more] { padding-left: 32px; }
 .partsList { list-style: none; margin: 1px 0 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
 .sideList .partsList .docItem { padding-left: 40px; }
 .fromTag { flex: none; display: grid; place-items: center; width: 14px; height: 14px; border-radius: var(--tl-radius-sm); background: var(--tl-sunken); color: var(--tl-muted); font-size: 9px; font-weight: var(--tl-weight-strong); line-height: 1; }
