@@ -183,7 +183,7 @@ function Fold({ label, detail, body, own }: { label: string; detail?: string; bo
         <span className={styles.foldLabel}>{label}</span>
         {detail && <code className={styles.noteDetail}>{detail}</code>}
       </summary>
-      <div className={styles.handoffBody} data-selectable>
+      <div className={styles.handoffBody} data-selectable data-quoted>
         <Markdown text={body} />
       </div>
     </details>
@@ -199,7 +199,7 @@ function Plan({ items, ended }: { items: PlanItem[]; ended: boolean }) {
       <span className={styles.planTitle}>
         {ended && done < items.length ? t("planEnded") : t("planTitle", { done, total: items.length })}
       </span>
-      <ul className={styles.planList}>
+      <ul className={styles.planList} data-quoted>
         {items.map((it, i) => (
           <li key={i} className={styles.planItem}>
             <span className={`${styles.planMark} ${it.state === "done" ? styles.planDone : it.state === "doing" ? styles.planDoing : ""}`} aria-label={t(it.state === "done" ? "done" : it.state === "doing" ? "doing" : "todo")}>
@@ -220,7 +220,7 @@ function Suggestions({ items, spec }: { items: SpecSuggestion[]; spec: SpecLink 
   return (
     <div className={styles.suggestions} aria-label={t("suggested")}>
       <span className={styles.planTitle}>{t("suggested")}</span>
-      <ul className={styles.planList}>
+      <ul className={styles.planList} data-quoted>
         {items.map((s) => {
           const added = spec.has(s);
           return (
@@ -335,12 +335,11 @@ function AgentText({ text: body }: { text: string }) {
   const t = useT(text);
   const lang = useLang((s) => s.lang);
   const halves = splitTranslation(body, lang);
-  if (!halves) return <Markdown text={body} />;
   return (
-    <>
-      <Markdown text={halves.shown} />
-      <Fold label={t("original")} body={halves.original} />
-    </>
+    <div className={styles.said} data-quoted>
+      <Markdown text={halves ? halves.shown : body} />
+      {halves && <Fold label={t("original")} body={halves.original} />}
+    </div>
   );
 }
 
@@ -364,7 +363,7 @@ function Row({ item, running, spec, tools, ctx }: { item: Item; running: boolean
   if (item.kind === "user")
     return (
       <UserRow feature={ctx.feature} seq={item.seq} text={item.text}>
-        <div className={styles.user}>
+        <div className={styles.user} data-quoted>
           <Markdown text={item.text} breaks />
         </div>
       </UserRow>

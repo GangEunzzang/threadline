@@ -87,3 +87,8 @@ export function consentOf(asks: ConsentAsk[]): { folders: string[]; files: numbe
 export function tally(list: Group[]): { key: GroupKey; n: number }[] {
   return list.map((g) => ({ key: g.key, n: g.files.length + g.linked.length })).filter((x) => x.n > 0);
 }
+
+/** Whether a file of the repository itself points outside it, so the question belongs with the repository's rules and not with the person's setup. */
+export function asksFromRepo(asks: ConsentAsk[]): boolean {
+  return asks.some((a) => a.pointers.some((p) => !p.file.startsWith("~") && !p.file.startsWith("/")));
+}

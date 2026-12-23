@@ -26,6 +26,9 @@ const VERBS = [
   ["post", "/{item_id}/reject", "reject"], ["get", "/{item_id}/permissions", "read_permissions"], ["put", "/{item_id}/permissions", "replace_permissions"],
 ];
 
+/** Every endpoint's summary is a full sentence, as long as the ones real backends write: a short one hides a summary column squeezed to a sliver. */
+const SUMMARY = "분기 마감 전에 지점별 차이를 다시 확인하고, 권한이 없는 직원의 요청은 거절한 뒤 감사 로그에 남깁니다.";
+
 const pascal = (s) => s.split("_").map((p) => p[0].toUpperCase() + p.slice(1)).join("");
 const kebab = (s) => s.replaceAll("_", "-");
 
@@ -35,7 +38,7 @@ function router(slug, title) {
     const params = [...path.matchAll(/\{(\w+)\}/g)].map((m) => `${m[1]}: int`);
     if (method === "post" || method === "put" || method === "patch") params.push(`payload: ${pascal(slug)}In`);
     if (name.includes("permissions") || name === "approve" || name === "reject") params.push("staff=Depends(require_staff)");
-    lines.push("", `@router.${method}("${path}")`, `def ${name}_${slug}(${params.join(", ")}) -> dict:`, `    """${title}: ${name.replaceAll("_", " ")}."""`, `    return service.${name}(${params.filter((p) => p.endsWith(": int")).map((p) => p.split(":")[0]).join(", ")})`, "");
+    lines.push("", `@router.${method}("${path}")`, `def ${name}_${slug}(${params.join(", ")}) -> dict:`, `    """${title}: ${name.replaceAll("_", " ")}. ${SUMMARY}"""`, `    return service.${name}(${params.filter((p) => p.endsWith(": int")).map((p) => p.split(":")[0]).join(", ")})`, "");
   }
   return lines.join("\n");
 }

@@ -17,14 +17,14 @@ export function Quote({ label, children, title, as = "line", className }: Props)
   const [open, setOpen] = useState(false);
   if (as === "block") {
     return (
-      <div role="group" aria-label={label} className={[styles.quote, styles.quoteBlock, className].filter(Boolean).join(" ")}>
+      <div role="group" aria-label={label} className={[styles.quote, styles.quoteBlock, className].filter(Boolean).join(" ")} data-quoted>
         <span className={styles.quoteLabel}>{label}</span>
         <div className={styles.quoteBody}>{children}</div>
       </div>
     );
   }
   return (
-    <button type="button" className={[styles.quote, styles.quoteLine, className].filter(Boolean).join(" ")} aria-expanded={open} title={open ? undefined : title} onClick={() => setOpen(!open)}>
+    <button type="button" className={[styles.quote, styles.quoteLine, className].filter(Boolean).join(" ")} aria-expanded={open} title={open ? undefined : title} data-quoted onClick={() => setOpen(!open)}>
       <span className={styles.quoteLabel}>{label}</span>
       <span className={open ? styles.quoteBody : styles.quoteClamp}>{children}</span>
     </button>

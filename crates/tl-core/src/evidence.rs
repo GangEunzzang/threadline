@@ -526,7 +526,11 @@ pub fn file_missing(output: &str) -> bool {
             let name = rest.trim_start_matches(['\'', '"']);
             return name.starts_with('/') || name.starts_with('.') || name.starts_with("file:");
         }
-        ["No such file or directory", "can't open file", "cannot load such file", "Could not open input file"].iter().any(|p| line.contains(p))
+        // `sh` on Debian and Ubuntu: `sh: 1: ./e2e/run.sh: not found`; with no path in it, that is a program to install.
+        if let Some(name) = line.strip_suffix(": not found").and_then(|l| l.rsplit(": ").next()) {
+            return name.contains('/');
+        }
+        ["No such file or directory", "can't cd to ", "can't open file", "cannot load such file", "Could not open input file", ": cannot open "].iter().any(|p| line.contains(p))
     })
 }
 
@@ -574,6 +578,10 @@ mod tests {
         assert!(!run(1, package, vec![]).no_journey(), "a missing package isn't a missing journey");
         assert!(!run(1, "Error: Cannot find module 'playwright'\nRequire stack:", vec![]).no_journey(), "a missing CommonJS package isn't a missing journey");
         assert!(run(1, "Error: Cannot find module '/repo/e2e/gone.js'", vec![]).no_journey());
+        for dash in ["sh: 0: cannot open e2e/run.sh: No such file", "sh: 1: ./e2e/run.sh: not found", "sh: 1: cd: can't cd to qa"] {
+            assert!(run(2, dash, vec![]).no_journey(), "{dash}");
+        }
+        assert!(!run(127, "sh: 1: maestro: not found", vec![]).no_journey(), "a missing program is something to install");
     }
 
     #[test]

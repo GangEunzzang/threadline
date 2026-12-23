@@ -828,7 +828,7 @@ function LongDoc({ source, ctx, marks, toggle }: { source: string; ctx: DocConte
 export const DocMarkdown = memo(function DocMarkdown({ source, diff, ctx, marks, variant, onToggleTask }: { source?: string; diff?: DiffBlock[]; ctx: DocContext; marks?: (raw: string) => ReactNode; variant?: "page"; onToggleTask?: (n: number) => void }) {
   if (!diff && (source ?? "").length >= CHUNKED_FROM) {
     return (
-      <div className={docClass(variant)} lang={docLang(source ?? "")} data-selectable data-doc-body={variant}>
+      <div className={docClass(variant)} lang={docLang(source ?? "")} data-selectable data-doc-body={variant} data-doc>
         <LongDoc source={source ?? ""} ctx={ctx} marks={marks} toggle={onToggleTask} />
       </div>
     );
@@ -845,7 +845,7 @@ function Whole({ source, diff, ctx, marks, variant, onToggleTask }: { source?: s
   const ids = useMemo(() => headingIds(parts), [parts]);
   const tasks = useMemo(() => (onToggleTask && !diff ? { base: 0, toggle: onToggleTask } : undefined), [onToggleTask, diff]);
   return (
-    <div className={docClass(variant)} lang={source === undefined ? undefined : docLang(source)} data-selectable data-doc-body={variant}>
+    <div className={docClass(variant)} lang={source === undefined ? undefined : docLang(source)} data-selectable data-doc-body={variant} data-doc>
       {parts.map((p, i) =>
         p.kind === "same" ? (
           <Blocks key={i} tokens={p.tokens} ctx={ctx} ids={ids} marks={marks} tasks={tasks} />

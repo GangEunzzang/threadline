@@ -228,7 +228,7 @@ function Rail({ repo, feature, versions, onVersion }: { repo: string; feature: F
                   <span className={`${styles.mark} ${item.status ? styles[item.status] : ""}`} role="img" aria-label={item.status ? t(item.status) : t("noReport")}>
                     {item.status === "partial" ? "½" : null}
                   </span>
-                  <span className={styles.checkText}>
+                  <span className={styles.checkText} data-doc>
                     <Spans parts={parseInline(item.text)} />
                   </span>
                 </li>
@@ -317,7 +317,7 @@ function Diff({ from, to, onBack }: { from: SpecVersion; to: string; onBack: () 
   const lines = diffLines(from.body, to);
   const changed = lines.some((l) => l.kind !== "same");
   return (
-    <article className={styles.doc}>
+    <article className={styles.doc} data-doc>
       <div className={styles.diffHead}>
         <Button kind="ghost" icon={<Icon name="back" size={13} />} onClick={onBack}>
           {t("back")}
@@ -351,7 +351,7 @@ export function SpecDoc({ repo, feature, meta }: { repo: string; feature: Featur
       {diff ? (
         <Diff from={diff} to={feature.spec} onBack={() => setDiff(null)} />
       ) : (
-        <article className={styles.doc} data-selectable>
+        <article className={styles.doc} data-selectable data-doc>
           <h2 className={styles.title}>{doc.title}</h2>
           <p className={styles.meta}>{meta}</p>
           {doc.intro && (

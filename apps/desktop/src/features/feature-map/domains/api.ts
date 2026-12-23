@@ -4,7 +4,7 @@ import { call, type DomainEdit, type DomainsView } from "@threadline/api-client"
 export const domainKeys = {
   all: (repo: string) => ["domains", repo] as const,
   page: (repo: string, id: string, query: string, method: string | null) => ["domain", repo, id, query, method] as const,
-  endpoint: (repo: string, method: string, path: string) => ["domain-endpoint", repo, method, path] as const,
+  endpoint: (repo: string, domain: string, method: string, path: string) => ["domain-endpoint", repo, domain, method, path] as const,
 };
 
 export function useDomains(repo: string) {
@@ -30,8 +30,8 @@ export function useDomain(repo: string, id: string, query: string, method: strin
   });
 }
 
-export function useEndpoint(repo: string, method: string, path: string) {
-  return useQuery({ queryKey: domainKeys.endpoint(repo, method, path), queryFn: () => call("domains.endpoint", { repo, method, path }), retry: false });
+export function useEndpoint(repo: string, domain: string, method: string, path: string) {
+  return useQuery({ queryKey: domainKeys.endpoint(repo, domain, method, path), queryFn: () => call("domains.endpoint", { repo, method, path, domain }), retry: false });
 }
 
 export function useDomainActions(repo: string) {
