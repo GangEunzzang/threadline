@@ -4,7 +4,7 @@ import { git } from "../lib/repo.mjs";
 import { richShop } from "../lib/rich.mjs";
 import { execFile } from "node:child_process";
 import { BIN, mcp } from "../lib/cli.mjs";
-import { BIG, bigRepoFiles } from "../lib/bigrepo.mjs";
+import { BIG, bigDatabaseFiles, bigRepoFiles } from "../lib/bigrepo.mjs";
 import { linesOf, READING, readingFiles } from "../lib/readingDocs.mjs";
 
 /** A hand-written doc as long as the longest generated ones: an index table of every section, then a section each with a table and a code block. */
@@ -1078,6 +1078,19 @@ export default {
       await t.until(async () => (await heading.boundingBox()).y < 200, { what: "the heading picked to be at the top" });
       if ((await current()) !== "5. 되돌리는 방법") throw new Error(`the outline marks ${await current()}`);
     });
+    await t.step("A long outline scrolls in its own place, and the doc's properties stay in view", async () => {
+      await t.page.setViewportSize({ width: 1440, height: 640 });
+      const about = t.page.getByRole("complementary", { name: "About this doc" });
+      const type = about.getByRole("button", { name: "Change type" });
+      const list = outline.getByRole("list");
+      await t.until(async () => list.evaluate((el) => el.scrollHeight > el.clientHeight + 20), { what: "the outline to be longer than its place" });
+      if ((await type.boundingBox()).y > 560) throw new Error("the doc's type is below the fold");
+      await t.tap(type);
+      const menu = await t.page.getByRole("menu", { name: "Change type" }).boundingBox();
+      if (menu.y < 0 || menu.y + menu.height > 640 || menu.height < 120) throw new Error(`the menu runs from ${Math.round(menu.y)} to ${Math.round(menu.y + menu.height)} in a 640px window`);
+      await t.page.keyboard.press("Escape");
+      await t.page.setViewportSize({ width: 1440, height: 900 });
+    });
     await t.step("A link inside the doc lands on its heading", async () => {
       await article.getByRole("link", { name: "용어 정리", exact: true }).click();
       const heading = article.getByRole("heading", { name: "2. 용어 정리", exact: true });
@@ -1091,6 +1104,9 @@ export default {
       await t.until(async () => (await wide.getAttribute("data-more")) === "end", { what: "the right edge to fade" });
       await wide.evaluate((el) => (el.scrollLeft = el.scrollWidth));
       await t.until(async () => (await wide.getAttribute("data-more")) === "start", { what: "the left edge to fade once at the end" });
+      const bar = await wide.evaluate((el) => el.offsetHeight - el.clientHeight);
+      const overlay = await t.page.evaluate(() => { const d = document.createElement("div"); d.className = document.querySelector("[data-scroll-x]").className; d.style.cssText = "width:40px;height:40px;overflow:scroll"; document.body.append(d); const n = d.offsetHeight - d.clientHeight; d.remove(); return n === 0; });
+      if (!overlay && bar < 8) throw new Error("the table that scrolls shows no scrollbar");
       const cell = await wide.getByRole("cell", { name: "중앙 물류센터 1층" }).evaluate((el) => Math.round(el.getBoundingClientRect().height));
       if (cell > 64) throw new Error(`a row of short values is ${cell}px tall`);
       if ((await sideways()) > 0) throw new Error("the page scrolls sideways with the table");
@@ -1282,6 +1298,82 @@ export default {
       await t.lang("ko");
       await t.theme("dark");
       await t.see(main.getByRole("tab", { name: "위키" }), 60_000); // why: changing the theme reloads the page and the 113-doc list with it
+    });
+  },
+
+  "A database reference in groups": async (t) => {
+    const main = t.page.locator("main");
+    const index = "threadline/reference/database.md";
+    const group = "threadline/reference/database/settlement-ledger.md";
+    const first = "settlement_adjustment_approval_history_00";
+    let view;
+    await t.step("A backend with 528 tables in 54 folders, some temporary", async () => {
+      await t.open(t.fixture("bigco", { files: { ...bigRepoFiles(), ...bigDatabaseFiles() } }), { name: "docs" });
+      await t.until(
+        async () => {
+          view = await t.rpc("docs.get", { repo: t.repo });
+          return !view.reading_code && view.generated.some((g) => g.page === "database" && g.items > 400) && view.docs.some((d) => d.path === group);
+        },
+        { timeout: 120_000, what: "the database reference and its pages" }, // why: the daemon reads 528 models and 1,051 routes and writes about 100 reference pages before the group exists
+      );
+    });
+    await t.step("The reference is an index: a row per group and every table one link away", async () => {
+      await t.open(t.repo, { name: "docs", path: index });
+      await t.see(main.getByRole("heading", { name: "데이터베이스 레퍼런스", level: 1 }), 60_000); // why: the first read of a 170-file docs list on a shared runner
+      await t.see(main.getByRole("link", { name: "settlement_ledger", exact: true }));
+      if ((await main.locator("article h2").count()) > 0) throw new Error("the index still holds table sections");
+      await t.tap(main.getByRole("button", { name: /^이름순으로 본 테이블 \d+개$/ }));
+      await t.see(main.getByRole("link", { name: first, exact: true }));
+    });
+    await t.step("Parts don't count as documents and fold under the page", async () => {
+      const whole = view.docs.filter((d) => !/^threadline\/reference\/[^/]+\/[^/]+\.md$/.test(d.path)).length;
+      await t.see(t.page.getByRole("toolbar", { name: "Docs health" }).getByText(`${whole} docs`, { exact: true }));
+      const scored = view.score.parts.find((p) => p.part === "freshness").of;
+      if (scored > whole) throw new Error(`${scored} docs are scored but only ${whole} documents exist`);
+      if (view.score.broken.some((b) => b.target.includes("reference/database.md#"))) throw new Error("a link to a table's old place on the single page is reported as broken");
+    });
+    await t.step("A group page: one row per column, only the facts there are", async () => {
+      await t.tap(main.getByRole("link", { name: "settlement_ledger", exact: true }));
+      await t.see(main.getByRole("heading", { name: "데이터베이스 · settlement_ledger", level: 1 }), 30_000);
+      await t.see(main.getByRole("heading", { name: first, level: 2 }));
+      const list = main.locator("[data-doc-fields]").first();
+      const rows = list.getByRole("listitem");
+      await t.see(rows.filter({ hasText: "id" }).filter({ hasText: "Integer" }).filter({ hasText: "PK" }).first());
+      await t.see(rows.filter({ hasText: "approval_state" }).filter({ hasText: "기본값" }).filter({ hasText: "waiting" }));
+      await t.see(rows.filter({ hasText: "FK" }).getByRole("link", { name: "inventory_adjustment_approval_history_00.id" }));
+      const plain = rows.filter({ hasText: "approved_at" });
+      if (!/널 허용/.test(await plain.textContent())) throw new Error("a nullable column doesn't say so");
+      const m = await list.evaluate((el) => ({ over: el.scrollWidth - el.clientWidth, tallest: Math.max(...[...el.children].map((r) => r.getBoundingClientRect().height)), cells: document.querySelectorAll("article td:empty").length }));
+      if (m.over > 1 || m.tallest > 80 || m.cells > 0) throw new Error(`the column list doesn't fit: ${JSON.stringify(m)}`);
+    });
+    await t.step("A temporary table has no marker in its name, and tables without columns are one fold", async () => {
+      const heads = await main.locator("article h2").allTextContents();
+      if (heads.some((h) => h.startsWith("#"))) throw new Error(`a heading keeps the marker: ${heads.find((h) => h.startsWith("#"))}`);
+      const text = await t.rpc("docs.read", { repo: t.repo, path: group });
+      if (!/settlement_picked_rows/.test(text) || /#settlement_picked_rows/.test(text) || !/`임시 테이블`/.test(text)) throw new Error("the temporary table isn't named without its marker and tagged");
+    });
+    await t.step("A key follows to the other group's page", async () => {
+      await t.tap(main.locator("[data-doc-fields]").first().getByRole("link", { name: "inventory_adjustment_approval_history_00.id" }));
+      await t.see(main.getByRole("heading", { name: "데이터베이스 · inventory_ledger", level: 1 }), 30_000);
+      await t.until(async () => ((await main.getByRole("heading", { name: "inventory_adjustment_approval_history_00", level: 2 }).boundingBox())?.y ?? 9999) < 500, { what: "the table the key points at, in view" });
+    });
+    await t.step("An old link to the single page lands on the table", async () => {
+      await t.open(t.repo, { name: "docs", path: index, anchor: first });
+      await t.see(main.getByRole("heading", { name: "데이터베이스 · settlement_ledger", level: 1 }), 60_000); // why: a full reload of the docs list, then the hop from the index to the part
+      await t.see(main.getByRole("heading", { name: first, level: 2 }));
+    });
+    await t.step("Korean, dark, narrow and wide", async () => {
+      const size = t.page.viewportSize();
+      await t.lang("ko");
+      await t.theme("dark");
+      for (const [w, h] of [[1024, 800], [1728, 1084]]) {
+        await t.page.setViewportSize({ width: w, height: h });
+        const list = main.locator("[data-doc-fields]").first();
+        await t.see(list.getByRole("listitem").first(), 60_000); // why: changing the theme reloads the page and the docs list with it
+        const over = await list.evaluate((el) => el.scrollWidth - el.clientWidth);
+        if (over > 1) throw new Error(`the column list runs ${over}px past its pane at ${w}`);
+      }
+      if (size) await t.page.setViewportSize(size);
     });
   },
 };

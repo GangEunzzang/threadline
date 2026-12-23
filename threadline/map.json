@@ -3158,6 +3158,7 @@
               "steps": [
                 "Open a long Korean doc, one with wide tables, one with much code and an English README",
                 "Scroll the Korean doc, then pick a heading in On this page",
+                "In a low window, change the doc’s type below a long outline",
                 "Scroll the wide table sideways and unfold the long code block",
                 "Look at them in Solarized dark, and at a narrow window"
               ],
@@ -3201,6 +3202,21 @@
               "pass_when": "The strip and the health view count the same docs and say how many are scored, what is scored is called domains like on the Map, no area repeats an action and every dot has its score, and the wiki counts as many domains as the Map",
               "watch_out": "Docs read from Notion or Confluence are scored but listed apart, so the health view names both numbers when there are any.",
               "command": "node apps/desktop/e2e/run.mjs docs --journey \"Docs counts agree\""
+            },
+            {
+              "name": "A database reference in groups",
+              "steps": [
+                "Open a backend with 528 tables in 54 folders, some of them temporary",
+                "Docs → Database reference",
+                "Open All tables by name",
+                "Open a group",
+                "Click a foreign key",
+                "Open an old link to a table on the single page",
+                "Switch to Korean and dark, resize to 1024 and 1728"
+              ],
+              "pass_when": "The reference is an index with a row per group and every table one link away; parts fold under it and don't count as documents; a group page lists each column as one row with its type and only the facts there are, nothing runs past the pane, temporary tables are named without their marker and tables without readable columns are one fold; a key and an old link both land on the table",
+              "watch_out": "Generated pages are written in the language of the repository's docs, Korean in this fixture, whatever the app's language is.",
+              "command": "node apps/desktop/e2e/run.mjs docs --journey \"A database reference in groups\""
             }
           ]
         },

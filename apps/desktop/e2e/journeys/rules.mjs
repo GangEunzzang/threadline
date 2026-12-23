@@ -212,7 +212,13 @@ export default {
   },
 
   "Rules reach the map and docs": async (t) => {
-    fakeHome(homeOf(t.work, t.name));
+    const home = homeOf(t.work, t.name);
+    fakeHome(home);
+    // The person's own subagent and command name this repository's folders; that doesn't make them rules of those places.
+    mkdirSync(join(home, ".claude", "agents"), { recursive: true });
+    mkdirSync(join(home, ".claude", "commands"), { recursive: true });
+    writeFileSync(join(home, ".claude", "agents", "backend-helper.md"), "---\nname: backend-helper\ndescription: Knows the notification code.\n---\n\n- Start in `app/notification/` and read `docs/notification/usage.md`.\n");
+    writeFileSync(join(home, ".claude", "commands", "notify-all.md"), "Send the notification digest from `app/notification/outbox.py`.\n");
     await t.open(rulesRepo(t), { name: "map" });
     await t.step("A map area shows the rules that apply to it", async () => {
       const area = t.page.getByRole("region", { name: "Notification", exact: true });
@@ -221,12 +227,16 @@ export default {
       await t.see(here.getByRole("button", { name: /send-message/ }));
       await t.see(here.getByText("Names files here").first());
       await t.see(here.getByRole("button", { name: /more apply everywhere/ }));
+      if (await here.getByRole("button", { name: /backend-helper|notify-all/ }).count()) throw new Error("the person's own subagent or command is listed as a rule of this area");
     });
     await t.step("A doc shows them beside it", async () => {
       await t.nav("Docs");
       await t.tap(t.page.getByRole("button", { name: "Sending messages", exact: true }));
       const here = t.page.getByRole("complementary", { name: "About this doc" }).getByRole("region", { name: "Rules that apply here" });
       await t.see(here.getByRole("button", { name: /send-message/ }));
+      if (await here.getByRole("button", { name: /backend-helper|notify-all/ }).count()) throw new Error("the person's own subagent or command is listed as a rule of this doc");
+      const list = await t.rpc("rules.here", { repo: t.repo, doc: "docs/notification/usage.md" });
+      if (list.some((r) => r.path.startsWith("~") && r.fit !== "everywhere" && r.fit !== "scope")) throw new Error(`a file of the person's own setup fits by a mention: ${JSON.stringify(list.filter((r) => r.path.startsWith("~")))}`);
     });
     await t.step("Agent instructions in Docs lead to Rules", async () => {
       const agents = t.page.getByRole("region", { name: "Agent instructions" });
