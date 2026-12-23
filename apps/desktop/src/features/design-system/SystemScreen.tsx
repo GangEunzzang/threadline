@@ -115,7 +115,7 @@ const text: Dict<
     allInSystem: "코드의 모든 색이 디자인 시스템에서 와요.",
     closest: "가장 가까운 값: {value}",
     more: "{n}개 더 있어요.",
-    askFix: "에이전트에게 고치라고 하기",
+    askFix: "에이전트에게 고쳐 달라고 하기",
     askFixHint: "가장 가까운 토큰으로 바꾸는 기능을 시작해요.",
     sets: "디자인 세트",
     newSet: "새 세트",

@@ -1,5 +1,6 @@
 .md { display: flex; flex-direction: column; gap: 8px; line-height: 1.6; word-break: break-word; }
 .md p { margin: 0; }
+.md[data-breaks] p { white-space: pre-wrap; }
 .md ul, .md ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
 .md li { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .mark { flex: none; min-width: 14px; color: var(--tl-muted); font-variant-numeric: tabular-nums; text-align: right; }

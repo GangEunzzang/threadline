@@ -13,6 +13,7 @@ import { useComments } from "./comments";
 import { buildRows, fileModel, fileTree, nextStart, type Cell, type EditTarget, type FileState, type Row, type Side } from "./reviewModel";
 import { useVirtual } from "./useVirtual";
 import { useDiffPrefs, useViewed } from "./viewed";
+import { Truncate } from "../../shared/ui";
 import styles from "./Review.module.css";
 
 const text: Dict<
@@ -350,7 +351,7 @@ export function ReviewPanel({ repo, feature, wide, onWide }: Props) {
               {kind && <span className={`${styles.kind} ${styles[`kind_${kind}`]}`} title={t(`${kind}_kind`)}>{LETTER[kind]}</span>}
               <span className={styles.filePath} title={r.path}>
                 {at >= 0 && <span className={styles.dir}>{r.path.slice(0, at + 1)}</span>}
-                {r.path.slice(at + 1)}
+                <span className={styles.fileName}>{r.path.slice(at + 1)}</span>
               </span>
               {s && (
                 <span className={styles.stat}>
@@ -480,13 +481,14 @@ export function ReviewPanel({ repo, feature, wide, onWide }: Props) {
         <Switch on={prefs.whitespace} label={t("whitespaceLabel")} onChange={(whitespace) => setPrefs({ whitespace })}>
           {t("whitespace")}
         </Switch>
-        <span className={styles.grow} />
-        <span className={styles.totals}>
-          {t.plural(files.length, "filesOne", "files")} · <span className={styles.plus}>+{added}</span> <span className={styles.minus}>−{removed}</span>
+        <span className={styles.end}>
+          <span className={styles.totals}>
+            {t.plural(files.length, "filesOne", "files")} · <span className={styles.plus}>+{added}</span> <span className={styles.minus}>−{removed}</span>
+          </span>
+          <Button kind="ghost" aria-pressed={wide} icon={<Icon name={wide ? "comment" : "splitRight"} size={14} />} onClick={() => onWide(!wide)}>
+            {wide ? t("showChat") : t("hideChat")}
+          </Button>
         </span>
-        <Button kind="ghost" aria-pressed={wide} onClick={() => onWide(!wide)}>
-          {wide ? t("showChat") : t("hideChat")}
-        </Button>
       </div>
       {since && sinceFiles.data?.length === 0 && <p className={styles.sinceEmpty}>{t("sinceEmpty")}</p>}
       {sinceFiles.error && <p className={styles.sinceEmpty}>{sinceFiles.error.message}</p>}
@@ -501,7 +503,7 @@ export function ReviewPanel({ repo, feature, wide, onWide }: Props) {
               {g.dir && (
                 <div className={styles.dirRow} title={g.dir}>
                   <Icon name="folder" size={13} color="var(--tl-muted)" />
-                  <span className={styles.dirName}>{g.dir}</span>
+                  <Truncate middle className={styles.dirName}>{g.dir}</Truncate>
                 </div>
               )}
               {g.files.map((f) => {

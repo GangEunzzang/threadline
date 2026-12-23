@@ -1,21 +1,21 @@
 import type { FeatureView } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { doneWhenOf } from "./doneWhen";
+import { doneWhenOf, reportedBy } from "./doneWhen";
 
 const row = (id: string, status: "done" | "todo" | null) => ({ id, text: id, details: [], status, note: status ? "seen" : "" });
-const feature = (purpose: "build" | "verify") =>
-  ({ done_when: { items: [row("a", "done"), row("b", "todo")], met: 1, total: 2, reported: true }, progress: { purpose, items: [], at_ms: 1 } }) as unknown as FeatureView;
+const feature = (purpose: "build" | "verify", reported = true) =>
+  ({ done_when: { items: [row("a", "done"), row("b", "todo")], met: 1, total: 2, reported }, progress: { purpose, items: [], at_ms: 1 } }) as unknown as FeatureView;
 
 describe("doneWhenOf", () => {
-  it("is the daemon's count, untouched", () => {
+  it("is the daemon's count, the same whoever asks", () => {
     expect(doneWhenOf(feature("build"))).toMatchObject({ met: 1, total: 2, reported: true });
-    expect(doneWhenOf(feature("build"), "build").items[0]?.note).toBe("seen");
+    expect(doneWhenOf(feature("verify")).items[0]?.note).toBe("seen");
   });
 
-  it("keeps the items but not another run's report", () => {
-    const view = doneWhenOf(feature("build"), "verify");
-    expect(view).toMatchObject({ met: 0, total: 2, reported: false });
-    expect(view.items.map((i) => i.status)).toEqual([null, null]);
+  it("says which run reported, so a screen can name it instead of hiding the count", () => {
+    expect(reportedBy(feature("build"))).toBe("build");
+    expect(reportedBy(feature("verify"))).toBe("verify");
+    expect(reportedBy(feature("build", false))).toBeNull();
   });
 
   it("is empty for a feature with no items", () => {

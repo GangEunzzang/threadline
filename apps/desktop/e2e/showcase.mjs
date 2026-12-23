@@ -158,7 +158,10 @@ async function openPage(browser, ui, info, size, scale) {
     await page.evaluate(
       ([repo, view, tab]) => {
         localStorage.setItem(`threadline.view.${repo}`, JSON.stringify(view));
-        if (tab) localStorage.setItem(`threadline.tab.${repo}.${view.id}`, tab);
+        if (tab) {
+          localStorage.setItem(`threadline.tab.${repo}.${view.id}`, tab);
+          localStorage.setItem(`threadline.tabNeed.${repo}.${view.id}`, "*");
+        }
       },
       [info.path, view, tab],
     );

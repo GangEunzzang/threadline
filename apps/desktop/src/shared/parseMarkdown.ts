@@ -37,12 +37,13 @@ function cells(line: string): string[] {
 
 const indentOf = (line: string) => (line.match(/^\s*/)?.[0] ?? "").replace(/\t/g, "    ").length;
 
-export function parseMarkdown(src: string): MdBlock[] {
+/** `breaks` keeps a paragraph's own line breaks, for text a person typed. */
+export function parseMarkdown(src: string, { breaks = false }: { breaks?: boolean } = {}): MdBlock[] {
   const lines = src.replace(/\r\n/g, "\n").split("\n");
   const blocks: MdBlock[] = [];
   let para: string[] = [];
   const flush = () => {
-    if (para.length) blocks.push({ kind: "p", inline: parseInline(para.join(" ")) });
+    if (para.length) blocks.push({ kind: "p", inline: parseInline(para.join(breaks ? "\n" : " ")) });
     para = [];
   };
   for (let i = 0; i < lines.length; i++) {

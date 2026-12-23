@@ -51,7 +51,7 @@ export default {
       await t.see(runs.nth(0).getByText("Run 3"));
       await t.see(runs.nth(0).getByText("Retry"));
       await t.see(runs.nth(0).getByText("18k in · 900 out"));
-      await t.see(runs.nth(1).getByText("Time only"));
+      await t.see(runs.nth(1).getByText("No token data"));
       await t.see(runs.nth(2).getByText("Claude Code"));
       await t.see(runs.nth(2).getByText("$0.84"));
       await footer().scrollIntoViewIfNeeded();

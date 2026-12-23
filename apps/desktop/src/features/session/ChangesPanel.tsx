@@ -1,5 +1,5 @@
 import type { FeatureView } from "@threadline/api-client";
-import { Button, Icon } from "@threadline/ui";
+import { Button, StateCard } from "@threadline/ui";
 import { useState, type ReactNode } from "react";
 import { CriteriaList } from "../../entities/feature";
 import { Notice } from "../../shared/Notice";
@@ -13,9 +13,10 @@ import { ReviewPanel } from "./ReviewPanel";
 import { useAllowCommands } from "../../shared/useAllowCommands";
 import styles from "./Changes.module.css";
 
-const text: Dict<"empty" | "commentsOne" | "comments" | "discard" | "sendAgent" | "pending" | "noFiles" | "view" | "review" | "commit" | "progress"> = {
+const text: Dict<"empty" | "emptyTitle" | "commentsOne" | "comments" | "discard" | "sendAgent" | "pending" | "noFiles" | "view" | "review" | "commit" | "progress"> = {
   en: {
-    empty: "No changes yet. When the agent starts, it works in its own folder on a new branch.",
+    emptyTitle: "No changes yet",
+    empty: "When the agent starts, it works in its own folder on a new branch.",
     commentsOne: "{n} comment on the diff, not sent yet",
     comments: "{n} comments on the diff, not sent yet",
     discard: "Discard",
@@ -28,7 +29,8 @@ const text: Dict<"empty" | "commentsOne" | "comments" | "discard" | "sendAgent" 
     commit: "Commit",
   },
   ko: {
-    empty: "아직 변경이 없어요. 에이전트가 시작하면 새 브랜치의 자기 기능 폴더에서 작업해요.",
+    emptyTitle: "아직 변경 없음",
+    empty: "에이전트가 시작하면 새 브랜치의 기능 폴더에서 작업해요.",
     commentsOne: "아직 보내지 않은 의견 {n}개가 있어요",
     comments: "아직 보내지 않은 의견 {n}개가 있어요",
     discard: "버리기",
@@ -57,10 +59,10 @@ export function ChangesPanel({ repo, feature, wide, onWide, extra }: Props) {
   const uncommitted = status.data?.files.length ?? 0;
   if (!run) {
     return (
-      <div className={styles.empty}>
-        <Icon name="branch" size={20} color="var(--tl-muted)" />
-        <p>{t("empty")}</p>
-        {extra}
+      <div className={styles.emptyPanel}>
+        <StateCard icon="branch" title={t("emptyTitle")} actions={extra}>
+          {t("empty")}
+        </StateCard>
       </div>
     );
   }
@@ -73,7 +75,6 @@ export function ChangesPanel({ repo, feature, wide, onWide, extra }: Props) {
             {t("discard")}
           </Button>
           <Button
-            kind="primary"
             disabled={send.isPending || !!run.running}
             onClick={() => send.mutate({ text: commentsMessage(comments), allowCommands }, { onSuccess: () => clearComments(feature.id) })}
           >
@@ -100,7 +101,7 @@ export function ChangesPanel({ repo, feature, wide, onWide, extra }: Props) {
       </span>
       {!wide && view !== "progress" && (
         <div className={styles.criteria}>
-          <CriteriaList key={view} feature={feature} only="build" fold />
+          <CriteriaList key={view} feature={feature} expects="build" fold />
         </div>
       )}
       {view === "progress" ? (

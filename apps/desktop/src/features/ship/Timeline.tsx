@@ -10,7 +10,7 @@ import styles from "./Ship.module.css";
 const text: Dict<
   | "created" | "questionsOne" | "questions" | "specApproved" | "drafted" | "designApproved" | "designSkipped" | "checksPassed"
   | "checksFailed" | "verified" | "specChecked" | "merged" | "pr" | "released" | "runsOne" | "runs" | "label" | "title" | "screenPassed" | "screenFailed" | "docApplied"
-  | "ciFailed" | "ciPassed" | "prMerged" | "prClosed" | "updated"
+  | "ciFailed" | "ciPassed" | "prMerged" | "prClosed" | "updated" | "times"
 > = {
   en: {
     created: "Feature created",
@@ -39,6 +39,7 @@ const text: Dict<
     prMerged: "Pull request merged",
     prClosed: "Pull request closed",
     updated: "Brought in the latest {from}",
+    times: "{n} times",
   },
   ko: {
     created: "기능을 만들었어요",
@@ -67,6 +68,7 @@ const text: Dict<
     prMerged: "PR 병합됨",
     prClosed: "PR이 닫혔어요",
     updated: "{from}의 최신 변경을 가져왔어요",
+    times: "{n}번",
   },
 };
 
@@ -156,15 +158,29 @@ export function Timeline({ repo, id }: { repo: string; id: FeatureId }) {
   const runs = useQuery({ queryKey: keys.runs(repo, id), queryFn: () => call("runs.list", { repo, feature: id }) });
   const list = steps(thread.data ?? [], runs.data ?? []);
   if (list.length === 0) return null;
+  const merged: { key: string; text: string; times: number; when: string }[] = [];
+  let shown = "";
+  for (const s of list) {
+    const when = ago(s.at);
+    const last = merged[merged.length - 1];
+    if (last && last.text === s.text) last.times += 1;
+    else {
+      merged.push({ key: s.key, text: s.text, times: 1, when: when === shown ? "" : when });
+      shown = when;
+    }
+  }
   return (
     <section className={styles.card} aria-label={t("label")}>
       <h3 className={styles.cardTitle}>{t("title")}</h3>
       <ol className={styles.timeline}>
-        {list.map((s) => (
+        {merged.map((s) => (
           <li key={s.key} className={styles.tlItem}>
             <span className={styles.tlDot} aria-hidden />
-            <span className={styles.tlText}>{s.text}</span>
-            <span className={styles.tlWhen}>{ago(s.at)}</span>
+            <span className={styles.tlText}>
+              {s.text}
+              {s.times > 1 && <span className={styles.tlTimes}> · {t("times", { n: s.times })}</span>}
+            </span>
+            <span className={styles.tlWhen}>{s.when}</span>
           </li>
         ))}
       </ol>

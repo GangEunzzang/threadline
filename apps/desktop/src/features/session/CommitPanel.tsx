@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { call, type FeatureView, type WorkFile } from "@threadline/api-client";
-import { Button } from "@threadline/ui";
+import { Button, Icon, StateCard } from "@threadline/ui";
 import { useMemo, useState } from "react";
+import { shortPaths } from "../../entities/source";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
@@ -10,12 +11,11 @@ import { partPatch, splitPatch, type Hunk } from "./commitModel";
 import styles from "./Commit.module.css";
 
 const text: Dict<
-  | "title" | "branch" | "folder" | "basedOn" | "checksOut" | "everything" | "checkingOut" | "loading" | "clean" | "cleanSub" | "stageAll" | "unstageAll" | "stageLabel" | "partly"
+  | "branch" | "folder" | "basedOn" | "checksOut" | "everything" | "checkingOut" | "loading" | "clean" | "cleanSub" | "nothing" | "nothingSub" | "moreFiles" | "fewerFiles" | "stageAll" | "unstageAll" | "stageLabel" | "partly"
   | "part" | "partLabel" | "wholeFile" | "more" | "message" | "messagePh" | "write" | "writing" | "amend" | "amendNone" | "amendPushed"
   | "commitOne" | "commit" | "commitNone" | "commitAllOne" | "commitAll" | "amendButton" | "committing" | "done" | "amended" | "added" | "modified" | "deleted" | "partsLoading" | "working" | "hint"
 > = {
   en: {
-    title: "Commit · {id} · {name}",
     branch: "Branch",
     folder: "Folder",
     basedOn: "Based on",
@@ -25,6 +25,10 @@ const text: Dict<
     loading: "Reading the feature folder…",
     clean: "Nothing to commit",
     cleanSub: "Every change in the feature folder is committed. Ship takes it from here.",
+    nothing: "Nothing changed yet",
+    nothingSub: "Once the agent changes a file, you can commit it here in parts.",
+    moreFiles: "Show all {n} files",
+    fewerFiles: "Show fewer files",
     stageAll: "Stage all",
     unstageAll: "Unstage all",
     stageLabel: "Include {path} in the commit",
@@ -57,7 +61,6 @@ const text: Dict<
     hint: "Ship commits whatever is left.",
   },
   ko: {
-    title: "커밋 · {id} · {name}",
     branch: "브랜치",
     folder: "기능 폴더",
     basedOn: "기준 커밋",
@@ -66,14 +69,18 @@ const text: Dict<
     checkingOut: "체크아웃하는 중…",
     loading: "기능 폴더 읽는 중…",
     clean: "커밋할 변경 없음",
-    cleanSub: "기능 폴더의 변경이 모두 커밋됨. 이제 출시 단계",
+    cleanSub: "기능 폴더의 변경이 모두 커밋됐어요. 출시 단계에서 이어 가세요.",
+    nothing: "아직 바뀐 파일 없음",
+    nothingSub: "에이전트가 파일을 바꾸면 여기서 나눠 커밋할 수 있어요.",
+    moreFiles: "파일 {n}개 모두 보기",
+    fewerFiles: "줄여서 보기",
     stageAll: "모두 담기",
     unstageAll: "모두 빼기",
     stageLabel: "{path} 커밋에 담기",
     partly: "일부만",
     part: "{n}번째 부분 · {title}",
     partLabel: "{path}의 {n}번째 부분 담기",
-    wholeFile: "새 파일과 지운 파일은 통째로 담김",
+    wholeFile: "새 파일과 지운 파일은 통째로 담겨요.",
     more: "{n}줄 더 있음",
     message: "메시지",
     messagePh: "이 커밋이 하는 일 · 비우면 자동 작성",
@@ -95,13 +102,14 @@ const text: Dict<
     modified: "수정",
     deleted: "삭제",
     partsLoading: "부분 불러오는 중…",
-    working: "에이전트 작업 중. 끝나면 커밋",
-    hint: "남은 변경은 출시할 때 함께 커밋됨",
+    working: "에이전트가 작업 중이에요. 끝나면 커밋할 수 있어요.",
+    hint: "남은 변경은 출시할 때 함께 커밋돼요.",
   },
 };
 
 const LETTER = { added: "A", modified: "M", deleted: "D" } as const;
 const PREVIEW = 12;
+const FILES_SHOWN = 20;
 
 function PartLines({ hunk }: { hunk: Hunk }) {
   const t = useT(text);
@@ -179,6 +187,7 @@ export function CommitPanel({ repo, feature }: { repo: string; feature: FeatureV
   const [message, setMessage] = useState("");
   const [amend, setAmend] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  const [allFiles, setAllFiles] = useState(false);
   const stage = useCommitAction(repo, feature, (paths: string[]) => call("commit.stage", { repo, id: feature.id, paths }));
   const unstage = useCommitAction(repo, feature, (paths: string[]) => call("commit.unstage", { repo, id: feature.id, paths }));
   const part = useCommitAction(repo, feature, ({ patch, off }: { patch: string; off: boolean }) => call("commit.part", { repo, id: feature.id, patch, unstage: off }));
@@ -195,6 +204,9 @@ export function CommitPanel({ repo, feature }: { repo: string; feature: FeatureV
   const amending = amend && canAmend;
 
   if (!run) return null;
+  const untouched = feature.files.length === 0 && !head;
+  const capped = files.length > FILES_SHOWN + 5 && !allFiles;
+  const listed = capped ? files.slice(0, FILES_SHOWN) : files;
   const everything = !amending && stagedFiles.length === 0;
   const submit = async () => {
     if (busy || draft.isPending || (everything && files.length === 0)) return;
@@ -222,13 +234,14 @@ export function CommitPanel({ repo, feature }: { repo: string; feature: FeatureV
   return (
     <div className={styles.panel}>
       {fullCheckout.error && <Notice onDismiss={() => fullCheckout.reset()}>{fullCheckout.error.message}</Notice>}
-      <div className={styles.kicker}>{t("title", { id: feature.id, name: feature.title })}</div>
       <dl className={styles.meta}>
         <dt>{t("branch")}</dt>
-        <dd data-selectable>{status.data?.branch ?? run.branch}</dd>
+        <dd data-selectable title={status.data?.branch ?? run.branch}>
+          {status.data?.branch ?? run.branch}
+        </dd>
         <dt>{t("folder")}</dt>
         <dd data-selectable title={run.worktree}>
-          {run.worktree}
+          {shortPaths(run.worktree, [repo])}
         </dd>
         <dt>{t("basedOn")}</dt>
         <dd data-selectable>{run.base.slice(0, 7)}</dd>
@@ -256,10 +269,9 @@ export function CommitPanel({ repo, feature }: { repo: string; feature: FeatureV
       )}
       {status.isLoading && <p className={styles.note}>{t("loading")}</p>}
       {status.data && files.length === 0 && (
-        <div className={styles.clean}>
-          <span className={styles.cleanTitle}>{t("clean")}</span>
-          <span className={styles.note}>{t("cleanSub")}</span>
-        </div>
+        <StateCard icon={untouched ? "branch" : "check"} tone={untouched ? "neutral" : "ok"} title={t(untouched ? "nothing" : "clean")} size="inline">
+          {t(untouched ? "nothingSub" : "cleanSub")}
+        </StateCard>
       )}
       {files.length > 0 && (
         <>
@@ -275,7 +287,7 @@ export function CommitPanel({ repo, feature }: { repo: string; feature: FeatureV
             </span>
           </div>
           <ul className={styles.files}>
-            {files.map((f) => {
+            {listed.map((f) => {
               const state = partsCount(f);
               const counts = f.staged && f.unstaged ? { added: f.staged.added + f.unstaged.added, removed: f.staged.removed + f.unstaged.removed } : (f.staged ?? f.unstaged ?? { added: 0, removed: 0 });
               return (
@@ -304,6 +316,12 @@ export function CommitPanel({ repo, feature }: { repo: string; feature: FeatureV
               );
             })}
           </ul>
+          {files.length > FILES_SHOWN + 5 && (
+            <button className={styles.more} aria-expanded={allFiles} onClick={() => setAllFiles(!allFiles)}>
+              <Icon name={allFiles ? "up" : "down"} size={12} />
+              {allFiles ? t("fewerFiles") : t("moreFiles", { n: files.length })}
+            </button>
+          )}
           {current && <Parts key={current.path} repo={repo} feature={feature} file={current} busy={busy} onPart={(patch, off) => part.mutate({ patch, off })} />}
         </>
       )}
@@ -339,7 +357,7 @@ export function CommitPanel({ repo, feature }: { repo: string; feature: FeatureV
           </div>
           <div className={styles.actions}>
             <span className={styles.note}>{t("hint")}</span>
-            <Button kind="primary" disabled={busy || draft.isPending || (everything && files.length === 0)} onClick={() => void submit()}>
+            <Button disabled={busy || draft.isPending || (everything && files.length === 0)} onClick={() => void submit()}>
               {commit.isPending ? t("committing") : amending ? t("amendButton") : everything ? (files.length === 0 ? t("commitNone") : t.plural(files.length, "commitAllOne", "commitAll")) : t.plural(stagedFiles.length, "commitOne", "commit")}
             </Button>
           </div>

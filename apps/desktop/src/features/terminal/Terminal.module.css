@@ -1,17 +1,27 @@
-.panel { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 16px; height: 0; min-height: 420px; box-sizing: border-box; }
-.head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.headText { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.panel, .panelIdle { container: terminal / inline-size; display: flex; flex-direction: column; gap: var(--tl-space-5); padding: var(--tl-space-6); box-sizing: border-box; }
+.panel { height: 0; min-height: 420px; }
+.head { display: flex; align-items: center; gap: var(--tl-space-4); min-width: 0; }
+.headText { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--tl-space-1); }
+.headActions { flex: none; display: inline-flex; align-items: center; gap: var(--tl-space-2); }
+.appBtn { flex: none; }
+@container terminal (max-width: 520px) {
+  .appBtn { width: var(--tl-control); padding: 0; }
+  .appLabel, .barLabel, .barSplit { display: none; }
+}
+.idle { max-width: 560px; }
+.idle > section { max-width: none; }
+.panelIdle > div[role] { max-width: 560px; }
 .title { margin: 0; font-size: var(--tl-size-section); font-weight: var(--tl-weight-strong); }
-.sub { font-size: var(--tl-size-meta); color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub { font-size: var(--tl-size-meta); line-height: 1.5; color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .muted { margin: 0; padding: 24px 4px; color: var(--tl-muted); font-size: var(--tl-size-meta); }
 
 .frame { flex: 1; min-height: 0; display: flex; flex-direction: column; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); overflow: hidden; }
 .bar { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--tl-line); color: var(--tl-sub); }
 .tabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
-.tab { flex: none; display: inline-flex; align-items: center; height: 28px; border-radius: var(--tl-radius-control); max-width: 280px; }
+.tab { flex: 0 1 auto; min-width: 72px; display: inline-flex; align-items: center; height: 28px; border-radius: var(--tl-radius-control); max-width: 280px; }
 .tab:hover { background: var(--tl-hover); }
-.tabOn, .tabOn:hover { background: var(--tl-hover); }
-.tabBtn { display: inline-flex; align-items: center; gap: 7px; min-width: 0; height: 100%; padding: 0 4px 0 10px; border: 0; background: none; font-size: var(--tl-size-meta); color: var(--tl-sub); border-radius: var(--tl-radius-control); }
+.tabOn, .tabOn:hover { background: var(--tl-selected); }
+.tabBtn { flex: 1 1 auto; display: inline-flex; align-items: center; gap: 7px; min-width: 0; height: 100%; padding: 0 4px 0 10px; border: 0; background: none; font-size: var(--tl-size-meta); color: var(--tl-sub); border-radius: var(--tl-radius-control); }
 .tabOn .tabBtn { color: var(--tl-ink); font-weight: var(--tl-weight-strong); }
 .tabLabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabState { flex: none; color: var(--tl-muted); font-weight: normal; }
@@ -66,11 +76,6 @@
 .pane .dot { background: var(--tl-term-line); }
 .pane .dotLive { background: var(--tl-term-ok); }
 .pane .dotAgent { background: var(--tl-term-run); }
-
-.empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 32px 24px; text-align: center; color: var(--tl-muted); }
-.emptyTitle { font-size: var(--tl-size-section); font-weight: var(--tl-weight-strong); color: var(--tl-ink); }
-.emptyText { max-width: 380px; font-size: var(--tl-size-meta); line-height: 1.6; }
-.emptyActions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
 
 .agents { flex: none; display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--tl-line); font-size: var(--tl-size-meta); color: var(--tl-sub); flex-wrap: wrap; }
 .agentsTitle { font-weight: var(--tl-weight-strong); color: var(--tl-ink); }

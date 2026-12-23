@@ -88,6 +88,7 @@ export function OpenInButton({ repo, id, labelClassName = screenStyles.toolLabel
       )}
       {open.error && (
         <div className={styles.error} role="alert">
+          <Icon name="alert" size={14} />
           <span>{open.error.message}</span>
           <button className={styles.dismiss} aria-label={t("dismiss")} onClick={() => open.reset()}>
             <Icon name="x" size={12} />

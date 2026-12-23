@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { call, type FeatureView, type ShipOptions } from "@threadline/api-client";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Button, Icon } from "@threadline/ui";
+import { Button, Icon, StateCard } from "@threadline/ui";
 import { Notice } from "../../shared/Notice";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { ago } from "../../shared/time";
@@ -18,6 +18,7 @@ import { ImpactCard } from "../../entities/api-links";
 import { HOST_LABEL } from "../../shared/hosts";
 import { ServiceConnect, useConnections } from "../../shared/connect/Connect";
 import { useRecordOnMac } from "../../shared/recordPlace";
+import { Truncate } from "../../shared/ui";
 import styles from "./Ship.module.css";
 
 const text: Dict<
@@ -27,6 +28,7 @@ const text: Dict<
   | "openPrAction" | "updateBody" | "openBody" | "stillWorking" | "nothingYet" | "screensWarn"
   | "mergedOnGithub" | "mergedAt" | "prClosed" | "closedBody" | "asDraft" | "prOpenTitle"
   | "confirmTitle" | "confirmBody" | "noOrigin" | "signInFirst" | "publish" | "publishing" | "publishHelp" | "orAdd" | "remoteUrl" | "addRemote" | "adding" | "shipAnyway"
+  | "nothingYetTitle" | "stillWorkingTitle" | "failedOne" | "failedMany" | "confirmFailed"
   | "publishTitle" | "publishAction" | "publishAccount" | "publishAccountCli" | "publishRepo" | "publishVisibility" | "publishPrivate" | "publishPushes" | "publishBody" | "publishRecordHere" | "publishFold"
 > = {
   en: {
@@ -54,15 +56,20 @@ const text: Dict<
     stale: "You shipped an earlier version. Ship again to include the latest changes.",
     mergeTitle: "Merge on this machine",
     mergeAction: "Merge into {target}",
-    mergeBody: "Commits the changes on {branch} and merges them into {target} in this repository. Nothing is pushed.",
+    mergeBody: "Commits the changes on this branch and merges them into {target} in this repository. Nothing is pushed.",
     updatePr: "Update the pull request",
     openPrTitle: "Open a pull request",
     pushChanges: "Push changes",
     openPrAction: "Open pull request",
-    updateBody: "Commits the new changes on {branch} and pushes them to the open pull request.",
-    openBody: "Commits and pushes {branch} to origin, then opens a pull request against {target}.",
-    stillWorking: "The agent is still working. You can ship when it finishes.",
-    nothingYet: "Nothing to ship yet. Ship opens once the agent has changed something.",
+    updateBody: "Commits the new changes on this branch and pushes them to the open pull request.",
+    openBody: "Commits and pushes this branch to origin, then opens a pull request against {target}.",
+    stillWorkingTitle: "The agent is still working",
+    stillWorking: "You can ship when it finishes.",
+    nothingYetTitle: "Nothing to ship yet",
+    nothingYet: "Ship opens once the agent has changed something.",
+    failedOne: "{n} check before merging hasn’t passed. You can still merge.",
+    failedMany: "{n} checks before merging haven’t passed. You can still merge.",
+    confirmFailed: "{n} of the checks before merging haven’t passed.",
     screensWarn: "The screen check failed on {names}. You can still ship.",
     mergedOnGithub: "Merged into {target} on {host}",
     mergedAt: "Merged {ago}. The feature is shipped.",
@@ -70,7 +77,7 @@ const text: Dict<
     closedBody: "Open a new pull request below, or reopen this one on {host}.",
     asDraft: "Open as a draft",
     prOpenTitle: "Pull request open against {target}",
-    confirmTitle: "Merge {branch} into {target}?",
+    confirmTitle: "Merge this branch into {target}?",
     confirmBody: "Commits the changes and merges them into {target} on this machine. A merge can’t be undone from here.",
     noOrigin: "This repository has no origin to push to yet.",
     signInFirst: "Publishing needs the GitHub CLI signed in. Sign in, then press Publish to GitHub again.",
@@ -118,15 +125,20 @@ const text: Dict<
     stale: "이전 버전을 출시했어요. 최신 변경을 넣으려면 다시 출시하세요.",
     mergeTitle: "이 컴퓨터에서 병합",
     mergeAction: "{target}에 병합",
-    mergeBody: "{branch}의 변경을 커밋하고 이 저장소의 {target}에 병합해요. 푸시는 하지 않아요.",
+    mergeBody: "이 브랜치의 변경을 커밋하고 이 저장소의 {target}에 병합해요. 푸시는 하지 않아요.",
     updatePr: "PR 갱신",
     openPrTitle: "PR 열기",
     pushChanges: "변경 푸시",
     openPrAction: "PR 열기",
-    updateBody: "{branch}의 새 변경을 커밋하고 열린 PR에 푸시해요.",
-    openBody: "{branch}를 커밋해 origin에 푸시한 뒤, {target} 대상으로 PR을 열어요.",
-    stillWorking: "에이전트가 아직 작업 중이에요. 끝나면 출시할 수 있어요.",
-    nothingYet: "아직 출시할 게 없어요. 에이전트가 무언가를 바꾸면 출시가 열려요.",
+    updateBody: "이 브랜치의 새 변경을 커밋하고 열린 PR에 푸시해요.",
+    openBody: "이 브랜치를 커밋해 origin에 푸시한 뒤, {target} 대상으로 PR을 열어요.",
+    stillWorkingTitle: "에이전트 작업 중",
+    stillWorking: "작업이 끝나면 출시할 수 있어요.",
+    nothingYetTitle: "아직 출시할 변경 없음",
+    nothingYet: "에이전트가 무언가를 바꾸면 출시가 열려요.",
+    failedOne: "병합 전 확인 {n}개가 아직 통과하지 못했어요. 그래도 병합할 수 있어요.",
+    failedMany: "병합 전 확인 {n}개가 아직 통과하지 못했어요. 그래도 병합할 수 있어요.",
+    confirmFailed: "병합 전 확인 {n}개가 아직 통과하지 못했어요.",
     screensWarn: "{names} 화면 점검에 실패했어요. 출시는 할 수 있어요.",
     mergedOnGithub: "{host}에서 {target}에 병합했어요",
     mergedAt: "{ago} 병합했어요. 출시를 마쳤어요.",
@@ -134,14 +146,14 @@ const text: Dict<
     closedBody: "아래에서 새 PR을 열거나, {host}에서 이 PR을 다시 열어 주세요.",
     asDraft: "초안으로 열기",
     prOpenTitle: "{target} 대상 PR 열림",
-    confirmTitle: "{branch}를 {target}에 병합할까요?",
-    confirmBody: "변경을 커밋하고 이 컴퓨터에서 {target}에 병합 · 여기서 되돌릴 수 없음",
-    noOrigin: "푸시할 origin 원격 없음",
+    confirmTitle: "이 브랜치를 {target}에 병합할까요?",
+    confirmBody: "변경을 커밋하고 이 컴퓨터에서 {target}에 병합해요. 병합은 여기서 되돌릴 수 없어요.",
+    noOrigin: "이 저장소에는 아직 푸시할 origin 원격이 없어요.",
     signInFirst: "GitHub에 올리려면 GitHub CLI 로그인이 필요해요. 로그인한 뒤 GitHub에 올리기를 다시 눌러 주세요.",
     publish: "GitHub에 올리기",
     publishing: "올리는 중…",
-    publishHelp: "GitHub CLI로 비공개 저장소 {name}을(를) 만들고 {target} 푸시",
-    publishTitle: "{name}을(를) GitHub에 올릴까요?",
+    publishHelp: "GitHub CLI로 {name} 비공개 저장소를 만들고 {target} 브랜치를 푸시해요.",
+    publishTitle: "{name} 저장소를 GitHub에 올릴까요?",
     publishAction: "비공개로 올리기",
     publishAccount: "계정",
     publishAccountCli: "GitHub CLI에 로그인된 계정",
@@ -208,7 +220,7 @@ function Option({
   action,
   body,
   blocked,
-  primary,
+  caution,
   busy,
   disabled,
   onClick,
@@ -220,7 +232,8 @@ function Option({
   action: string;
   body: string;
   blocked: string | null;
-  primary: boolean;
+  /** Something that hasn't passed but doesn't stop the action. */
+  caution?: string | null;
   busy: boolean;
   onClick: () => void;
 }) {
@@ -230,12 +243,14 @@ function Option({
       <div className={styles.optionText}>
         <p className={styles.optionTitle}>{title}</p>
         <p className={styles.help}>{body}</p>
-        {blocked && <p className={styles.blocked}>{blocked}</p>}
-        {children}
+        {blocked ? <p className={styles.blocked}>{blocked}</p> : caution ? <p className={styles.blocked}>{caution}</p> : null}
       </div>
-      <Button kind={primary ? "primary" : "secondary"} disabled={!!blocked || busy || disabled} onClick={onClick}>
-        {busy ? t("shipping") : action}
-      </Button>
+      <div className={styles.optionAction}>
+        <Button disabled={!!blocked || busy || disabled} onClick={onClick}>
+          {busy ? t("shipping") : action}
+        </Button>
+      </div>
+      {children && <div className={styles.optionMore}>{children}</div>}
     </div>
   );
 }
@@ -244,7 +259,12 @@ function PrText({ feature, title, body, setTitle, setBody }: { feature: FeatureV
   const t = useT(text);
   return (
     <details className={styles.prText}>
-      <summary>{t("prText")}</summary>
+      <summary className={styles.fold}>
+        <span className={styles.chevron}>
+          <Icon name="down" size={12} />
+        </span>
+        {t("prText")}
+      </summary>
       <label className={styles.field}>
         <span>{t("title")}</span>
         <input className={styles.input} value={title} onChange={(e) => setTitle(e.target.value)} aria-label={t("prTitle")} />
@@ -320,7 +340,12 @@ function NoOrigin({ repo, target }: { repo: string; target: string }) {
       <p className={styles.blocked}>{t("noOrigin")}</p>
       {recordHere ? (
         <details className={styles.originFold}>
-          <summary>{t("publishFold")}</summary>
+          <summary className={styles.fold}>
+            <span className={styles.chevron}>
+              <Icon name="down" size={12} />
+            </span>
+            {t("publishFold")}
+          </summary>
           <div className={styles.origin}>{ways}</div>
         </details>
       ) : (
@@ -354,7 +379,7 @@ function NoOrigin({ repo, target }: { repo: string; target: string }) {
   );
 }
 
-function Options({ repo, feature, options }: { repo: string; feature: FeatureView; options: ShipOptions }) {
+function Options({ repo, feature, options, failed }: { repo: string; feature: FeatureView; options: ShipOptions; failed: number }) {
   const t = useT(text);
   const ship = useShip(repo, feature.id);
   const s = feature.shipped;
@@ -374,8 +399,16 @@ function Options({ repo, feature, options }: { repo: string; feature: FeatureVie
     <>
       <dl className={styles.summary}>
         <dt>{t("branch")}</dt>
-        <dd data-selectable>
-          {options.branch} <span className={styles.arrow}>→</span> {options.target}
+        <dd className={styles.branchRow} data-selectable>
+          <Truncate middle className={styles.branchName}>
+            {options.branch}
+          </Truncate>
+          <span className={styles.arrow} aria-hidden>
+            →
+          </span>
+          <span className={styles.branchTarget} title={options.target}>
+            {options.target}
+          </span>
         </dd>
         <dt>{t("changes")}</dt>
         <dd>
@@ -389,19 +422,18 @@ function Options({ repo, feature, options }: { repo: string; feature: FeatureVie
         <Option
           title={t("mergeTitle")}
           action={t("mergeAction", { target: options.target })}
-          body={t("mergeBody", { branch: options.branch, target: options.target })}
+          body={t("mergeBody", { target: options.target })}
           blocked={options.merge_blocked}
-          primary
+          caution={failed > 0 ? t.plural(failed, "failedOne", "failedMany") : null}
           busy={busy && ship.variables?.method === "merge"}
           onClick={() => setConfirming(true)}
         />
         <Option
           title={reopen ? t("updatePr") : t("openPrTitle")}
           action={reopen ? t("pushChanges") : t("openPrAction")}
-          body={reopen ? t("updateBody", { branch: options.branch }) : t("openBody", { branch: options.branch, target: options.pr_base })}
+          body={reopen ? t("updateBody") : t("openBody", { target: options.pr_base })}
           blocked={options.no_origin ? null : options.pull_request_blocked}
           disabled={options.no_origin}
-          primary={!!reopen}
           busy={busy && ship.variables?.method === "pull_request"}
           onClick={() => ship.mutate({ method: "pull_request", text: reopen ? undefined : { title, body }, draft: reopen ? undefined : draftPr })}
         >
@@ -431,13 +463,17 @@ function Options({ repo, feature, options }: { repo: string; feature: FeatureVie
       )}
       {confirming && (
         <ConfirmDialog
-          title={t("confirmTitle", { branch: options.branch, target: options.target })}
+          title={t("confirmTitle", { target: options.target })}
           action={t("mergeAction", { target: options.target })}
           busy={busy}
           onConfirm={() => ship.mutate({ method: "merge" }, { onSettled: () => setConfirming(false) })}
           onClose={() => setConfirming(false)}
         >
-          {t("confirmBody", { target: options.target })}
+          <Truncate middle as="div" className={styles.confirmBranch}>
+            {options.branch}
+          </Truncate>
+          <p>{t("confirmBody", { target: options.target })}</p>
+          {failed > 0 && <p className={styles.blocked}>{t("confirmFailed", { n: failed })}</p>}
         </ConfirmDialog>
       )}
     </>
@@ -455,12 +491,14 @@ export function ShipPanel({ repo, feature }: { repo: string; feature: FeatureVie
 
   if (!ready) {
     return (
-      <div className={styles.empty}>
-        <Icon name="branch" size={20} color="var(--tl-muted)" />
-        <p>{run?.running ? t("stillWorking") : t("nothingYet")}</p>
+      <div className={styles.panel}>
+        <StateCard icon={run?.running ? "agents" : "branch"} title={t(run?.running ? "stillWorkingTitle" : "nothingYetTitle")} role={run?.running ? "status" : undefined}>
+          {t(run?.running ? "stillWorking" : "nothingYet")}
+        </StateCard>
       </div>
     );
   }
+  const items = checklist(feature, pr.data);
   return (
     <div className={styles.panel}>
       <Shipped feature={feature} host={HOST_LABEL[pr.data?.host ?? options.data?.host ?? "github"]} />
@@ -469,9 +507,9 @@ export function ShipPanel({ repo, feature }: { repo: string; feature: FeatureVie
       <Threads repo={repo} feature={feature} />
       <DocsCheckCard repo={repo} feature={feature} />
       <ImpactCard repo={repo} of={{ id: feature.id }} stamp={feature.updated_ms} />
-      <Checklist items={checklist(feature, pr.data)} />
+      <Checklist items={items} />
       {options.error && <Notice>{options.error.message}</Notice>}
-      {options.data && <Options repo={repo} feature={feature} options={options.data} />}
+      {options.data && <Options repo={repo} feature={feature} options={options.data} failed={items.filter((i) => i.ok === false).length} />}
       <Timeline repo={repo} id={feature.id} />
     </div>
   );

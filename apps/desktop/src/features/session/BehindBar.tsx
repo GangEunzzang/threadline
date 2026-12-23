@@ -70,7 +70,6 @@ export function BehindBar({ repo, feature }: { repo: string; feature: FeatureVie
             {t.plural(conflicts.length, "conflictsOne", "conflicts", { from: s.from, files: conflicts.join(", ") })} {t("undone")}
           </span>
           <Button
-            kind="primary"
             icon={<Icon name="agents" size={13} />}
             disabled={busy || send.isPending}
             onClick={() => send.mutate(conflicts, { onSuccess: () => update.reset() })}

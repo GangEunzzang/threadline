@@ -1,5 +1,5 @@
 import { call, type FeatureView, type NoteAnchor } from "@threadline/api-client";
-import { Button, Icon } from "@threadline/ui";
+import { Button, Icon, StateCard } from "@threadline/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useRef, useState } from "react";
@@ -18,16 +18,22 @@ import { ProfileMenu } from "./ProfileMenu";
 import styles from "./Tools.module.css";
 
 const text: Dict<
-  | "setupTitle" | "setupBefore" | "setupAfter" | "openSetup" | "preview" | "running" | "stopped" | "hideLog" | "log"
+  | "setupTitle" | "setupBefore" | "setupAfter" | "openSetup" | "preview" | "running" | "stopped" | "hideLog" | "log" | "sub" | "offTitle" | "then" | "thenPick" | "thenNote" | "thenErrors"
   | "reload" | "openBrowser" | "stop" | "start" | "waiting" | "frameTitle" | "runsFromBranch" | "runsFromRepo"
   | "pick" | "picking" | "pickHint" | "capturing" | "added" | "noShot" | "noPicker"
   | "back" | "forward" | "address" | "otherSite" | "viewport" | "phone" | "tablet" | "desktop" | "fit" | "custom" | "width" | "height" | "rotate"
   | "console" | "consoleErrors" | "devtools" | "noDevtools" | "errorsIntro" | "sent" | "annotate" | "annotateStop" | "annotateTitle" | "annotateHint"
 > = {
   en: {
-    setupTitle: "Set up a preview",
+    setupTitle: "No preview set up",
     setupBefore: "Add the command that starts your app (for example ",
     setupAfter: ") and its address in Repository setup. Threadline runs it in this feature’s folder, so you see the agent’s changes.",
+    sub: "Your app, run from this feature’s folder",
+    offTitle: "Your app isn’t running",
+    then: "Once it runs",
+    thenPick: "Pick an element on the page and talk about it in the chat",
+    thenNote: "Pin notes to the page for the agent",
+    thenErrors: "Send console errors to the agent",
     openSetup: "Open Repository setup",
     preview: "Preview",
     running: "Running",
@@ -74,9 +80,15 @@ const text: Dict<
     annotateHint: "Click an element to pin a note to it. Esc to stop.",
   },
   ko: {
-    setupTitle: "미리보기 설정",
+    setupTitle: "미리보기 설정 없음",
     setupBefore: "저장소 설정에 앱을 띄우는 명령(예: ",
-    setupAfter: ")과 주소를 넣어 주세요. Threadline이 이 기능 폴더에서 실행하니, 에이전트가 바꾼 결과를 바로 볼 수 있어요.",
+    setupAfter: ")과 주소를 넣어 주세요. 이 기능 폴더에서 실행해서 에이전트가 바꾼 결과를 바로 볼 수 있어요.",
+    sub: "이 기능 폴더에서 띄운 내 앱",
+    offTitle: "앱이 실행 중이 아니에요",
+    then: "실행하면 할 수 있는 일",
+    thenPick: "화면의 요소를 골라 채팅에서 얘기하기",
+    thenNote: "화면에 에이전트에게 줄 메모 남기기",
+    thenErrors: "콘솔 오류를 에이전트에게 보내기",
     openSetup: "저장소 설정 열기",
     preview: "미리보기",
     running: "실행 중",
@@ -101,7 +113,7 @@ const text: Dict<
     back: "뒤로",
     forward: "앞으로",
     address: "주소",
-    otherSite: "미리보기는 {origin}만 보여 줌. 다른 사이트는 브라우저에서 열기",
+    otherSite: "미리보기는 {origin}만 보여 줘요. 다른 사이트는 브라우저에서 열어 주세요.",
     viewport: "화면 크기",
     phone: "휴대폰",
     tablet: "태블릿",
@@ -114,9 +126,9 @@ const text: Dict<
     console: "콘솔",
     consoleErrors: "콘솔, 오류 {n}개",
     devtools: "개발자 도구",
-    noDevtools: "개발자 도구를 열지 못함: {error}",
+    noDevtools: "개발자 도구를 열지 못했어요: {error}",
     errorsIntro: "미리보기에서 난 오류 수정 요청:",
-    sent: "에이전트에게 오류 {n}개 보냄",
+    sent: "에이전트에게 오류 {n}개를 보냈어요.",
     annotate: "메모",
     annotateStop: "메모 그만",
     annotateTitle: "앱의 요소에 에이전트에게 줄 메모 남기기",
@@ -325,23 +337,48 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
     send.mutate(errorsMessage(entries, page ?? v?.url ?? "", t("errorsIntro")), { onSuccess: () => setPickNote({ tone: "info", text: t("sent", { n }) }) });
   };
 
+  const uses = (
+    <section className={styles.uses} aria-label={t("then")}>
+      <h3 className={styles.usesTitle}>{t("then")}</h3>
+      <ul className={styles.usesList}>
+        {([["search", "thenPick"], ["comment", "thenNote"], ["terminal", "thenErrors"]] as const).map(([icon, key]) => (
+          <li key={key} className={styles.use}>
+            <Icon name={icon} size={14} />
+            {t(key)}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
   if (v && !v.configured) {
     return (
       <div className={styles.panel}>
-        <div className={styles.emptyCard}>
-          <h2 className={styles.title}>{t("setupTitle")}</h2>
-          <p className={styles.sub}>
+        <div className={styles.head}>
+          <div className={styles.headText}>
+            <h2 className={styles.title}>{t("preview")}</h2>
+            <span className={styles.sub}>{t("sub")}</span>
+          </div>
+        </div>
+        <div className={styles.idle}>
+          <StateCard
+            icon="play"
+            title={t("setupTitle")}
+            actions={
+              <Button kind="primary" onClick={onSetup}>
+                {t("openSetup")}
+              </Button>
+            }
+          >
             {t("setupBefore")}
-            <code>npm run dev</code>
+            <code className={styles.inlineCode}>npm run dev</code>
             {t("setupAfter")}
-          </p>
-          <Button kind="primary" onClick={onSetup}>
-            {t("openSetup")}
-          </Button>
+          </StateCard>
+          {uses}
         </div>
       </div>
     );
   }
+  const fresh = !running && !v?.process;
   const hasNotes = annotating || (notes.data?.notes.length ?? 0) > 0;
   const notingAt = noting ? placeIn(noting.anchor.rect, { width: noting.anchor.viewport_width, height: noting.anchor.viewport_height }) : null;
   const presetLabel = (id: Viewport["id"]) => (id === "phone" ? t("phone") : id === "tablet" ? t("tablet") : t("desktop"));
@@ -351,7 +388,7 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
       <div className={styles.head}>
         <div className={styles.headText}>
           <h2 className={styles.title}>{t("preview")}</h2>
-          <span className={styles.sub}>
+          <span className={styles.sub} title={v?.command}>
             {running ? t("running") : t("stopped")} · <code>{v?.command}</code>
           </span>
         </div>
@@ -361,15 +398,13 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
             <Button kind="ghost" onClick={() => setShowLog(!showLog)}>
               {showLog ? t("hideLog") : t("log")}
             </Button>
-            <Button kind="ghost" onClick={() => v && void openUrl(page ?? v.url)}>
-              {t("openBrowser")}
-            </Button>
+            <Button kind="ghost" className={styles.iconOnly} aria-label={t("openBrowser")} title={t("openBrowser")} icon={<Icon name="popOut" size={14} />} onClick={() => v && void openUrl(page ?? v.url)} />
             <Button icon={<Icon name="stop" size={12} />} onClick={() => stop.mutate()}>
               {t("stop")}
             </Button>
           </>
         )}
-        {!running && (
+        {!running && !fresh && (
           <Button kind={blocked ? "secondary" : "primary"} onClick={() => start.mutate()} disabled={start.isPending || !v}>
             {t("start")}
           </Button>
@@ -408,6 +443,7 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
               aria-label={t("address")}
             />
           </form>
+          <span className={styles.break} />
           <span className={styles.segment} role="radiogroup" aria-label={t("viewport")}>
             {PRESETS.map((p) => (
               <button
@@ -470,7 +506,7 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
           >
             <Icon name="rotate" size={14} />
           </button>
-          <span className={styles.break} />
+          <span className={styles.grow} />
           <ProfileMenu repo={repo} id={feature.id} site={hostOf(v.url)} onSwitch={() => setNav(page)} />
           <Button
             kind={annotating ? "primary" : "ghost"}
@@ -567,7 +603,22 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
       {live && showConsole && (
         <ConsolePanel entries={entries} onClear={() => setEntries([])} onSend={sendErrors} sending={send.isPending} error={send.error?.message ?? null} onDismissError={() => send.reset()} />
       )}
-      {!running && !v?.process && <p className={styles.empty}>{t(feature.last_run ? "runsFromBranch" : "runsFromRepo", { url: v?.url ?? "" })}</p>}
+      {fresh && v && (
+        <div className={styles.idle}>
+          <StateCard
+            icon="play"
+            title={t("offTitle")}
+            actions={
+              <Button kind="primary" onClick={() => start.mutate()} disabled={start.isPending}>
+                {t("start")}
+              </Button>
+            }
+          >
+            {t(feature.last_run ? "runsFromBranch" : "runsFromRepo", { url: v.url })}
+          </StateCard>
+          {uses}
+        </div>
+      )}
     </div>
   );
 }
