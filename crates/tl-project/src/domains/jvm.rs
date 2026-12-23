@@ -77,12 +77,16 @@ fn mapping_paths(args: &str, consts: &Consts) -> Vec<String> {
 fn consts(src: &Sources) -> HashMap<String, String> {
     let mut out: HashMap<String, String> = HashMap::new();
     let mut clashing: Vec<String> = Vec::new();
+    let mut joined: Vec<(&str, &str, &str)> = Vec::new();
     for (rel, text) in src.of(JVM).filter(|(rel, _)| !super::is_test(rel)) {
         let interface = text.contains("interface ");
         for line in text.lines().filter(|l| l.contains('"') && (l.contains("static final String") || l.contains("const val") || interface && l.trim_start().starts_with("String "))) {
             let Some((left, right)) = line.split_once('=') else { continue };
             let name = last_ident(left.trim().split(':').next().unwrap_or_default());
-            if let Some(v) = str_lit(right.trim().trim_end_matches(';')).filter(|_| !name.is_empty()) {
+            let right = right.trim().trim_end_matches(';');
+            if split_top(right, b'+').len() > 1 {
+                joined.push((class_of(rel), name, right));
+            } else if let Some(v) = str_lit(right).filter(|_| !name.is_empty()) {
                 if out.get(name).is_some_and(|old| *old != v) {
                     clashing.push(name.to_string());
                 }
@@ -92,6 +96,16 @@ fn consts(src: &Sources) -> HashMap<String, String> {
         }
     }
     out.retain(|k, _| !clashing.contains(k));
+    for _ in 0..4 {
+        for (class, name, expr) in &joined {
+            let made = value(expr, &Consts { all: &out, own: class });
+            if made.contains('{') && split_top(expr, b'+').iter().any(|p| str_lit(p).is_none() && value(p, &Consts { all: &out, own: class }).starts_with('{')) {
+                continue;
+            }
+            out.insert(format!("{class}.{name}"), made.clone());
+            out.entry(name.to_string()).or_insert(made);
+        }
+    }
     out
 }
 

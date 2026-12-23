@@ -231,40 +231,48 @@ fn signature(params: &str) -> (Vec<String>, Option<String>) {
     (auth, request)
 }
 
-/// A prefix or path as written: a literal, an f-string, a constant, or pieces joined with `+`.
+/// A prefix or path as written: a literal, an f-string, a constant, or pieces joined with `+`. A name nobody gives a
+/// value shows as `{name}`.
 pub(crate) fn path_value(expr: &str, consts: &HashMap<String, String>) -> String {
+    value_of(expr, &|name| Some(consts.get(name).cloned().unwrap_or_else(|| if name.is_empty() { String::new() } else { format!("{{{name}}}") }))).unwrap_or_default()
+}
+
+/// The same, or None when `named` doesn't know one of the names in it.
+fn value_of(expr: &str, named: &dyn Fn(&str) -> Option<String>) -> Option<String> {
     let parts = split_top(expr, b'+');
     if parts.len() > 1 {
-        return parts.iter().map(|p| path_value(p, consts)).collect();
+        return parts.iter().map(|p| value_of(p, named)).collect();
     }
     let expr = expr.trim();
     if let Some(lit) = str_lit(expr) {
         let formatted = expr.starts_with(['f', 'F']);
         if !formatted || !lit.contains('{') {
-            return lit;
+            return Some(lit);
         }
         let mut out = String::new();
         let mut rest = lit.as_str();
         while let Some(open) = rest.find('{') {
             out.push_str(&rest[..open]);
-            let Some(close) = rest[open..].find('}') else { break };
-            let name = last_ident(&rest[open + 1..open + close]);
-            match consts.get(name) {
-                Some(v) => out.push_str(v),
-                None => out.push_str(&format!("{{{name}}}")),
+            // `f"{BASE}/{{item_id}}"`: doubled braces are the path's own.
+            if let Some(own) = rest[open..].strip_prefix("{{") {
+                let end = own.find("}}")?;
+                out.push_str(&format!("{{{}}}", &own[..end]));
+                rest = &own[end + 2..];
+                continue;
             }
+            let Some(close) = rest[open..].find('}') else { break };
+            out.push_str(&named(last_ident(&rest[open + 1..open + close]))?);
             rest = &rest[open + close + 1..];
         }
         out.push_str(rest);
-        return out;
+        return Some(out);
     }
-    let name = last_ident(expr);
-    consts.get(name).cloned().unwrap_or_else(|| if name.is_empty() { String::new() } else { format!("{{{name}}}") })
+    named(last_ident(expr))
 }
 
 /// `consts` with the file's own on top: every router file may have a `PREFIX` of its own.
 fn with_own<'a>(text: &str, consts: &'a HashMap<String, String>) -> Cow<'a, HashMap<String, String>> {
-    let own = path_consts(&[text]);
+    let own = consts_from(&[text], consts);
     if own.iter().all(|(k, v)| consts.get(k) == Some(v)) {
         return Cow::Borrowed(consts);
     }
@@ -273,12 +281,17 @@ fn with_own<'a>(text: &str, consts: &'a HashMap<String, String>) -> Cow<'a, Hash
     Cow::Owned(out)
 }
 
-/// `NAME = "/path"` anywhere in the code: prefixes kept in settings and constants.
+/// `NAME = "/path"` and `NAME = OTHER + "/path"` anywhere in the code: prefixes kept in settings and constants.
 pub(crate) fn path_consts(texts: &[&str]) -> HashMap<String, String> {
+    consts_from(texts, &HashMap::new())
+}
+
+fn consts_from(texts: &[&str], known: &HashMap<String, String>) -> HashMap<String, String> {
     let mut out: HashMap<String, String> = HashMap::new();
+    let mut joined: Vec<(&str, &str)> = Vec::new();
     let mut clashing: HashSet<String> = HashSet::new();
     for text in texts {
-        for line in text.lines().filter(|l| l.contains("\"/") || l.contains("'/")) {
+        for line in text.lines().filter(|l| ["\"/", "'/", "f\"{", "f'{"].iter().any(|m| l.contains(m))) {
             let line = line.trim();
             let Some((left, right)) = line.split_once('=') else { continue };
             let name = ident(left.trim());
@@ -286,7 +299,12 @@ pub(crate) fn path_consts(texts: &[&str]) -> HashMap<String, String> {
             if name.is_empty() || !(left_rest.is_empty() || left_rest.starts_with(':')) || right.starts_with('=') {
                 continue;
             }
-            let Some(value) = str_lit(right.trim()).filter(|v| v.starts_with('/') && !v.contains(' ')) else { continue };
+            let right = right.trim();
+            if split_top(right, b'+').len() > 1 || right.starts_with(['f', 'F']) && right.contains('{') {
+                joined.push((name, right));
+                continue;
+            }
+            let Some(value) = str_lit(right).filter(|v| v.starts_with('/') && !v.contains(' ')) else { continue };
             match out.get(name) {
                 Some(old) if *old != value => {
                     clashing.insert(name.to_string());
@@ -298,6 +316,25 @@ pub(crate) fn path_consts(texts: &[&str]) -> HashMap<String, String> {
         }
     }
     out.retain(|k, _| !clashing.contains(k));
+    // One made of others, which may be made of others again.
+    for _ in 0..4 {
+        let more: Vec<(String, String)> = joined.iter().filter(|(name, _)| !out.contains_key(*name) && !clashing.contains(*name)).filter_map(|(name, expr)| Some((name.to_string(), value_of(expr, &|n| out.get(n).or_else(|| known.get(n)).cloned()).filter(|v| v.starts_with('/'))?))).collect();
+        if more.is_empty() {
+            break;
+        }
+        for (name, value) in more {
+            match out.get(&name) {
+                Some(old) if *old != value => {
+                    out.remove(&name);
+                    clashing.insert(name);
+                }
+                _ if clashing.contains(&name) => {}
+                _ => {
+                    out.insert(name, value);
+                }
+            }
+        }
+    }
     out
 }
 

@@ -9,6 +9,9 @@ const VERBS = ["get", "post", "put", "patch", "delete", "head", "options"];
 
 export const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 }).trim();
 
+/** A Python file named like a test that holds some: `test_taking.py` can also be the router of a test someone takes. */
+const holdsTests = (path) => /(^|\/)(test_[^/]*|[^/]*_test)\.py$/.test(path) && /\bimport pytest\b|\bfrom pytest\b|@pytest\.|\bunittest\b/.test(readFileSync(path, "utf8"));
+
 /** Source files by path from the repository root, with their text. */
 export function sources(repo) {
   const out = [];
@@ -17,7 +20,7 @@ export function sources(repo) {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       if (e.isDirectory()) {
         if (!SKIP.has(e.name) && !e.name.startsWith(".")) walk(join(dir, e.name), depth + 1);
-      } else if (e.isFile() && CODE.test(e.name) && !/(^test_|_test\.py$|\.test\.|\.spec\.|\.d\.ts$|^conftest\.py$)/.test(e.name)) {
+      } else if (e.isFile() && CODE.test(e.name) && !/(\.test\.|\.spec\.|\.d\.ts$|^conftest\.py$)/.test(e.name) && !holdsTests(join(dir, e.name))) {
         const path = join(dir, e.name);
         if (statSync(path).size < 700_000) out.push({ rel: posix.normalize(path.slice(repo.length + 1).replaceAll("\\", "/")), text: readFileSync(path, "utf8") });
       }
@@ -78,21 +81,42 @@ export function splitTop(s) {
 const literal = (s) => /^[rRbBfF]{0,2}(["'`])((?:\\.|(?!\1).)*)\1/.exec(s.trim())?.[2] ?? null;
 const lineAt = (text, i) => text.slice(0, i).split("\n").length;
 
+/** The file's own string constants, those joined from others included: `_ONE = _ALL + "/{id}"`. */
+function constants(text) {
+  const known = new Map();
+  for (let round = 0; round < 4; round++) {
+    for (const m of text.matchAll(/^(\w+)\s*(?::\s*\w+\s*)?=\s*([^\n#]+)$/gm)) {
+      const value = written(m[2], known);
+      if (value !== null) known.set(m[1], value);
+    }
+  }
+  return known;
+}
+
+/** What a string expression comes to, or null. */
+function written(expr, known) {
+  const parts = expr.split(/\s\+\s/).map((p) => p.trim());
+  const values = parts.map((p) => (/^\w+$/.test(p) && known.has(p) ? known.get(p) : /^[fF]["']/.test(p) ? literal(p)?.replace(/\{\{(.*?)\}\}|\{(\w+)\}/g, (_, own, name) => (own ? `{${own}}` : (known.get(name) ?? "\0"))) : literal(p)));
+  return values.every((v) => typeof v === "string" && !v.includes("\0")) ? values.join("") : null;
+}
+
 /** Every route the source declares, found by pattern alone: `{ file, line, method, route, owner }`. */
 export function routeGrep(files) {
   const routes = [];
   for (const { rel, text } of files) {
     if (rel.endsWith(".py")) {
-      const re = /^[ \t]*@([\w.]+)\.(get|post|put|patch|delete|head|options|api_route|route)\(/gm;
+      const known = constants(text);
+      const re = /^[ \t]*@?([\w.]+)\.(get|post|put|patch|delete|head|options|api_route|route|add_api_route)\(/gm;
       for (let m; (m = re.exec(text)); ) {
         const call = balanced(text, m.index + m[0].length - 1);
         if (!call) continue;
+        if (!m[0].trim().startsWith("@") && m[2] !== "add_api_route") continue;
         const args = splitTop(call.inner);
         const first = args.find((a) => !/^\w+\s*=[^=]/.test(a));
-        const route = literal(first ?? "") ?? literal(args.find((a) => /^(path|rule)\s*=/.test(a))?.split("=").slice(1).join("=") ?? "") ?? "";
+        const route = written(first ?? "", known) ?? literal(args.find((a) => /^(path|rule)\s*=/.test(a))?.split("=").slice(1).join("=") ?? "") ?? "";
         const listed = args.find((a) => /^methods\s*=/.test(a));
         const methods = VERBS.includes(m[2]) ? [m[2]] : listed ? [...listed.matchAll(/["'](\w+)["']/g)].map((x) => x[1].toLowerCase()) : ["get"];
-        for (const method of methods) routes.push({ file: rel, line: lineAt(text, m.index + m[0].indexOf("@")), method: method.toUpperCase(), route, owner: m[1] });
+        for (const method of methods) routes.push({ file: rel, line: lineAt(text, m.index + m[0].search(/\S/)), method: method.toUpperCase(), route, owner: m[1] });
       }
     } else if (/\.(ts|js|mjs|cjs)$/.test(rel)) {
       for (const m of text.matchAll(/^[ \t]*@(Get|Post|Put|Patch|Delete|Head|Options)\(/gm)) routes.push({ file: rel, line: lineAt(text, m.index), method: m[1].toUpperCase(), route: null, owner: "" });

@@ -51,6 +51,7 @@ class Account(HTTPEndpoint):
     async def put(self, request):
         return PlainTextResponse("저장")
 -- expect --
+# served by: starlette . app:app
 frameworks Starlette
 GET / | app.py | home
 GET /billing/invoices | app.py | invoices
