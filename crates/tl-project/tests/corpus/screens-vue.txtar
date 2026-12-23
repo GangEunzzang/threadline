@@ -1,0 +1,34 @@
+Vue Router with nested children, a named lazy view, an alias in a comment and a redirect entry.
+-- package.json --
+{ "name": "admin", "dependencies": { "vue": "3", "vue-router": "4" } }
+-- src/router/index.ts --
+import { createRouter, createWebHistory } from "vue-router";
+import StockList from "@/views/StockList.vue";
+
+export default createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: "/", redirect: "/stock" },
+    {
+      path: "/stock",
+      component: () => import("@/layouts/Shell.vue"),
+      children: [
+        { path: "", name: "재고 목록", component: StockList },
+        // 예전 경로: { path: "legacy" }
+        { path: ":sku", name: "재고 상세", component: () => import("@/views/StockItem.vue") },
+      ],
+    },
+    { path: "/:pathMatch(.*)*", component: () => import("@/views/NotFound.vue") },
+  ],
+});
+-- src/views/StockList.vue --
+<template><ul /></template>
+-- src/views/StockItem.vue --
+<template><div /></template>
+-- src/views/NotFound.vue --
+<template><p>없어요</p></template>
+-- src/layouts/Shell.vue --
+<template><router-view /></template>
+-- expect --
+screen /stock | src/views/StockList.vue
+screen /stock/:sku | src/views/StockItem.vue |  |  | /stock

@@ -6,13 +6,14 @@ import { Notice } from "../../../shared/Notice";
 import { useRoute } from "../../../shared/route";
 import { ScreenHeader } from "../../../shared/ScreenHeader";
 import { ago, relativeTime } from "../../../shared/time";
+import { sortAreas } from "../../../shared/areaLabel";
 import { CappedList, Page, Segmented, SidePanel } from "../../../shared/ui";
 import { useDomain, useDomainActions, useDomains } from "./api";
 import { areaLabel, domainText } from "./domainText";
 import styles from "./Domains.module.css";
 import { Source } from "../../../entities/source";
 import { EndpointPanel } from "./EndpointPanel";
-import { coverage } from "./model";
+import { coverage, pageCounts } from "./model";
 import { Relations } from "./Relations";
 
 const FIRST = 25;
@@ -21,12 +22,17 @@ const nf = new Intl.NumberFormat();
 /** A list a few rows over its cut shows whole: "1 more" saves nothing. */
 const roomy = (n: number, limit: number) => (n <= limit + 4 ? n : limit);
 
-function Section({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {
+/** `countOf` names the list under the head that holds exactly `count` rows, so the layout guard can hold the two together. */
+function Section({ title, count, countOf, children }: { title: string; count?: number; countOf?: string; children: React.ReactNode }) {
   return (
     <section className={styles.section} aria-label={title}>
       <header className={styles.sectionHead}>
         <h2 className={styles.sectionTitle}>{title}</h2>
-        {count !== undefined && <span className={styles.sectionCount}>{nf.format(count)}</span>}
+        {count !== undefined && (
+          <span className={styles.sectionCount} data-count-of={countOf} data-count={countOf ? count : undefined}>
+            {nf.format(count)}
+          </span>
+        )}
       </header>
       {children}
     </section>
@@ -150,6 +156,7 @@ export function DomainScreen({ repo, id, method, path }: { repo: RepoInfo; id: s
   const nameOf = (domain: string) => all?.areas.flatMap((a) => a.domains).find((d) => d.id === domain)?.name ?? domain;
   const groupByDomain = (uses: DomainPageView["uses"]) => [...new Set(uses.map((u) => u.domain))].map((d) => ({ domain: d, tables: uses.filter((u) => u.domain === d).map((u) => u.table) }));
   const kindWord = { task: t("task"), cron: t("cron"), consumer: t("consumer") };
+  const n = p ? pageCounts(p) : { rules: 0, everywhere: 0, work: 0, workHidden: 0 };
   return (
     <>
       <ScreenHeader
@@ -182,7 +189,7 @@ export function DomainScreen({ repo, id, method, path }: { repo: RepoInfo; id: s
               <>
                 <section className={styles.domainHead}>
                   {editing ? (
-                    <Edit page={p} areas={all?.areas.map((a) => a.name) ?? [p.card.area]} repo={repo.path} onDone={() => setEditing(false)} />
+                    <Edit page={p} areas={all ? sortAreas(all.areas.map((a) => a.name), (a) => a, lang) : [p.card.area]} repo={repo.path} onDone={() => setEditing(false)} />
                   ) : (
                     <div className={styles.heroRow}>
                       <h1 className={styles.hero}>{p.card.name}</h1>
@@ -265,12 +272,13 @@ export function DomainScreen({ repo, id, method, path }: { repo: RepoInfo; id: s
                   )}
                 </Section>
 
-                <Section title={t("data")} count={p.tables.length}>
+                <Section title={t("data")} count={p.tables.length} countOf="domain tables">
                   {p.tables.length === 0 ? (
                     <p className={styles.emptyLine}>{t("noTables")}</p>
                   ) : (
                     <div className={styles.dataGrid} data-plain={!p.tables.some((tb) => tb.relations.length > 0) || undefined}>
                       <CappedList
+                        countOf="domain tables"
                         className={styles.rows}
                         items={p.tables}
                         limit={roomy(p.tables.length, 12)}
@@ -317,7 +325,7 @@ export function DomainScreen({ repo, id, method, path }: { repo: RepoInfo; id: s
                 </Section>
 
                 <div className={styles.columns}>
-                  <Section title={t("docs")} count={p.docs.length}>
+                  <Section title={t("docs")} count={p.docs.length} countOf="domain docs">
                     {p.docs.length === 0 ? (
                       <p className={styles.emptyLine}>{t("noDocsBody")}</p>
                     ) : (
@@ -327,6 +335,7 @@ export function DomainScreen({ repo, id, method, path }: { repo: RepoInfo; id: s
                           <span className={styles.muted}>{coveredLine}</span>
                         </div>
                         <CappedList
+                          countOf="domain docs"
                           className={styles.rows}
                           items={p.docs}
                           limit={roomy(p.docs.length, 8)}
@@ -356,12 +365,16 @@ export function DomainScreen({ repo, id, method, path }: { repo: RepoInfo; id: s
                       </>
                     )}
                   </Section>
-                  <Section title={t("rules")} count={p.rules.length || undefined}>
-                    {p.rules.length === 0 ? (
+                  <Section title={t("rules")} count={n.rules || undefined} countOf="domain rules">
+                    {n.rules === 0 ? (
                       <p className={styles.emptyLine}>{t("rulesBody")}</p>
                     ) : (
-                      <ul className={styles.rows}>
-                        {p.rules.map((r) => (
+                      <CappedList
+                        countOf="domain rules"
+                        className={styles.rows}
+                        items={p.rules}
+                        limit={roomy(p.rules.length, 8)}
+                        render={(r) => (
                           <li key={r.path}>
                             <button className={styles.rowButton} onClick={() => go({ name: "rules", file: r.path })} title={r.rules.slice(0, 3).join(" · ")}>
                               <span className={styles.rowTitle}>{r.title}</span>
@@ -369,18 +382,27 @@ export function DomainScreen({ repo, id, method, path }: { repo: RepoInfo; id: s
                               <span className={styles.rowEnd}>{t(r.layer)}</span>
                             </button>
                           </li>
-                        ))}
-                      </ul>
+                        )}
+                      />
+                    )}
+                    {n.everywhere > 0 && (
+                      <p className={styles.elsewhere}>
+                        {t.plural(n.everywhere, "rulesElsewhereOne", "rulesElsewhereMany")}
+                        <button className={styles.link} onClick={() => go({ name: "rules" })}>
+                          {t("openRules")}
+                        </button>
+                      </p>
                     )}
                   </Section>
                 </div>
 
                 <div className={styles.columns}>
-                  <Section title={t("work")} count={p.card.commits}>
+                  <Section title={t("work")} count={n.work} countOf={n.workHidden ? undefined : "domain work"}>
                     {p.work.length === 0 ? (
                       <p className={styles.emptyLine}>{t("noWork")}</p>
                     ) : (
                       <CappedList
+                        countOf="domain work"
                         className={styles.rows}
                         items={p.work}
                         limit={roomy(p.work.length, 8)}
@@ -397,28 +419,34 @@ export function DomainScreen({ repo, id, method, path }: { repo: RepoInfo; id: s
                         )}
                       />
                     )}
+                    {n.workHidden > 0 && <p className={styles.muted}>{t("workCapped", { n: p.work.length })}</p>}
                     {p.threads.length > 0 && (
                       <>
                         <h3 className={styles.label}>{t("threads")}</h3>
-                        <ul className={styles.rows}>
-                          {p.threads.map((th) => (
+                        <CappedList
+                          className={styles.rows}
+                          items={p.threads}
+                          limit={roomy(p.threads.length, 8)}
+                          step={40}
+                          render={(th) => (
                             <li key={th.id} className={styles.row}>
                               <span className={styles.workTitle} title={th.title}>
                                 {th.title}
                               </span>
                               <span className={styles.workWhen}>{relativeTime(Number(th.updated_ms))}</span>
                             </li>
-                          ))}
-                        </ul>
+                          )}
+                        />
                       </>
                     )}
                   </Section>
-                  <Section title={t("tests")} count={p.tests_total}>
+                  <Section title={t("tests")} count={p.tests_total} countOf={p.tests_total === p.tests.length ? "domain tests" : undefined}>
                     {p.tests.length === 0 ? (
                       <p className={styles.emptyLine}>{t("noTests")}</p>
                     ) : (
                       <>
                         <CappedList
+                          countOf="domain tests"
                           className={styles.rows}
                           items={p.tests}
                           limit={roomy(p.tests.length, 8)}
@@ -442,8 +470,9 @@ export function DomainScreen({ repo, id, method, path }: { repo: RepoInfo; id: s
                 {(p.jobs.length > 0 || p.calls.length > 0) && (
                   <div className={styles.columns}>
                     {p.jobs.length > 0 && (
-                      <Section title={t("jobs")} count={p.jobs.length}>
+                      <Section title={t("jobs")} count={p.jobs.length} countOf="domain jobs">
                         <CappedList
+                          countOf="domain jobs"
                           className={styles.rows}
                           items={p.jobs}
                           limit={roomy(p.jobs.length, 8)}
@@ -461,8 +490,9 @@ export function DomainScreen({ repo, id, method, path }: { repo: RepoInfo; id: s
                       </Section>
                     )}
                     {p.calls.length > 0 && (
-                      <Section title={t("calls")} count={p.calls.length}>
+                      <Section title={t("calls")} count={p.calls.length} countOf="domain calls">
                         <CappedList
+                          countOf="domain calls"
                           className={styles.rows}
                           items={p.calls}
                           limit={roomy(p.calls.length, 8)}

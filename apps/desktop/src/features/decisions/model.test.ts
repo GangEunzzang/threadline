@@ -1,6 +1,6 @@
 import type { Decision } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { byMonth, counts, filter, saysTheSame, sourceRoute, tone } from "./model";
+import { byMonth, counts, filter, quotedRows, sourceRoute, tone } from "./model";
 
 const d = (path: string, more: Partial<Decision> = {}): Decision => ({ path, number: null, title: path, status: "accepted", date: null, areas: [], supersedes: [], superseded_by: [], context: "", decision: "", consequences: "", ...more });
 
@@ -33,9 +33,13 @@ describe("decisions model", () => {
     expect(sourceRoute(null)).toBeNull();
   });
 
-  it("knows when a decision only repeats its title", () => {
-    expect(saysTheSame("Yes, do both", "Yes, do both.")).toBe(true);
-    expect(saysTheSame("Use the outbox", "Retries go through the outbox table")).toBe(false);
-    expect(saysTheSame("Keep it", "Keep it, and open two follow-up tickets for the rest")).toBe(false);
+  it("lays a caught decision out as what was said, the decision first and said once", () => {
+    const same = quotedRows({ title: "Yes, do both", decision: "Yes, do both.", context: "Split the routers and move the endpoints?", consequences: "" }, "spec");
+    expect(same.map((r) => [r.part, r.lead])).toEqual([["decision", true], ["question", false]]);
+    const longer = quotedRows({ title: "Change every caller", decision: "Change every caller and leave no re-exports behind", context: "Why", consequences: "One import path" }, "session");
+    expect(longer.map((r) => r.part)).toEqual(["decision", "context", "consequences"]);
+    const apart = quotedRows({ title: "Use the outbox", decision: "Retries go through the outbox table", context: "", consequences: "" }, "feature");
+    expect(apart.map((r) => [r.part, r.text, r.lead])).toEqual([["fieldTitle", "Use the outbox", true], ["decision", "Retries go through the outbox table", false]]);
+    expect(quotedRows({ title: "Use the outbox", decision: "", context: "", consequences: "" }, "feature").map((r) => r.part)).toEqual(["decision"]);
   });
 });

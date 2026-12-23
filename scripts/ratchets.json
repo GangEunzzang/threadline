@@ -7,7 +7,7 @@
   "journey-skip-without-reason": 0,
   "unit-test-skip": 0,
   "rust-ignored-test": 2,
-  "rust-test-sleep": 31,
+  "rust-test-sleep": 30,
   "request-path-unwrap": 0,
   "byte-capped-slice": 9,
   "lint-suppression": 31,

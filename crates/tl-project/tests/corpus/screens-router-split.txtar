@@ -1,0 +1,74 @@
+A router put together from several files, as large apps do: route lists of features spread into the root, paths kept in a
+constant object, components behind a barrel, `lazy` constants and guards, a page that fetches, and a menu whose items
+have a `path` and are not routes.
+-- package.json --
+{ "name": "desk", "dependencies": { "react": "19", "react-router": "7" } }
+-- src/paths.ts --
+export const PATHS = {
+  home: "/",
+  orders: "/orders", // 주문
+  login: "/sign-in",
+};
+-- src/App.tsx --
+import { Suspense, lazy } from "react";
+import { createBrowserRouter, RouterProvider } from "react-router";
+
+import { orderRoutes } from "./features/orders/routes";
+import { settingsRoutes } from "./features/settings/routes";
+import { PATHS } from "./paths";
+import { Dashboard } from "./screens";
+import { RequireStaff } from "./guards";
+
+const SignIn = lazy(() => import("./screens/SignIn"));
+
+const router = createBrowserRouter([
+  { path: PATHS.login, element: <Suspense fallback={<p>잠시만요… don't close</p>}><SignIn /></Suspense> },
+  {
+    path: PATHS.home,
+    element: <RequireStaff />,
+    children: [{ index: true, element: <RequireStaff><Dashboard /></RequireStaff> }, ...orderRoutes, { path: "settings", children: settingsRoutes }],
+  },
+]);
+
+export default function App() {
+  void fetch("/api/ping");
+  return <RouterProvider router={router} />;
+}
+-- src/guards.tsx --
+export function RequireStaff({ children }) { return children; }
+-- src/features/orders/routes.tsx --
+import type { RouteObject } from "react-router";
+import OrderList from "./OrderList";
+
+export const orderRoutes: RouteObject[] = [
+  { path: "orders", element: <OrderList /> },
+  { path: "orders/:orderId/edit", lazy: () => import("./OrderEdit") },
+];
+-- src/features/orders/OrderList.tsx --
+export default function OrderList() { return <ul>주문</ul>; }
+-- src/features/orders/OrderEdit.tsx --
+export function Component() { return <form />; }
+-- src/features/settings/routes.tsx --
+import { Team } from "../../screens";
+
+export const settingsRoutes = [{ path: "team", Component: Team }];
+-- src/screens/index.ts --
+export { Dashboard } from "./Dashboard";
+export * from "./Team";
+-- src/screens/Dashboard.tsx --
+export function Dashboard() { return <main>대시보드</main>; }
+-- src/screens/Team.tsx --
+export const Team = () => <table />;
+-- src/screens/SignIn.tsx --
+export default function SignIn() { return <form />; }
+-- src/menu.tsx --
+import { Link } from "react-router";
+
+const items = [{ path: "/help-center", label: "도움말" }];
+export const Menu = () => items.map((i) => <Link key={i.path} to={i.path}>{i.label}</Link>);
+-- expect --
+screen / | src/screens/Dashboard.tsx
+screen /sign-in | src/screens/SignIn.tsx
+screen /orders | src/features/orders/OrderList.tsx
+screen /orders/:orderId/edit | src/features/orders/OrderEdit.tsx |  |  | /orders
+screen /settings/team | src/screens/Team.tsx
