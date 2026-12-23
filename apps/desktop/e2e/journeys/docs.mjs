@@ -31,6 +31,16 @@ async function longestStall(page, act) {
   return page.evaluate(() => (clearInterval(window.__stallTimer), Math.round(window.__stall.max)));
 }
 
+/** One group of 120 endpoints with long paths and long summaries, the shape that used to push the summary column off the page. */
+function wideGroup() {
+  const lines = ["from fastapi import APIRouter", "", 'router = APIRouter(prefix="/ledger-entries", tags=["ledger_entries"])', ""];
+  for (let i = 1; i <= 120; i++) {
+    const method = ["get", "post", "put", "patch", "delete"][i % 5];
+    lines.push("", `@router.${method}("/settlement-periods/{period_id}/adjustments/{adjustment_id}/approval-steps/step-${i}")`, `def approval_step_${i}(period_id: int, adjustment_id: int) -> dict:`, `    """정산 기간의 조정 내역 ${i}번째 승인 단계를 확인하고, 담당자에게 알림을 보낸 뒤 변경 이력을 남깁니다."""`, `    return {"step": ${i}}`, "");
+  }
+  return lines.join("\n");
+}
+
 // why: the harness serves an unminified development build on shared CI runners, where the same work takes several times longer than in the app; the page this guards used to block for seconds.
 const STALL_BUDGET_MS = 400;
 
@@ -467,7 +477,7 @@ export default {
     await t.step("An area page from the code", async () => {
       await t.tap(page("Orders"));
       await t.see(t.page.getByRole("heading", { name: "Entry points" }));
-      await t.see(t.page.getByRole("cell", { name: "POST /orders", exact: true }));
+      await t.see(t.page.getByRole("list", { name: "Endpoint, Handler, Where" }).getByRole("listitem").filter({ hasText: "POST" }).filter({ hasText: "create_order" }));
       await t.see(t.page.getByRole("heading", { name: "Main flow" }));
       await t.see(t.page.getByRole("heading", { name: "Data it owns" }));
       await t.see(t.page.getByRole("heading", { name: "How it talks to other areas" }));
@@ -518,7 +528,7 @@ export default {
       await t.page.reload();
       await t.tap(tab());
       await t.tap(page("Orders"));
-      await t.see(t.page.getByRole("cell", { name: "DELETE /orders/{order_id}", exact: true }), 15_000);
+      await t.see(t.page.getByRole("list", { name: "Endpoint, Handler, Where" }).getByRole("listitem").filter({ hasText: "DELETE" }).filter({ hasText: "/orders/{order_id}" }), 15_000);
       await t.see("Ask before changing refunds.");
     });
     await t.step("Text about code that changed is flagged", async () => {
@@ -1018,6 +1028,82 @@ export default {
       await t.lang("ko");
       await t.theme("dark");
       await t.see(main.getByRole("heading", { name: "API · accounts", level: 1 }));
+    });
+  },
+
+  "Endpoints as a list in the reference": async (t) => {
+    const group = "threadline/reference/api/ledger-entries.md";
+    const main = t.page.locator("main");
+    const list = main.locator("[data-doc-endpoints]").first();
+    const rows = list.getByRole("listitem");
+    /** Every mounted row: its height, whether its path is one line, and whether anything sticks out of the list. */
+    const measure = () =>
+      list.evaluate((el) => ({
+        over: el.scrollWidth - el.clientWidth,
+        tallest: Math.max(...[...el.children].map((r) => r.getBoundingClientRect().height)),
+        paths: Math.max(...[...el.children].map((r) => r.children[1]?.getBoundingClientRect().height ?? 0)),
+        outside: [...el.querySelectorAll("*")].filter((n) => n.getBoundingClientRect().right > el.getBoundingClientRect().right + 1).length,
+      }));
+    const fits = async (what) => {
+      const m = await measure();
+      if (m.over > 1 || m.outside > 0) throw new Error(`${what}: the list runs ${m.over}px past its pane (${m.outside} elements outside)`);
+      if (m.paths > 24) throw new Error(`${what}: a path wraps (${m.paths}px tall)`);
+      if (m.tallest > 110) throw new Error(`${what}: a row is ${m.tallest}px tall`);
+    };
+    await t.step("A backend whose biggest group has 120 endpoints", async () => {
+      const files = bigRepoFiles();
+      files["app/ledger_entries/__init__.py"] = "";
+      files["app/ledger_entries/router.py"] = wideGroup();
+      files["app/main.py"] += "\nfrom app.ledger_entries.router import router as ledger_entries\n\napp.include_router(ledger_entries)\n";
+      await t.open(t.fixture("bigco", { files }), { name: "docs" });
+      await t.until(
+        async () => {
+          const v = await t.rpc("docs.get", { repo: t.repo });
+          return !v.reading_code && v.wiki.length > 0 && v.docs.some((d) => d.path === group);
+        },
+        { timeout: 90_000, what: "the reference pages and the wiki" }, // why: the daemon reads 1,171 routes and writes 44 reference pages and the wiki before the group exists
+      ); // why: the daemon reads 1,171 routes and writes 44 reference pages before the group exists
+      await t.open(t.repo, { name: "docs", path: group });
+      await t.see(main.getByRole("heading", { name: "API · ledger_entries", level: 1 }), 60_000); // why: the first read of a 115-doc list on a shared runner takes most of this
+    });
+    await t.step("One row per endpoint: method, whole path, summary", async () => {
+      await t.see(rows.first());
+      if ((await main.getByRole("table").count()) > 0 && (await main.getByRole("columnheader", { name: "Summary" }).count()) > 0) throw new Error("the endpoints are still a table");
+      const first = rows.first();
+      await t.see(first.getByText("/ledger-entries/settlement-periods/{period_id}/adjustments/{adjustment_id}/approval-steps/step-1", { exact: true }).or(first.locator('[title$="/approval-steps/step-1"]')).first());
+      await t.see(first.getByText(/승인 단계를 확인하고/));
+      await fits("1440");
+    });
+    await t.step("Sixty rows, then the rest when asked", async () => {
+      if ((await rows.count()) !== 60) throw new Error(`${await rows.count()} rows mounted, expected 60`);
+      await t.see(main.getByText(/^60 of 120 (rows|endpoints)$/));
+      await t.tap(main.getByRole("button", { name: /^Show 60 more/ }));
+      await t.until(async () => (await rows.count()) === 120, { what: "all 120 rows" });
+      await fits("120 rows");
+    });
+    await t.step("A path links to its endpoint further down", async () => {
+      const path = await rows.nth(1).locator("[title]").first().getAttribute("title");
+      await t.tap(rows.nth(1).getByRole("link"));
+      await t.until(async () => ((await main.getByRole("heading", { name: new RegExp(`${path.split("/").pop()}$`) }).first().boundingBox())?.y ?? 9999) < 400, { what: `the heading of ${path} in view` });
+    });
+    await t.step("Narrow and wide windows, Korean, dark", async () => {
+      const size = t.page.viewportSize();
+      await t.lang("ko");
+      await t.theme("dark");
+      for (const [w, h] of [[1024, 800], [1728, 1084]]) {
+        await t.page.setViewportSize({ width: w, height: h });
+        await t.see(rows.first());
+        await fits(String(w));
+      }
+      if (size) await t.page.setViewportSize(size);
+    });
+    await t.step("A wiki page lists its entry points the same way", async () => {
+      await t.lang("en");
+      const v = await t.rpc("docs.get", { repo: t.repo });
+      const area = v.wiki.find((w) => w.kind === "area" && w.path.endsWith("/ledger-entries.md") || w.kind === "area" && w.title === "ledger_entries") ?? v.wiki.find((w) => w.kind === "area");
+      await t.open(t.repo, { name: "docs", path: area.path });
+      await t.see(rows.first(), 30_000);
+      await fits("wiki");
     });
   },
 };
