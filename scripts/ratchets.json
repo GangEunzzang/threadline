@@ -11,8 +11,9 @@
   "request-path-unwrap": 0,
   "lint-suppression": 31,
   "todo-without-issue": 0,
-  "extra-primary-button": 86,
-  "clipped-without-ellipsis": 6,
+  "extra-primary-button": 81,
+  "clipped-without-ellipsis": 5,
   "date-format-bypass": 2,
+  "layout-baseline": 1,
   "duplicate-figure": 0
 }

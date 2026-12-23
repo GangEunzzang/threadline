@@ -1,8 +1,3 @@
-.wrap { display: flex; justify-content: center; padding: var(--tl-page-pad); }
-.column { width: 100%; max-width: var(--tl-page-narrow); display: flex; flex-direction: column; gap: 24px; }
-.heading { display: flex; flex-direction: column; gap: 8px; text-align: center; }
-.title { margin: 0; font-size: var(--tl-size-display); font-weight: var(--tl-weight-strong); letter-spacing: -0.02em; }
-.lead { margin: 0; color: var(--tl-sub); }
 .box { border: 1px solid var(--tl-line); border-radius: var(--tl-radius-card); background: var(--tl-panel); padding: 14px 14px 10px 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.05); transition: border-color var(--tl-dur-fast) var(--tl-ease); }
 .box:focus-within { border-color: var(--tl-accent); }
 .input { border: 0; resize: none; font-size: var(--tl-size-section); line-height: 1.55; outline: none; background: transparent; min-height: 96px; }
@@ -19,14 +14,8 @@
 .numYou { background: var(--tl-soft); color: var(--tl-sub); }
 .whoAgent { color: var(--tl-accent); }
 .whoYou { color: var(--tl-muted); }
-.modes { display: inline-flex; padding: 3px; border-radius: var(--tl-radius-control); background: var(--tl-soft); gap: 2px; align-self: flex-start; }
-.mode, .modeOn { height: 30px; padding: 0 14px; border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-sub); font-weight: var(--tl-weight-medium); }
-.modeOn { background: var(--tl-panel); color: var(--tl-ink); box-shadow: var(--tl-shadow); }
 .issues { display: flex; flex-direction: column; gap: 10px; }
 .issueBar { display: flex; gap: 8px; align-items: center; }
-.sources { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--tl-radius-control); background: var(--tl-soft); }
-.source, .sourceOn { height: 26px; padding: 0 10px; border-radius: var(--tl-radius-sm); border: 0; background: none; color: var(--tl-sub); font-size: var(--tl-size-meta); font-weight: var(--tl-weight-medium); transition: background-color var(--tl-dur-fast) var(--tl-ease), color var(--tl-dur-fast) var(--tl-ease); }
-.sourceOn { background: var(--tl-raised); color: var(--tl-ink); box-shadow: 0 0 0 1px var(--tl-line), 0 1px 2px rgb(0 0 0 / 0.06); }
 .search { flex: 1; }
 .searchInput { width: 100%; height: 34px; padding: 0 12px; border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); font: inherit; background: var(--tl-panel); color: var(--tl-ink); outline: none; box-sizing: border-box; }
 .searchInput:focus { border-color: var(--tl-accent); }
@@ -54,7 +43,6 @@
 .box :focus-visible { outline: none; }
 
 .criterion { min-width: 0; height: var(--tl-control); padding: 0 var(--tl-space-4); border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); background: var(--tl-panel); }
-.modes { flex-wrap: wrap; }
 
 .partial { display: flex; flex-direction: column; gap: var(--tl-space-4); padding-top: var(--tl-space-4); border-top: 1px solid var(--tl-line); }
 .partialToggle { display: flex; align-items: flex-start; gap: var(--tl-space-4); cursor: pointer; }

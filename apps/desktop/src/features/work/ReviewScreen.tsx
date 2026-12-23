@@ -1,17 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { call, type FeatureView, type ReviewPack } from "@threadline/api-client";
-import { Button, Icon, Kbd, StatusIcon } from "@threadline/ui";
+import { Button, Icon, Kbd, StateCard, StatusIcon } from "@threadline/ui";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { doneWhenOf, statusOf } from "../../entities/feature";
 import { CodeChanged, ScreensChanged, useCodeChangedTitle } from "../../entities/map";
 import { RunReplay } from "../../entities/run";
 import { useT, type Dict } from "../../shared/i18n";
 import { isSendKey } from "../../shared/isSendKey";
+import { InlineMarkdown, Markdown } from "../../shared/Markdown";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { relativeTime, ago } from "../../shared/time";
+import { Page, Segmented, Truncate } from "../../shared/ui";
 import { useAllFeatures, useDoneItems } from "./data";
 import { doneKey, isUnreadDone, useDoneInbox, type DoneItem } from "./model";
 import { afterPack, approveKind, besidePack, packsOf, type Pack } from "./packs";
@@ -19,13 +21,16 @@ import { useOpenFeature } from "./WorkScreen";
 import styles from "./Review.module.css";
 
 const text: Dict<
-  | "done" | "title" | "toReview" | "all" | "show" | "select" | "selectAll" | "selected" | "approveN" | "clear" | "approve" | "approveShip" | "sendBack"
+  | "crit_done" | "crit_partial" | "crit_open" | "done" | "title" | "toReview" | "all" | "show" | "select" | "selectAll" | "selected" | "approveN" | "clear" | "approve" | "approveShip" | "sendBack"
   | "asked" | "changes" | "filesOne" | "filesMany" | "root" | "screens" | "noScreens" | "noMap" | "replay" | "noReplay" | "checks" | "pr"
   | "checksNone" | "checksRunning" | "checksPassed" | "checksFailed" | "checksStale" | "screenChecks" | "ciFailing" | "prOpen" | "prMerged" | "prClosed" | "noPr" | "noPrReady"
   | "openPr" | "openFeature" | "reviewed" | "noteLabel" | "notePlaceholder" | "send" | "sending" | "cancel" | "sentBack" | "approved" | "shipped" | "keys"
   | "emptyTitle" | "emptyBody" | "allCaught" | "showAll" | "backToDone" | "loading" | "shipBlocked" | "failed" | "slow" | "from"
 > = {
   en: {
+    crit_done: "Met",
+    crit_partial: "Partly",
+    crit_open: "Not yet",
     done: "Done",
     title: "Review",
     toReview: "To review",
@@ -87,9 +92,12 @@ const text: Dict<
     from: "{repo} · finished {when}",
   },
   ko: {
-    done: "완료",
+    crit_done: "충족",
+    crit_partial: "일부",
+    crit_open: "아직",
+    done: "끝난 작업",
     title: "검토",
-    toReview: "검토할 것",
+    toReview: "검토할 기능",
     all: "전체",
     show: "보기",
     select: "{what} 선택",
@@ -106,10 +114,10 @@ const text: Dict<
     filesMany: "파일 {n}개",
     root: "최상위 폴더",
     screens: "바꾼 화면",
-    noScreens: "지도에 있는 화면을 바꾸지 않음",
-    noMap: "지도가 없어 바꾼 화면을 알 수 없음",
+    noScreens: "지도에 있는 화면은 바꾸지 않았어요.",
+    noMap: "지도가 없어서 바꾼 화면을 알 수 없어요.",
     replay: "최근 실행",
-    noReplay: "아직 화면 실행 기록 없음. 화면 점검을 실행하면 남아요.",
+    noReplay: "아직 화면 실행 기록이 없어요. 화면 점검을 실행하면 남아요.",
     checks: "점검",
     pr: "PR",
     checksNone: "점검 안 함",
@@ -136,16 +144,16 @@ const text: Dict<
     approved: "{n}개 확인함으로 표시",
     shipped: "PR {n}개 열림",
     keys: "J K 이동 · A 승인 · R 돌려보내기 · X 선택",
-    emptyTitle: "검토할 것 없음",
+    emptyTitle: "검토할 기능이 없어요",
     emptyBody: "모든 저장소에서 끝난 기능이 한 장씩 여기에 모여요.",
-    allCaught: "모두 검토함. 이미 본 작업은 전체에 있어요.",
+    allCaught: "모두 검토했어요. 이미 본 작업은 전체에 있어요.",
     showAll: "전체 보기",
-    backToDone: "완료로 돌아가기",
+    backToDone: "끝난 작업으로 돌아가기",
     loading: "검토 자료 모으는 중…",
     shipBlocked: "{id} PR을 열 수 없어요: {reason}",
     failed: "{id}: {error}",
     slow: "백그라운드 서비스가 저장소를 읽는 중…",
-    from: "{repo} · {when} 완료",
+    from: "{repo} · {when} 끝남",
   },
 };
 
@@ -193,6 +201,7 @@ function PackBody({ pack, data, onSendBack, onApprove, busy, ship }: { pack: Pac
   const pr = f.shipped?.url ? f.shipped : null;
   const prState = pr ? (pr.merged_ms != null ? "prMerged" : pr.closed ? "prClosed" : "prOpen") : null;
   const prNumber = pr?.url?.match(/\/(?:pull|merge_requests)\/(\d+)/)?.[1];
+  const failing = statusOf(f).state === "failed" || checks.tone === "bad" || screenRuns.some((run) => !run.passed) || (pr?.failing.length ?? 0) > 0;
   return (
     <article className={styles.pack} aria-label={`${f.id} · ${f.title}`}>
       <header className={styles.packHead}>
@@ -213,11 +222,11 @@ function PackBody({ pack, data, onSendBack, onApprove, busy, ship }: { pack: Pac
           <Button kind="ghost" onClick={() => open(pack.repo, f.id)}>
             {t("openFeature")}
           </Button>
-          <Button onClick={onSendBack} disabled={busy}>
+          <Button kind={failing ? "primary" : "secondary"} onClick={onSendBack} disabled={busy}>
             {t("sendBack")}
             <Kbd>R</Kbd>
           </Button>
-          <Button kind="primary" onClick={onApprove} disabled={busy}>
+          <Button kind={failing ? "secondary" : "primary"} onClick={onApprove} disabled={busy}>
             {ship ? t("approveShip") : t("approve")}
             <Kbd>A</Kbd>
           </Button>
@@ -260,15 +269,18 @@ function PackBody({ pack, data, onSendBack, onApprove, busy, ship }: { pack: Pac
       </div>
 
       <Section title={t("asked")}>
-        <p className={styles.asked} data-selectable>
-          {data.asked}
-        </p>
+        <div className={styles.asked}>
+          <Markdown text={data.asked} />
+        </div>
         {doneWhenOf(f).total > 0 && (
           <ul className={styles.criteria}>
             {doneWhenOf(f).items.map((item) => (
               <li key={item.id} className={styles.criterion}>
-                <Dot tone={item.status === "done" ? "ok" : item.status === "partial" ? "you" : "none"} />
-                <span>{item.text}</span>
+                <span className={styles.criterionState}>
+                  <Dot tone={item.status === "done" ? "ok" : item.status === "partial" ? "you" : "none"} />
+                  {t(item.status === "done" ? "crit_done" : item.status === "partial" ? "crit_partial" : "crit_open")}
+                </span>
+                <InlineMarkdown text={item.text} />
               </li>
             ))}
           </ul>
@@ -469,43 +481,39 @@ export function ReviewScreen() {
     <>
       <ScreenHeader
         crumbs={[{ label: t("done"), to: { name: "done" } }, { label: t("title") }]}
-        right={
+        tools={
           selected.length > 0 && (
-            <span className={styles.headActions}>
+            <>
               <span className={styles.selectedCount}>{t("selected", { n: selected.length })}</span>
               <Button kind="ghost" onClick={() => setPicked(new Set())}>
                 {t("clear")}
               </Button>
-              <Button kind="primary" icon={<Icon name="check" size={14} />} disabled={busy} onClick={() => approve.mutate(selected)}>
+              <Button icon={<Icon name="check" size={14} />} disabled={busy} onClick={() => approve.mutate(selected)}>
                 {t("approveN", { n: selected.length })}
               </Button>
-            </span>
+            </>
           )
         }
       />
       {empty ? (
-        <div className={styles.emptyPage}>
-          <span className={styles.emptyIcon}>
-            <Icon name="inbox" size={22} />
-          </span>
-          <p className={styles.emptyTitle}>{t("emptyTitle")}</p>
-          <p className={styles.emptyBody}>{t("emptyBody")}</p>
-          <Button kind="primary" size="large" onClick={() => go({ name: "done" })}>
-            {t("backToDone")}
-          </Button>
-        </div>
+        <Page>
+          <StateCard icon="inbox" title={t("emptyTitle")} actions={<Button onClick={() => go({ name: "done" })}>{t("backToDone")}</Button>}>
+            <p>{t("emptyBody")}</p>
+          </StateCard>
+        </Page>
       ) : (
         <div className={styles.layout}>
           <aside className={styles.rail} aria-label={t("title")}>
             <div className={styles.railHead}>
-              <div className={styles.pills} role="tablist" aria-label={t("show")}>
-                {(["unread", "all"] as const).map((id) => (
-                  <button key={id} role="tab" aria-selected={show === id} className={show === id ? styles.pillOn : styles.pill} onClick={() => setShow(id)}>
-                    {id === "unread" ? t("toReview") : t("all")}
-                    <span className={styles.pillCount}>{id === "unread" ? all.filter((p) => p.unread).length : all.length}</span>
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                label={t("show")}
+                value={show}
+                onChange={setShow}
+                options={[
+                  { value: "unread", label: t("toReview"), count: all.filter((p) => p.unread).length },
+                  { value: "all", label: t("all"), count: all.length },
+                ]}
+              />
               <input
                 type="checkbox"
                 className={styles.check}
@@ -546,9 +554,7 @@ export function ReviewScreen() {
                     <button ref={on ? rowRef : undefined} className={styles.packOpen} aria-current={on || undefined} onClick={() => setCurrent(p.id)}>
                       {f ? <StatusIcon state={statusOf(f).state} progress={statusOf(f).progress} /> : <StatusIcon state="done" progress={1} />}
                       <span className={styles.packText}>
-                        <span className={`${styles.packName} ${p.unread ? styles.packNameUnread : ""}`} title={p.title}>
-                          {p.title}
-                        </span>
+                        <Truncate className={`${styles.packName} ${p.unread ? styles.packNameUnread : ""}`}>{p.title}</Truncate>
                         <span className={styles.packMeta}>
                           <span className={styles.mono}>{p.feature}</span> · {p.repo.name}
                         </span>

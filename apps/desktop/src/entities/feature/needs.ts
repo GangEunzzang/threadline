@@ -61,7 +61,7 @@ const text: Dict<
     pickDesign: "시안 고르기",
     designOrSkip: "디자인하거나 빌드로 넘어가요",
     decide: "정하기",
-    runFailed: "에이전트의 마지막 작업이 실패했어요",
+    runFailed: "에이전트의 마지막 실행이 실패했어요",
     replyInChat: "채팅으로 답하기",
     tellAgent: "에이전트에게 만들 걸 알려 주세요",
     writeInChat: "채팅에 쓰기",

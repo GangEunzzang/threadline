@@ -1,14 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { call, type FeatureView, type RepoInfo } from "@threadline/api-client";
-import { Button, Icon, Kbd, StatusIcon } from "@threadline/ui";
-import { GROUP_LABEL, headline, isUnread, needOf, statusOf, useInbox, usePins, type Need } from "../../entities/feature";
+import { Button, Icon, Kbd, StateCard, StatusIcon } from "@threadline/ui";
+import { GROUP_LABEL, headline, isUnread, rowsOf, statusOf, useInbox, usePins, waitsOnYou, type WorkRow } from "../../entities/feature";
+import { useTermAgents } from "../../entities/term-agent";
 import { useGuide } from "../../shared/guide";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
 import { relativeTime } from "../../shared/time";
+import { KeysHint, Page, PageTitle, Segmented, Truncate } from "../../shared/ui";
 import { useT, type Dict } from "../../shared/i18n";
 import styles from "./FeatureList.module.css";
 
@@ -25,16 +27,16 @@ const text: Dict<
     emptyBody: "Describe it, approve the spec, and an agent builds it on its own branch.",
     orPress: "or press",
     fromIssue: "start from an issue",
-    needOne: " feature needs you",
-    needMany: " features need you",
+    needOne: "{n} feature needs you",
+    needMany: "{n} features need you",
     working: "Agents are working on {n}",
     nothing: "Nothing needs you",
-    summary: "{active} in progress · {working} working · {shipped} shipped",
+    summary: "{active} in progress · {working} with an agent running · {shipped} shipped",
     others: "Others in progress",
     inProgress: "In progress",
     shipped: "Shipped",
     all: "All",
-    noneWaiting: "Everything in progress is waiting on you, above.",
+    noneWaiting: "Nothing waits on you.",
     noneYet: "Nothing here yet.",
     workingBadge: "Working",
     waitingLabel: "Filter features",
@@ -51,19 +53,19 @@ const text: Dict<
     newFeature: "새 기능",
     newFeatureTitle: "새 기능 (⌘N)",
     emptyTitle: "첫 기능을 시작해 보세요",
-    emptyBody: "만들 걸 적고 스펙을 승인하면, 에이전트가 자기 브랜치에서 만들어요.",
+    emptyBody: "만들 것을 적고 스펙을 승인하면 에이전트가 자기 브랜치에서 만들어요.",
     orPress: "또는",
     fromIssue: "이슈에서 시작",
-    needOne: "개 기능이 나를 기다려요",
-    needMany: "개 기능이 나를 기다려요",
+    needOne: "기능 {n}개가 나를 기다려요",
+    needMany: "기능 {n}개가 나를 기다려요",
     working: "에이전트가 {n}개를 작업하고 있어요",
     nothing: "기다리는 일이 없어요",
-    summary: "진행 중 {active} · 작업 중 {working} · 출시 {shipped}",
+    summary: "진행 중 {active} · 에이전트 실행 중 {working} · 출시됨 {shipped}",
     others: "나머지 진행 중",
     inProgress: "진행 중",
     shipped: "출시됨",
     all: "전체",
-    noneWaiting: "진행 중인 기능은 모두 위에서 나를 기다리고 있어요.",
+    noneWaiting: "나를 기다리는 기능이 없어요.",
     noneYet: "아직 없어요.",
     workingBadge: "작업 중",
     waitingLabel: "기능 걸러 보기",
@@ -91,92 +93,56 @@ function PinToggle({ f, pinned, onPin }: { f: FeatureView } & Pin) {
   );
 }
 
-function Stacked({ f }: { f: FeatureView }) {
-  const t = useT(text);
-  if (!f.stacked_on) return null;
-  return (
-    <span className={styles.stacked}>
-      {" · "}
-      <Icon name="stack" size={11} />
-      {t("stackedOn", { id: f.stacked_on })}
-    </span>
-  );
-}
-
-function NeedRow({ repo, f, need, pinned, onPin }: { repo: string; f: FeatureView; need: Need } & Pin) {
+/** One row for every feature, in every tab, so the columns line up: unread, status, id, title, what happens next, pin, age, the next step. */
+function Row({ row, pinned, onPin }: { row: WorkRow } & Pin) {
   const t = useT(text);
   const go = useRoute((s) => s.go);
   const show = useGuide((s) => s.show);
-  const unread = useInbox((s) => isUnread(s.reads, repo, f, need));
+  const { f } = row;
+  const need = waitsOnYou(row) ? row.need : null;
+  const unread = useInbox((s) => !!need && isUnread(s.reads, row.repo.path, f, need));
   const markUnread = useInbox((s) => s.markUnread);
   const open = () => {
     go({ name: "feature", id: f.id });
-    show(need.tab);
+    if (need) show(need.tab);
   };
   const status = statusOf(f);
+  const running = f.last_run?.running || f.checks?.running;
+  const next = need?.text ?? headline(f).text;
+  const title = f.stacked_on ? `${f.title} · ${t("stackedOn", { id: f.stacked_on })}` : f.title;
   return (
     <div className={styles.row}>
-      <span className={unread ? styles.unreadDot : styles.readDot} role="img" aria-label={unread ? t("unread") : undefined} aria-hidden={!unread} />
-      <StatusIcon state={need.kind === "failed" ? "failed" : "needs_you"} progress={status.progress} />
+      {need && !unread ? (
+        <button className={styles.readMark} aria-label={t("markUnreadTitle", { id: f.id })} title={t("markUnread")} onClick={() => markUnread(row.repo.path, f.id)} />
+      ) : (
+        <span className={unread ? styles.unreadDot : styles.readDot} role="img" aria-label={unread ? t("unread") : undefined} aria-hidden={!unread} />
+      )}
+      <StatusIcon state={need?.kind === "failed" ? "failed" : need ? "needs_you" : status.state} progress={status.progress} />
       <span className={styles.id}>{f.id}</span>
       <button className={styles.rowText} data-row onClick={open}>
-        <span className={`${styles.name} ${unread ? styles.nameUnread : ""}`}>
+        <Truncate className={`${styles.name} ${unread ? styles.nameUnread : ""}`} title={title}>
           {f.title}
-          <Stacked f={f} />
+          {f.stacked_on && (
+            <span className={styles.stacked}>
+              {" · "}
+              <Icon name="stack" size={11} />
+              {t("stackedOn", { id: f.stacked_on })}
+            </span>
+          )}
+        </Truncate>
+        <span className={styles.stage} title={next}>
+          {running && <span className={styles.pulse} role="img" aria-label={t("workingBadge")} />}
+          <span className={styles.stageText}>{next}</span>
         </span>
-        <span className={styles.stage}>{need.text}</span>
       </button>
-      <span className={styles.hoverCell}>
-        {!unread && (
-          <button className={styles.markUnread} title={t("markUnreadTitle", { id: f.id })} onClick={() => markUnread(repo, f.id)}>
-            {t("markUnread")}
-          </button>
-        )}
-        <PinToggle f={f} pinned={pinned} onPin={onPin} />
-      </span>
+      <PinToggle f={f} pinned={pinned} onPin={onPin} />
       <span className={styles.when}>{relativeTime(f.updated_ms)}</span>
-      <span className={styles.actionCell}>
-        <Button kind={need.kind === "failed" ? "primary" : "secondary"} onClick={open}>
-          {need.action}
-        </Button>
-      </span>
+      <span className={styles.actionCell}>{need && <Button onClick={open}>{need.action}</Button>}</span>
     </div>
   );
 }
 
-function Row({ f, pinned, onPin }: { f: FeatureView } & Pin) {
-  const go = useRoute((s) => s.go);
-  const t = useT(text);
-  const line = headline(f);
-  const status = statusOf(f);
-  const running = f.last_run?.running || f.checks?.running;
-  return (
-    <div className={styles.row}>
-      <span className={styles.readDot} aria-hidden />
-      <StatusIcon state={status.state} progress={status.progress} />
-      <span className={styles.id}>{f.id}</span>
-      <button className={styles.rowText} data-row onClick={() => go({ name: "feature", id: f.id })}>
-        <span className={styles.name}>
-          {f.title}
-          <Stacked f={f} />
-        </span>
-        <span className={styles.stage}>{line.text}</span>
-      </button>
-      <span className={styles.hoverCell}>
-        {running && (
-          <span className={styles.agent}>
-            <span className={styles.pulse} />
-            {t("workingBadge")}
-          </span>
-        )}
-        <PinToggle f={f} pinned={pinned} onPin={onPin} />
-      </span>
-      <span className={styles.when}>{relativeTime(f.updated_ms)}</span>
-    </div>
-  );
-}
-
-type Tab = "active" | "shipped" | "all";
+type Tab = "needs" | "active" | "shipped" | "all";
 
 const typing = (el: Element | null) => !!el && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el as HTMLElement).isContentEditable);
 
@@ -205,27 +171,25 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
   const t = useT(text);
   const go = useRoute((s) => s.go);
   const features = useQuery({ queryKey: keys.features(repo.path), queryFn: () => call("features.list", { repo: repo.path }) });
+  const terminals = useTermAgents().data;
   const pins = usePins(repo.path);
   const pin = (f: FeatureView): Pin => ({ pinned: pins.isPinned(f.id), onPin: () => pins.toggle(f.id) });
-  const all = features.data ?? [];
-  const [tab, setTab] = useState<Tab>("active");
+  const all = rowsOf(repo, features.data ?? [], terminals);
+  const [picked, setTab] = useState<Tab | null>(null);
   const rowsRef = useRowKeys();
-  const needs = all.flatMap((f) => {
-    const need = needOf(f);
-    return need ? [{ f, need }] : [];
-  });
   const order = { failed: 0, approve: 1, decide: 2, ready: 3 } as const;
-  needs.sort((a, b) => order[a.need.kind] - order[b.need.kind] || b.f.updated_ms - a.f.updated_ms);
-  const working = all.filter((f) => f.last_run?.running || f.checks?.running).length;
-  const shipped = all.filter((f) => f.group === "shipped");
-  const waiting = new Set(needs.map((n) => n.f.id));
-  const list = tab === "all" ? all : tab === "shipped" ? shipped : all.filter((f) => f.group !== "shipped" && !waiting.has(f.id));
+  const needs = all.filter(waitsOnYou).sort((a, b) => order[a.need?.kind ?? "ready"] - order[b.need?.kind ?? "ready"] || b.f.updated_ms - a.f.updated_ms);
+  const working = all.filter((r) => r.f.last_run?.running || r.f.checks?.running).length;
+  const shipped = all.filter((r) => r.f.group === "shipped");
+  const active = all.filter((r) => r.f.group !== "shipped");
+  const tab: Tab = picked ?? (needs.length > 0 ? "needs" : "active");
+  const list = tab === "needs" ? needs : tab === "all" ? all : tab === "shipped" ? shipped : active;
 
   return (
     <>
       <ScreenHeader
         crumbs={[{ label: t("features") }]}
-        right={
+        primary={
           all.length > 0 && (
             <Button kind="primary" icon={<Icon name="plus" size={14} />} onClick={() => go({ name: "new" })} title={t("newFeatureTitle")}>
               {t("newFeature")}
@@ -233,97 +197,69 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
           )
         }
       />
-      <div ref={rowsRef} className={`${screenStyles.body} ${styles.page}`}>
-        {features.error && <Notice>{features.error.message}</Notice>}
-        {pins.error && <Notice onDismiss={() => pins.reset()}>{t("pinFailed")}</Notice>}
-        {features.isPending && (
-          <div className={styles.card}>
-            {[0, 1, 2].map((i) => (
-              <div key={i} className={styles.skeletonRow}>
-                <span className={styles.skeletonBar} />
-              </div>
-            ))}
-          </div>
-        )}
-        {features.isSuccess && all.length === 0 && (
-          <div className={styles.empty}>
-            <span className={styles.emptyIcon}>
-              <Icon name="plus" size={22} />
-            </span>
-            <p className={styles.emptyTitle}>{t("emptyTitle")}</p>
-            <span>{t("emptyBody")}</span>
-            <Button kind="primary" size="large" onClick={() => go({ name: "new" })}>
-              {t("newFeature")}
-            </Button>
-            <span className={styles.hint}>
-              {t("orPress")} <Kbd>⌘N</Kbd> ·{" "}
-              <button className={styles.inlineLink} onClick={() => go({ name: "new", from: "issue" })}>
-                {t("fromIssue")}
-              </button>
-            </span>
-          </div>
-        )}
-        {all.length > 0 && (
-          <>
-            <section className={styles.hero} aria-label={t("features")}>
-              <h1 className={styles.heroTitle}>
-                {needs.length > 0 ? (
-                  <>
-                    <span className={styles.heroNum}>{needs.length}</span>
-                    {t.plural(needs.length, "needOne", "needMany")}
-                  </>
-                ) : working > 0 ? (
-                  <>{t("working", { n: working })}</>
-                ) : (
-                  <>{t("nothing")}</>
-                )}
-              </h1>
-              <p className={styles.heroSub}>
-                {t("summary", { active: all.length - shipped.length, working, shipped: shipped.length })}
-              </p>
-            </section>
-            {needs.length > 0 && (
-              <section className={styles.listSection} aria-label={t("nothing")}>
-                <div className={styles.listHead}>
-                  <h2 className={styles.sectionTitle}>
-                    {GROUP_LABEL.needs_you} <span className={styles.groupCount}>{needs.length}</span>
-                  </h2>
+      <div ref={rowsRef} className={screenStyles.body}>
+        <Page>
+          {features.error && <Notice>{features.error.message}</Notice>}
+          {pins.error && <Notice onDismiss={() => pins.reset()}>{t("pinFailed")}</Notice>}
+          {features.isPending && (
+            <div className={styles.card}>
+              {[0, 1, 2].map((i) => (
+                <div key={i} className={styles.skeletonRow}>
+                  <span className={styles.skeletonBar} />
                 </div>
+              ))}
+            </div>
+          )}
+          {features.isSuccess && all.length === 0 && (
+            <StateCard
+              icon="features"
+              title={t("emptyTitle")}
+              actions={
+                <>
+                  <Button kind="primary" icon={<Icon name="plus" size={14} />} onClick={() => go({ name: "new" })}>
+                    {t("newFeature")}
+                  </Button>
+                  <Button kind="ghost" onClick={() => go({ name: "new", from: "issue" })}>
+                    {t("fromIssue")}
+                  </Button>
+                  <span className={styles.hint}>
+                    {t("orPress")} <Kbd>⌘N</Kbd>
+                  </span>
+                </>
+              }
+            >
+              <p>{t("emptyBody")}</p>
+            </StateCard>
+          )}
+          {all.length > 0 && (
+            <>
+              <PageTitle
+                title={needs.length > 0 ? t.plural(needs.length, "needOne", "needMany") : working > 0 ? t("working", { n: working }) : t("nothing")}
+                sub={t("summary", { active: active.length, working, shipped: shipped.length })}
+                aside={<KeysHint />}
+              />
+              <section className={styles.listSection} aria-label={t("features")}>
+                <Segmented<Tab>
+                  label={t("waitingLabel")}
+                  value={tab}
+                  onChange={setTab}
+                  options={[
+                    { value: "needs", label: GROUP_LABEL.needs_you, count: needs.length },
+                    { value: "active", label: t("inProgress"), count: active.length },
+                    { value: "shipped", label: t("shipped"), count: shipped.length },
+                    { value: "all", label: t("all"), count: all.length },
+                  ]}
+                />
                 <div className={styles.card}>
-                  {needs.map(({ f, need }) => (
-                    <NeedRow key={f.id} repo={repo.path} f={f} need={need} {...pin(f)} />
+                  {list.length === 0 && <p className={styles.noneInTab}>{tab === "needs" ? t("noneWaiting") : t("noneYet")}</p>}
+                  {list.map((r) => (
+                    <Row key={r.f.id} row={r} {...pin(r.f)} />
                   ))}
                 </div>
               </section>
-            )}
-            <section className={styles.listSection} aria-label={t("all")}>
-              <div className={styles.listHead}>
-                <h2 className={styles.sectionTitle}>
-                  {t("features")} <span className={styles.groupCount}>{list.length}</span>
-                </h2>
-                <div className={styles.pills} role="tablist" aria-label={t("waitingLabel")}>
-                  {(
-                    [
-                      ["active", needs.length > 0 ? t("others") : t("inProgress")],
-                      ["shipped", t("shipped")],
-                      ["all", t("all")],
-                    ] as const
-                  ).map(([id, label]) => (
-                    <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? styles.pillOn : styles.pill} onClick={() => setTab(id)}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className={styles.card}>
-                {list.length === 0 && <p className={styles.noneInTab}>{tab === "active" && needs.length > 0 ? t("noneWaiting") : t("noneYet")}</p>}
-                {list.map((f) => (
-                  <Row key={f.id} f={f} {...pin(f)} />
-                ))}
-              </div>
-            </section>
-          </>
-        )}
+            </>
+          )}
+        </Page>
       </div>
     </>
   );

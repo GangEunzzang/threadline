@@ -1,7 +1,10 @@
 import type { DomainHit, LinkFound, SearchHit, SessionHit } from "@threadline/api-client";
+import { plainText } from "../shared/plainText";
+import { classifyPrompt, isSystemPrompt } from "../shared/systemPrompt";
 
-export type Group = "Links" | "Features" | "Screens" | "Domains" | "Docs" | "Designs" | "Sessions" | "Go to" | "Actions";
-export type Command = { id: string; label: string; hint?: string; tag?: string; group: Group; run: () => void; rank?: number };
+export type Group = "Next" | "Links" | "Features" | "Screens" | "Domains" | "Docs" | "Designs" | "Sessions" | "Go to" | "Actions";
+/** `hint` says what the command is, beside its label; `keys` is its shortcut, alone at the right. */
+export type Command = { id: string; label: string; hint?: string; keys?: string; tag?: string; group: Group; run: () => void; rank?: number };
 
 /** Prefix beats substring beats in-order letters; lower is better, null is no match. */
 export function score(label: string, query: string): number | null {
@@ -16,8 +19,15 @@ export function score(label: string, query: string): number | null {
   return i === q.length ? 3 : null;
 }
 
+const GROUP_ORDER: Group[] = ["Next", "Links", "Features", "Go to", "Actions", "Screens", "Domains", "Docs", "Designs", "Sessions"];
+
+/** With nothing typed: one run per group, places before actions, each group in the order it was given. */
+export function grouped(commands: Command[]): Command[] {
+  return GROUP_ORDER.flatMap((g) => commands.filter((c) => c.group === g));
+}
+
 export function filterCommands(commands: Command[], query: string): Command[] {
-  if (!query.trim()) return commands;
+  if (!query.trim()) return grouped(commands);
   return commands
     .map((c) => ({ c, s: score(`${c.label} ${c.hint ?? ""}`, query) }))
     .filter((x): x is { c: Command; s: number } => x.s !== null)
@@ -28,7 +38,7 @@ export function filterCommands(commands: Command[], query: string): Command[] {
 /** A local command's fit on the same 0–100 scale as `search.all`. */
 const fit = (s: number) => (s === 0 ? 90 : s < 3 ? 75 - (s - 1) * 100 : 30);
 
-const LIMITS: Record<Group, number> = { Links: 6, Features: 6, Screens: 6, Domains: 8, Docs: 6, Designs: 4, Sessions: 4, "Go to": 5, Actions: 5 };
+const LIMITS: Record<Group, number> = { Next: 1, Links: 6, Features: 6, Screens: 6, Domains: 8, Docs: 6, Designs: 4, Sessions: 4, "Go to": 5, Actions: 5 };
 
 /** Local commands and repository hits in one list: groups ordered by their best fit, a few items each. */
 export function mergeResults(commands: Command[], hits: Command[], query: string): Command[] {
@@ -67,9 +77,11 @@ export const SESSION_RANK = 40;
 
 /** A session search hit as a palette row: its title, and where and what matched as the hint. */
 export function sessionRow(h: SessionHit, untitled: string, here: string): { id: string; label: string; hint: string } {
-  const said = (h.messages[0]?.parts ?? []).map((p) => p.text).join("").trim();
+  const said = plainText((h.messages[0]?.parts ?? []).map((p) => p.text).join(""));
   const where = h.repo === here ? "" : `${h.repo_name} · `;
-  return { id: `session-${h.repo}-${h.agent}-${h.id}`, label: h.title.trim() || untitled, hint: `${where}${said}` };
+  // A session named after a message Threadline sent for the person has no title of its own.
+  const title = h.title.trim();
+  return { id: `session-${h.repo}-${h.agent}-${h.id}`, label: title && !isSystemPrompt(title) ? plainText(title) : untitled, hint: `${where}${classifyPrompt(said)?.label ?? said}` };
 }
 
 export type LinkRow = { id: string; label: string; hint: string; tag: "linked" | "collected" | "start"; to: { name: "feature"; id: string } | { name: "thread"; id: string } | { name: "new"; link: string } };

@@ -146,9 +146,9 @@ One set, in `packages/ui/src/Icon.tsx`: 16px grid, 1.5px stroke that stays 1.5px
 └──────────┴───────────────────────────────────────────────┘
 ```
 
-- **Sidebar** on `--tl-chrome`: **Brief** and **All work** (across every repository), the Jump to… field (⌘K), then repositories, then the current repository's pages in three groups: **Work** (Features, Issues, Designs, Releases), **Knowledge** (Map, Docs, Rules, Decisions) and **History** (Sessions, Automations), then plugin panels, and one status row at the bottom with a gear beside it. A group has a 24px label in `--tl-size-micro`, `--tl-muted`, sentence case; **Work** carries a 22px **+** at its right, which starts a new feature. Nav items are 28px, `--tl-sub` text; hover is `--tl-hover`; the current item is `--tl-selected` with `--tl-ink` text and icon. Counts sit at the right in `--tl-size-micro`. A row that only matters when it has something is shown only then: **Done** appears under All work while finished work is unreviewed (and while you are on it); otherwise it is **Done inbox** in All work's header. The gear opens one menu upwards with what is opened now and then: Settings, Agents, Repository setup, Shortcuts and Getting started.
+- **Sidebar** on `--tl-chrome`: **Brief** and **All work** (across every repository), the Jump to… field (⌘K), then repositories, then the current repository's pages in three groups: **Work** (Features, Issues, Designs, Releases), **Knowledge** (Map, Docs, Rules, Decisions) and **History** (Sessions, Automations), then plugin panels, and one status row at the bottom with a gear beside it. A group has a 24px label in `--tl-size-micro`, `--tl-muted`, sentence case; **Work** carries a 22px **+** at its right, which starts a new feature. Nav items are 28px, `--tl-sub` text; hover is `--tl-hover`; the current item is `--tl-selected` with `--tl-ink` text and icon. Counts sit at the right in `--tl-size-micro`. A row that only matters when it has something is shown only then: **Done** (끝난 작업) appears under All work while finished work is unreviewed (and while you are on it); otherwise it is **Done inbox** in All work's header. It holds runs that ended, failed ones included, so it is never called "completed"; the tab of All work that lists features that landed is **Shipped**. A page opened from another one keeps its parent lit in the sidebar (Ports and Report under All work; Agents, Resources, Agent tools and Shortcuts under the gear). The gear opens one menu upwards with what is opened now and then: Settings, Agents, Repository setup, Shortcuts and Getting started.
 - **Repository rows** show the name and, under it, the checked-out branch or the short commit of a detached checkout (never a bare `HEAD`). A repository whose folder is gone or is no longer a git repository gets a muted name, a 12px icon and "Folder not found" under it; nothing is asked of it until it is found again: while it is the current repository its page groups leave the sidebar and the main panel shows the one `RepoUnavailable` card. Switching to a repository lands on that repository's last page, never on a page that belongs to no repository (Settings, Agents).
-- **Status row**: one 28px line at the very bottom with a dot and the agents that are ready ("Claude Code · Codex ready"), plus a sun icon while the Mac is kept awake. Clicking it opens the details (agents, Threadline's CPU and memory, keep-awake), each a link to its screen. The memory warning replaces the line only when it is actionable: the Mac is short of memory *and* Threadline holds something it could stop or put to sleep. Otherwise the Mac's pressure is a quiet note in the details.
+- **Status row**: one 28px line at the very bottom with a dot and the agents that are ready: the agent's name when there is one ("Claude Code ready"), the count when there are more ("2 agents ready"), so the line is never cut. It carries no icon: the gear beside it is the only one. Clicking it opens the details (which agents, Threadline's CPU and memory, keep-awake), each a link to its screen. The memory warning replaces the line only when it is actionable: the Mac is short of memory *and* Threadline holds something it could stop or put to sleep. Otherwise the Mac's pressure is a quiet note in the details.
 - **Menu bar item**: a monochrome template image of the mark (18pt, drawn from `icons/tray.svg`), with the number waiting on you as plain text beside it and nothing at zero. No colour, no popover: a native menu whose first line says the counts in words. It never opens or focuses a window; only a click on a menu row does.
 - **Repository setup** on a repository that is already set up is a page in the main panel (crumbs **Settings / Repository setup**, the save state, **Read the guide** and **Close** as header tools) at `--tl-page-narrow`; only a first setup takes the whole window, with its two start buttons. A row is a 22px mark (check, `!`, or a dashed ring with the word **Optional** beside the title), the title, its switch or button at the right, then the body across the full width so every input ends on the same edge. Inputs that sit side by side have a label above each; values a person types or reads literally (`{title}`, `THREADLINE_ENV`, a branch name) are code chips on `--tl-soft`, never bare text in a sentence.
 - **Getting started** is a 280px side panel. It opens on its own only for someone with nothing yet (no feature in any sidebar repository and no repository with history); after that it stays collapsed until opened from the sidebar, and the person's own open or close is remembered. Steps are marked done from the furthest feature in the repository (or the open feature); only the current step shows its explanation.
@@ -203,12 +203,14 @@ One set, in `packages/ui/src/Icon.tsx`: 16px grid, 1.5px stroke that stays 1.5px
 | Status | 14px | `StatusIcon` |
 | ID | 56px | `FEAT-12` in `--tl-mono`, `--tl-muted` |
 | Title | flexible | `--tl-ink`, `--tl-weight-medium`, truncates |
-| Stage | up to 260px | What happens next, `--tl-muted`, right-aligned |
-| Hover actions | 150px | Mark unread, pin, the Working pill |
-| Age | 52px | `now`, `3m`, right-aligned, tabular |
-| Action | 116px | The row's next step as a secondary button (primary only when something failed) |
+| Stage | its text, up to 300px | What happens next, `--tl-muted`, right-aligned; it takes only the room its text needs, so the title never truncates beside empty space |
+| Pin | 26px | Shown on hover and focus, and while pinned |
+| Age | 64px | `now`, `3m`, `Dec 8` (`3분 전`, `12월 8일`), right-aligned, tabular |
+| Action | 116px | The row's next step as a secondary button, also when something failed: the status icon says it failed |
 
-Groups have a header with a muted count: **Needs you 3**, **Features 0**. Status color lives in the icon only; titles and stage text never turn orange or red.
+A list is shown once: Features is one list behind one segmented control (**Needs you 3 · In progress 3 · Shipped 0 · All 3**) that opens on Needs you when something waits, never a Needs you section above a second list of the same rows. A read row's unread cell is the button that marks it unread. Status color lives in the icon only; titles and stage text never turn orange or red.
+
+**One count, one source.** "Waits on you" is `waitsOnYou` in `entities/feature/rows.ts`: a feature that isn't shipped and has a next step only the person can take, a failed run included. The sidebar, the Dock badge, the Brief's headline, All work's headline and its **Needs me** tab, and Features all count rows through it, so they always agree; the Brief says how many of them are blocked in its sub-line instead of holding them in a second group. Finished work is counted by `collapseDone`: the same outcome twice for one feature is one row with ×2.
 
 **StatusIcon** (`packages/ui`): a 14px ring that fills like a pie as the feature passes its stages (`statusOf` in `entities/feature`). Dashed ring: not started. Accent: an agent is on it. You (orange): waiting on you. Filled green check: done or shipped. Filled red cross: failed.
 
@@ -226,7 +228,7 @@ Groups have a header with a muted count: **Needs you 3**, **Features 0**. Status
 
 **Dialogs**: native `<dialog>`, `--tl-raised`, `--tl-radius-lg`, `--tl-shadow-pop`, scrim behind. Title at `--tl-size-section`, actions bottom-right, primary last.
 
-**Command palette** (⌘K): 640px, 14vh from the top, 52px input, grouped results with 36px items, shortcut hints on the right, a footer with ↑↓ / Enter / Esc.
+**Command palette** (⌘K): 640px, 14vh from the top, 52px input, 36px items and a footer with ↑↓ / Enter / Esc. Each group shows once (Features, Go to, Actions, then what a search finds), never interleaved. A row is its label, then one muted line that says what it is, and only a shortcut at the right; a command is named as the button it mirrors. Anything that opens a page is under **Go to**.
 
 **Toasts** (undo bars): `--tl-raised`, `--tl-radius-card`, `--tl-shadow-pop`, bottom centre, an accent text button for the action.
 
@@ -247,6 +249,7 @@ The pieces every screen is built from live in `apps/desktop/src/shared` (`shared
 
 | Piece | Where | Use |
 |---|---|---|
+| `Toolbar`, `KeysHint` | `shared/ui` | The row of filters above a list (what narrows it on the left, what changes how it shows on the right), and the keyboard hint, which always sits at the right end of the `PageTitle`. |
 | `Page`, `PageTitle` | `shared/ui` | The one content column: `width="list"` (`--tl-page`), `"narrow"` (`--tl-page-narrow`) or `"fill"`, with `--tl-page-pad` and sections `--tl-space-8` apart. `PageTitle` is the headline at `--tl-size-title`, left-aligned, with at most one muted line. No screen sets its own left edge or max width. |
 | `ScreenHeader` | `shared/ScreenHeader` | The 44px header: `crumbs`, then `tools` (ghost buttons, chips, a segmented control), then `primary` (the screen's one primary button), then `more` (⋯), always last. |
 | `StateCard` | `packages/ui` | The only empty, unavailable and error state: `size="page"` for a whole screen, `size="inline"` inside a list or a card. No dashed boxes, lone centred lines or tinted warning cards. Its action is `secondary` unless it is the screen's one next step. |
@@ -291,7 +294,7 @@ A text editor keeps its own shortcuts while the caret is in it: in the Docs edit
 
 ## Copy
 
-Interface text is short, plain and says what happened or what to do next. English and Korean ship together; the rules, the shared word list and how to add strings are in [i18n.md](i18n.md). Korean copy ends in nouns where it can, has no explanatory sentences on controls and no made-up translated jargon. Sentence case everywhere, including buttons and headings.
+Interface text is short, plain and says what happened or what to do next. English and Korean ship together; the rules, the shared word list and how to add strings are in [i18n.md](i18n.md). Korean has one voice per kind of element: labels, buttons, tabs and column heads end in nouns ("새 기능", "출시됨"); anything that is a sentence (headlines, empty states, helper lines, errors) is in 해요체 ("기다리는 일이 없어요"), never a noun ending ("…없음") and never a chain of fragments joined by " · ". A helper line sits inside or directly under the card it explains. No explanatory sentences on controls and no made-up translated jargon. Sentence case everywhere, including buttons and headings.
 
 ## Light and dark
 

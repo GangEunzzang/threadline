@@ -1,9 +1,9 @@
-import { Kbd } from "@threadline/ui";
-import { useEffect, useRef } from "react";
+import { Button, Kbd } from "@threadline/ui";
 import { useT, type Dict } from "../shared/i18n";
 import { bindingOf, COMMANDS, keyCaps, useKeymap, type Scope } from "../shared/keymap";
 import { commandText } from "../shared/keymapText";
 import { useRoute } from "../shared/route";
+import { Dialog } from "../shared/ui";
 import styles from "./ShortcutsDialog.module.css";
 
 const text: Dict<"title" | "done" | "change"> = {
@@ -18,15 +18,25 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   const c = useT(commandText);
   const overrides = useKeymap((s) => s.overrides);
   const go = useRoute((s) => s.go);
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    ref.current?.showModal();
-  }, []);
   return (
-    <dialog ref={ref} className={styles.dialog} onClose={onClose} aria-labelledby="shortcuts-title">
-      <h2 id="shortcuts-title" className={styles.title}>
-        {t("title")}
-      </h2>
+    <Dialog
+      title={t("title")}
+      onClose={onClose}
+      footer={
+        <>
+          <Button
+            kind="ghost"
+            onClick={() => {
+              onClose();
+              go({ name: "shortcuts" });
+            }}
+          >
+            {t("change")}
+          </Button>
+          <Button onClick={onClose}>{t("done")}</Button>
+        </>
+      }
+    >
       <div className={styles.body}>
         {SCOPES.map((scope) => (
           <section key={scope} className={styles.group}>
@@ -45,21 +55,6 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
           </section>
         ))}
       </div>
-      <form method="dialog" className={styles.foot}>
-        <button
-          type="button"
-          className={styles.link}
-          onClick={() => {
-            ref.current?.close();
-            go({ name: "shortcuts" });
-          }}
-        >
-          {t("change")}
-        </button>
-        <button className={styles.done} autoFocus>
-          {t("done")}
-        </button>
-      </form>
-    </dialog>
+    </Dialog>
   );
 }

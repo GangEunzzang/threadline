@@ -12,6 +12,7 @@ import { TrackerRows } from "../../shared/connect/Trackers";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { startParams } from "./BranchFrom";
+import { Segmented, Truncate } from "../../shared/ui";
 import styles from "./NewFeature.module.css";
 
 const LABEL: Record<IssueSource, string> = {
@@ -21,7 +22,7 @@ const LABEL: Record<IssueSource, string> = {
 };
 
 const text: Dict<
-  "connect" | "tracker" | "searchOpen" | "searchYours" | "search" | "loading" | "noneMatch" | "none" | "noneAssigned" | "start"
+  "connect" | "tracker" | "searchOpen" | "searchYours" | "search" | "loading" | "noneMatch" | "none" | "others" | "noneAssigned" | "start"
 > = {
   en: {
     connect: "Connect GitHub, Linear or Jira to start features from issues.",
@@ -31,7 +32,8 @@ const text: Dict<
     search: "Search issues",
     loading: "Loading issues…",
     noneMatch: "No open issues match “{query}”.",
-    none: "No open issues.",
+    none: "This repository has no open issues on GitHub.",
+    others: "If the issues live somewhere else, connect it.",
     noneAssigned: "No open issues assigned to you.",
     start: "Start",
   },
@@ -43,7 +45,8 @@ const text: Dict<
     search: "이슈 검색",
     loading: "이슈를 불러오는 중…",
     noneMatch: "“{query}”와 맞는 열린 이슈가 없어요.",
-    none: "열린 이슈가 없어요.",
+    none: "이 저장소의 GitHub에 열린 이슈가 없어요.",
+    others: "이슈를 다른 곳에서 관리한다면 연결해 주세요.",
     noneAssigned: "나에게 배정된 열린 이슈가 없어요.",
     start: "시작",
   },
@@ -97,25 +100,7 @@ export function IssuePicker({ repo, from }: { repo: RepoInfo; from: string }) {
     <div className={styles.issues}>
       <div className={styles.issueBar}>
         {connected.length > 1 && (
-          <span
-            className={styles.sources}
-            role="radiogroup"
-            aria-label={t("tracker")}
-          >
-            {connected.map((t) => (
-              <button
-                key={t.source}
-                role="radio"
-                aria-checked={source === t.source}
-                className={
-                  source === t.source ? styles.sourceOn : styles.source
-                }
-                onClick={() => setPicked(t.source)}
-              >
-                {LABEL[t.source]}
-              </button>
-            ))}
-          </span>
+          <Segmented mode="radio" label={t("tracker")} value={source ?? ""} onChange={(v) => setPicked(v as IssueSource)} options={connected.map((c) => ({ value: c.source, label: LABEL[c.source] }))} />
         )}
         <form
           className={styles.search}
@@ -164,7 +149,7 @@ export function IssuePicker({ repo, from }: { repo: RepoInfo; from: string }) {
               >
                 <span className={styles.issueKey}>{i.key}</span>
                 <span className={styles.issueText}>
-                  <span className={styles.issueTitle}>{i.title}</span>
+                  <Truncate className={styles.issueTitle}>{i.title}</Truncate>
                   {i.labels.length > 0 && (
                     <span className={styles.issueLabels}>
                       {i.labels.join(" · ")}
@@ -176,6 +161,14 @@ export function IssuePicker({ repo, from }: { repo: RepoInfo; from: string }) {
             </li>
           ))}
         </ul>
+      )}
+      {issues.isSuccess && issues.data.length === 0 && !submitted && source === "github" && (
+        <div className={styles.issueEmpty}>
+          <p>{t("others")}</p>
+          <div className={styles.trackers}>
+            <TrackerRows repo={repo.path} />
+          </div>
+        </div>
       )}
     </div>
   );

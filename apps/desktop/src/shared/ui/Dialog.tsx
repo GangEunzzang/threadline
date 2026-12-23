@@ -40,13 +40,20 @@ type DialogProps = {
 export function Dialog({ title, onClose, width = "default", footer, note, tools, className, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
+  const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal();
+    const el = ref.current;
+    if (!el || el.open) return;
+    el.showModal();
+    // Opening must not put a focus ring on whichever control happens to come first: focus rests on the body unless something asked for it.
+    if (!el.querySelector("[autofocus]")) body.current?.focus();
   }, []);
   return (
     <dialog ref={ref} className={[styles.dialog, width === "wide" && styles.dialogWide, width === "large" && styles.dialogLarge, className].filter(Boolean).join(" ")} onClose={onClose} aria-labelledby={id}>
       <Head id={id} title={title} tools={tools} onClose={() => ref.current?.close()} />
-      <div className={styles.shellBody}>{children}</div>
+      <div ref={body} className={styles.shellBody} tabIndex={-1}>
+        {children}
+      </div>
       {(footer || note) && (
         <footer className={styles.shellFoot}>
           {note && <span className={styles.shellFootNote}>{note}</span>}
