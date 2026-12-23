@@ -215,7 +215,7 @@ export default {
     await t.step("In Korean", async () => {
       await t.lang("ko");
       await t.page.keyboard.press("ControlOrMeta+Alt+KeyP");
-      await t.see("수신 중인 서버 없음", 15_000);
+      await t.see("수신 중인 서버가 없어요", 15_000);
     });
   },
 

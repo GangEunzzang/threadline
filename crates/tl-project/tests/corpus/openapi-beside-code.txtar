@@ -1,0 +1,66 @@
+An OpenAPI file next to the code: a server path the code doesn't have, a parameter named differently, an operation nobody
+handles, Korean summaries, anchors and block text, and a second description that belongs to another service.
+-- requirements.txt --
+fastapi
+-- api/openapi.yaml --
+openapi: 3.1.0
+info:
+  title: 상점 API
+  description: |
+    paths:
+      /ghost:
+        get: {}
+servers:
+  - url: https://api.shop.example.com/v2
+tags:
+  - name: 주문
+paths:
+  /orders:
+    get:
+      tags: [주문]
+      summary: "주문 목록: 최신순"
+      operationId: listOrders
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Order"
+  /orders/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      operationId: getOrder
+      responses: { "200": { description: ok } }
+    delete:
+      operationId: cancelOrder
+      summary: 주문 취소
+      responses: { "204": { description: 끝 } }
+-- docs/partner.openapi.json --
+{ "openapi": "3.0.0", "info": { "title": "파트너" }, "paths": { "/partners/{id}": { "get": { "responses": {} } } } }
+-- app/__init__.py --
+-- app/main.py --
+from fastapi import FastAPI
+
+app = FastAPI(root_path="/v2")
+
+
+@app.get("/orders")
+def list_orders():
+    return []
+
+
+@app.get("/orders/{order_id}")
+def read_order(order_id: int):
+    return {}
+-- expect --
+frameworks FastAPI, OpenAPI
+GET /v2/orders | app/main.py | list_orders | res=Order
+GET /v2/orders/{id} | app/main.py | read_order
+DELETE /v2/orders/{id} | api/openapi.yaml | cancelOrder

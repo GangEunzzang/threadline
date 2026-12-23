@@ -4,7 +4,7 @@ use tl_core::pr::CheckState;
 use tl_core::{t, EventKind, FeatureId, FeatureView};
 
 fn not_a_link(text: &str) -> AppError {
-    AppError::Rejected(t!("“{text}” isn’t a pull request or issue address, or an issue key like ABC-123.", "“{text}”는 PR·이슈 주소나 ABC-123 같은 이슈 키가 아니에요."))
+    AppError::Rejected(t!("“{text}” isn’t a pull request or issue address, or an issue key like ABC-123.", "“{text}”은(는) PR·이슈 주소나 ABC-123 같은 이슈 키가 아니에요."))
 }
 
 impl App {

@@ -55,7 +55,7 @@ const text: Dict<
     commentsOne: "의견 {n}개",
     comments: "의견 {n}개",
     and: "와 ",
-    feedback: "{what}를 실패한 작업의 로그 끝부분과 함께 에이전트에게 한 번에 보내요. 고친 뒤 다시 출시하면 수정 사항이 올라가요.",
+    feedback: "{what}을(를) 실패한 작업의 로그 끝부분과 함께 에이전트에게 한 번에 보내요. 고친 뒤 다시 출시하면 수정 사항이 올라가요.",
     sendAgent: "에이전트에게 보내기",
     draft: "초안",
   },

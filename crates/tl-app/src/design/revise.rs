@@ -29,7 +29,7 @@ impl App {
         let variant = round
             .and_then(|r| r.variants.iter().find(|v| v.key == target.key))
             .cloned()
-            .ok_or_else(|| AppError::Rejected(t!("There is no design {} in round {}.", "{}회차에 디자인 시안 {}가 없어요.", target.key, target.round)))?;
+            .ok_or_else(|| AppError::Rejected(t!("There is no design {} in round {}.", "{}회차에 디자인 시안 {}이(가) 없어요.", target.key, target.round)))?;
         let revision = round.map_or(1, |r| r.versions.iter().filter(|v| v.key == target.key).map(|v| v.revision).max().unwrap_or(1)) + 1;
         let dir = round_dir(&design.screen, target.round);
         let path = revision_path(&dir, &target.key, revision);
@@ -97,7 +97,7 @@ impl App {
         let design = feature.design.as_ref().ok_or_else(|| AppError::Rejected(t!("No designs yet.", "아직 디자인 시안이 없어요.")))?;
         let exists = design.rounds.iter().find(|r| r.round == target.round).is_some_and(|r| r.variants.iter().any(|v| v.key == target.key));
         if !exists {
-            return Err(AppError::Rejected(t!("There is no design {} in round {}.", "{}회차에 디자인 시안 {}가 없어요.", target.key, target.round)));
+            return Err(AppError::Rejected(t!("There is no design {} in round {}.", "{}회차에 디자인 시안 {}이(가) 없어요.", target.key, target.round)));
         }
         let (x, y) = clamp_point(x as f64, y as f64);
         let pin = Pin { id: next_pin_id(design), round: target.round, key: target.key.clone(), x, y, text: text.to_string(), by: PinAuthor::Person };

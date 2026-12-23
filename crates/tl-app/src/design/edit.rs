@@ -9,7 +9,7 @@ use tl_core::{t, EventKind, FeatureId, FeatureView, VariantTarget};
 const MAX_EDITS: usize = 200;
 
 fn missing(target: &VariantTarget) -> AppError {
-    AppError::Rejected(t!("There is no design {} in round {}.", "{}회차에 디자인 시안 {}가 없어요.", target.key, target.round))
+    AppError::Rejected(t!("There is no design {} in round {}.", "{}회차에 디자인 시안 {}이(가) 없어요.", target.key, target.round))
 }
 
 impl App {

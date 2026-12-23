@@ -148,7 +148,7 @@ const text: Dict<
     loadFailed: "알림 설정을 불러오지 못했어요.",
     retry: "다시 시도",
     lastSent: "마지막 알림 {when}",
-    lastFailed: "{place}가 마지막 알림을 받지 못했어요: {error}",
+    lastFailed: "{place}이(가) 마지막 알림을 받지 못했어요: {error}",
     botChannel: "먼저 봇을 채널에 초대해 주세요.",
     menuBar: "메뉴 막대에 표시",
     menuBarMeta: "나를 기다리는 기능 수와 대기·실행 중·실패 목록",

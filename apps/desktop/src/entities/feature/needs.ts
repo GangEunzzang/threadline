@@ -3,13 +3,17 @@ import { tr, type Dict } from "../../shared/i18n";
 import { resetTime } from "../../shared/time";
 
 export type NeedTab = "spec" | "design" | "changes" | "checks" | "ship";
-/** `start`: the agent hasn't been asked to build yet, so the next step can send the first message for you. `approve`: the action approves the spec. */
-export type Need = { kind: "approve" | "decide" | "failed" | "ready"; text: string; action: string; tab: NeedTab; chat?: boolean; start?: boolean; approve?: boolean };
+/**
+ * `text` says what the feature waits on, for a row or a tab; `step` says what to do about it, for the Next step card, when the two read differently.
+ * `start`: the agent hasn't been asked to build yet, so the next step can send the first message for you. `approve`: the action approves the spec.
+ */
+export type Need = { kind: "approve" | "decide" | "failed" | "ready"; text: string; step?: string; action: string; tab: NeedTab; chat?: boolean; start?: boolean; approve?: boolean };
 
 const text: Dict<
   | "specWaiting" | "approveSpec" | "specEmpty" | "writeSpec" | "answerOne" | "answerMany" | "answer" | "noDesigns" | "openDesign" | "designsReady" | "pickDesign" | "designOrSkip" | "decide"
   | "runFailed" | "replyInChat" | "tellAgent" | "writeInChat" | "startBuilding" | "checksFailed" | "seeChecks" | "runChecksOn" | "runChecks"
   | "readyToShip" | "shipIt" | "seeLeft" | "limitHit" | "limitResets" | "asked" | "permission" | "computer" | "ciFailed" | "seePr" | "prClosed" | "gate"
+  | "stepAnswerOne" | "stepAnswerMany" | "stepSpecEmpty" | "stepSpecWaiting" | "stepNoDesigns" | "stepDesigns" | "stepRunFailed" | "stepChecksFailed" | "stepCiFailed" | "stepPrClosed" | "stepShip" | "stepRunChecks"
 > = {
   en: {
     specWaiting: "Spec waiting for your approval",
@@ -46,6 +50,18 @@ const text: Dict<
     seePr: "See pull request",
     prClosed: "Pull request closed without merging",
     gate: "Needs your decision: {question}",
+    stepAnswerOne: "Answer the agent’s question",
+    stepAnswerMany: "Answer the agent’s {n} questions",
+    stepSpecEmpty: "Only the request is written",
+    stepSpecWaiting: "Read the spec and approve it",
+    stepNoDesigns: "Ask for the designs again",
+    stepDesigns: "Pick a design",
+    stepRunFailed: "See why the run stopped and ask again",
+    stepChecksFailed: "Fix the checks that failed",
+    stepCiFailed: "Look at the CI checks that failed",
+    stepPrClosed: "Reopen the pull request or open a new one",
+    stepShip: "Ship it",
+    stepRunChecks: "Run checks on the changes",
   },
   ko: {
     specWaiting: "스펙 승인을 기다려요",
@@ -82,6 +98,18 @@ const text: Dict<
     seePr: "PR 보기",
     prClosed: "PR이 병합되지 않고 닫혔어요",
     gate: "결정 필요: {question}",
+    stepAnswerOne: "에이전트 질문에 답해 주세요",
+    stepAnswerMany: "에이전트 질문 {n}개에 답해 주세요",
+    stepSpecEmpty: "스펙 내용을 채워 주세요",
+    stepSpecWaiting: "스펙을 읽고 승인해 주세요",
+    stepNoDesigns: "디자인 시안을 다시 요청해 주세요",
+    stepDesigns: "디자인 시안을 골라 주세요",
+    stepRunFailed: "멈춘 이유를 보고 다시 요청해 주세요",
+    stepChecksFailed: "실패한 점검을 고쳐 주세요",
+    stepCiFailed: "PR에서 실패한 CI를 확인해 주세요",
+    stepPrClosed: "PR을 다시 열거나 새로 열어 주세요",
+    stepShip: "출시해 주세요",
+    stepRunChecks: "변경 사항을 점검해 주세요",
   },
 };
 
@@ -104,10 +132,10 @@ export function needOf(f: FeatureView): Need | null {
   const ship = status(f, "ship");
   if (spec?.status === "needs_you") {
     const open = f.questions.filter((q) => !q.answer).length;
-    if (open > 0) return { kind: "approve", text: open === 1 ? t("answerOne") : t("answerMany", { n: open }), action: t("answer"), tab: "spec" };
-    if (isThin(f.spec)) return { kind: "approve", text: t("specEmpty"), action: t("writeSpec"), tab: "spec" };
-    if (f.reviewing) return { kind: "approve", text: t("specWaiting"), action: t("approveSpec"), tab: "spec" };
-    return { kind: "approve", text: t("specWaiting"), action: t("approveSpec"), tab: "spec", approve: true };
+    if (open > 0) return { kind: "approve", text: open === 1 ? t("answerOne") : t("answerMany", { n: open }), step: open === 1 ? t("stepAnswerOne") : t("stepAnswerMany", { n: open }), action: t("answer"), tab: "spec" };
+    if (isThin(f.spec)) return { kind: "approve", text: t("specEmpty"), step: t("stepSpecEmpty"), action: t("writeSpec"), tab: "spec" };
+    if (f.reviewing) return { kind: "approve", text: t("specWaiting"), step: t("stepSpecWaiting"), action: t("approveSpec"), tab: "spec" };
+    return { kind: "approve", text: t("specWaiting"), step: t("stepSpecWaiting"), action: t("approveSpec"), tab: "spec", approve: true };
   }
   if (f.gate) return { kind: "decide", text: t("gate", { question: f.gate.question }), action: t("decide"), tab: "changes", chat: true };
   if (f.asked) {
@@ -115,15 +143,15 @@ export function needOf(f: FeatureView): Need | null {
       f.asked.kind === "question" ? t("asked", { question: f.asked.text }) : f.asked.kind === "computer" ? t("computer", { app: f.asked.text }) : t("permission", { what: f.asked.text });
     return { kind: "decide", text, action: t("replyInChat"), tab: "changes", chat: true };
   }
-  if (design?.status === "failed") return { kind: "failed", text: t("noDesigns"), action: t("openDesign"), tab: "design" };
+  if (design?.status === "failed") return { kind: "failed", text: t("noDesigns"), step: t("stepNoDesigns"), action: t("openDesign"), tab: "design" };
   if (design?.status === "needs_you") {
-    return f.design ? { kind: "decide", text: t("designsReady"), action: t("pickDesign"), tab: "design" } : { kind: "decide", text: t("designOrSkip"), action: t("decide"), tab: "design" };
+    return f.design ? { kind: "decide", text: t("designsReady"), step: t("stepDesigns"), action: t("pickDesign"), tab: "design" } : { kind: "decide", text: t("designOrSkip"), action: t("decide"), tab: "design" };
   }
   if (build?.status === "failed" && f.paused) {
     const text = f.paused.resets_ms != null ? t("limitResets", { time: resetTime(f.paused.resets_ms) }) : t("limitHit");
     return { kind: "failed", text, action: t("replyInChat"), tab: "changes", chat: true };
   }
-  if (build?.status === "failed") return { kind: "failed", text: t("runFailed"), action: t("replyInChat"), tab: "changes", chat: true };
+  if (build?.status === "failed") return { kind: "failed", text: t("runFailed"), step: t("stepRunFailed"), action: t("replyInChat"), tab: "changes", chat: true };
   if (build?.status === "needs_you") {
     return f.build_started
       ? { kind: "decide", text: build.note, action: t("writeInChat"), tab: "changes", chat: true }
@@ -131,11 +159,11 @@ export function needOf(f: FeatureView): Need | null {
   }
   const landed = !!f.shipped && !f.shipped.stale && (f.shipped.method === "merge" || f.shipped.merged_ms != null);
   if (landed && ship?.status !== "failed") return null;
-  if (qa?.status === "failed") return { kind: "failed", text: t("checksFailed"), action: t("seeChecks"), tab: "checks" };
-  if (qa?.status === "needs_you") return { kind: "decide", text: t("runChecksOn"), action: t("runChecks"), tab: "checks" };
-  if (ship?.status === "failed") return { kind: "failed", text: t("ciFailed"), action: t("seePr"), tab: "ship" };
-  if (ship?.status === "needs_you" && f.shipped?.closed && !f.shipped.stale) return { kind: "decide", text: t("prClosed"), action: t("seePr"), tab: "ship" };
+  if (qa?.status === "failed") return { kind: "failed", text: t("checksFailed"), step: t("stepChecksFailed"), action: t("seeChecks"), tab: "checks" };
+  if (qa?.status === "needs_you") return { kind: "decide", text: t("runChecksOn"), step: t("stepRunChecks"), action: t("runChecks"), tab: "checks" };
+  if (ship?.status === "failed") return { kind: "failed", text: t("ciFailed"), step: t("stepCiFailed"), action: t("seePr"), tab: "ship" };
+  if (ship?.status === "needs_you" && f.shipped?.closed && !f.shipped.stale) return { kind: "decide", text: t("prClosed"), step: t("stepPrClosed"), action: t("seePr"), tab: "ship" };
   if (ship?.status === "needs_you" && ship.say?.code === "ship_unmet") return { kind: "decide", text: ship.note, action: t("seeLeft"), tab: "ship" };
-  if (ship?.status === "needs_you") return { kind: "ready", text: t("readyToShip"), action: t("shipIt"), tab: "ship" };
+  if (ship?.status === "needs_you") return { kind: "ready", text: t("readyToShip"), step: t("stepShip"), action: t("shipIt"), tab: "ship" };
   return null;
 }

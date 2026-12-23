@@ -3,6 +3,7 @@
 
 use super::text::*;
 use super::{dir_of, file_name, Found, Sources};
+use std::collections::HashMap;
 use tl_core::domains::{CallKind, ExternalCall, Job, JobKind, Relation, RelationKind, Table};
 
 /// Each class of a file: its name, the bases it lists, its line, and its body.
@@ -101,9 +102,35 @@ fn django_relations(entity: &str, body: &str) -> Vec<Relation> {
     out
 }
 
-fn tables(rel: &str, text: &str, out: &mut Found) {
+/// Declarative bases that name their tables after the class (`def __tablename__(cls)`), with how each does it, and
+/// every class below them.
+fn named_by_base(src: &Sources) -> HashMap<String, fn(&str) -> String> {
+    let texts: Vec<&str> = src.of(&["py"]).filter(|(rel, text)| !super::test_code(rel, text)).map(|(_, text)| text).collect();
+    let mut out: HashMap<String, fn(&str) -> String> = HashMap::new();
+    for text in texts.iter().filter(|t| t.contains("def __tablename__")) {
+        for (name, _, _, body) in classes(text) {
+            if let Some(at) = body.find("def __tablename__") {
+                let rule = clip(&body[at..], 300);
+                out.insert(name.to_string(), if rule.contains("re.sub") || rule.contains("snake") || rule.contains("underscore") { snake } else { str::to_lowercase });
+            }
+        }
+    }
+    let below: Vec<(&str, &str)> = if out.is_empty() { Vec::new() } else { texts.iter().filter(|t| t.contains("class ")).flat_map(|t| classes(t).into_iter().map(|(name, bases, _, _)| (name, bases))).collect() };
+    for _ in 0..4 {
+        for (name, bases) in &below {
+            if let Some(rule) = bases.split(',').find_map(|b| out.get(last_ident(b)).copied()) {
+                out.entry(name.to_string()).or_insert(rule);
+            }
+        }
+    }
+    out
+}
+
+fn tables(rel: &str, text: &str, auto: &HashMap<String, fn(&str) -> String>, out: &mut Found) {
     let django = text.contains("django.db");
-    let alchemy = text.contains("__tablename__") || text.contains("table=True");
+    let flask = !django && text.contains(".Model)");
+    let own = !auto.is_empty() && text.contains("olumn(");
+    let alchemy = text.contains("__tablename__") || text.contains("table=True") || flask || own;
     if !django && !alchemy && !text.contains("Table(") {
         return;
     }
@@ -126,6 +153,11 @@ fn tables(rel: &str, text: &str, out: &mut Found) {
         }
         let tablename = body.lines().map(str::trim).find_map(|l| l.strip_prefix("__tablename__").map(|r| r.trim_start_matches([' ', ':', 's', 't', 'r', '=']))).and_then(str_lit);
         let sqlmodel = bases.contains("table=True");
+        let based = |b: &str| b.trim().ends_with("db.Model") || b.trim().ends_with("database.Model");
+        let mapped = body.contains("olumn(") && !body.contains("__abstract__") && !body.contains("def __tablename__");
+        let tablename = tablename
+            .or_else(|| (own && mapped).then(|| bases.split(',').find_map(|b| auto.get(last_ident(b)))).flatten().map(|rule| rule(name)))
+            .or_else(|| (flask && mapped && bases.split(',').any(based)).then(|| snake(name)));
         if tablename.is_some() || sqlmodel {
             out.frameworks.insert(if sqlmodel { "SQLModel" } else { "SQLAlchemy" });
             let columns = if sqlmodel { body.lines().filter(|l| l.trim().split_once(':').is_some_and(|(n, _)| !n.is_empty() && n.chars().all(is_ident)) && !l.contains("Relationship(")).count() } else { body.matches("mapped_column(").count() + words(body, "Column(").count() };
@@ -252,7 +284,13 @@ fn calls(rel: &str, text: &str, out: &mut Found) {
     if !["requests", "httpx", "aiohttp", "urllib", "boto3", "Kafka", "pika"].iter().any(|w| text.contains(w)) {
         return;
     }
-    for (n, line) in text.lines().enumerate() {
+    let lines: Vec<&str> = text.lines().collect();
+    // A client made on one line names its host where it is used, a few lines down in the same block.
+    let host = |n: usize| {
+        let indent = |l: &str| l.len() - l.trim_start().len();
+        host_in(lines[n]).or_else(|| lines[n + 1..].iter().take(12).take_while(|l| l.trim().is_empty() || indent(l) >= indent(lines[n])).find_map(|l| host_in(l)))
+    };
+    for (n, line) in lines.iter().enumerate() {
         let t = line.trim();
         if t.starts_with('#') || t.starts_with("import ") || t.starts_with("from ") {
             continue;
@@ -263,7 +301,7 @@ fn calls(rel: &str, text: &str, out: &mut Found) {
                 && (marker.ends_with('(') || HTTP_CALLS.iter().any(|c| t[i + marker.len()..].starts_with(c)))
                 && !t[..i].ends_with(|c: char| is_ident(c) || c == '.')
             {
-                out.call(ExternalCall { kind: CallKind::Http, via: via.to_string(), target: host_in(t), file: rel.to_string(), line: at });
+                out.call(ExternalCall { kind: CallKind::Http, via: via.to_string(), target: host(n), file: rel.to_string(), line: at });
             }
         }
         for marker in ["boto3.client(", "boto3.resource("] {
@@ -284,11 +322,12 @@ fn calls(rel: &str, text: &str, out: &mut Found) {
 pub(crate) fn draft(src: &Sources, out: &mut Found) {
     let mut found_jobs: Vec<(Job, String)> = Vec::new();
     let mut schedules: Vec<(String, String)> = Vec::new();
+    let auto = named_by_base(src);
     for (rel, text) in src.of(&["py"]) {
         if super::test_code(rel, text) {
             continue;
         }
-        tables(rel, text, out);
+        tables(rel, text, &auto, out);
         jobs(rel, text, &mut found_jobs);
         calls(rel, text, out);
         if text.contains("schedule") && text.contains("task") {

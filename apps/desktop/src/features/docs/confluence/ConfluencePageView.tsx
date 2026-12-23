@@ -205,7 +205,7 @@ export function ConfluencePageView({ repo, doc, docs, open, scrollTo }: { repo: 
               <Button kind="ghost" icon={<Icon name="edit" size={14} />} disabled={!adf} onClick={() => adf && (setSaved(null), setEditing({ page: doc.page, from: adf }))}>
                 {t("edit")}
               </Button>
-              <Button kind="ghost" onClick={() => void openUrl(doc.url).catch(() => undefined)}>
+              <Button kind="ghost" icon={<Icon name="popOut" size={14} />} onClick={() => void openUrl(doc.url).catch(() => undefined)}>
                 {t("openIn")}
               </Button>
             </>
@@ -292,7 +292,7 @@ export function ConfluencePageView({ repo, doc, docs, open, scrollTo }: { repo: 
           />
         </Suspense>
       ) : (
-        <div className={docClass("page")} data-selectable aria-busy={got.isLoading}>
+        <div className={docClass("page")} data-selectable data-doc-body aria-busy={got.isLoading}>
           {adf && ctx && ((adf.content ?? []).length === 0 ? <p className={page.unsupported}>{t("empty")}</p> : <AdfView doc={adf} ctx={ctx} />)}
         </div>
       )}

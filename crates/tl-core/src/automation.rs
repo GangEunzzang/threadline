@@ -389,7 +389,7 @@ const SEARCH_DAYS: i64 = 366 * 8;
 
 impl Cron {
     pub fn parse(text: &str) -> Result<Self, String> {
-        let bad = || crate::t!("“{text}” isn’t a schedule. Use five fields, like 0 9 * * 1-5.", "“{text}”은 일정 형식이 아니에요. 0 9 * * 1-5처럼 다섯 칸으로 입력해 주세요.");
+        let bad = || crate::t!("“{text}” isn’t a schedule. Use five fields, like 0 9 * * 1-5.", "“{text}”은(는) 일정 형식이 아니에요. 0 9 * * 1-5처럼 다섯 칸으로 입력해 주세요.");
         let fields: Vec<&str> = text.split_whitespace().collect();
         let [m, h, dom, mon, dow] = fields.as_slice() else { return Err(bad()) };
         let minutes = field(m, 0, 59).ok_or_else(bad)?;

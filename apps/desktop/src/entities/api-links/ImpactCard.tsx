@@ -1,6 +1,7 @@
 import type { ImpactChange } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useT } from "../../shared/i18n";
+import { CappedList, Truncate } from "../../shared/ui";
 import { useSetupDialog } from "../../shared/setupDialog";
 import { useImpact, type ImpactOf } from "./api";
 import styles from "./ApiLinks.module.css";
@@ -8,7 +9,8 @@ import { CallerRows } from "./CallerRows";
 import { impactHeadline } from "./model";
 import { linkText } from "./text";
 
-function Change({ change }: { change: ImpactChange }) {
+/** `quiet`: nothing connected calls anything here, which the card says once, so the row doesn't say it again. */
+function Change({ change, quiet }: { change: ImpactChange; quiet: boolean }) {
   const t = useT(linkText);
   return (
     <li className={styles.change}>
@@ -18,12 +20,19 @@ function Change({ change }: { change: ImpactChange }) {
           {t(change.kind)}
         </span>
         <span className={styles.method}>{change.method}</span>
-        <code className={`${styles.path} ${change.kind === "changed" ? "" : styles.gone}`} title={`${change.path} · ${change.file}:${change.line}`}>
+        <Truncate middle className={`${styles.path} ${change.kind === "changed" ? "" : styles.gone}`} title={`${change.path} · ${change.file}:${change.line}`}>
           {change.path}
-        </code>
-        {change.detail && <span className={styles.note}>{change.kind === "moved" ? t("nowAt", { to: change.detail }) : change.detail}</span>}
+        </Truncate>
+        {change.detail && change.kind === "moved" && <span className={styles.note}>{t("nowAt", { to: change.detail })}</span>}
       </div>
-      <div className={styles.nested}>{change.callers.length > 0 ? <CallerRows callers={change.callers} limit={12} /> : <p className={styles.muted}>{t("noCallers")}</p>}</div>
+      {change.detail && change.kind !== "moved" && <code className={styles.detail}>{change.detail}</code>}
+      {change.callers.length > 0 ? (
+        <div className={styles.nested}>
+          <CallerRows callers={change.callers} limit={12} />
+        </div>
+      ) : (
+        !quiet && <p className={`${styles.muted} ${styles.nested}`}>{t("noCallers")}</p>
+      )}
     </li>
   );
 }
@@ -37,6 +46,7 @@ export function ImpactCard({ repo, of, stamp = 0 }: { repo: string; of: ImpactOf
   const headline = v ? impactHeadline(v) : null;
   if (!v || !headline) return null;
   const repos = v.checked.join(", ");
+  const reached = [...v.changes].sort((a, b) => Number(b.callers.length > 0) - Number(a.callers.length > 0));
   const meta =
     headline.kind === "reached"
       ? [headline.endpoints > 0 ? t("impactReached", { endpoints: t.plural(headline.endpoints, "endpointOne", "endpointMany"), screens: t.plural(headline.screens, "screenOne", "screenMany"), repos }) : "", headline.broken > 0 ? t.plural(headline.broken, "impactBrokenOne", "impactBroken", { calls: t.plural(headline.broken, "callOne", "callMany") }) : ""].filter(Boolean).join(" · ")
@@ -57,11 +67,7 @@ export function ImpactCard({ repo, of, stamp = 0 }: { repo: string; of: ImpactOf
         </div>
       )}
       {v.changes.length > 0 && (
-        <ul className={styles.changes}>
-          {v.changes.map((c) => (
-            <Change key={`${c.method} ${c.path}`} change={c} />
-          ))}
-        </ul>
+        <CappedList className={styles.changes} items={reached} limit={5} render={(c) => <Change key={`${c.method} ${c.path}`} change={c} quiet={headline.kind !== "reached"} />} />
       )}
       {v.broken.length > 0 && (
         <div className={styles.group}>
@@ -84,7 +90,14 @@ export function ImpactCard({ repo, of, stamp = 0 }: { repo: string; of: ImpactOf
         </div>
       )}
       <div className={styles.foot}>
-        <span className={styles.muted}>{[v.base ? t("checked", { base: v.base }) : "", v.scanning ? t("stillReading") : ""].filter(Boolean).join(" · ")}</span>
+        <span className={styles.footText}>
+          {v.base && (
+            <>
+              {t("checked")} <code className={styles.base}>{v.base}</code>
+            </>
+          )}
+          {v.scanning && <span>{t("stillReading")}</span>}
+        </span>
         <Button kind="ghost" onClick={() => void impact.refetch()} disabled={impact.isFetching}>
           {t("refresh")}
         </Button>

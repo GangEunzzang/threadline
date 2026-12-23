@@ -14,7 +14,7 @@ impl App {
         let vcs = &self.inner.ports.vcs;
         let root = self.repo();
         let since = match since.map(str::trim).filter(|s| !s.is_empty()) {
-            Some(tag) => Some((tag.to_string(), vcs.commit_time(root, tag).ok_or_else(|| AppError::Rejected(t!("{tag} isn't a tag or commit in this repository.", "{tag}는 이 저장소의 태그나 커밋이 아니에요.")))?)),
+            Some(tag) => Some((tag.to_string(), vcs.commit_time(root, tag).ok_or_else(|| AppError::Rejected(t!("{tag} isn't a tag or commit in this repository.", "{tag}은(는) 이 저장소의 태그나 커밋이 아니에요.")))?)),
             None => vcs.last_tag(root),
         };
         let after = since.as_ref().map(|(_, at)| *at).unwrap_or(0);

@@ -85,7 +85,7 @@ const text: Dict<
     byHand: "직접 확인했나요?",
     byHandHelp: "직접 써 보고 잘 되면, 확인했다고 표시하고 출시로 넘어가세요.",
     markVerified: "확인 완료로 표시",
-    emptyTitle: "아직 점검할 변경 없음",
+    emptyTitle: "아직 점검할 변경이 없어요",
     empty: "에이전트가 무언가를 바꾸면 점검할 수 있어요. 테스트, 빌드, 끝나는 명령이면 무엇이든 돼요.",
     stillWorkingTitle: "에이전트 작업 중",
     stillWorking: "작업이 끝나면 점검을 실행하세요.",

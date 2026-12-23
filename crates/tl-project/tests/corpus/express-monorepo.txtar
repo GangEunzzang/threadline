@@ -1,0 +1,127 @@
+Express in a TypeScript workspace beside a React app: ESM default and named exports, an index barrel, `app` split from
+the server, routers mounted under parameters, one router built by a function, a regex route, `all`, route chains over
+several lines, handlers in arrays, a middleware path, and a URL in a comment and in a string.
+-- package.json --
+{ "private": true, "workspaces": ["apps/*", "packages/*"] }
+-- apps/web/package.json --
+{ "name": "web", "dependencies": { "react": "19" } }
+-- apps/web/src/api.ts --
+// 프런트엔드: 서버 라우트가 아니에요
+export const router = { get: (path: string) => path };
+router.get("/not-a-route");
+-- apps/server/package.json --
+{ "name": "server", "type": "module", "dependencies": { "express": "^5.0.0" } }
+-- apps/server/src/app.ts --
+import express from "express";
+
+import { requireUser } from "./auth.js";
+import {
+  carts,
+  orders as orderRoutes,
+} from "./routes/index.js";
+import makeReports from "./routes/reports.js";
+
+export const app = express();
+
+// 예: https://shop.example.com/api/orders/1 → orderRoutes
+app.use(express.json());
+app.use("/api/orders", requireUser, orderRoutes);
+app.use("/api/users/:userId/carts", carts);
+app.use("/api/reports", makeReports({ limit: 10 }));
+app.use("/api", (req, res, next) => next());
+
+app
+  .get("/healthz", (_req, res) => {
+    res.send("정상 (ok)");
+  })
+  .get("/version", version);
+
+app.all("/legacy/*splat", legacy);
+
+function version(_req, res) {
+  res.json({ docs: "see app.get('/nope') in the wiki" });
+}
+function legacy() {}
+-- apps/server/src/server.ts --
+import { app } from "./app.js";
+
+app.listen(3000);
+-- apps/server/src/auth.ts --
+export function requireUser(req, res, next) {
+  next();
+}
+-- apps/server/src/routes/index.ts --
+export { default as orders } from "./orders.js";
+export * from "./carts.js";
+-- apps/server/src/routes/orders.ts --
+import { Router } from "express";
+
+import * as controller from "../controllers/orders.js";
+
+const router = Router();
+
+router.get("/", controller.list);
+router
+  .route("/:orderId")
+  // 주문 하나
+  .get(controller.read)
+  .patch([parseBody, controller.update])
+  .delete(requireAdmin, controller.remove);
+router.post(
+  "/:orderId/refund",
+  // 환불 (부분 환불 포함)
+  requireAdmin,
+  async (req, res) => {
+    res.json(await controller.refund(req.params.orderId));
+  },
+);
+
+export default router;
+-- apps/server/src/routes/carts.ts --
+import express from "express";
+
+export const carts = express.Router({ mergeParams: true });
+
+carts.get("/", (req, res) => res.json([]));
+carts.put("/items/:sku", putItem);
+
+const lookup = new Map();
+lookup.get("/api/never");
+-- apps/server/src/routes/reports.ts --
+import { Router } from "express";
+
+export default function makeReports(options) {
+  const reports = Router();
+  reports.get("/daily", daily);
+  return reports;
+}
+-- apps/server/src/routes/unmounted.ts --
+import { Router } from "express";
+
+// 아직 붙이지 않은 라우터
+export const drafts = Router();
+drafts.get("/ghost", ghost);
+-- apps/server/src/controllers/orders.ts --
+export const list = (req, res) => res.json([]);
+export const read = () => {};
+export const update = () => {};
+export const remove = () => {};
+export const refund = async (id) => fetch(`https://pay.example.com/refunds/${id}`, { method: "POST" });
+-- apps/server/src/routes/orders.test.ts --
+app.get("/only-in-tests", x);
+-- apps/server/dist/app.js --
+app.get("/built", x);
+-- expect --
+frameworks Express
+GET /api/orders/ | apps/server/src/routes/orders.ts | controller.list | auth=requireUser
+GET /api/orders/:orderId | apps/server/src/routes/orders.ts | controller.read | auth=requireUser
+PATCH /api/orders/:orderId | apps/server/src/routes/orders.ts | controller.update | auth=requireUser
+DELETE /api/orders/:orderId | apps/server/src/routes/orders.ts | controller.remove | auth=requireUser, requireAdmin
+POST /api/orders/:orderId/refund | apps/server/src/routes/orders.ts | | auth=requireUser, requireAdmin
+GET /api/users/:userId/carts/ | apps/server/src/routes/carts.ts | | auth=
+PUT /api/users/:userId/carts/items/:sku | apps/server/src/routes/carts.ts | putItem
+GET /api/reports/daily | apps/server/src/routes/reports.ts | daily
+GET /healthz | apps/server/src/app.ts |
+GET /version | apps/server/src/app.ts | version
+ANY /legacy/*splat | apps/server/src/app.ts | legacy
+call http fetch | pay.example.com | apps/server/src/controllers/orders.ts

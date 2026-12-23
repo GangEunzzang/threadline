@@ -23,7 +23,7 @@ const text: Dict<
     moveHelp: "이 문서의 내용으로 Notion에 문서를 만들고, 작업 폴더에서 파일을 지워요. 커밋했다면 Git에 남아 있어요.",
     copyHelp: "문서의 글을 마크다운 파일로 써요. Notion의 문서는 그대로이고, 그 뒤로 둘은 따로예요.",
     name: "제목", namePlaceholder: "제목 없음", where: "위치", repo: "저장소", notion: "Notion", path: "파일", under: "상위", create: "만들기", move: "Notion으로 옮기기", copy: "저장소로 복사", cancel: "취소",
-    needNotion: "먼저 Notion을 연결하고 문서나 데이터베이스를 하나 이상 골라 주세요. 그래야 넣을 곳이 있어요.", connect: "Notion 설정 열기", untitled: "제목 없음", exists: "{path}가 이미 있어요. 다른 파일 이름을 골라 주세요.", page: "문서", database: "데이터베이스",
+    needNotion: "먼저 Notion을 연결하고 문서나 데이터베이스를 하나 이상 골라 주세요. 그래야 넣을 곳이 있어요.", connect: "Notion 설정 열기", untitled: "제목 없음", exists: "{path}이(가) 이미 있어요. 다른 파일 이름을 골라 주세요.", page: "문서", database: "데이터베이스",
   },
 };
 
