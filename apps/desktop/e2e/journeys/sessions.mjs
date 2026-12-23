@@ -315,7 +315,7 @@ export default {
       await t.page.keyboard.press("ControlOrMeta+k");
       const palette = t.page.getByRole("dialog", { name: "Command palette" });
       await palette.getByRole("combobox").fill("threshold lives");
-      await t.see(palette.getByText("Sessions", { exact: true }));
+      await t.see(palette.getByText("Sessions", { exact: true }).first());
       await t.see(palette.getByRole("option", { name: /Free shipping over 50/ }));
     });
     await t.step("Enter opens the message", async () => {
