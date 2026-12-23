@@ -4,7 +4,7 @@
 
 mod support;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 use support::{Repo, cases, repo};
@@ -85,11 +85,7 @@ fn check_domains(name: &str, seen: &Seen, files: &Files) {
     let distinct: BTreeSet<String> = scan.endpoints.iter().map(|e| format!("{} {}", e.key(), e.file)).collect();
     let shown: BTreeSet<String> = on_map.iter().filter(|(p, _)| !p.starts_with("table ") && !p.starts_with("job ")).map(|(p, _)| p.clone()).collect();
     let lost: Vec<&String> = distinct.difference(&shown).collect();
-    let doubled: BTreeMap<String, usize> = scan.endpoints.iter().fold(BTreeMap::new(), |mut m, e| {
-        *m.entry(e.key()).or_default() += 1;
-        m
-    });
-    assert!(lost.iter().all(|l| doubled.iter().any(|(k, n)| *n > 1 && l.starts_with(k.as_str()))), "{name}: read from the code and on no domain: {lost:?}");
+    assert!(lost.is_empty(), "{name}: read from the code and on no domain: {lost:?}");
     assert_eq!(of("table "), scan.tables.iter().map(|t| (&t.name, &t.entity, &t.file)).collect::<BTreeSet<_>>().len(), "{name}: tables");
     assert_eq!(found.details.iter().map(|d| d.jobs.len()).sum::<usize>(), scan.jobs.len(), "{name}: jobs");
 

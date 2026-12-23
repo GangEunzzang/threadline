@@ -1,6 +1,6 @@
 use crate::{App, AppError, AppResult};
 use std::path::Path;
-use tl_core::living::{changelog_entry, feature_doc, feature_in_subject, journey_changes, merge, splice_doc, ChangeCause, LivingMap, LivingView, MapChangeKind, UndoError};
+use tl_core::living::{covers, drawn, normal_route, seen_before, MapChange, changelog_entry, feature_doc, feature_in_subject, journey_changes, merge, splice_doc, ChangeCause, LivingMap, LivingView, MapChangeKind, UndoError};
 use tl_core::map::MapView;
 use tl_core::{t, FeatureId, FeatureView};
 
@@ -54,6 +54,7 @@ impl App {
                     Err(_) => self.take_in(&mut life, self.repo(), Vec::new(), true)?,
                 }
                 life.head = Some(ports.vcs.head(self.repo()).unwrap_or(head));
+                life.away = self.on_other_branches(life.updates.iter().flat_map(|u| &u.causes).chain(life.stale.values().flatten()));
             }
             None => {
                 self.note_routes(&mut life, &self.draft_at(self.repo()));
@@ -107,6 +108,12 @@ impl App {
         }
     }
 
+    /// The commits among these that are on another branch than the one checked out.
+    pub(crate) fn on_other_branches<'a>(&self, causes: impl Iterator<Item = &'a ChangeCause>) -> Vec<String> {
+        let commits: std::collections::BTreeSet<&String> = causes.filter_map(|c| c.commit.as_ref()).collect();
+        commits.into_iter().filter(|c| self.inner.ports.vcs.on_another_branch(self.repo(), c)).cloned().collect()
+    }
+
     /// What the next draft is compared with.
     fn note_routes(&self, life: &mut LivingMap, drafted: &tl_core::map::FeatureMap) {
         life.drawn = tl_core::living::drawn(drafted);
@@ -122,9 +129,33 @@ impl App {
     fn take_in(&self, life: &mut LivingMap, dir: &Path, changed: Vec<(ChangeCause, Vec<String>)>, keep_routes: bool) -> AppResult<()> {
         let ports = &self.inner.ports;
         let saved = ports.maps.read(self.repo())?.unwrap_or_default();
-        let drafted = self.draft_at(dir);
-        let mut merged = merge(&saved, &drafted, &life.routes, &life.drawn, &changed);
+        let mut drafted = self.draft_at(dir);
+        let here = drawn(&drafted);
+        // A record kept on this Mac has one map for every branch: it takes the shape of the code checked out, and what
+        // another branch has waits aside, as the person left it.
+        let mut map = saved.clone();
+        let mut back = Vec::new();
+        if keep_routes && self.record_private() {
+            back = life.bring_back(&mut map, &here);
+            if changed.is_empty() {
+                life.set_aside(&mut map, &here);
+            }
+        }
+        let on_map = |r: &str| map.areas.iter().flat_map(|a| &a.screens).any(|s| normal_route(&s.route) == r);
+        life.left_out.retain(|r| !on_map(r));
+        for a in drafted.areas.iter_mut() {
+            a.screens.retain(|s| !life.left_out.contains(&normal_route(&s.route)));
+        }
+        let mut merged = merge(&map, &drafted, &life.routes, &life.drawn, &changed);
+        merged.routes = here.keys().cloned().collect();
+        merged.drawn = here;
         merged.changes.retain(|c| c.kind != MapChangeKind::Removed || !changed.is_empty() && !life.removed.contains(&c.screen));
+        for (area, s) in merged.map.areas.iter().flat_map(|a| a.screens.iter().map(move |s| (a, s))).filter(|(_, s)| back.contains(&s.id)) {
+            merged.changes.retain(|c| c.screen != s.id);
+            if !changed.is_empty() {
+                merged.changes.push(MapChange { kind: MapChangeKind::Added, screen: s.id.clone(), name: s.name.clone(), route: s.route.clone(), area: area.name.clone(), causes: changed.iter().filter(|(_, files)| files.iter().any(|f| s.touches(f))).map(|(c, _)| c.clone()).collect() });
+            }
+        }
         // A route that came back is not gone.
         life.removed.retain(|id| merged.map.areas.iter().flat_map(|a| &a.screens).any(|s| s.id == *id && !merged.drawn.contains_key(&tl_core::living::normal_route(&s.route))));
         if keep_routes || life.routes.is_empty() {
@@ -135,9 +166,20 @@ impl App {
             ports.maps.write(self.repo(), &merged.map)?;
         }
         let added = merged.changes.iter().any(|c| c.kind == MapChangeKind::Added);
-        let causes = changed.into_iter().map(|(c, _)| c).collect();
+        let causes: Vec<ChangeCause> = changed.into_iter().map(|(c, _)| c).collect();
         let now = ports.clock.now_ms();
-        let update = life.record(now, causes, merged.changes).cloned();
+        // Going back to a branch walks the same commits again: they were noted, and what was closed or passed stays so.
+        let again = seen_before(&causes, life.updates.iter().map(|u| u.causes.as_slice()));
+        let gone: Vec<String> = merged.changes.iter().filter(|c| c.kind == MapChangeKind::Removed).map(|c| c.screen.clone()).collect();
+        // Merging a branch whose note is still open says the same thing: that note is enough.
+        let told = life.updates.iter().any(|u| !u.seen && !u.undone && covers(&causes, &u.causes) && u.changes.iter().map(|c| (c.kind, &c.screen)).eq(merged.changes.iter().map(|c| (c.kind, &c.screen))));
+        let update = if again || told {
+            life.removed.extend(gone.into_iter().filter(|id| !life.kept.contains(id)));
+            None
+        } else {
+            life.kept.retain(|id| !gone.contains(id));
+            life.record(now, causes, merged.changes).cloned()
+        };
         if let Some(update) = &update {
             self.log_map_change(update);
         }
@@ -258,14 +300,20 @@ impl App {
             if remove {
                 let mut map = self.inner.ports.maps.read(self.repo())?.unwrap_or_default();
                 self.screen(&map, screen)?;
-                for a in map.areas.iter_mut() {
-                    a.screens.retain(|s| s.id != screen);
+                if self.record_private() {
+                    // Another branch may still have it.
+                    life.put_aside(&mut map, screen);
+                } else {
+                    for a in map.areas.iter_mut() {
+                        a.screens.retain(|s| s.id != screen);
+                    }
+                    map.areas.retain(|a| !a.screens.is_empty());
                 }
-                map.areas.retain(|a| !a.screens.is_empty());
                 self.inner.ports.maps.write(self.repo(), &map)?;
                 life.forget(screen);
             } else {
                 life.removed.retain(|s| s != screen);
+                life.kept.push(screen.to_string());
             }
             self.save_living(&life);
         }

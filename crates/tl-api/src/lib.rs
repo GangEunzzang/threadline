@@ -869,6 +869,10 @@ pub enum Request {
         #[serde(default)]
         #[ts(optional)]
         domain: Option<String>,
+        /// The file that answers it, when two files of a domain do.
+        #[serde(default)]
+        #[ts(optional)]
+        file: Option<String>,
     },
     /// The lines of a repository file around a line: a handler, an entity or a task.
     #[serde(rename = "domains.source")]

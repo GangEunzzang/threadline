@@ -885,8 +885,8 @@ pub fn assemble(saved: Option<&DomainMap>, scan: &DomainScan) -> Assembled {
                 (areas.get(&key).cloned().unwrap_or_else(|| OTHER.to_string()), Domain { id: key.clone(), name: readable(&key), dirs, locked: false })
             }
         };
-        b.endpoints.sort_by(|x, y| (x.path.as_str(), method_rank(&x.method), x.method.as_str()).cmp(&(y.path.as_str(), method_rank(&y.method), y.method.as_str())));
-        b.endpoints.dedup_by(|x, y| x.method == y.method && x.path == y.path);
+        b.endpoints.sort_by(|x, y| (x.path.as_str(), method_rank(&x.method), x.method.as_str()).cmp(&(y.path.as_str(), method_rank(&y.method), y.method.as_str())).then_with(|| (&x.file, x.line).cmp(&(&y.file, y.line))));
+        b.endpoints.dedup_by(|x, y| x.method == y.method && x.path == y.path && x.file == y.file);
         b.tables.sort_by(|x, y| x.name.cmp(&y.name));
         b.jobs.sort_by(|x, y| x.name.cmp(&y.name));
         b.calls.sort_by(|x, y| (&x.via, &x.file, x.line).cmp(&(&y.via, &y.file, y.line)));
@@ -981,6 +981,12 @@ pub struct DomainLiving {
     /// Oldest first.
     #[serde(default)]
     pub updates: Vec<DomainUpdate>,
+    /// With one map for every branch: domains a person named whose code this branch doesn't have, with their areas.
+    #[serde(default)]
+    pub aside: Vec<(String, Domain)>,
+    /// Commits of `updates` that are on another branch than the one checked out.
+    #[serde(default)]
+    pub away: Vec<String>,
 }
 
 const KEEP_UPDATES: usize = 30;
@@ -1000,17 +1006,23 @@ pub fn diff(before: &Assembled, after: &Assembled, changed: &[(ChangeCause, Vec<
             out.push(DomainChange { kind: DomainChangeKind::Added, part: DomainPart::Domain, domain: d.id.clone(), domain_name: name(after, &d.id), label: name(after, &d.id), causes });
             continue;
         };
-        let was: HashMap<String, &Endpoint> = old.endpoints.iter().map(|e| (e.key(), e)).collect();
-        let now: BTreeSet<String> = d.endpoints.iter().map(Endpoint::key).collect();
+        // Two files may answer one path. Each is matched with itself first, then with one that moved.
+        let mut left: Vec<&Endpoint> = old.endpoints.iter().collect();
+        let mut pairs: Vec<(&Endpoint, Option<&Endpoint>)> = d.endpoints.iter().map(|e| (e, None)).collect();
+        for same_file in [true, false] {
+            for (e, was) in pairs.iter_mut().filter(|(_, was)| was.is_none()) {
+                *was = left.iter().position(|o| o.method == e.method && o.path == e.path && (!same_file || o.file == e.file)).map(|i| left.remove(i));
+            }
+        }
         let mut push = |kind, part, label: String, file: &str| out.push(DomainChange { kind, part, domain: d.id.clone(), domain_name: name(after, &d.id), label, causes: causes_for(file, changed) });
-        for e in &d.endpoints {
-            match was.get(&e.key()) {
+        for (e, was) in pairs {
+            match was {
                 None => push(DomainChangeKind::Added, DomainPart::Endpoint, e.key(), &e.file),
                 Some(o) if o.shape() != e.shape() => push(DomainChangeKind::Changed, DomainPart::Endpoint, e.key(), &e.file),
                 Some(_) => {}
             }
         }
-        for e in old.endpoints.iter().filter(|e| !now.contains(&e.key())) {
+        for e in left {
             push(DomainChangeKind::Removed, DomainPart::Endpoint, e.key(), &e.file);
         }
         for t in &d.tables {
@@ -1046,13 +1058,18 @@ impl DomainLiving {
         self.updates.last()
     }
 
+    /// Updates nobody closed yet that are about the code checked out, oldest first.
+    pub fn open(&self) -> impl DoubleEndedIterator<Item = &DomainUpdate> {
+        self.updates.iter().filter(|u| !u.seen && !crate::living::all_away(&u.causes, &self.away))
+    }
+
     /// Endpoints and tables added to a domain by updates nobody closed yet.
     pub fn fresh(&self, domain: &str) -> Vec<&str> {
-        self.updates.iter().filter(|u| !u.seen).flat_map(|u| &u.changes).filter(|c| c.domain == domain && c.kind == DomainChangeKind::Added && c.part != DomainPart::Domain).map(|c| c.label.as_str()).collect()
+        self.open().flat_map(|u| &u.changes).filter(|c| c.domain == domain && c.kind == DomainChangeKind::Added && c.part != DomainPart::Domain).map(|c| c.label.as_str()).collect()
     }
 
     pub fn is_new(&self, domain: &str) -> bool {
-        self.updates.iter().filter(|u| !u.seen).flat_map(|u| &u.changes).any(|c| c.domain == domain && c.kind == DomainChangeKind::Added && c.part == DomainPart::Domain)
+        self.open().flat_map(|u| &u.changes).any(|c| c.domain == domain && c.kind == DomainChangeKind::Added && c.part == DomainPart::Domain)
     }
 }
 

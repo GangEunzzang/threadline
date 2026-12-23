@@ -2001,7 +2001,7 @@ fn find_endpoint(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     let exact: Vec<&Value> = endpoints.iter().copied().filter(|h| h["path"].as_str().is_some_and(|p| p.trim_end_matches('/').eq_ignore_ascii_case(path.trim_end_matches('/')))).collect();
     match (exact.as_slice(), endpoints.as_slice()) {
         ([one], _) | ([], [one]) => {
-            let v = s.call(Request::DomainsEndpoint { repo, method: one["method"].as_str().unwrap_or_default().to_string(), path: one["path"].as_str().unwrap_or_default().to_string(), domain: one["domain"].as_str().map(str::to_string) })?;
+            let v = s.call(Request::DomainsEndpoint { repo, method: one["method"].as_str().unwrap_or_default().to_string(), path: one["path"].as_str().unwrap_or_default().to_string(), domain: one["domain"].as_str().map(str::to_string), file: one["file"].as_str().map(str::to_string) })?;
             Ok(Reply::new(show::endpoint(&v), v))
         }
         _ => {

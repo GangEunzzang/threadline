@@ -13,7 +13,7 @@ use tl_core::RepoConfig;
 use tl_core::domains::{DomainChangeKind, DomainEdit, DomainsView, RepoKind};
 use tl_core::living::{MapChangeKind, ScreenMark};
 use tl_core::map::{FeatureMap, Journey};
-use tl_core::ports::{EventStore, FeatureMaps, Vcs};
+use tl_core::ports::{Records, EventStore, FeatureMaps, Vcs};
 use tl_store::SqliteEventStore;
 use tl_testkit::{FakeCaptures, FakeChecks, FakeDesigns, FakeProject, FakeSystems, FakeTerminals, FixedClock, MemoryConfig, MemorySpecs, ScriptedAgent, ScriptedPrs, wait_until};
 
@@ -23,20 +23,22 @@ struct World {
     dir: PathBuf,
     app: App,
     store: Arc<SqliteEventStore>,
+    records: Arc<dyn Records>,
 }
 
 impl Drop for World {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.dir);
+        let _ = fs::remove_dir_all(data_of(&self.dir));
     }
 }
 
-fn open(dir: &std::path::Path) -> (App, Arc<SqliteEventStore>) {
+fn open(dir: &std::path::Path, records: Arc<dyn Records>) -> (App, Arc<SqliteEventStore>) {
     let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(ScriptedAgent { script: Vec::new(), prompts: Arc::new(Mutex::new(Vec::new())) })];
     let clock: Arc<dyn tl_core::ports::Clock> = Arc::new(FixedClock::default());
     let store = Arc::new(SqliteEventStore::in_memory().expect("store"));
     let ports = Ports {
-        records: tl_core::ports::in_repo(),
+        records: records.clone(),
         capture: Arc::new(tl_testkit::MemoryCapture::default()),
         providers: Arc::new(Vec::new),
         computer: Arc::new(tl_testkit::MemoryComputerPrefs::default()),
@@ -57,14 +59,14 @@ fn open(dir: &std::path::Path) -> (App, Arc<SqliteEventStore>) {
         systems: Arc::new(FakeSystems::default()),
         processes: Arc::new(tl_checks::ShellProcesses::default()),
         issues: Arc::new(tl_testkit::FakeTrackers),
-        maps: Arc::new(tl_project::LocalMaps::default()),
+        maps: Arc::new(tl_project::LocalMaps::new(records.clone())),
         runs: Arc::new(tl_project::LocalRuns),
         deployer: Arc::new(tl_testkit::FakeDeployer::default()),
         releases: Arc::new(tl_testkit::MemoryReleases::default()),
         browser: Arc::new(tl_testkit::FakeBrowser::default()),
         vault: Arc::new(tl_testkit::FakeVault::default()),
         redactor: Arc::new(tl_core::Redactor::default()),
-        docs: Arc::new(tl_project::LocalDocs::default()),
+        docs: Arc::new(tl_project::LocalDocs::new(records)),
         files: Arc::new(tl_project::LocalFiles::default()),
         passages: Arc::new(tl_core::ports::NoPassages),
         terminals: Arc::new(FakeTerminals::default()),
@@ -72,16 +74,38 @@ fn open(dir: &std::path::Path) -> (App, Arc<SqliteEventStore>) {
     (App::new(dir, ports, Arc::new(|_: &tl_core::Event| {})).expect("app"), store)
 }
 
+/// Where the record goes when it is kept on this Mac.
+fn data_of(dir: &std::path::Path) -> PathBuf {
+    dir.with_extension("data")
+}
+
 impl World {
     fn new(files: &[(&str, &str)]) -> Self {
+        Self::with(files, false)
+    }
+
+    /// The same with the record kept on this Mac: nothing of Threadline's in the repository, one map for every branch.
+    fn private(files: &[(&str, &str)]) -> Self {
+        Self::with(files, true)
+    }
+
+    fn maps(&self) -> tl_project::LocalMaps {
+        tl_project::LocalMaps::new(self.records.clone())
+    }
+
+    fn with(files: &[(&str, &str)], private: bool) -> Self {
         tl_core::i18n::set_korean(false);
         let dir = std::env::temp_dir().join(format!("tl-follows-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("folder");
         let dir = dir.canonicalize().expect("folder");
         assert!(Command::new("git").args(["init", "-q", "-b", "main"]).current_dir(&dir).status().expect("git runs").success());
-        let (app, store) = open(&dir);
-        let w = Self { dir, app, store };
+        let records: Arc<dyn Records> = if private { Arc::new(tl_store::LocalRecords::new(&data_of(&dir))) } else { tl_core::ports::in_repo() };
+        if private {
+            records.set_mode(&dir, tl_core::record::RecordMode::Private).expect("kept here");
+        }
+        let (app, store) = open(&dir, records.clone());
+        let w = Self { dir, app, store, records };
         w.git(&["config", "user.email", "dev@example.com"]);
         w.git(&["config", "user.name", "Dev"]);
         for (path, text) in files {
@@ -142,7 +166,7 @@ impl World {
     }
 
     fn map(&self) -> FeatureMap {
-        tl_project::LocalMaps::default().read(&self.dir).expect("reads").unwrap_or_default()
+        self.maps().read(&self.dir).expect("reads").unwrap_or_default()
     }
 
     /// route → files
@@ -166,7 +190,7 @@ impl World {
 
     /// The map someone gets who opens the same commit for the first time, with the saved names and places.
     fn check_against_a_first_reading(&self) {
-        let maps = tl_project::LocalMaps::default();
+        let maps = self.maps();
         let scan = maps.scan_domains(&self.dir, &tl_core::ScanScope::default());
         let saved = maps.read_domains(&self.dir).expect("reads");
         let fresh = tl_core::domains::assemble(saved.as_ref(), &scan);
@@ -184,7 +208,7 @@ impl World {
         }
         for d in &followed.details {
             for e in &d.endpoints {
-                let opened = self.app.endpoint_detail(&e.method, &e.path, Some(&d.id)).expect("opens");
+                let opened = self.app.endpoint_detail(&e.method, &e.path, Some(&d.id), Some(&e.file)).expect("opens");
                 assert_eq!((opened.domain.as_str(), &opened.endpoint), (d.id.as_str(), e), "what the palette lists is what opens");
             }
         }
@@ -268,9 +292,9 @@ fn a_moved_file_and_an_edit_inside_a_handler_change_no_endpoint() {
     w.follow();
     assert_eq!(w.since(&before), Vec::<String>::new());
     assert_eq!(w.view().updates.len(), updates, "nothing to review");
-    let e = w.app.endpoint_detail("GET", "/orders", None).expect("opens").endpoint;
+    let e = w.app.endpoint_detail("GET", "/orders", None, None).expect("opens").endpoint;
     assert_eq!(e.file, "app/orders/http.py", "and it opens where it is now");
-    assert!(w.app.endpoint_detail("GET", "/orders/{id}", None).expect("opens").docs.iter().any(|d| d.path == "docs/orders.md"), "its doc still points at it");
+    assert!(w.app.endpoint_detail("GET", "/orders/{id}", None, None).expect("opens").docs.iter().any(|d| d.path == "docs/orders.md"), "its doc still points at it");
     w.check_against_a_first_reading();
 }
 
@@ -525,4 +549,139 @@ fn drafted_journeys_run_and_a_broken_screen_fails_its_own_at_the_step_that_broke
     let lost = ran(&w, "cart");
     assert!(!lost.passed() && lost.steps.is_empty());
     assert_eq!(health(&w, "cart"), Health::NoJourney, "a missing journey isn't a broken screen: {}", lost.output);
+}
+
+/// Every screen with its name, area, parent, journeys and place, as the person sees the map.
+fn whole(w: &World) -> Vec<(String, tl_core::map::MapScreen)> {
+    w.map().areas.iter().flat_map(|a| a.screens.iter().map(|s| (a.name.clone(), s.clone()))).collect()
+}
+
+fn out_of_date(w: &World) -> Vec<String> {
+    marks(w).into_iter().filter(|(_, (_, n))| *n > 0).map(|(id, _)| id).collect()
+}
+
+#[test]
+fn a_map_kept_on_this_mac_follows_the_branch_and_keeps_what_a_person_did_on_each() {
+    let w = World::private(SCREENS);
+    let find = |w: &World, route: &str| whole(w).into_iter().find(|(_, s)| s.route == route);
+    let edit = |route: &str, change: &dyn Fn(&mut tl_core::map::MapScreen)| {
+        let mut map = w.map();
+        change(map.areas.iter_mut().flat_map(|a| a.screens.iter_mut()).find(|s| s.route == route).expect("on the map"));
+        w.app.save_map(&map).expect("saves");
+    };
+    edit("/orders", &|s| (s.name, s.locked) = ("주문 (전체)".into(), true));
+    let main = whole(&w);
+
+    w.git(&["checkout", "-q", "-b", "gifts"]);
+    w.write("app/gifts/page.tsx", "export default function Gifts() { return <ul />; }\n");
+    w.write("app/gifts/[id]/page.tsx", "export default function Gift() { return <p />; }\n");
+    w.edit("app/orders/page.tsx", "주문", "주문과 선물");
+    w.git(&["rm", "-q", "app/help/page.tsx"]);
+    w.commit("Gifts");
+    w.follow();
+    edit("/gifts", &|s| {
+        (s.name, s.locked) = ("선물함".into(), true);
+        s.journeys = vec![Journey { name: "선물을 고른다".into(), steps: vec!["연다".into()], ..Journey::default() }];
+    });
+    assert_eq!(find(&w, "/gifts/[id]").and_then(|(_, s)| s.parent), Some("gifts".into()));
+    assert_eq!((marks(&w)["help"].0, out_of_date(&w)), (Some(ScreenMark::Removed), vec!["orders".to_string()]));
+    w.app.resolve_removed("help", true).expect("off this branch's map");
+    let gifts = whole(&w);
+    let notes = w.app.feature_map().expect("map").living.updates.len();
+    assert_eq!(notes, 1);
+
+    for _ in 0..2 {
+        w.git(&["checkout", "-q", "main"]);
+        w.follow();
+        assert_eq!(whole(&w), main, "main's own screens, names and places, help among them");
+        assert!(marks(&w).values().all(|(mark, stale)| *mark != Some(ScreenMark::Removed) && *stale == 0), "{:?}", marks(&w));
+        assert!(w.app.feature_map().expect("map").living.updates.is_empty(), "no note about code that isn't here");
+        w.git(&["checkout", "-q", "gifts"]);
+        w.follow();
+        let (now, before): (BTreeMap<_, _>, BTreeMap<_, _>) = (whole(&w).into_iter().map(|(a, s)| (s.id.clone(), (a, s))).collect(), gifts.iter().cloned().map(|(a, s)| (s.id.clone(), (a, s))).collect());
+        assert_eq!(now.iter().filter(|(id, _)| *id != "help").collect::<Vec<_>>(), before.iter().collect::<Vec<_>>());
+        assert_eq!(w.app.feature_map().expect("map").living.updates.len(), notes, "walking the same commits again is no news");
+        assert_eq!(out_of_date(&w), ["orders"]);
+    }
+
+    // Merged, it is main's too, with the name it was given on the branch.
+    w.git(&["checkout", "-q", "main"]);
+    w.follow();
+    w.git(&["merge", "-q", "--squash", "gifts"]);
+    w.commit("Gifts (#12)");
+    w.follow();
+    let (_, landed) = find(&w, "/gifts").expect("on main");
+    assert_eq!((landed.name.as_str(), landed.journeys.len()), ("선물함", 1));
+    assert!(kinds(&w).contains(&(MapChangeKind::Added, "/gifts".to_string())), "{:?}", kinds(&w));
+    assert_eq!(w.git(&["status", "--porcelain"]), "", "and nothing of it in the repository");
+    assert!(!w.dir.join("threadline").exists());
+}
+
+#[test]
+fn a_domain_named_on_a_branch_waits_for_it_when_the_record_is_kept_on_this_mac() {
+    let w = World::private(BACKEND);
+    let named = |w: &World| -> BTreeMap<String, (String, String)> { w.view().areas.iter().flat_map(|a| a.domains.iter().map(move |d| (d.id.clone(), (d.name.clone(), a.name.clone())))).collect() };
+    w.app.edit_domains(&DomainEdit::Rename { domain: "customers".into(), name: "고객".into() }).expect("renames");
+    let main = named(&w);
+    w.git(&["checkout", "-q", "-b", "carts"]);
+    w.write("app/carts/router.py", "from fastapi import APIRouter\n\nrouter = APIRouter()\n\n\n@router.get(\"/carts\")\ndef carts(): ...\n");
+    w.edit("app/main.py", "app = FastAPI()\n", "from app.carts.router import router as carts\n\napp = FastAPI()\napp.include_router(carts)\n");
+    w.commit("Carts");
+    w.follow();
+    w.app.edit_domains(&DomainEdit::Rename { domain: "carts".into(), name: "장바구니".into() }).expect("renames");
+    w.app.edit_domains(&DomainEdit::Move { domain: "carts".into(), area: "구매".into() }).expect("moves");
+    let carts = named(&w);
+    for _ in 0..2 {
+        w.git(&["checkout", "-q", "main"]);
+        w.follow();
+        assert_eq!(named(&w), main);
+        assert!(w.view().updates.is_empty() && w.view().areas.iter().flat_map(|a| &a.domains).all(|d| d.fresh == 0 && d.mark.is_none()), "nothing new here");
+        w.check_against_a_first_reading();
+        w.git(&["checkout", "-q", "carts"]);
+        w.follow();
+        assert_eq!(named(&w), carts);
+        assert_eq!(w.view().updates.len(), 1, "the note of the branch, once");
+        w.check_against_a_first_reading();
+    }
+}
+
+#[test]
+fn a_record_written_before_branches_were_told_apart_opens_as_it_was() {
+    let w = World::private(SCREENS);
+    let mut map = w.map();
+    // A screen left over from another branch, and one written by hand for something the code doesn't show.
+    map.areas.push(tl_core::map::MapArea { name: "손으로".into(), screens: vec![tl_core::map::MapScreen { id: "tv".into(), name: "매장 TV".into(), route: "/tv".into(), files: vec!["tv/index.html".into()], ..Default::default() }] });
+    w.maps().write(&w.dir, &map).expect("writes");
+    let old = serde_json::json!({ "head": w.git(&["rev-parse", "HEAD"]), "routes": ["/", "/help", "/orders", "/orders/[id]"], "updates": [], "stale": {}, "added": [], "removed": [], "repairs": [] });
+    w.store.set_map_living(&serde_json::from_value(old).expect("an old record")).expect("saves");
+    let before = whole(&w);
+    w.follow();
+    assert_eq!(whole(&w), before);
+    w.git(&["checkout", "-q", "-b", "side"]);
+    w.edit("app/page.tsx", "홈", "첫 화면");
+    w.commit("Side");
+    w.follow();
+    w.git(&["checkout", "-q", "main"]);
+    w.follow();
+    assert_eq!(whole(&w), before, "what no reading ever found in the code is never set aside");
+}
+
+#[test]
+fn two_files_that_answer_one_path_are_both_on_the_map() {
+    let w = World::new(BACKEND);
+    let before = w.view().endpoints;
+    w.write("app/orders/legacy.py", "from fastapi import APIRouter\n\nrouter = APIRouter()\n\n\n@router.get(\"\")\ndef old_list(): ...\n");
+    w.edit("app/main.py", "app = FastAPI()\n", "from app.orders.legacy import router as legacy\n\napp = FastAPI()\napp.include_router(legacy, prefix=\"/orders\")\n");
+    w.commit("Keep the old list");
+    w.follow();
+    assert_eq!((w.view().endpoints, w.noted()), (before + 1, vec!["+ GET /orders @ orders".to_string()]));
+    let files: Vec<String> = w.app.search_domains("GET /orders", 10).into_iter().filter(|h| h.path.as_deref() == Some("/orders")).filter_map(|h| h.file).collect();
+    assert_eq!(files, ["app/orders/legacy.py", "app/orders/router.py"]);
+    w.check_against_a_first_reading();
+    w.git(&["rm", "-q", "app/orders/legacy.py"]);
+    w.edit("app/main.py", "from app.orders.legacy import router as legacy\n\napp = FastAPI()\napp.include_router(legacy, prefix=\"/orders\")\n", "app = FastAPI()\n");
+    w.commit("Drop the old list");
+    w.follow();
+    assert_eq!((w.view().endpoints, w.noted()), (before, vec!["- GET /orders @ orders".to_string()]));
+    w.check_against_a_first_reading();
 }
