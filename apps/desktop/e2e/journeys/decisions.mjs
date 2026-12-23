@@ -58,6 +58,8 @@ export default {
       await t.nav("Decisions");
       await t.see(card(t).getByText(/Let's go with a retry table for failed exports/));
       await t.see(card(t).getByText(/How should failed exports be retried/));
+      await t.see(card(t).getByRole("heading", { name: "Decided in a session" }));
+      await t.see(card(t).getByRole("group", { name: "From the session, as it was said" }).getByText(/retry table for failed exports/).first());
       await t.see(/One you keep is written to doc\/adr/);
       await t.see(t.page.getByRole("button", { name: /Retry failed exports in process/ }));
     });
@@ -68,7 +70,7 @@ export default {
     const here = () => t.page.getByRole("region", { name: "Decisions caught here" });
     await t.step("The thread it came from shows it too", async () => {
       await t.theme("light");
-      await t.tap(card(t).getByRole("button", { name: /Session · Claude Code/ }));
+      await t.tap(card(t).getByRole("button", { name: /^Claude Code/ }));
       await t.see(here().getByText("Use a retry table for failed exports"));
     });
     await t.step("Review opens it on Decisions", async () => {
@@ -125,8 +127,11 @@ export default {
       await t.see(t.page.getByText(/Should the old import paths keep working/).first());
       await snapHere(t, "decision-title");
       const proposal = t.page.getByRole("region", { name: TITLE });
-      await t.see(proposal);
-      await t.see(proposal.getByText(/Should the old import paths keep working/));
+      await t.see(proposal.getByRole("heading", { name: "An answer picked for a spec question" }));
+      const quoted = proposal.getByRole("group", { name: "From the spec, as it was written" });
+      await t.see(quoted.getByText(/Should the old import paths keep working/));
+      await t.see(quoted.getByText(new RegExp(TITLE)));
+      if (await proposal.getByRole("heading", { name: new RegExp(TITLE) }).count()) throw new Error("the answer the agent offered is the card's own title");
       const view = await t.rpc("decisions.get", { repo: t.repo });
       const draft = view.proposals.find((p) => p.title === TITLE);
       if (!draft) throw new Error(`titles: ${view.proposals.map((p) => p.title).join(" | ")}`);
@@ -138,7 +143,9 @@ export default {
       await t.see(proposal.getByRole("button", { name: "남기지 않기" }));
       const words = await proposal.innerText();
       if (/The spec for/.test(words)) throw new Error(`an English template is in the card:\n${words}`);
-      if (words.split(TITLE).length !== 3) throw new Error(`the title and the decision should each show once:\n${words}`);
+      if (words.split(TITLE).length !== 2) throw new Error(`the decision should show once:\n${words}`);
+      await t.see(proposal.getByRole("heading", { name: "스펙 질문에 고른 답" }));
+      await t.see(proposal.getByRole("group", { name: "스펙에 적힌 그대로" }));
     });
     await t.step("Keeping it writes a file with a short name", async () => {
       await t.lang("en");

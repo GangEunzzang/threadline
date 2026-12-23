@@ -98,6 +98,12 @@ export default {
       await t.tap(t.page.getByRole("button", { name: "Run the check" }));
       await t.see(t.page.getByText("no test for 0 yet").first(), 20_000);
     });
+    await t.step("What the agent reported is quoted under each item", async () => {
+      await t.see(t.page.getByRole("group", { name: "Agent’s report" }).getByText("header.js renders it").first());
+      await t.lang("ko");
+      await t.see(t.page.getByRole("group", { name: "에이전트 보고" }).getByText("no test for 0 yet").first());
+      await t.lang("en");
+    });
     await t.step("Korean", async () => {
       await t.lang("ko");
       await checksTab(t).catch(() => undefined);

@@ -116,7 +116,7 @@ For a macOS app, Repository setup offers a starter journey command (`threadline/
 
 macOS asks once to let Threadline control your computer (Privacy & Security → Accessibility) and record the screen (Screen Recording). Apps can't be driven while the Mac is locked.
 
-## Session history
+## Sessions
 
 **Sessions** in the sidebar lists every Claude Code and Codex chat for this repository and its feature folders, including ones you started in a terminal or your editor. Threadline reads them from `~/.claude/projects` and `~/.codex/sessions`; nothing is copied.
 

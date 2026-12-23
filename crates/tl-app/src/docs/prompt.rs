@@ -190,3 +190,26 @@ pub fn wiki(page: &tl_core::wiki::WikiPageView, path: &str, text: &str) -> Strin
          ```",
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use tl_core::doc_health::GapKind;
+    use tl_core::system_text::{sent_prompt, system_run, SentPrompt, SystemRun};
+    use tl_core::{DocEntry, Event, EventKind, FeatureId};
+
+    #[test]
+    fn every_docs_prompt_is_recognised_as_threadlines_by_its_first_line() {
+        let id = FeatureId::from_number(7);
+        let feature = tl_core::FeatureView::project(&id, &[Event { seq: 1, feature_id: id.clone(), at_ms: 1, v: 1, kind: EventKind::FeatureCreated { title: "Export".into(), description: "Export orders".into() } }]).expect("feature");
+        let doc = DocEntry { path: "docs/guide.md".into(), title: "Guide".into(), ..DocEntry::default() };
+        let mut prompts = vec![super::draft(&feature, "", &[]), super::update(&doc, &[], &[]), super::starter(&tl_core::map::FeatureMap::default(), &[])];
+        for need in [GapKind::NoDocs, GapKind::NoOverview, GapKind::NoReference, GapKind::NoHowTo, GapKind::Stale, GapKind::Broken, GapKind::Duplicates] {
+            prompts.push(super::gap(&super::GapAsk { area: "Orders", need, dirs: &[], screens: Vec::new(), mine: Vec::new(), all: Vec::new(), details: Vec::new() }));
+        }
+        for text in prompts {
+            let first = text.lines().next().unwrap_or("").chars().take(80).collect::<String>();
+            assert_eq!(sent_prompt(&text).map(|s| s.kind), Some(SentPrompt::Docs), "{first}");
+            assert_eq!(system_run(&first), Some(SystemRun::DocsDraft), "{first}");
+        }
+    }
+}

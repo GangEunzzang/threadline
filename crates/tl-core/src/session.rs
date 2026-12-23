@@ -342,6 +342,20 @@ pub enum TurnRole {
 pub struct SessionTurn {
     pub role: TurnRole,
     pub text: String,
+    /// Set when Threadline built this message: it is shown as a line that says what was asked, never as the person's words.
+    #[serde(default)]
+    pub sent: Option<crate::system_text::SentPrompt>,
+    /// The person's own words inside a message Threadline built around them.
+    #[serde(default)]
+    pub own: Option<String>,
+}
+
+impl SessionTurn {
+    /// A turn as the session file holds it; a person's turn is checked for what Threadline wrote around it.
+    pub fn new(role: TurnRole, text: String) -> Self {
+        let sent = (role == TurnRole::User).then(|| crate::system_text::sent_prompt(&text)).flatten();
+        Self { role, text, sent: sent.as_ref().map(|s| s.kind), own: sent.and_then(|s| s.own) }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

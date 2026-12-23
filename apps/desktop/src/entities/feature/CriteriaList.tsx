@@ -3,12 +3,13 @@ import type { FeatureView } from "@threadline/api-client";
 import { Icon } from "@threadline/ui";
 import { useT, type Dict } from "../../shared/i18n";
 import { InlineMarkdown } from "../../shared/Markdown";
+import { Quoted } from "../../shared/ui";
 import { doneWhenOf, reportedBy } from "./doneWhen";
 import styles from "./CriteriaList.module.css";
 
-const text: Dict<"done" | "partial" | "todo" | "doneWhen" | "met" | "noReportYet" | "noReport" | "fromBuild" | "fromVerify"> = {
-  en: { done: "Done", partial: "Partly done", todo: "Not done", doneWhen: "Done when", met: "{done} of {total} met", noReportYet: "No report yet", noReport: "No report", fromBuild: "from the build", fromVerify: "from the check" },
-  ko: { done: "완료", partial: "일부 완료", todo: "미완료", doneWhen: "완료 조건", met: "{total}개 중 {done}개 충족", noReportYet: "아직 보고가 없어요", noReport: "보고 없음", fromBuild: "빌드 보고 기준", fromVerify: "점검 보고 기준" },
+const text: Dict<"done" | "partial" | "todo" | "doneWhen" | "met" | "noReportYet" | "noReport" | "fromBuild" | "fromVerify" | "report"> = {
+  en: { done: "Done", partial: "Partly done", todo: "Not done", doneWhen: "Done when", met: "{done} of {total} met", noReportYet: "No report yet", noReport: "No report", fromBuild: "from the build", fromVerify: "from the check", report: "Agent’s report" },
+  ko: { done: "완료", partial: "일부 완료", todo: "미완료", doneWhen: "완료 조건", met: "{total}개 중 {done}개 충족", noReportYet: "아직 보고가 없어요", noReport: "보고 없음", fromBuild: "빌드 보고 기준", fromVerify: "점검 보고 기준", report: "에이전트 보고" },
 };
 
 /**
@@ -55,7 +56,7 @@ export function CriteriaList({ feature, expects, fold }: { feature: FeatureView;
                     ))}
                   </span>
                 )}
-                {item.note && <InlineMarkdown text={item.note} className={styles.note} />}
+                {item.note && <Quoted size="line" lines={3} label={t("report")} text={item.note} className={styles.note} />}
               </span>
             </li>
           ))}

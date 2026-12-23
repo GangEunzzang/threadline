@@ -3946,6 +3946,20 @@
               "command": "node apps/desktop/e2e/run.mjs sessions"
             },
             {
+              "name": "What Threadline sent is never my bubble",
+              "steps": [
+                "Sessions that open with a prompt Threadline built, 110 ordinary ones and four that start the same",
+                "The list shows 50 rows and Show 50 more",
+                "The four are one line that opens",
+                "System runs holds the runs whose feature is gone",
+                "Open one: my words are a bubble, the rest is a folded line",
+                "Korean and dark mode"
+              ],
+              "pass_when": "No row is named by a prompt, same openings are one line with a count, and a built prompt never shows as the person's message",
+              "watch_out": "A feature's own chat stays a normal row named for the feature; only its messages are folded.",
+              "command": "node apps/desktop/e2e/run.mjs sessions"
+            },
+            {
               "name": "A feature's chat is one search result",
               "steps": [
                 "A feature whose chat ran a spec draft and three builds, each leaving its own session file",

@@ -420,6 +420,29 @@ mod tests {
     }
 
     #[test]
+    fn every_prompt_built_for_a_feature_is_recognised_as_threadlines() {
+        use tl_core::system_text::{sent_prompt, SentPrompt};
+        let id = FeatureId::from_number(7);
+        let ev = |seq: i64, kind: EventKind| Event { seq, feature_id: id.clone(), at_ms: seq, v: 1, kind };
+        let spec = "Export orders\n\n## Done when\n- Orders export as CSV\n";
+        let feature = tl_core::FeatureView::project(&id, &[ev(1, EventKind::FeatureCreated { title: "Export".into(), description: spec.into() })]).expect("feature");
+        let sources = tl_core::DesignSources { tokens: vec![], components: None, libraries: vec![], guides: vec![] };
+        let kind = |text: String| sent_prompt(&text).map(|s| (s.kind, s.own));
+        assert_eq!(kind(super::draft(&feature, &tl_core::map::FeatureMap::default())), Some((SentPrompt::SpecDraft, None)));
+        assert_eq!(kind(super::review(&feature)), Some((SentPrompt::SpecReview, None)));
+        assert_eq!(kind(super::verify(&feature)), Some((SentPrompt::Verify, None)));
+        assert_eq!(kind(super::ask(&feature, "Is a reason required?")), Some((SentPrompt::SpecAnswer, Some("Is a reason required?".into()))));
+        assert_eq!(kind(super::first_run(&feature, "Start with the route")), Some((SentPrompt::Build, Some("Start with the route".into()))));
+        assert_eq!(kind(super::carried(&feature, "/r/x", "Go on here")), Some((SentPrompt::Carried, Some("Go on here".into()))));
+        assert_eq!(kind(super::first_run(&feature, &format!("Go on\n\n{}", handoff(&feature, &[])))), Some((SentPrompt::Build, Some("Go on".into()))));
+        assert_eq!(kind(format!("Add a column{}", super::criteria_reminder(&feature))), Some((SentPrompt::Wrapped, Some("Add a column".into()))));
+        for live in [false, true] {
+            assert_eq!(kind(super::design(&feature, "threadline/designs/x/v1", None, "", &sources, &[], live, None)), Some((SentPrompt::Design, None)));
+        }
+        assert_eq!(kind(from_image(&feature, "d", "/tmp/a.png", "", &sources, None)), Some((SentPrompt::Design, None)));
+    }
+
+    #[test]
     fn prompts_list_done_when_items_with_their_ids_and_details() {
         let id = FeatureId::from_number(7);
         let ev = |seq: i64, kind: EventKind| Event { seq, feature_id: id.clone(), at_ms: seq, v: 1, kind };

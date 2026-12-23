@@ -1,14 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { call } from "@threadline/api-client";
-import { Button, Icon } from "@threadline/ui";
+import { Button } from "@threadline/ui";
 import { useT, type Dict } from "../../shared/i18n";
 import { keys } from "../../shared/queryKeys";
+import { InlineMarkdown } from "../../shared/Markdown";
+import { plainText } from "../../shared/plainText";
 import { useRoute } from "../../shared/route";
+import { Quoted } from "../../shared/ui";
 import styles from "./DecisionsHere.module.css";
 
-const text: Dict<"here" | "review"> = {
-  en: { here: "Decisions caught here", review: "Review" },
-  ko: { here: "여기서 나온 결정", review: "검토" },
+const text: Dict<"here" | "review" | "said"> = {
+  en: { here: "Decisions caught here", review: "Review", said: "As it was said" },
+  ko: { here: "여기서 나온 결정", review: "검토", said: "말한 그대로" },
 };
 
 export function useDecisions(repo: string) {
@@ -25,19 +28,20 @@ export function DecisionsHere({ repo, link }: { repo: string; link: string }) {
   return (
     <section className={styles.here} aria-label={t("here")}>
       <h3 className={styles.hereTitle}>{t("here")}</h3>
-      <ul className={styles.hereList}>
-        {mine.map((p) => (
-          <li key={p.id} className={styles.hereItem}>
-            <Icon name="decision" size={12} />
-            <span className={styles.hereText} title={p.quote}>
-              {p.title}
-            </span>
-            <Button kind="ghost" aria-label={`${t("review")}: ${p.title}`} onClick={() => go({ name: "decisions", id: p.id })}>
-              {t("review")}
-            </Button>
-          </li>
-        ))}
-      </ul>
+      <Quoted label={t("said")}>
+        <ul className={styles.hereList}>
+          {mine.map((p) => (
+            <li key={p.id} className={styles.hereItem}>
+              <span className={styles.hereText} title={plainText(p.quote || p.title)}>
+                <InlineMarkdown text={p.title} />
+              </span>
+              <Button kind="ghost" aria-label={`${t("review")}: ${p.title}`} onClick={() => go({ name: "decisions", id: p.id })}>
+                {t("review")}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </Quoted>
     </section>
   );
 }
