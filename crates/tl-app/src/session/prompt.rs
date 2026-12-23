@@ -440,6 +440,8 @@ mod tests {
             assert_eq!(kind(super::design(&feature, "threadline/designs/x/v1", None, "", &sources, &[], live, None)), Some((SentPrompt::Design, None)));
         }
         assert_eq!(kind(from_image(&feature, "d", "/tmp/a.png", "", &sources, None)), Some((SentPrompt::Design, None)));
+        let variant = tl_core::DesignVariant { key: "A".into(), title: "A · Inline".into(), path: "threadline/designs/x/v1/A.html".into(), covers: Vec::new(), route: None, files: Vec::new() };
+        assert_eq!(kind(super::revision(&feature, &variant, "threadline/designs/x/v2/A.html", "Bigger title", &sources, None)), Some((SentPrompt::DesignRevision, None)));
     }
 
     #[test]

@@ -116,7 +116,9 @@ pub const RULES_DRAFT_OPENER: &str = "This repository has no instructions for co
 pub const MERGE_MAIN_OPENER: &str = "Bring the latest `";
 pub const CI_FIX_OPENER: &str = "Remote CI failed on pull request #";
 pub const JOURNEY_REPAIR_MARK: &str = " changed on purpose, and its journey now fails.";
-pub const DOCS_SHIPPED_MARK: &str = " has shipped. Find the project docs this change makes wrong or incomplete";
+pub const DOCS_SHIPPED_OPENER: &str = "A feature has shipped: ";
+/// How that prompt read before it had an opener of its own.
+pub const DOCS_SHIPPED_MARK: &str = " has shipped. Find the project docs";
 /// Every docs prompt tells the agent to answer with proposals only.
 pub const DOCS_REPLY_MARK: &str = "Do not change any files: only reply with the proposed";
 /// How the docs prompts open, for a session known only by its first line.
@@ -169,7 +171,7 @@ fn opener_of(text: &str) -> Option<SentPrompt> {
     if first.starts_with("The ") && first.contains(JOURNEY_REPAIR_MARK) {
         return Some(SentPrompt::JourneyRepair);
     }
-    (first.contains(DOCS_SHIPPED_MARK) || text.starts_with(HOW_TO_OPENER) || DOCS_OPENERS.iter().any(|o| text.starts_with(o)) || text.contains(DOCS_REPLY_MARK)).then_some(SentPrompt::Docs)
+    (text.starts_with(DOCS_SHIPPED_OPENER) || first.contains(DOCS_SHIPPED_MARK) || text.starts_with(HOW_TO_OPENER) || DOCS_OPENERS.iter().any(|o| text.starts_with(o)) || text.contains(DOCS_REPLY_MARK)).then_some(SentPrompt::Docs)
 }
 
 fn cut_at<'a>(text: &'a str, mark: &str) -> &'a str {
@@ -355,6 +357,7 @@ mod tests {
         assert_eq!(system_run("You are building FEAT-9: Retry exports."), Some(SystemRun::FeatureStep));
         assert_eq!(system_run("Bring the doc docs/guide.md (\"Guide\") up to date with the code. These files it points…"), Some(SystemRun::DocsDraft));
         assert_eq!(system_run("FEAT-2: Retry exports has shipped. Find the project docs this change makes wrong or incomplete, and draft"), Some(SystemRun::DocsDraft));
+        assert_eq!(system_run("A feature has shipped: FEAT-2: A title long enough that the first line is cut before it"), Some(SystemRun::DocsDraft));
         assert_eq!(system_run(&crate::rules::starter_prompt(&[])), Some(SystemRun::RulesDraft));
         assert_eq!(system_run("Add a column for retries\n\n(Write your replies to me in Korean. Keep code in English.)"), None);
         assert_eq!(system_run("Draft a spec for the retries"), None);

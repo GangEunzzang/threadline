@@ -4,7 +4,7 @@ pub fn draft(feature: &FeatureView, summary: &str, docs: &[DocEntry]) -> String 
     let files = feature.files.iter().map(|f| format!("- {} (+{} -{})", f.path, f.added, f.removed)).collect::<Vec<_>>().join("\n");
     let list = docs.iter().map(|d| format!("- {} · {}", d.path, d.title)).collect::<Vec<_>>().join("\n");
     format!(
-        "{id}: {title} has shipped. Find the project docs this change makes wrong or incomplete, and draft the edits. \
+        "{opener}{id}: {title}. Find the project docs this change makes wrong or incomplete, and draft the edits. \
          Read the code on this branch and the docs below. Do not change any files: only reply with the proposed edits.\n\n\
          Spec:\n{spec}\n\n\
          What shipped:\n{summary}\n\n\
@@ -20,6 +20,7 @@ pub fn draft(feature: &FeatureView, summary: &str, docs: &[DocEntry]) -> String 
          ```\n\
          An empty \"find\" adds the text at the end of the doc. For a new doc, give \"content\" with its whole text instead of \"edits\". \
          If no doc needs to change, return an empty list.",
+        opener = tl_core::system_text::DOCS_SHIPPED_OPENER,
         id = feature.id,
         title = feature.title,
         spec = feature.spec.trim(),
@@ -194,6 +195,7 @@ pub fn wiki(page: &tl_core::wiki::WikiPageView, path: &str, text: &str) -> Strin
 #[cfg(test)]
 mod tests {
     use tl_core::doc_health::GapKind;
+    use tl_core::wiki::WikiKind;
     use tl_core::system_text::{sent_prompt, system_run, SentPrompt, SystemRun};
     use tl_core::{DocEntry, Event, EventKind, FeatureId};
 
@@ -206,10 +208,18 @@ mod tests {
         for need in [GapKind::NoDocs, GapKind::NoOverview, GapKind::NoReference, GapKind::NoHowTo, GapKind::Stale, GapKind::Broken, GapKind::Duplicates] {
             prompts.push(super::gap(&super::GapAsk { area: "Orders", need, dirs: &[], screens: Vec::new(), mine: Vec::new(), all: Vec::new(), details: Vec::new() }));
         }
+        for kind in [WikiKind::Overview, WikiKind::Tour, WikiKind::Area] {
+            let page = tl_core::wiki::WikiPageView { path: "docs/wiki/orders.md".into(), title: "Orders".into(), kind, group: String::new(), has_prose: false, by_hand: false, drafting: false };
+            prompts.push(super::wiki(&page, &page.path, "# Orders"));
+        }
+        let pin = tl_core::doc_pins::PinView { id: "p1".into(), block: "Orders export as CSV.".into(), heading: None, file: "app/orders.py".into(), symbol: None, start: 1, end: 4, state: tl_core::doc_pins::PinState::Changed, now_file: None, now_start: 1, now_end: 6, before: Some("a".into()), after: Some("b".into()), line: 3 };
+        prompts.push(super::rewrite(&doc, &pin));
+        prompts.push(super::sort(&[(&doc, "text")], &tl_core::map::FeatureMap::default()));
         for text in prompts {
             let first = text.lines().next().unwrap_or("").chars().take(80).collect::<String>();
-            assert_eq!(sent_prompt(&text).map(|s| s.kind), Some(SentPrompt::Docs), "{first}");
-            assert_eq!(system_run(&first), Some(SystemRun::DocsDraft), "{first}");
+            let sort = text.starts_with(tl_core::system_text::DOCS_SORT_OPENER);
+            assert_eq!(sent_prompt(&text).map(|s| s.kind), (!sort).then_some(SentPrompt::Docs), "{first}");
+            assert_eq!(system_run(&first), Some(if sort { SystemRun::DocsSort } else { SystemRun::DocsDraft }), "{first}");
         }
     }
 }

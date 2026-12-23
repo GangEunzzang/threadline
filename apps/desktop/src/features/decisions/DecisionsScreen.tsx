@@ -7,6 +7,7 @@ import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { InlineMarkdown } from "../../shared/Markdown";
+import { plainText } from "../../shared/plainText";
 import { Page, Quote, Segmented } from "../../shared/ui";
 import { monthLabel, ago } from "../../shared/time";
 import { useDecisionActions, useDecisions } from "./api";
@@ -104,7 +105,7 @@ export function ProposalCard({ draft, view, actions, focused }: { draft: Decisio
             {quotedRows(d, draft.kind).map((row) => (
               <div key={row.part} className={styles.quoteRow}>
                 <dt>{t(row.part)}</dt>
-                <dd className={row.lead ? styles.lead : undefined}>
+                <dd className={row.lead ? styles.lead : undefined} title={plainText(row.text)}>
                   <InlineMarkdown text={row.text} />
                 </dd>
               </div>
