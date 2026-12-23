@@ -35,7 +35,7 @@ export function UpdatesSection() {
     }
     if (phase === "restarting") return { title: t("restarting") };
     if (phase === "ready") {
-      return { title: t("restartTitle"), meta: <>{t("restartMeta", { version: next })}</>, action: <Button kind="primary" onClick={() => void restart()}>{t("restart")}</Button> };
+      return { title: t("restartTitle"), meta: <>{t("restartMeta", { version: next })}</>, action: <Button onClick={() => void restart()}>{t("restart")}</Button> };
     }
     if (phase === "error") {
       const [title, meta] = errorKeys(blocker);
@@ -57,7 +57,7 @@ export function UpdatesSection() {
             </>
           ),
           notes: noteLines(info.notes),
-          action: <Button kind="primary" onClick={() => void install()}>{t("buildRestart")}</Button>,
+          action: <Button onClick={() => void install()}>{t("buildRestart")}</Button>,
         };
       }
       return {
@@ -70,7 +70,7 @@ export function UpdatesSection() {
           </>
         ),
         notes: noteLines(info.notes),
-        action: <Button kind="primary" onClick={() => void install()}>{t("restartToUpdate")}</Button>,
+        action: <Button onClick={() => void install()}>{t("restartToUpdate")}</Button>,
       };
     }
     const checkButton = (

@@ -4717,6 +4717,17 @@
               "pass_when": "The window sends the menu bar model: no count and \"Nothing is waiting on you\" with nothing waiting; a count of 2 with the question first; no count while paused; nothing to show while the switch is off, also after a restart",
               "watch_out": "The harness has no app shell, so the real menu bar is never touched: the journey reads the model the window hands to tray_set (lib/shim.js). The shell's side is covered by the tray tests in apps/desktop/src-tauri",
               "command": "node apps/desktop/e2e/run.mjs settings"
+            },
+            {
+              "name": "Every page in Korean: no destructive primary",
+              "steps": [
+                "Connect Notion, seed crash reports, switch to Korean and open Settings",
+                "At 1440×900 in Solarized dark, open each page from the list",
+                "Do the same at 1728×1084 in light"
+              ],
+              "pass_when": "No page shows a filled button whose label disconnects, deletes or clears, and no page shows two filled buttons",
+              "watch_out": "SETTINGS_SHOTS=<folder> keeps a picture of every page; SETTINGS_FIXTURE=bigco walks the big backend",
+              "command": "node apps/desktop/e2e/run.mjs settings"
             }
           ]
         },

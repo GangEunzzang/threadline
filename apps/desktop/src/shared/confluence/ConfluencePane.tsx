@@ -3,6 +3,7 @@ import type { ConfluenceIssue, ConfluencePlace, ConfluenceView } from "@threadli
 import { Button, Icon, StateCard } from "@threadline/ui";
 import { useEffect, useId, useRef, useState } from "react";
 import { useT, type Dict } from "../i18n";
+import { PageTitle } from "../ui";
 import { Notice } from "../Notice";
 import styles from "../notion/Notion.module.css";
 import { ago } from "../time";
@@ -255,7 +256,7 @@ function Sources({ repo, view }: { repo: string; view: ConfluenceView }) {
             {busy ? t("syncing") : t("sync")}
           </Button>
         )}
-        <Button kind={view.sources.length === 0 ? "primary" : "secondary"} icon={<Icon name="plus" size={14} />} onClick={() => setPicking(true)}>
+        <Button icon={<Icon name="plus" size={14} />} onClick={() => setPicking(true)}>
           {t("add")}
         </Button>
       </div>
@@ -320,10 +321,7 @@ export function ConfluencePane({ repo }: { repo: string }) {
   const issue = c?.issue ?? view?.issue ?? (c && c.state === "off" && (view?.sources.length ?? 0) > 0 ? { kind: "not_connected" as const, message: "", retry_after: null, about: null } : null);
   return (
     <div className={styles.pane}>
-      <header className={styles.paneHead}>
-        <h1 className={styles.paneTitle}>{t("title")}</h1>
-        <p className={styles.help}>{t("sub")}</p>
-      </header>
+      <PageTitle title={t("title")} sub={t("sub")} />
       {issue && view && <ConfluenceIssueCard issue={issue} busy={view.syncing || actions.sync.isPending} onConnect={() => setAsk((n) => n + 1)} onRetry={view.sources.length > 0 ? () => actions.sync.mutate() : undefined} />}
       <section className={styles.section} aria-label={t("account")}>
         <h2 className={styles.sectionTitle}>{t("account")}</h2>
