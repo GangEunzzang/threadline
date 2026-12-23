@@ -59,7 +59,7 @@ const text: Dict<Key> = {
     unknown: "확인 불가",
     update: "업데이트",
     updating: "업데이트 중…",
-    updated: "{label} {version}로 업데이트 완료",
+    updated: "{label} {version}(으)로 업데이트 완료",
     updateFailed: "{label} 업데이트 실패",
     generic: "범용 드라이버",
     custom: "추가함",

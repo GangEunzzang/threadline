@@ -20,7 +20,7 @@ const text: Dict<"label" | "add" | "clone" | "link" | "how" | "remove" | "cloneM
     add: "추가",
     clone: "복제",
     link: "링크",
-    how: "{path}를 기능 폴더에 넣는 방식",
+    how: "{path}을(를) 기능 폴더에 넣는 방식",
     remove: "{path} 나눠 쓰기 그만하기",
     cloneMeta: "기능 폴더마다 자기 사본을 가져요. 파일이 바뀌기 전까지는 공간을 더 쓰지 않아요.",
     linkMeta: "모든 기능 폴더가 이 폴더 하나를 같이 써요. 한 곳에서 바꾸면 모두 바뀌어요.",

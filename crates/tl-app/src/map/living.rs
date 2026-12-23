@@ -137,14 +137,16 @@ impl App {
         let added = merged.changes.iter().any(|c| c.kind == MapChangeKind::Added);
         let causes = changed.into_iter().map(|(c, _)| c).collect();
         let now = ports.clock.now_ms();
-        if let Some(update) = life.record(now, causes, merged.changes).cloned() {
-            self.log_map_change(&update);
+        let update = life.record(now, causes, merged.changes).cloned();
+        if let Some(update) = &update {
+            self.log_map_change(update);
         }
-        if merged.map != saved {
+        // An update that only marks screens still wrote the changelog.
+        if update.is_some() || merged.map != saved {
             self.commit_map(life, "Update the map");
-            if added {
-                self.tidy_map_soon();
-            }
+        }
+        if added {
+            self.tidy_map_soon();
         }
         Ok(())
     }
@@ -227,10 +229,8 @@ impl App {
             }
             self.save_living(&life);
             self.log_map_change(&tl_core::living::MapUpdate { at_ms: self.inner.ports.clock.now_ms(), undone: true, ..update });
-            if map != before {
-                self.commit_map(&mut life, "Undo a map update");
-                self.save_living(&life);
-            }
+            self.commit_map(&mut life, "Undo a map update");
+            self.save_living(&life);
         }
         self.feature_map()
     }

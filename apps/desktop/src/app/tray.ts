@@ -82,7 +82,7 @@ const text: Dict<
     pause: "1시간 동안 알림 일시 중지",
     resume: "알림 다시 받기",
     stale: "업데이트가 멈췄어요. Threadline을 열면 새로 고쳐요.",
-    outsideWaiting: "{agent}가 Threadline 밖에서 나를 기다려요",
+    outsideWaiting: "{agent}이(가) Threadline 밖에서 나를 기다려요",
     tip: "Threadline · {n}개가 나를 기다려요",
     tipNone: "Threadline",
   },

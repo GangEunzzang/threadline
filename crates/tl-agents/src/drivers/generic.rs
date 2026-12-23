@@ -221,7 +221,7 @@ fn run(bin: &str, args: &[String], cwd: &Path, env: &[(String, String)], spec: &
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| PortError::new(t!("could not start {bin}: {e}", "{bin}을 시작하지 못했어요: {e}")))?;
+        .map_err(|e| PortError::new(t!("could not start {bin}: {e}", "{bin}을(를) 시작하지 못했어요: {e}")))?;
     let mut stdin = child.stdin.take();
     if spec.prompt == PromptIn::Stdin
         && let Some(mut input) = stdin.take()

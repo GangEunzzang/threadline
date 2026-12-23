@@ -30,7 +30,7 @@ impl App {
                 let driver = self.agent_driver(Some(&point.agent))?;
                 if !driver.can_rewind() {
                     let agent = driver.label();
-                    return Err(AppError::Rejected(t!("{agent} can't compact its chat from Threadline. Use /clear to start fresh.", "{agent}는 Threadline에서 대화를 줄일 수 없어요. 새로 시작하려면 /clear를 쓰세요.")));
+                    return Err(AppError::Rejected(t!("{agent} can't compact its chat from Threadline. Use /clear to start fresh.", "{agent}은(는) Threadline에서 대화를 줄일 수 없어요. 새로 시작하려면 /clear를 쓰세요.")));
                 }
                 let sent = self.record(id, EventKind::MessageSent { text: text.into() })?;
                 let options = SendOptions { agent: Some(point.agent), attachments: Vec::new(), target: None, ..options };

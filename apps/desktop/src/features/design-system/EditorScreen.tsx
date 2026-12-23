@@ -102,7 +102,7 @@ const text: Dict<
     passes: "통과",
     failsBody: "본문 글자 기준 미달",
     fails: "미달",
-    darken: "--color-brand를 {color}로 어둡게 해서 통과시키기",
+    darken: "--color-brand를 {color}(으)로 어둡게 해서 통과시키기",
     saved: "저장했어요. 다음 디자인부터 에이전트가 써요.",
     savedTo: "",
     savedToEnd: "에 저장돼요.",

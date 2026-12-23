@@ -44,7 +44,7 @@ impl App {
                 return Delivery::Answered;
             }
         }
-        let Ok(before) = self.load(to) else { return Delivery::Held { why: t!("{to} no longer exists.", "{to}이 없어요.") } };
+        let Ok(before) = self.load(to) else { return Delivery::Held { why: t!("{to} no longer exists.", "{to}이(가) 없어요.") } };
         let running = before.last_run.as_ref().is_some_and(|r| r.running);
         let agent = before.last_run.as_ref().map(|r| r.agent.clone());
         match self.send_message(to, text, SendOptions { agent, ..SendOptions::default() }) {
@@ -68,7 +68,7 @@ impl App {
         if let Some(from) = from
             && self.root_of(from)? != lead
         {
-            return Err(AppError::Rejected(t!("{to} isn’t in this lead’s team. Message the lead or one of its workers.", "{to}은 이 리드의 팀이 아니에요. 리드나 그 워커에게 보내 주세요.")));
+            return Err(AppError::Rejected(t!("{to} isn’t in this lead’s team. Message the lead or one of its workers.", "{to}은(는) 이 리드의 팀이 아니에요. 리드나 그 워커에게 보내 주세요.")));
         }
         let role = from.map(|f| self.role(f));
         let body = delivered_text(from.zip(role.as_deref()), kind, text);
@@ -156,7 +156,7 @@ impl App {
             return Err(AppError::Rejected(t!("Give at most {MAX_OPTIONS} options.", "선택지는 {MAX_OPTIONS}개까지예요.")));
         }
         if let Some(open) = self.load(id)?.gate {
-            return Err(AppError::Rejected(t!("{id} already waits on a decision: {q}", "{id}은 이미 결정을 기다려요: {q}", q = open.question)));
+            return Err(AppError::Rejected(t!("{id} already waits on a decision: {q}", "{id}은(는) 이미 결정을 기다려요: {q}", q = open.question)));
         }
         let (token, rx) = self.wait_for(id, true);
         let e = self.record(id, EventKind::GateOpened { question: question.into(), options: options.clone() })?;

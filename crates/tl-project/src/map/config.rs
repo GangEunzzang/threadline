@@ -391,9 +391,10 @@ fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
                     continue;
                 }
                 let Some(value) = rest.trim_start().strip_prefix('=').map(str::trim_start) else { return Some("") };
-                return Some(match value.starts_with('{') {
-                    true => crate::domains::text::balanced(value, 0).map_or(value, |(inner, _)| inner.trim()),
-                    false => &value[..string_end(value, 0).min(value.len())],
+                return Some(match value.chars().next() {
+                    Some('{') => crate::domains::text::balanced(value, 0).map_or(value, |(inner, _)| inner.trim()),
+                    Some('"' | '\'') => value.split_at(string_end(value, 0)).0,
+                    _ => ident(value),
                 });
             }
             _ => {}

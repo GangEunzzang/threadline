@@ -15,7 +15,7 @@ use tl_core::living::{MapChangeKind, ScreenMark};
 use tl_core::map::{FeatureMap, Journey};
 use tl_core::ports::{EventStore, FeatureMaps, Vcs};
 use tl_store::SqliteEventStore;
-use tl_testkit::{FakeCaptures, FakeChecks, FakeDesigns, FakeProject, FakeSystems, FakeTerminals, FixedClock, MemoryConfig, MemorySpecs, ScriptedAgent, ScriptedPrs};
+use tl_testkit::{FakeCaptures, FakeChecks, FakeDesigns, FakeProject, FakeSystems, FakeTerminals, FixedClock, MemoryConfig, MemorySpecs, ScriptedAgent, ScriptedPrs, wait_until};
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -124,15 +124,11 @@ impl World {
     fn follow(&self) {
         self.app.follow_code().expect("follows");
         self.app.follow_domains();
-        for _ in 0..1_500 {
+        wait_until("the map to stand at the commit checked out", || {
             let head = tl_git::GitCli.head(&self.dir).ok();
-            if self.store.domain_scan().expect("reads").is_some_and(|s| s.head == head) && self.store.domain_living().expect("reads").head == head {
-                self.app.follow_code().expect("follows");
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-        panic!("the map never reached the commit checked out");
+            self.store.domain_scan().expect("reads").is_some_and(|s| s.head == head) && self.store.domain_living().expect("reads").head == head
+        });
+        self.app.follow_code().expect("follows");
     }
 
     fn view(&self) -> DomainsView {
@@ -457,14 +453,9 @@ fi
 
 fn ran(w: &World, screen: &str) -> tl_core::MapRun {
     w.app.run_screen(screen).expect("runs");
-    for _ in 0..1_500 {
-        let run = w.app.screen_runs(screen, None).expect("runs").into_iter().next().expect("a run");
-        if !run.running() {
-            return run;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-    panic!("the run never ended");
+    let newest = || w.app.screen_runs(screen, None).expect("runs").into_iter().next().expect("a run");
+    wait_until("the run to end", || !newest().running());
+    newest()
 }
 
 fn health(w: &World, screen: &str) -> tl_core::map::Health {
