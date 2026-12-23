@@ -163,6 +163,7 @@ pub fn workers(w: &WorkersView) -> String {
                 LogKind::Answered => "was told: ",
                 LogKind::Done => "done: ",
                 LogKind::Failed => "failed: ",
+                LogKind::Stopped => "stopped: ",
                 LogKind::Note => "",
                 LogKind::Dropped => "won't start: ",
                 LogKind::Gate => "waits on your decision: ",

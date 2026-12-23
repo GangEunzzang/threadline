@@ -439,7 +439,7 @@ mod tests {
             }
             self.push(EventKind::AgentSession { run_id: run_id.clone(), session_id: session.into() });
             self.push(EventKind::AgentCheckpoint { run_id: run_id.clone(), message: checkpoint.into() });
-            self.push(EventKind::RunFinished { run_id, ok: true, summary: None, duration_ms: 1, cost_usd: None });
+            self.push(EventKind::RunFinished { run_id, ok: true, summary: None, duration_ms: 1, cost_usd: None, end: None });
             seq
         }
     }
@@ -510,7 +510,7 @@ mod tests {
         log.push(EventKind::FilesSnapshot { run_id: RunId::new(&f(), b), commit: "snap-b".into() });
         log.push(EventKind::AgentCheckpoint { run_id: run_id.clone(), message: "m-before-b".into() });
         log.push(EventKind::AgentCheckpoint { run_id: run_id.clone(), message: "m-end".into() });
-        log.push(EventKind::RunFinished { run_id, ok: true, summary: None, duration_ms: 1, cost_usd: None });
+        log.push(EventKind::RunFinished { run_id, ok: true, summary: None, duration_ms: 1, cost_usd: None, end: None });
         let plan = rewind_plan(&f(), &log.0, b).expect("a mid-run message is a point to go back to");
         assert_eq!(plan.snapshot.as_deref(), Some("snap-b"));
         assert_eq!(plan.session.and_then(|p| p.at), Some("m-before-b".into()));

@@ -32,6 +32,9 @@ pub struct RunRecord {
     pub duration_ms: Option<u64>,
     pub cost_usd: Option<f64>,
     pub ok: Option<bool>,
+    /// Why it ended; none while it runs and for runs that keep no reason.
+    #[serde(default)]
+    pub end: Option<crate::event::RunEnd>,
     /// The model the agent said it used, else the one picked for the run.
     #[serde(default)]
     pub model: Option<String>,
@@ -132,6 +135,7 @@ pub fn side_records(runs: &[SideRun], title_of: impl Fn(&FeatureId) -> Option<St
                 duration_ms: s.duration_ms,
                 cost_usd: s.cost_usd,
                 ok: s.ok.or_else(|| (!live(&s.id)).then_some(false)),
+                end: s.ok.map(|ok| if ok { crate::event::RunEnd::Finished } else { crate::event::RunEnd::Failed }),
                 model: s.model.clone(),
                 input_tokens: s.input_tokens,
                 cached_input_tokens: s.cached_input_tokens,
@@ -197,6 +201,7 @@ pub fn runs_in(id: &FeatureId, title: &str, events: &[Event], drafting: bool, pr
         duration_ms: None,
         cost_usd: None,
         ok: None,
+        end: None,
         model: None,
         input_tokens: None,
         cached_input_tokens: None,
@@ -237,9 +242,10 @@ pub fn runs_in(id: &FeatureId, title: &str, events: &[Event], drafting: bool, pr
                 }
             }
             // A run that reported its end more than once counts once: the last report has the whole run's time and cost.
-            EventKind::RunFinished { run_id, ok, duration_ms, cost_usd, .. } => {
+            EventKind::RunFinished { run_id, ok, duration_ms, cost_usd, end, .. } => {
                 if let Some(i) = at(run_id) {
                     out[i].ok = Some(*ok);
+                    out[i].end = Some(crate::event::RunEnd::of(*ok, *end));
                     out[i].duration_ms = Some(*duration_ms);
                     out[i].cost_usd = *cost_usd;
                 }
@@ -302,6 +308,9 @@ pub struct Finished {
     /// The feature's title, or the screen's name for a map run of the repository.
     pub title: String,
     pub ok: bool,
+    /// For a build: why the run ended. A build that is not `ok` failed only when this says so.
+    #[serde(default)]
+    pub end: Option<crate::event::RunEnd>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub at_ms: i64,
     /// The pull request, when there is one.
@@ -322,6 +331,7 @@ pub fn finished_in(id: &FeatureId, title: &str, events: &[Event]) -> Vec<Finishe
         feature: Some(id.clone()),
         title: title.to_string(),
         ok,
+        end: None,
         at_ms: e.at_ms,
         url,
         detail,
@@ -332,8 +342,12 @@ pub fn finished_in(id: &FeatureId, title: &str, events: &[Event]) -> Vec<Finishe
             EventKind::RunStarted { run_id, purpose, .. } => {
                 purposes.insert(run_id.to_string(), *purpose);
             }
-            EventKind::RunFinished { run_id, ok, .. } if purposes.get(&run_id.to_string()) == Some(&RunPurpose::Build) => {
-                out.push(item(e, FinishedKind::Build, *ok, pr.clone(), String::new()));
+            // A build the person stopped is not finished work to look at: they were there.
+            EventKind::RunFinished { run_id, ok, end, .. } if purposes.get(&run_id.to_string()) == Some(&RunPurpose::Build) => {
+                let end = crate::event::RunEnd::of(*ok, *end);
+                if end != crate::event::RunEnd::Stopped {
+                    out.push(Finished { end: Some(end), ..item(e, FinishedKind::Build, *ok, pr.clone(), String::new()) });
+                }
             }
             EventKind::DesignRoundFinished { variants, .. } => out.push(item(e, FinishedKind::Design, !variants.is_empty(), None, variants.len().to_string())),
             EventKind::ChecksFinished { ok, .. } => out.push(item(e, FinishedKind::Checks, *ok, pr.clone(), String::new())),
@@ -386,7 +400,7 @@ mod tests {
         let run = |n| RunId::new(&id, n);
         let start = |seq, n, agent: &str| ev(seq, EventKind::RunStarted { run_id: run(n), agent: agent.into(), branch: "b".into(), worktree: "w".into(), base: "main".into(), purpose: RunPurpose::Build });
         let usage = |seq, n, i, c, o| ev(seq, EventKind::AgentUsage { run_id: run(n), input_tokens: i, cached_input_tokens: c, output_tokens: o });
-        let end = |seq, n, ok, cost| ev(seq, EventKind::RunFinished { run_id: run(n), ok, summary: None, duration_ms: 60_000, cost_usd: cost });
+        let end = |seq, n, ok, cost| ev(seq, EventKind::RunFinished { run_id: run(n), ok, summary: None, duration_ms: 60_000, cost_usd: cost, end: None });
         let events = vec![
             start(1, 1, "codex"),
             ev(2, EventKind::RunModel { run_id: run(1), model: crate::model::ModelChoice { model: Some("gpt-5".into()), effort: None, fast: false } }),
@@ -424,7 +438,7 @@ mod tests {
         let id = FeatureId::from_number(1);
         let run = |n| RunId::new(&id, n);
         let start = |seq, n, purpose| ev(seq, EventKind::RunStarted { run_id: run(n), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "main".into(), purpose });
-        let end = |seq, n, ms, cost| ev(seq, EventKind::RunFinished { run_id: run(n), ok: true, summary: None, duration_ms: ms, cost_usd: Some(cost) });
+        let end = |seq, n, ms, cost| ev(seq, EventKind::RunFinished { run_id: run(n), ok: true, summary: None, duration_ms: ms, cost_usd: Some(cost), end: None });
         let events = vec![
             start(1, 1, RunPurpose::SpecReview),
             end(2, 1, 117_000, 1.45),
@@ -458,7 +472,7 @@ mod tests {
         let id = FeatureId::from_number(1);
         let events = vec![
             ev(1, EventKind::RunStarted { run_id: run.clone(), agent: "claude".into(), branch: "b".into(), worktree: "w".into(), base: "main".into(), purpose: RunPurpose::Build }),
-            ev(2, EventKind::RunFinished { run_id: run, ok: true, summary: None, duration_ms: 5, cost_usd: None }),
+            ev(2, EventKind::RunFinished { run_id: run, ok: true, summary: None, duration_ms: 5, cost_usd: None, end: None }),
             ev(3, EventKind::ChecksFinished { command: "npm test".into(), ok: false, output: String::new(), duration_ms: 1 }),
             ev(4, EventKind::Shipped { method: ShipMethod::PullRequest, commit: "c".into(), target: "main".into(), url: Some("https://h/pull/7".into()) }),
             ev(5, EventKind::PrChecks { url: "https://h/pull/7".into(), commit: "c".into(), failing: vec!["lint".into()] }),
@@ -478,7 +492,7 @@ mod tests {
         let run = RunId::new(&FeatureId::from_number(1), 1);
         let events = vec![
             ev(1, EventKind::RunStarted { run_id: run.clone(), agent: "claude".into(), branch: "b".into(), worktree: "w".into(), base: "main".into(), purpose: RunPurpose::SpecReview }),
-            ev(2, EventKind::RunFinished { run_id: run, ok: true, summary: None, duration_ms: 5, cost_usd: None }),
+            ev(2, EventKind::RunFinished { run_id: run, ok: true, summary: None, duration_ms: 5, cost_usd: None, end: None }),
         ];
         assert!(finished_in(&FeatureId::from_number(1), "t", &events).is_empty());
     }

@@ -13,7 +13,7 @@ const claude: AgentModels = {
 };
 
 const run = (agent: string, model: RunState["model"]): RunState => ({
-  run_id: "r",
+  end: null, run_id: "r",
   ok: true,
   agent,
   running: false,

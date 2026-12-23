@@ -9,10 +9,11 @@
 .rowTitle { font-weight: var(--tl-weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rowMeta { font-size: var(--tl-size-meta); color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .num { width: 56px; font-variant-numeric: tabular-nums; text-align: right; font-size: var(--tl-size-meta); color: var(--tl-sub); flex: none; }
-.stateRun, .stateOk, .stateBad { width: 72px; display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: var(--tl-size-meta); color: var(--tl-sub); flex: none; }
-.stateRun::before, .stateOk::before, .stateBad::before { content: ""; width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--tl-accent); }
+.stateRun, .stateOk, .stateBad, .stateEnded { width: 72px; display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: var(--tl-size-meta); color: var(--tl-sub); flex: none; }
+.stateRun::before, .stateOk::before, .stateBad::before, .stateEnded::before { content: ""; width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--tl-accent); }
 .stateOk::before { background: var(--tl-ok); }
 .stateBad::before { background: var(--tl-bad); }
+.stateEnded::before { background: var(--tl-muted); }
 .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--tl-accent); animation: pulse 1.2s ease-in-out infinite; flex: none; }
 @keyframes pulse { 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }

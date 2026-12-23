@@ -169,8 +169,7 @@ pub fn device_name(user_agent: &str) -> String {
 /// The notification for a thread event, the same moments the Mac notifies about. The phone writes it in its own language.
 pub fn push_say(kind: &EventKind) -> Option<Say> {
     Some(match kind {
-        EventKind::RunFinished { ok: true, .. } => Say::new("run_done"),
-        EventKind::RunFinished { ok: false, .. } => Say::new("run_failed"),
+        EventKind::RunFinished { ok, end, .. } => return crate::run_end::push_say(crate::event::RunEnd::of(*ok, *end)),
         EventKind::AgentAsked { question, .. } => Say::new("asked").with("question", question),
         EventKind::ToolRefused { tool, target, .. } => Say::new("blocked").with("what", if target.is_empty() { tool } else { target }),
         EventKind::SpecQuestions { questions } if !questions.is_empty() => Say::new("spec_questions").with("n", questions.len()),
@@ -253,7 +252,7 @@ mod tests {
     #[test]
     fn notifies_on_the_moments_that_need_you() {
         let run = RunId::new(&FeatureId::from_number(1), 1);
-        assert_eq!(push_say(&EventKind::RunFinished { run_id: run.clone(), ok: true, summary: None, duration_ms: 1, cost_usd: None }), Some(Say::new("run_done")));
+        assert_eq!(push_say(&EventKind::RunFinished { run_id: run.clone(), ok: true, summary: None, duration_ms: 1, cost_usd: None, end: None }), Some(Say::new("run_done")));
         assert_eq!(push_say(&EventKind::ToolRefused { run_id: run.clone(), tool: "Bash".into(), target: "npm i".into(), rule: "Bash(npm i)".into() }), Some(Say::new("blocked").with("what", "npm i")));
         assert_eq!(push_say(&EventKind::ToolRefused { run_id: run.clone(), tool: "WebFetch".into(), target: String::new(), rule: "WebFetch".into() }), Some(Say::new("blocked").with("what", "WebFetch")));
         assert_eq!(push_say(&EventKind::AgentText { run_id: run, text: "hi".into() }), None);

@@ -4,7 +4,7 @@ import { lang as phoneLang, tr, type Dict, type Lang } from "./i18n";
 type Code =
   | "spec_approved" | "spec_reviewing" | "spec_answering" | "spec_question" | "spec_questions" | "spec_draft" | "waiting" | "design_approved"
   | "design_revising" | "design_drafting" | "design_skipped" | "design_pick" | "design_none" | "design_draft_or_skip" | "build_waiting_design"
-  | "limit_resumes" | "limit_hit" | "build_asked" | "build_gate" | "build_permission" | "build_computer" | "build_working" | "build_ready" | "build_failed" | "file_changed"
+  | "limit_resumes" | "limit_hit" | "build_asked" | "build_gate" | "build_permission" | "build_computer" | "build_working" | "build_ready" | "build_failed" | "build_stopped" | "build_interrupted" | "build_ended" | "file_changed"
   | "files_changed" | "build_no_changes" | "checks_running" | "qa_checking" | "qa_meets_all" | "qa_verified" | "checks_passed" | "checks_failed"
   | "qa_run_checks" | "ship_merged" | "ship_merged_github" | "ship_pr_closed" | "ship_ci_failed" | "ship_pr_open" | "ship_ready" | "ship_unmet"
   | "not_from_phone" | "unknown_repo" | "error";
@@ -35,6 +35,9 @@ const text: Dict<Code> = {
     build_working: "{agent} working",
     build_ready: "Ready · message the agent",
     build_failed: "Last run failed",
+    build_stopped: "You stopped the last run",
+    build_interrupted: "Threadline stopped the last run",
+    build_ended: "Last run ended early",
     file_changed: "{n} file changed",
     files_changed: "{n} files changed",
     build_no_changes: "No changes yet",
@@ -80,7 +83,10 @@ const text: Dict<Code> = {
     build_computer: "에이전트 앱 사용 요청",
     build_working: "{agent} 작업 중",
     build_ready: "준비됨 · 에이전트에게 메시지",
-    build_failed: "마지막 실행 실패",
+    build_failed: "마지막 실행이 실패했어요",
+    build_stopped: "마지막 실행을 멈췄어요",
+    build_interrupted: "Threadline이 마지막 실행을 멈췄어요",
+    build_ended: "마지막 실행이 중간에 끝났어요",
     file_changed: "파일 {n}개 변경",
     files_changed: "파일 {n}개 변경",
     build_no_changes: "변경 없음",

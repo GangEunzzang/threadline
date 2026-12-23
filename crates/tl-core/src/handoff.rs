@@ -311,7 +311,7 @@ mod tests {
             EventKind::MessageSent { text: "Add a cancel reason dialog".into() },
             run("claude_code", 2),
             EventKind::AgentText { run_id: rid.clone(), text: "Added the dialog.".into() },
-            EventKind::RunFinished { run_id: rid.clone(), ok: true, summary: None, duration_ms: 1, cost_usd: None },
+            EventKind::RunFinished { run_id: rid.clone(), ok: true, summary: None, duration_ms: 1, cost_usd: None, end: None },
             EventKind::FilesChanged { run_id: rid, files: vec![FileChange { path: "src/Dialog.tsx".into(), added: 40, removed: 2 }] },
             EventKind::CriteriaReport {
                 purpose: RunPurpose::Build,
@@ -338,7 +338,7 @@ mod tests {
         let thread = events(vec![
             EventKind::MessageSent { text: "Add coupons".into() },
             run("codex", 2),
-            EventKind::RunFinished { run_id: rid, ok: true, summary: Some("Coupons added.".into()), duration_ms: 1, cost_usd: None },
+            EventKind::RunFinished { run_id: rid, ok: true, summary: Some("Coupons added.".into()), duration_ms: 1, cost_usd: None, end: None },
         ]);
         let text = recap(&thread).expect("a recap");
         assert!(text.starts_with("This is a new session"));
@@ -393,7 +393,7 @@ mod tests {
                     CriterionStatus { id: String::new(), criterion: "An expired code shows why".into(), status: CriterionState::Todo, note: "no API".into() },
                 ],
             },
-            EventKind::RunFinished { run_id: rid, ok: false, summary: Some("You've hit your usage limit".into()), duration_ms: 1, cost_usd: None },
+            EventKind::RunFinished { run_id: rid, ok: false, summary: Some("You've hit your usage limit".into()), duration_ms: 1, cost_usd: None, end: None },
             EventKind::ChecksFinished { command: "npm test".into(), ok: false, output: "ok 1\nnot ok 2 expired code\n".into(), duration_ms: 1 },
         ]);
         let feature = FeatureView::project(&fid, &thread).expect("projects");

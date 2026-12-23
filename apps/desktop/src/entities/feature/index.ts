@@ -2,6 +2,7 @@ export { currentStage, GROUP_LABEL, GROUP_ORDER, GROUP_TONE, headline, knots, ST
 export { StageBar } from "./StageBar";
 export { isThin, needOf, type Need, type NeedTab } from "./needs";
 export { isUnread, useInbox } from "./inbox";
+export { runEndOf, runEndOfStage, runEndText, runEndTone, workFailed, type RunEndForm } from "./runEnd";
 export { CriteriaList } from "./CriteriaList";
 export { doneWhenOf, reportedBy } from "./doneWhen";
 export { GateCard } from "./GateCard";

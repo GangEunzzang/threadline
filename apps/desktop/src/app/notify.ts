@@ -7,15 +7,15 @@ import { muteKey, pausedNow, useNotifyPrefs } from "../shared/notifyPrefs";
 import { tr, type Dict } from "../shared/i18n";
 import { keys } from "../shared/queryKeys";
 import { absoluteDate } from "../shared/time";
+import { runEndOf, runEndText } from "../entities/feature";
 
 const text: Dict<
-  | "runDone" | "runFailed" | "designsReadyOne" | "designsReady" | "noDesigns" | "checksPassed" | "checksFailed" | "merged" | "prOpened"
+  | "runDone" | "designsReadyOne" | "designsReady" | "noDesigns" | "checksPassed" | "checksFailed" | "merged" | "prOpened"
   | "screenFailed" | "docsReady" | "asked" | "blocked" | "ciFailed" | "prMerged" | "prClosed" | "termDone" | "termWaiting" | "termError"
   | "checksFailedOn" | "checksFailedPlain" | "readyToMerge" | "readyApproved" | "mergedByItself" | "reportTitle" | "reportReady"
 > = {
   en: {
     runDone: "The agent finished. Take a look.",
-    runFailed: "The agent’s run failed.",
     designsReadyOne: "{n} design is ready to pick.",
     designsReady: "{n} designs are ready to pick.",
     noDesigns: "No designs came back.",
@@ -43,7 +43,6 @@ const text: Dict<
   },
   ko: {
     runDone: "에이전트가 작업을 마쳤어요. 확인해 보세요.",
-    runFailed: "에이전트 작업이 실패했어요.",
     designsReadyOne: "디자인 시안 {n}개를 고를 수 있어요.",
     designsReady: "디자인 시안 {n}개를 고를 수 있어요.",
     noDesigns: "디자인 시안이 오지 않았어요.",
@@ -83,8 +82,11 @@ export function message(event: Event): string | null {
   const k = event.kind;
   const t = tr(text);
   switch (k.type) {
-    case "run_finished":
-      return k.ok ? t("runDone") : t("runFailed");
+    case "run_finished": {
+      const end = runEndOf(k);
+      if (!end || end === "finished") return t("runDone");
+      return end === "stopped" ? null : runEndText(end, "notify");
+    }
     case "design_round_finished":
       return k.variants.length > 0 ? t.plural(k.variants.length, "designsReadyOne", "designsReady") : t("noDesigns");
     case "checks_finished":
@@ -120,7 +122,10 @@ export function pingKindOf(event: Event): PingKind | null {
       return "question";
     case "design_round_finished":
       return k.variants.length > 0 ? "design" : "failed";
-    case "run_finished":
+    case "run_finished": {
+      const end = runEndOf(k);
+      return !end || end === "finished" || end === "stopped" ? null : "failed";
+    }
     case "checks_finished":
       return k.ok ? null : "failed";
     case "screen_run_finished":

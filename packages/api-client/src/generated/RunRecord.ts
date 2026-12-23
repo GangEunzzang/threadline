@@ -2,6 +2,7 @@
 import type { CostGap } from "./CostGap";
 import type { CostSource } from "./CostSource";
 import type { FeatureId } from "./FeatureId";
+import type { RunEnd } from "./RunEnd";
 import type { RunPurpose } from "./RunPurpose";
 import type { SideKind } from "./SideKind";
 
@@ -10,6 +11,10 @@ export type RunRecord = {
  * None for a run that belongs to the repository, not to one feature.
  */
 feature: FeatureId | null, title: string, agent: string, purpose: RunPurpose, started_ms: number, duration_ms: number | null, cost_usd: number | null, ok: boolean | null, 
+/**
+ * Why it ended; none while it runs and for runs that keep no reason.
+ */
+end: RunEnd | null, 
 /**
  * The model the agent said it used, else the one picked for the run.
  */

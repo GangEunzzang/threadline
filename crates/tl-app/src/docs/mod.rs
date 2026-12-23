@@ -15,7 +15,7 @@ use tl_core::doc_index::{self, DocIndex, DocKind, DocsHealth, Placed};
 use tl_core::docs::{self, DocChange, DocEntry, DocHit, DocsView, PendingDocChange};
 use tl_core::search::{HitKind, Item, SearchHit};
 use tl_core::ports::{AgentEvent, RunRequest};
-use tl_core::{t, Event, EventKind, FeatureId, FeatureView, RunId, RunPurpose};
+use tl_core::{t, Event, EventKind, FeatureId, FeatureView, RunEnd, RunId, RunPurpose};
 
 const NOTE: usize = 400;
 
@@ -651,7 +651,7 @@ impl App {
         let files = ports.vcs.changed_files(root, &base).unwrap_or_default();
         self.record(&target, EventKind::FilesChanged { run_id: run_id.clone(), files })?;
         let summary = t!("Updated {path} with the doc change drafted after {source}.", "{source} 뒤에 만든 문서 변경으로 {path}을(를) 고쳤어요.");
-        self.record(&target, EventKind::RunFinished { run_id, ok: true, summary: Some(summary), duration_ms: 0, cost_usd: None })?;
+        self.record(&target, EventKind::RunFinished { run_id, ok: true, summary: Some(summary), duration_ms: 0, cost_usd: None, end: Some(RunEnd::Finished) })?;
         self.record(&target, EventKind::QaVerified)?;
         self.record(source, EventKind::DocChangeAccepted { path: path.into(), into: target.clone() })?;
         self.load(&target)

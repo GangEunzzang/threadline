@@ -97,6 +97,7 @@ pub mod workspace;
 pub mod stage;
 pub mod storage;
 pub mod say;
+pub mod run_end;
 pub use say::Say;
 pub mod usage;
 pub mod visual;
@@ -112,7 +113,7 @@ pub use docs::{DocChange, DocDraft, DocEntry, DocHit, DocSource, DocsReady, Docs
 pub use evidence::{BatchItem, BatchOutcome, EvidenceStep, Hotspot, LiveStream, MapRun, QueueView, QueuedRun, RunBatch, RunScope, RunComparison, RunSummary, StepChange, StepPair, StepStatus, TestedCode};
 pub use prototype::{ProtoFrame, ProtoJourney, ProtoScreen, Prototype};
 pub use starter::{StackHints, Starter, StarterKind, StarterWritten};
-pub use event::{DesignVariant, Event, EventKind, FileChange, LiveOption, RunPurpose, ShipMethod};
+pub use event::{DesignVariant, Event, EventKind, FileChange, LiveOption, RunEnd, RunPurpose, ShipMethod};
 pub use feature::{CriteriaView, QuestionView, ChecksView, ScreenCheckView, DesignRound, DesignView, EditView, PinView, VariantVersion, FeatureGroup, FeatureView, PausedRun, RunState, ShipOptions, ShipView, AgentAsk, AskKind, ReplyDraftView};
 pub use ids::{FeatureId, RunId};
 pub use prompts::SavedPrompt;
