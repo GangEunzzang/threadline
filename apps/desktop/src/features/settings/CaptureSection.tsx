@@ -11,13 +11,15 @@ import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { ago } from "../../shared/time";
 import styles from "./Settings.module.css";
+import { SectionTitle } from "./SectionTitle";
+import { Path } from "../../shared/ui";
 
 const text: Dict<
   | "title" | "help" | "collect" | "collectOn" | "collectOff" | "pattern" | "patternMeta" | "patternLabel" | "prefixes" | "prefixesMeta" | "prefixesAny" | "why" | "whyOne" | "without" | "window" | "windowMeta" | "days" | "hooks" | "hookOn" | "hookOff" | "hookUntrusted" | "hookMissing" | "turnOn"
   | "read" | "readMeta" | "commits" | "commitsOne" | "prs" | "prsOne" | "saved" | "savedOne" | "sessions" | "sessionsOne" | "prompts" | "promptsOne" | "reading" | "never" | "again" | "storedTitle" | "stored1" | "stored2" | "stored3" | "stored4" | "storedNow" | "storedNone" | "forget" | "forgetTitle" | "forgetBody" | "loadFailed" | "retry"
 > = {
   en: {
-    title: "Work outside Threadline · {name}",
+    title: "Work outside Threadline",
     help: "Most work happens elsewhere: Claude Code or Codex in Orca or a plain terminal. With this on, Threadline collects those sessions for this repository and its worktrees, with their commits and pull requests, and groups them into threads by issue key, branch or pull request. They show in All work marked Collected.",
     collect: "Collect work done outside Threadline",
     collectOn: "On for this repository. Turn it off any time; what was collected stays until you delete it.",
@@ -59,7 +61,7 @@ const text: Dict<
     stored1: "For each agent session: which agent, the folder and branch, when it started and ended, what you typed (in full), the files it changed and whether it was working, waiting, done or stopped with an error.",
     stored2: "From git and the GitHub CLI: commits of the days above and pull requests with their state.",
     stored3: "Sessions Claude Code and Codex already saved for this folder are read, never changed.",
-    stored4: "All of it stays on this Mac, in {dir}. Nothing is uploaded and nothing is written into the repository.",
+    stored4: "All of it stays in a folder on this Mac. Nothing is uploaded and nothing is written into the repository.",
     storedNow: "{parts} · {size}",
     storedNone: "Nothing stored yet.",
     forget: "Delete what was collected",
@@ -69,7 +71,7 @@ const text: Dict<
     retry: "Try again",
   },
   ko: {
-    title: "Threadline 밖 작업 · {name}",
+    title: "Threadline 밖 작업",
     help: "작업은 대부분 다른 곳에서 해요. Orca나 일반 터미널의 Claude Code·Codex처럼요. 이걸 켜면 이 저장소와 워크트리의 세션을 커밋, PR과 함께 모아 이슈 키·브랜치·PR별 스레드로 묶어요. 전체 작업에 ‘수집됨’으로 보여요.",
     collect: "Threadline 밖에서 한 작업 모으기",
     collectOn: "이 저장소에서 켜져 있어요. 언제든 끌 수 있고, 모은 내용은 지울 때까지 남아요.",
@@ -108,10 +110,10 @@ const text: Dict<
     never: "아직 읽은 것 없음",
     again: "다시 모으기",
     storedTitle: "저장하는 내용",
-    stored1: "에이전트 세션마다: 어떤 에이전트인지, 폴더와 브랜치, 시작·종료 시각, 입력한 내용 전체, 바꾼 파일, 작업 중·대기·완료·오류 상태",
-    stored2: "git과 GitHub CLI에서: 위 기간의 커밋, PR과 그 상태",
+    stored1: "에이전트 세션마다 어떤 에이전트인지, 폴더와 브랜치, 시작·종료 시각, 입력한 내용 전체, 바꾼 파일, 작업 중·대기·완료·오류 상태를 저장해요.",
+    stored2: "git과 GitHub CLI에서는 위 기간의 커밋, PR과 그 상태를 읽어요.",
     stored3: "Claude Code와 Codex가 이 폴더에 이미 저장한 세션은 읽기만 하고 바꾸지 않아요.",
-    stored4: "모두 이 Mac의 {dir}에만 저장돼요. 어디에도 올리지 않고 저장소에도 쓰지 않아요.",
+    stored4: "모두 이 Mac의 폴더 하나에만 저장돼요. 어디에도 올리지 않고 저장소에도 쓰지 않아요.",
     storedNow: "{parts} · {size}",
     storedNone: "아직 저장한 것 없음",
     forget: "모은 내용 지우기",
@@ -171,9 +173,7 @@ export function CaptureSection({ repo }: { repo: RepoInfo }) {
 
   return (
     <section className={styles.section} aria-labelledby="capture-title">
-      <h2 id="capture-title" className={styles.sectionTitle}>
-        {t("title", { name: repo.name })}
-      </h2>
+      <SectionTitle id="capture-title">{t("title")}</SectionTitle>
       <p className={styles.help}>{t("help")}</p>
       {error && <Notice onDismiss={() => (save.reset(), again.reset(), forget.reset(), hooks.reset(), consent.reset(), trust.reset())}>{error.message}</Notice>}
       <div className={styles.card}>
@@ -305,7 +305,9 @@ export function CaptureSection({ repo }: { repo: RepoInfo }) {
               <li>{t("stored1")}</li>
               <li>{t("stored2")}</li>
               <li>{t("stored3")}</li>
-              <li>{t("stored4", { dir: v.stored.dir })}</li>
+              <li>
+                {t("stored4")} <Path value={v.stored.dir} />
+              </li>
             </ul>
           </div>
         )}

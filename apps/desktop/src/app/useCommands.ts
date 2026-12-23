@@ -4,7 +4,8 @@ import { useRunAllRequest } from "../features/feature-map";
 import { panelsOf, usePlugins, useRunPluginCommand } from "../entities/plugin";
 import { useGuide } from "../shared/guide";
 import { APP_LABELS, useOpenApps, useOpenIn } from "../shared/openIn";
-import { useT, type Dict } from "../shared/i18n";
+import { SETTINGS_SECTIONS } from "../features/settings";
+import { useLang, useT, type Dict } from "../shared/i18n";
 import { useRoute } from "../shared/route";
 import { usePromptInsert, useRepoPrompts } from "../shared/savedPrompts";
 import { useQuickCommands, useQuickRun } from "../shared/quickCommands";
@@ -175,6 +176,7 @@ type Options = { onSetup: () => void; onShortcuts: () => void; features: Feature
 
 export function useCommands({ onSetup, onShortcuts, features }: Options): Command[] {
   const t = useT(text);
+  const lang = useLang((s) => s.lang);
   const c = useT(commandText);
   const overrides = useKeymap((s) => s.overrides);
   const keys = (id: CommandId) => showKeys(bindingOf(id, overrides)) || undefined;
@@ -246,6 +248,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     { id: "go-agent-tools", label: t("agentTools"), hint: t("agentToolsHint"), keys: keys("agentTools"), group: "Go to", run: () => go({ name: "agent-tools" }) },
     { id: "go-ports", label: t("ports"), hint: t("portsHint"), keys: keys("ports"), group: "Go to", run: () => go({ name: "ports" }) },
     { id: "go-settings", label: t("settings"), hint: t("settingsHint"), keys: keys("settings"), group: "Go to", run: () => go({ name: "settings" }) },
+    ...SETTINGS_SECTIONS.map((sec) => ({ id: `go-settings-${sec.id}`, label: `${t("settings")}: ${sec.title[lang]}`, hint: sec.settings[lang].slice(0, 3).join(", "), group: "Go to" as const, quiet: true, run: () => go({ name: "settings", at: sec.id }) })),
     { id: "go-setup", label: t("setup"), hint: t("setupHint"), group: "Go to", run: onSetup },
     ...repos.filter((r) => r.path !== current?.path).map((r) => ({ id: `repo-${r.path}`, label: t("switchTo", { name: r.name }), hint: r.branch && r.branch !== "HEAD" ? r.branch : undefined, group: "Go to" as const, run: () => setRepo(r) })),
     { id: "a-switch", label: t("addRepo"), group: "Actions", run: () => setRepo(null) },

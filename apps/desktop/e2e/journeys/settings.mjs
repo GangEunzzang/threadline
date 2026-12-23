@@ -12,7 +12,8 @@ const TOOLS_JOURNEYS = ["Tools for agents: one server for several agents", "Tool
 /** The tools journeys get a home folder of their own, with fake agent settings, so no other journey sees them. */
 const toolsHome = (work, journey) => join(work, "tools-home", String(TOOLS_JOURNEYS.indexOf(journey)));
 
-export const env = ({ work, journey }) => {
+export const env = ({ work, journey, dataDir }) => {
+  if (journey === CRASH_JOURNEY) crashDirs.set(journey, seedCrashes(dataDir));
   if (!TOOLS_JOURNEYS.includes(journey)) return {};
   const home = toolsHome(work, journey);
   mkdirSync(home, { recursive: true });
@@ -43,17 +44,42 @@ function cli(t, ...args) {
 
 async function openTools(t) {
   await t.open(t.fixture("pocket"));
-  await t.nav("Settings");
+  await t.nav("Settings", "Agents");
   await t.tap(t.page.getByRole("button", { name: "Tools for agents", exact: true }));
   await t.see(t.page.getByRole("tablist", { name: "Tools for agents" }));
 }
 
-const SECTIONS = ["Appearance", "Keyboard shortcuts", "Notifications", "Agents", "Usage", "Before map runs", "Run storage", "Plugins", "Privacy", "Git hosts", "Bots"];
+/** Every page of Settings by its name in the list, in order. */
+const PAGES = [
+  "General", "Appearance", "Notifications", "Voice", "This Mac", "Phone and other computers", "Usage", "Agents", "Accounts", "What agents can use", "Agents outside Threadline",
+  "Git hosts", "Issues", "Notion", "Confluence", "Bots", "Work in this repository", "Folders and storage", "Privacy", "Diagnostics", "Updates",
+];
 
-async function openSettings(t) {
+const pages = (t) => t.page.getByRole("navigation", { name: /^(Settings pages|설정 페이지)$/ });
+const title = (t, name) => t.page.locator("main").getByRole("heading", { name, exact: true, level: 1 });
+
+async function openSettings(t, page = "General") {
   await t.open(t.fixture());
-  await t.nav("Settings");
-  await t.see(t.page.getByRole("heading", { name: "Appearance" }));
+  await t.nav("Settings", page);
+  await t.see(title(t, page));
+}
+
+const CRASH_JOURNEY = "Diagnostics groups repeated reports and clears them";
+const crashDirs = new Map();
+
+/** Thirty freezes of different lengths, two errors that differ only in a number and one crash of the background service, as the app and the service write them. */
+function seedCrashes(dataDir) {
+  const dir = join(dataDir, "logs", "crashes");
+  mkdirSync(dir, { recursive: true });
+  const now = Date.now();
+  const put = (at, source, kind, message, details) => writeFileSync(join(dir, `${at}-${source}.json`), JSON.stringify({ source, kind, at_ms: at, version: "0.1.0", os: "macos aarch64", message, details }));
+  for (let i = 0; i < 30; i++) {
+    const secs = 5 + ((i * 7) % 35);
+    put(now - 120_000 - i * 3_600_000, "app", "hang", i === 4 ? `The window stopped responding and was reloaded after ${secs} s` : `The window stopped responding for ${secs} s`, `Recovered after ${secs} s\nScreen: docs`);
+  }
+  for (let i = 0; i < 2; i++) put(now - 900_000 - i * 1000, "app", "error", `TypeError: rows[${i}] has no title`, "render@app.js:1:1");
+  put(now - 500_000, "daemon", "panic", "the list had no first entry", "0: frame");
+  return dir;
 }
 
 const section = (t, name) => t.page.getByRole("heading", { name, exact: true }).first();
@@ -95,7 +121,7 @@ export default {
     });
     const usage = () => t.page.getByRole("table", { name: "Usage" });
     await t.step("Settings → Usage", async () => {
-      await t.nav("Settings");
+      await t.nav("Settings", "Usage");
       await usage().scrollIntoViewIfNeeded();
       const pocket = usage().getByRole("rowgroup", { name: /^pocket-/ });
       await t.see(pocket.getByText("This week"));
@@ -104,7 +130,7 @@ export default {
       await t.see(pocket.getByText("$0.84"));
       await t.see(pocket.getByText("Some runs show time only"));
       await t.see(usage().getByRole("rowgroup", { name: /^shop-/ }).getByText("No agent runs in the last 6 weeks."));
-      await t.see(t.page.getByText(/prices\.json/));
+      await t.see(t.page.locator('main [title$="prices.json"]'));
     });
     await t.step("One repository at a time", async () => {
       await t.page.getByRole("combobox", { name: "Repository" }).selectOption({ label: (await usage().getByRole("rowgroup").first().getAttribute("aria-label")) ?? "" });
@@ -112,7 +138,7 @@ export default {
     });
     await t.step("Dark mode", async () => {
       await t.theme("dark");
-      await t.nav("Settings");
+      await t.nav("Settings", "Usage");
       await usage().scrollIntoViewIfNeeded();
       await t.see(usage().getByText("$0.84"));
     });
@@ -128,7 +154,7 @@ export default {
     });
     const dirs = [40_000, 30_000, 20_000, 10_000].map((ago, i) => seedRun(repo, { id: `${now - ago}-home`, at: now - ago, passed: i !== 1, videos: { "run.mp4": 300 } }));
     await t.step("Settings shows the runs and their size", async () => {
-      await t.nav("Settings");
+      await t.nav("Settings", "Folders and storage");
       const h = section(t, "Run storage");
       await h.scrollIntoViewIfNeeded();
       await t.see(h);
@@ -157,7 +183,7 @@ export default {
       await t.until(() => JSON.parse(readFileSync(join(dirs[1], "run.json"), "utf8")).pinned, { what: "the pin to be saved" });
     });
     await t.step("Fewer videos: the kept run keeps its video", async () => {
-      await t.nav("Settings");
+      await t.nav("Settings", "Folders and storage");
       await section(t, "Run storage").scrollIntoViewIfNeeded();
       await t.page.getByRole("combobox", { name: "Keep videos" }).selectOption({ label: "Newest run" });
       await t.until(() => !existsSync(join(dirs[2], "run.mp4")), { what: "the second newest video to go" });
@@ -176,22 +202,115 @@ export default {
   },
 
   "Walk every section": async (t) => {
-    await t.step("Open Settings from the sidebar", () => openSettings(t));
-    for (const name of SECTIONS) {
+    const errors = [];
+    t.page.on("pageerror", (e) => errors.push(String(e)));
+    await t.step("Open Settings from the sidebar: General, and the list of pages", async () => {
+      await openSettings(t);
+      const names = await pages(t).getByRole("button").filter({ has: t.page.locator("svg") }).allInnerTexts();
+      if (JSON.stringify(names.map((n) => n.trim())) !== JSON.stringify(PAGES)) throw new Error(`the pages are ${names.join(", ")}`);
+    });
+    for (const name of PAGES) {
       await t.step(`See ${name}`, async () => {
-        const h = section(t, name);
-        await h.scrollIntoViewIfNeeded();
-        await t.see(h);
+        const item = pages(t).getByRole("button", { name, exact: true });
+        await t.tap(item);
+        await t.see(title(t, name));
+        if ((await item.getAttribute("aria-current")) !== "page") throw new Error(`${name} isn't marked as the current page`);
+        if ((await t.page.locator("main h1").count()) !== 1) throw new Error(`${name} shows ${await t.page.locator("main h1").count()} headlines`);
+        const alerts = await t.page.locator("main").getByRole("alert").allInnerTexts();
+        const bad = alerts.filter((a) => /couldn|failed|error/i.test(a));
+        if (bad.length) throw new Error(`errors on ${name}: ${bad.join(" | ")}`);
       });
     }
-    await t.step("No section failed to load", async () => {
-      const alerts = await t.page.getByRole("alert").allInnerTexts();
-      const bad = alerts.filter((a) => /couldn|failed|error/i.test(a));
-      if (bad.length) throw new Error(`errors on Settings: ${bad.join(" | ")}`);
+    await t.step("Search finds a page by the name of a setting on it", async () => {
+      const search = t.page.getByRole("searchbox", { name: "Search settings" });
+      await search.fill("token");
+      await t.until(async () => (await pages(t).getByRole("button", { name: "General", exact: true }).count()) === 0, { what: "the list to be filtered" });
+      await t.see(pages(t).getByRole("button", { name: "Usage", exact: true }));
+      await t.tap(pages(t).getByRole("button", { name: "Tokens", exact: true }));
+      await t.see(title(t, "Usage"));
     });
-    await t.step("Settings in dark", async () => {
+    await t.step("Nothing matches: it says so, and clearing brings the list back", async () => {
+      const search = t.page.getByRole("searchbox", { name: "Search settings" });
+      await search.fill("zzzz");
+      await t.see(pages(t).getByText("No setting matches “zzzz”."));
+      await search.fill("");
+      await t.see(pages(t).getByRole("button", { name: "General", exact: true }));
+    });
+    await t.step("Docs → ⋯ → Notion opens the Notion page of Settings", async () => {
+      await t.nav("Docs");
+      await t.more("Notion");
+      await t.see(title(t, "Notion"));
+      await t.until(async () => (await pages(t).getByRole("button", { name: "Notion", exact: true }).getAttribute("aria-current")) === "page", { what: "Notion to be the current page" });
+    });
+    await t.step("Settings opens again on the page used last", async () => {
+      await t.tap(pages(t).getByRole("button", { name: "Voice", exact: true }));
+      await t.see(title(t, "Voice"));
+      await t.nav("Features");
+      await t.page.keyboard.press("ControlOrMeta+,");
+      await t.see(title(t, "Voice"));
+    });
+    await t.step("Settings in dark, still on that page", async () => {
       await t.theme("dark");
-      await t.see(section(t, "Appearance"));
+      await t.see(title(t, "Voice"));
+    });
+    await t.step("No page threw", async () => {
+      if (errors.length) throw new Error(`page errors: ${errors.join(" | ")}`);
+    });
+  },
+
+  [CRASH_JOURNEY]: async (t) => {
+    const dir = crashDirs.get(CRASH_JOURNEY);
+    const left = () => readdirSync(dir).filter((f) => f.endsWith(".json"));
+    const group = (name) => t.page.locator("[data-crash-group]").filter({ hasText: name });
+    await t.step("Settings → Diagnostics: 33 reports in three rows", async () => {
+      await openSettings(t, "Diagnostics");
+      await t.see(t.page.getByRole("status").filter({ hasText: "33 reports" }));
+      await t.until(async () => (await t.page.locator("[data-crash-group]").count()) === 3, { what: "three rows" });
+    });
+    await t.step("Thirty freezes are one row with a count and the longest one", async () => {
+      const freezes = group("The window stopped responding");
+      await t.see(freezes.getByText(/^Window · 30 times · last \d+m ago · longest 33 s$/));
+      if (await t.page.getByText(/stopped responding for \d+ s/).count()) throw new Error("single freezes are listed outside their row");
+    });
+    await t.step("Errors that differ only in a number are one row; the service's crash is its own", async () => {
+      await t.see(group("Error: TypeError: rows[0] has no title").getByText(/^Window · 2 times · last/));
+      await t.see(group("Crash: the list had no first entry").getByText(/^Background service · /));
+    });
+    await t.step("Show: the report as it would be sent, and each time, five at first", async () => {
+      const freezes = group("The window stopped responding");
+      await t.tap(freezes.getByRole("button", { name: "Show the report that would be sent" }));
+      await t.see(freezes.locator("pre").getByText(/Recovered after \d+ s/));
+      await t.see(freezes.getByText("Each time"));
+      if ((await freezes.getByRole("listitem").filter({ hasText: /stopped responding/ }).count()) !== 5) throw new Error("not five times at first");
+      await t.tap(freezes.getByRole("button", { name: "Show 20 more" }));
+      await t.until(async () => (await freezes.getByRole("listitem").filter({ hasText: /stopped responding/ }).count()) === 25, { what: "25 times" });
+      await t.see(freezes.getByText("The window stopped responding and was reloaded after 33 s"));
+    });
+    await t.step("Korean: a freeze reads in Korean", async () => {
+      await t.lang("ko");
+      await t.see(title(t, "진단"));
+      await t.see(group("창이 응답하지 않았어요").getByText(/^창 · 30회 · 마지막 \d+분 전 · 가장 길게 33초$/));
+      await t.lang("en");
+      await t.see(title(t, "Diagnostics"));
+    });
+    await t.step("Delete on the errors' row removes both files", async () => {
+      await t.tap(group("Error: TypeError").getByRole("button", { name: "Delete these 2 reports" }));
+      await t.until(() => left().length === 31, { what: "31 files left" });
+      await t.see(t.page.getByRole("status").filter({ hasText: "31 reports" }));
+    });
+    await t.step("Clear all asks first, then nothing is left", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Clear all", exact: true }));
+      const dialog = t.page.getByRole("dialog", { name: "Delete all 31 reports?" });
+      await t.see(dialog);
+      if (left().length !== 31) throw new Error("reports went before the answer");
+      await t.tap(dialog.getByRole("button", { name: "Clear all", exact: true }));
+      await t.see("No crash reports.");
+      await t.until(() => left().length === 0, { what: "an empty folder" });
+      if (await t.page.getByRole("button", { name: "Clear all", exact: true }).count()) throw new Error("Clear all stays with nothing to clear");
+    });
+    await t.step("Diagnostics in dark", async () => {
+      await t.theme("dark");
+      await t.see("No crash reports.");
     });
   },
 
@@ -199,23 +318,28 @@ export default {
     await t.step("Open Settings", () => openSettings(t));
     await t.step("Pick 한국어", async () => {
       await t.tap(t.page.getByRole("radiogroup", { name: "Language", exact: true }).getByRole("radio", { name: "한국어" }));
-      await t.see(t.page.getByRole("heading", { name: "모양" }));
+      await t.see(title(t, "일반"));
+      await t.see(pages(t).getByRole("button", { name: "모양", exact: true }));
       await t.see(t.page.locator("aside").getByRole("button", { name: "도움말과 설정", exact: true }));
       await t.see(t.page.locator("aside").getByRole("navigation", { name: "작업", exact: true }).getByRole("button", { name: "기능", exact: true }));
     });
-    await t.step("Section titles are all Korean", async () => {
-      const titles = await t.page.locator("main h2").allInnerTexts();
-      const english = titles.filter((s) => /^[A-Za-z][A-Za-z ·&-]+$/.test(s.trim()) && !/^(Git|Slack|GitHub|Linear|Jira)/.test(s.trim()));
-      if (english.length) throw new Error(`English section titles in Korean: ${english.join(", ")}`);
+    await t.step("Page names are all Korean", async () => {
+      const titles = [...(await pages(t).getByRole("button").allInnerTexts()), ...(await pages(t).getByRole("group").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? "")))];
+      if (titles.length < 20) throw new Error(`only ${titles.length} names in the list`);
+      const english = titles.filter((s) => /^[A-Za-z][A-Za-z ·&-]+$/.test(s.trim()) && !/^(Git|Slack|GitHub|Linear|Jira|Notion|Confluence|Threadline)/.test(s.trim()));
+      if (english.length) throw new Error(`English page names in Korean: ${english.join(", ")}`);
     });
     await t.step("Pick the dark theme", async () => {
+      await t.tap(pages(t).getByRole("button", { name: "모양", exact: true }));
       await t.tap(t.page.getByRole("radio", { name: /다크|Dark/ }).first());
       const dark = await t.page.evaluate(() => document.documentElement.dataset.theme ?? document.documentElement.className);
       if (!/dark/.test(dark)) throw new Error(`theme is "${dark}"`);
     });
     await t.step("Back to English and light", async () => {
+      await t.tap(pages(t).getByRole("button", { name: "일반", exact: true }));
       await t.tap(t.page.getByRole("radiogroup", { name: "언어", exact: true }).getByRole("radio", { name: "English" }));
-      await t.see(t.page.getByRole("heading", { name: "Appearance" }));
+      await t.see(title(t, "General"));
+      await t.tap(pages(t).getByRole("button", { name: "Appearance", exact: true }));
       await t.tap(t.page.getByRole("radio", { name: "Light", exact: true }));
       const stored = await t.page.evaluate(() => [localStorage.getItem("threadline.lang"), localStorage.getItem("threadline.theme")]);
       if (stored[0] !== "en" || stored[1] !== "light") throw new Error(`stored ${stored.join(", ")}`);
@@ -231,7 +355,7 @@ export default {
       await t.see("Waiting for design");
     });
     await t.step("Switch to 한국어 in Settings and go back", async () => {
-      await t.nav("Settings");
+      await t.nav("Settings", "General");
       await t.tap(t.page.getByRole("radiogroup", { name: "Language", exact: true }).getByRole("radio", { name: "한국어" }));
       await t.tap(t.page.getByRole("button", { name: /^기능/ }).first());
       await t.tap(t.page.getByText("Show the cart count in the header").first());
@@ -248,7 +372,7 @@ export default {
   },
 
   "Notifications and command defaults": async (t) => {
-    await t.step("Open Settings", () => openSettings(t));
+    await t.step("Open Settings → Notifications", () => openSettings(t, "Notifications"));
     await t.step("Turn notifications off", async () => {
       const sw = t.page.getByRole("switch", { name: "Notifications" });
       const before = await sw.getAttribute("aria-checked");
@@ -256,13 +380,14 @@ export default {
       await t.until(async () => (await sw.getAttribute("aria-checked")) !== before, { what: "the notifications switch" });
     });
     await t.step("New chats can't run commands", async () => {
+      await t.tap(pages(t).getByRole("button", { name: "Agents", exact: true }));
       const sw = t.page.getByRole("switch", { name: "Allow commands by default" });
-      await sw.scrollIntoViewIfNeeded();
       await t.tap(sw);
       await t.until(async () => (await t.page.evaluate(() => Object.entries(localStorage).some(([k, v]) => /allow/i.test(k) && v === "false"))), { what: "the saved default" });
     });
     await t.step("Shortcuts → Change opens the shortcuts screen", async () => {
-      await t.tap(t.page.getByRole("button", { name: "Change", exact: true }).first());
+      await t.tap(pages(t).getByRole("button", { name: "General", exact: true }));
+      await t.tap(t.page.getByRole("button", { name: "Change", exact: true }));
       await t.see(t.page.getByRole("heading", { name: /Shortcuts|Keyboard shortcuts/ }).first());
     });
   },
@@ -327,10 +452,7 @@ export default {
 
   "Git hosts for a repository without a remote": async (t) => {
     await t.step("Open Settings → Git hosts", async () => {
-      await openSettings(t);
-      const h = section(t, "Git hosts");
-      await h.scrollIntoViewIfNeeded();
-      await t.see(h);
+      await openSettings(t, "Git hosts");
     });
     await t.step("Hosts are listed, none connected", async () => {
       await t.until(async () => !(await t.page.getByText("Checking hosts…").isVisible()), { what: "hosts to load" });
@@ -345,7 +467,7 @@ export default {
     const slack = `${hooks.base}/services/T0/B0/SECRET-slack-token`;
     try {
       await t.step("Open Settings → Notifications", async () => {
-        await openSettings(t);
+        await openSettings(t, "Notifications");
         const h = section(t, "What pings you");
         await h.scrollIntoViewIfNeeded();
         await t.see(h);
@@ -411,7 +533,7 @@ export default {
         for (const l of logs) if (readFileSync(join(t.work, l), "utf8").includes("SECRET")) throw new Error(`${l} has a webhook address`);
       });
       await t.step("Notifications in dark", async () => {
-        await t.nav("Settings");
+        await t.nav("Settings", "Notifications");
         await t.theme("dark");
         const h = section(t, "What pings you");
         await h.scrollIntoViewIfNeeded();
@@ -424,7 +546,7 @@ export default {
 
   "A webhook that isn't one is turned down": async (t) => {
     await t.step("Open Settings → Notifications", async () => {
-      await openSettings(t);
+      await openSettings(t, "Notifications");
       await section(t, "What pings you").scrollIntoViewIfNeeded();
     });
     await t.step("A random address is refused with how to get the right one", async () => {
@@ -435,7 +557,7 @@ export default {
     });
     await t.step("Korean", async () => {
       await t.lang("ko");
-      await t.nav("설정");
+      await t.nav("설정", "알림");
       const h = section(t, "알림 받을 때");
       await h.scrollIntoViewIfNeeded();
       await t.see(h);
@@ -454,7 +576,7 @@ export default {
       await t.see(t.page.locator(".xterm"));
     });
     await t.step("Settings → This Mac → Memory", async () => {
-      await t.nav("Settings");
+      await t.nav("Settings", "This Mac");
       await region().scrollIntoViewIfNeeded();
       await t.see(region().getByText("Background service"));
       await t.see(t.page.getByText(/^Threadline uses \d+(\.\d)? (KB|MB|GB) in all/));
@@ -468,8 +590,8 @@ export default {
       for (const want of ["Threadline memory report", "Threadline in all:", "Background service (threadline-daemon", "Terminals\n", "Terminal · FEAT-1"]) if (!report?.includes(want)) throw new Error(`the report has no "${want}":\n${report}`);
       if (report.includes("Show the balance") || report.includes(t.repo)) throw new Error(`the report names the feature or the folder:\n${report}`);
     });
-    await t.step("Put idle agents to sleep after 15 minutes", async () => {
-      const group = t.page.getByRole("radiogroup", { name: "Put idle agents to sleep" });
+    await t.step("Hibernate idle agents after 15 minutes", async () => {
+      const group = t.page.getByRole("radiogroup", { name: "Hibernate agents and dev servers idle for" });
       await t.tap(group.getByRole("radio", { name: "15 min" }));
       await t.until(async () => (await t.rpc("machine.get")).prefs.sleep_after_min === 15, { what: "the setting to save" });
     });
@@ -673,7 +795,7 @@ export default {
       await t.until(async () => (await t.page.evaluate((repo) => localStorage.getItem(`threadline.view.${repo}`), t.repo))?.includes(asked.id), { what: "the feature to open" });
     });
     await t.step("Settings → Notifications → Show in the menu bar is on", async () => {
-      await t.nav("Settings");
+      await t.nav("Settings", "Notifications");
       await sw().scrollIntoViewIfNeeded();
       if ((await sw().getAttribute("aria-checked")) !== "true") throw new Error("the switch starts off");
     });
@@ -702,7 +824,7 @@ export default {
     });
     await t.step("Back on in dark", async () => {
       await t.theme("dark");
-      await t.nav("Settings");
+      await t.nav("Settings", "Notifications");
       await sw().scrollIntoViewIfNeeded();
       await t.tap(sw());
       await sent((m) => m.show && m.title === "2", "the item again");

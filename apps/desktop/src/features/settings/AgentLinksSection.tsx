@@ -8,6 +8,9 @@ import { keys } from "../../shared/queryKeys";
 import { linkState } from "./agentLinks";
 import styles from "./Settings.module.css";
 import phone from "./Phone.module.css";
+import { SectionTitle } from "./SectionTitle";
+import { homeRelative } from "../../shared/pathText";
+import { Path, Truncate } from "../../shared/ui";
 
 const text: Dict<
   | "title"
@@ -19,7 +22,6 @@ const text: Dict<
   | "outdated"
   | "notFound"
   | "guide"
-  | "settingsAt"
   | "missing"
   | "manual"
   | "copy"
@@ -37,7 +39,6 @@ const text: Dict<
     outdated: "Points at another copy",
     notFound: "Not on this Mac",
     guide: "Guide installed as a skill",
-    settingsAt: "Adds threadline to {path}",
     missing: "This copy of Threadline has no command-line tool. Build it with cargo build -p tl-cli, or use a released app.",
     manual: "Any other MCP client: run this command.",
     copy: "Copy",
@@ -47,7 +48,7 @@ const text: Dict<
   },
   ko: {
     title: "AI 에이전트",
-    help: "Claude Code, Codex, Cursor 등에서 Threadline 사용 · 기능 시작, 스펙, 빌드, 점검, 지도 실행, PR",
+    help: "Claude Code, Codex, Cursor 같은 에이전트가 Threadline을 쓸 수 있게 해요. 기능 시작, 스펙, 빌드, 점검, 지도 실행, PR까지 맡길 수 있어요.",
     connect: "연결",
     disconnect: "연결 해제",
     update: "업데이트",
@@ -55,7 +56,6 @@ const text: Dict<
     outdated: "다른 Threadline에 연결됨",
     notFound: "이 Mac에 없음",
     guide: "안내를 스킬로 설치함",
-    settingsAt: "{path}에 threadline 추가",
     missing: "이 Threadline에는 명령줄 도구가 없어요. cargo build -p tl-cli로 만들거나 배포된 앱을 써 주세요.",
     manual: "다른 MCP 클라이언트용 명령",
     copy: "복사",
@@ -79,9 +79,7 @@ export function AgentLinksSection() {
   const list = v ? [...v.clients].sort((a, b) => Number(b.found) - Number(a.found)) : [];
   return (
     <section className={styles.section} aria-labelledby="agent-links-title">
-      <h2 id="agent-links-title" className={styles.sectionTitle}>
-        {t("title")}
-      </h2>
+      <SectionTitle id="agent-links-title">{t("title")}</SectionTitle>
       <p className={styles.help}>{t("help")}</p>
       {change.error && <Notice onDismiss={() => change.reset()}>{change.error.message}</Notice>}
       {v && !v.command && <Notice>{t("missing")}</Notice>}
@@ -106,7 +104,9 @@ export function AgentLinksSection() {
         <>
           <p className={styles.help}>{t("manual")}</p>
           <span className={phone.command}>
-            <code>{command}</code>
+            <code title={command}>
+              <Truncate middle>{homeRelative(command)}</Truncate>
+            </code>
             <button
               className={styles.textLink}
               onClick={() => {
@@ -138,14 +138,12 @@ function Row({ link, canConnect, busy, onChange }: { link: AgentLink; canConnect
         ) : state === "absent" ? (
           <span className={styles.rowMeta}>{t("notFound")}</span>
         ) : (
-          <span className={styles.rowMeta} title={link.config}>
-            {t("settingsAt", { path: link.config })}
-          </span>
+          <Path value={link.config} />
         )}
         {link.guide_installed && <span className={styles.rowMeta}>{t("guide")}</span>}
       </span>
       {state === "outdated" && (
-        <Button kind="primary" disabled={busy || !canConnect} onClick={() => onChange(true)}>
+        <Button disabled={busy || !canConnect} onClick={() => onChange(true)}>
           {t("update")}
         </Button>
       )}
@@ -155,7 +153,7 @@ function Row({ link, canConnect, busy, onChange }: { link: AgentLink; canConnect
         </Button>
       )}
       {state === "ready" && (
-        <Button kind="primary" disabled={busy || !canConnect || !!link.error} onClick={() => onChange(true)}>
+        <Button disabled={busy || !canConnect || !!link.error} onClick={() => onChange(true)}>
           {t("connect")}
         </Button>
       )}

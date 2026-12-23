@@ -20,7 +20,7 @@ const block = (t, title) => t.page.locator(`[data-service="${SERVICE[title]}"]`)
 
 async function openSection(t, heading) {
   await t.open(t.fixture());
-  await t.nav("Settings");
+  await t.nav("Settings", heading);
   const h = t.page.getByRole("heading", { name: heading, exact: true }).first();
   await h.scrollIntoViewIfNeeded();
   await t.see(h);
@@ -57,7 +57,7 @@ export default {
     });
     await t.step("Dark", async () => {
       await t.theme("dark");
-      await t.nav("Settings");
+      await t.nav("Settings", "Issues");
       await t.page.getByRole("heading", { name: "Issues", exact: true }).first().scrollIntoViewIfNeeded();
       await t.see("Ada Lovelace (ada@acme.dev) · Browser sign-in · Acme");
     });
@@ -79,7 +79,7 @@ export default {
     });
     await t.step("In Korean", async () => {
       await t.lang("ko");
-      await t.nav("설정");
+      await t.nav("설정", "이슈");
       await t.page.getByRole("heading", { name: "이슈", exact: true }).first().scrollIntoViewIfNeeded();
       await t.see("Ada Lovelace (ada@acme.dev) · LINEAR_API_KEY 사용 · Acme");
       await t.see(block(t, "Linear").getByRole("button", { name: "연결 끊기" }));

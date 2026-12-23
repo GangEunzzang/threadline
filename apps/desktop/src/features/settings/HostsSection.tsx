@@ -8,6 +8,7 @@ import { hostTone, remoteKey, useHosts } from "../../shared/projects";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import styles from "./Settings.module.css";
+import { SectionTitle } from "./SectionTitle";
 
 const text: Dict<
   | "title" | "help" | "add" | "address" | "addressHelp" | "test" | "testing" | "adding" | "cancel" | "none" | "found" | "noAgents"
@@ -253,7 +254,7 @@ export function HostsSection() {
   return (
     <section className={styles.section}>
       <div className={styles.sectionHead}>
-        <h2 className={styles.sectionTitle}>{t("title")}</h2>
+        <SectionTitle>{t("title")}</SectionTitle>
         {!adding && <Button onClick={() => setAdding(true)}>{t("add")}</Button>}
       </div>
       <p className={styles.help}>{t("help")}</p>

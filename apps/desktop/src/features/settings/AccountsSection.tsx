@@ -9,6 +9,7 @@ import { keys } from "../../shared/queryKeys";
 import { Toggle } from "./Toggle";
 import styles from "./Accounts.module.css";
 import base from "./Settings.module.css";
+import { SectionTitle } from "./SectionTitle";
 
 const AGENTS: [string, string][] = [
   ["claude_code", "Claude Code"],
@@ -59,7 +60,7 @@ const text: Dict<
   },
   ko: {
     title: "계정",
-    intro: "에이전트마다 계정 여러 개 · 로그인은 각 CLI에서 직접, 비밀번호는 Threadline에 안 남음",
+    intro: "에이전트마다 계정을 여러 개 둘 수 있어요. 로그인은 각 에이전트가 직접 하고, 비밀번호는 Threadline에 남지 않아요.",
     signInTo: "계정 로그인",
     add: "계정 추가",
     addLabel: "{agent} 계정 추가",
@@ -79,17 +80,17 @@ const text: Dict<
     keep: "유지",
     openAgain: "로그인",
     cancel: "취소",
-    runIt: "터미널 열기 실패 · 터미널에서 직접 실행:",
+    runIt: "터미널을 열지 못했어요. 터미널에서 직접 실행해 주세요.",
     copy: "복사",
     copied: "복사됨",
     whenLimit: "계정이 한도에 도달하면",
     switchTitle: "다음 대기 계정으로 전환",
-    switchMeta: "위 목록 순서대로 · 드래그로 순서 변경",
+    switchMeta: "위 목록 순서대로 넘어가요. 끌어서 순서를 바꿀 수 있어요.",
     continueTitle: "초기화 후 멈춘 작업 이어 하기",
-    continueMeta: "대기 계정이 없으면 기다렸다가 자동 재개",
+    continueMeta: "대기 계정이 없으면 한도가 풀릴 때까지 기다렸다가 다시 시작해요.",
     noteTitle: "전환 시 알림",
-    noteMeta: "대화에 짧은 메모 · 팝업 없음",
-    loadFailed: "계정 불러오기 실패 · {why}",
+    noteMeta: "대화에 짧은 메모만 남기고, 알림 창은 띄우지 않아요.",
+    loadFailed: "계정을 불러오지 못했어요. {why}",
     retry: "다시 시도",
     own: "이 Mac의 로그인",
     dragLabel: "{name} 순서 변경",
@@ -387,9 +388,9 @@ export function AccountsSection() {
   return (
     <section className={base.section}>
       <div className={base.sectionHead}>
-        <h2 className={base.sectionTitle}>{t("title")}</h2>
+        <SectionTitle>{t("title")}</SectionTitle>
         <div className={styles.pickWrap} ref={pickWrap}>
-          <Button kind="primary" icon={<Icon name="plus" size={12} color="var(--tl-accent-ink)" />} aria-haspopup="menu" aria-expanded={picking} disabled={actions.add.isPending} onClick={() => setPicking(!picking)}>
+          <Button icon={<Icon name="plus" size={12} />} aria-haspopup="menu" aria-expanded={picking} disabled={actions.add.isPending} onClick={() => setPicking(!picking)}>
             {t("signInTo")}
           </Button>
           {picking && (

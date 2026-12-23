@@ -8,6 +8,7 @@ import { remoteOf, repoLabel, useProjects } from "../../shared/projects";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import styles from "./Settings.module.css";
+import { SectionTitle } from "./SectionTitle";
 
 const text: Dict<
   | "title" | "help" | "create" | "name" | "namePlaceholder" | "save" | "cancel" | "none" | "repos" | "reposOne" | "thisMac" | "ssh"
@@ -205,7 +206,7 @@ export function ProjectsSection({ repo }: { repo: RepoInfo }) {
   return (
     <section className={styles.section}>
       <div className={styles.sectionHead}>
-        <h2 className={styles.sectionTitle}>{t("title")}</h2>
+        <SectionTitle>{t("title")}</SectionTitle>
         {!creating && <Button onClick={() => setCreating(true)}>{t("create")}</Button>}
       </div>
       <p className={styles.help}>{t("help")}</p>

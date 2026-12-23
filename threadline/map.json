@@ -4523,12 +4523,29 @@
             {
               "name": "Walk every section",
               "steps": [
-                "Sidebar gear → Settings",
-                "Scroll through Appearance, Keyboard shortcuts, Notifications, Agents, Plugins, Privacy, Git hosts and Bots",
+                "Sidebar gear → Settings opens General, with the list of pages on the left",
+                "Open each of the 21 pages from the list",
+                "Type \"token\" in Search settings, open Usage from the match; type something that matches nothing",
+                "Docs → ⋯ → Notion",
+                "Open Voice, go to Features, press ⌘,",
                 "Look again in dark"
               ],
-              "pass_when": "Every section shows and none shows a load error",
-              "watch_out": "",
+              "pass_when": "Every page opens with one headline and no load error, and is marked as current in the list; search narrows the list to pages holding a matching setting and says so when none does; the Docs link lands on the Notion page; Settings reopens on the page used last; no page error",
+              "watch_out": "A page's own name is the h1; a group inside it whose name is the same has no h2",
+              "command": "node apps/desktop/e2e/run.mjs settings"
+            },
+            {
+              "name": "Diagnostics groups repeated reports and clears them",
+              "steps": [
+                "With 30 freeze reports, two errors that differ in a number and one service crash on disk, open Settings → Diagnostics",
+                "Show on the freezes row, then Show 20 more",
+                "Switch to Korean and back",
+                "Delete on the errors row",
+                "Clear all, confirm",
+                "Look again in dark"
+              ],
+              "pass_when": "33 reports show as three rows: the freezes as one row with 30 times, the last time and the longest; Show gives the report as it would be sent and each time, five at first; a freeze reads in Korean; Delete removes that row's files; Clear all asks first and leaves \"No crash reports.\" and no report file",
+              "watch_out": "The reports are written into the service's data folder before it starts (the journey file's env hook)",
               "command": "node apps/desktop/e2e/run.mjs settings"
             },
             {

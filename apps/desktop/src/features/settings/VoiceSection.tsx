@@ -4,6 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useT, type Dict } from "../../shared/i18n";
 import { PRIVACY_MIC, useVoicePrefs, voice, type VoiceLang } from "../../shared/voice";
 import styles from "./Settings.module.css";
+import { SectionTitle } from "./SectionTitle";
 
 const text: Dict<
   | "title" | "lang" | "langMeta" | "auto" | "en" | "ko" | "send" | "sendMeta" | "how" | "howMeta" | "mic" | "micOk" | "micAsk" | "micDenied"
@@ -31,19 +32,19 @@ const text: Dict<
   ko: {
     title: "음성",
     lang: "받아쓰기 언어",
-    langMeta: "자동은 앱 언어를 따름 · 이 Mac에서 글로 옮기고 업로드 없음",
+    langMeta: "자동은 앱 언어를 따라요. 이 Mac에서 글로 옮기고 어디에도 올리지 않아요.",
     auto: "자동",
     en: "English",
     ko: "한국어",
     send: "손을 떼면 바로 보내기",
-    sendMeta: "⌥Space나 마이크 버튼을 누른 채 말한 뒤 떼면 글이 들어가자마자 전송",
+    sendMeta: "누른 채 말한 뒤 떼면 글이 들어가자마자 보내요.",
     how: "채팅에서 받아쓰기",
-    howMeta: "⌥Space나 마이크 버튼을 누른 채 말하고 떼면 끝 · 짧게 누르면 시작, 한 번 더 누르면 끝 · Esc 취소",
+    howMeta: "⌥Space나 마이크 버튼을 누른 채 말하고 떼면 끝나요. 짧게 누르면 시작하고 한 번 더 누르면 끝나며, Esc로 취소해요.",
     mic: "마이크",
     micOk: "허용됨",
-    micAsk: "처음 받아쓸 때 macOS가 허용 여부 질문",
-    micDenied: "허용 안 됨 · 시스템 설정 → 개인정보 보호 및 보안 → 마이크에서 켜기",
-    unavailable: "이 빌드에는 받아쓰기 없음",
+    micAsk: "처음 받아쓸 때 macOS가 허용할지 물어봐요.",
+    micDenied: "허용되지 않았어요. 시스템 설정의 개인정보 보호 및 보안 → 마이크에서 켜 주세요.",
+    unavailable: "이 빌드에는 받아쓰기가 없어요.",
     checking: "확인 중…",
     openSettings: "시스템 설정 열기",
   },
@@ -59,7 +60,7 @@ export function VoiceSection() {
 
   return (
     <section className={styles.section}>
-      <h2 className={styles.sectionTitle}>{t("title")}</h2>
+      <SectionTitle>{t("title")}</SectionTitle>
       <div className={styles.card}>
         <div className={styles.row}>
           <span className={styles.rowText}>

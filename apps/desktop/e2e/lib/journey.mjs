@@ -108,11 +108,13 @@ export class Journey {
   }
 
   /** Goes to a sidebar entry by its label; the ones in the gear menu at the bottom are opened through it. */
-  async nav(label) {
+  /** A sidebar page by its label. Settings takes the name of one of its pages too: `t.nav("Settings", "Usage")`. */
+  async nav(label, page) {
     if (GEAR_MENU.has(label)) {
       const side = this.page.locator("aside");
       await this.tap(side.getByRole("button", { name: /^(Help and settings|도움말과 설정)$/ }));
       await this.tap(side.locator("[role=menu] button", { hasText: label }).first());
+      if (page) await this.tap(this.page.getByRole("navigation", { name: /^(Settings pages|설정 페이지)$/ }).getByRole("button", { name: page, exact: true }));
       return;
     }
     await this.tap(this.page.getByRole("button", { name: label, exact: true }).first());

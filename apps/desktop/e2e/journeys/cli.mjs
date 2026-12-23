@@ -81,15 +81,17 @@ export default {
     const link = join(t.work, "cli-bin", "threadline");
     await t.step("Settings → Command line", async () => {
       await t.open(t.fixture());
-      await t.nav("Settings");
+      await t.nav("Settings", "This Mac");
       const h = t.page.getByRole("heading", { name: "Command line", exact: true });
       await h.scrollIntoViewIfNeeded();
       await t.see(h);
-      await t.see(t.page.getByText(/Not installed\. Install puts it at .*cli-bin\/threadline/).first());
+      await t.see(t.page.getByText("Not installed. Installing puts it here:").first());
+      await t.see(t.page.locator('[title$="cli-bin/threadline"]').first());
     });
     await t.step("Install it", async () => {
       await t.tap(t.page.getByRole("button", { name: "Install command-line tool" }));
-      await t.see(t.page.getByText(/Installed at .*cli-bin\/threadline/).first());
+      await t.see(t.page.getByText("Installed", { exact: true }).first());
+      await t.see(t.page.locator('[title$="cli-bin/threadline"]').first());
       await t.see(t.page.getByText(/isn’t on your PATH/).first());
       if (!existsSync(link) || !lstatSync(link).isSymbolicLink()) throw new Error(`no link at ${link}`);
     });
@@ -97,10 +99,10 @@ export default {
       await t.theme("dark");
       const h = t.page.getByRole("heading", { name: "Command line", exact: true });
       await h.scrollIntoViewIfNeeded();
-      await t.see(t.page.getByText(/Installed at/).first());
+      await t.see(t.page.getByText("Installed", { exact: true }).first());
     });
     await t.step("Remove it", async () => {
-      await t.tap(t.page.locator("section").filter({ has: t.page.getByRole("heading", { name: "Command line", exact: true }) }).getByRole("button", { name: "Remove" }));
+      await t.tap(t.page.locator("section").filter({ has: t.page.getByRole("heading", { name: "Command line", exact: true }) }).last().getByRole("button", { name: "Remove" }));
       await t.until(() => !existsSync(link), { what: "the link to go" });
       await t.see(t.page.getByText(/Not installed\./).first());
     });
@@ -279,17 +281,17 @@ export default {
     writeFileSync(claudeJson, JSON.stringify({ numStartups: 3, projects: { "/a": { allowedTools: [] } }, mcpServers: { github: { command: "gh-mcp" } } }, null, 2) + "\n");
     writeFileSync(codexToml, '# my settings\nmodel = "o3"\n\n[mcp_servers.docs]\ncommand = "docs-mcp" # keep\n');
     rmSync(cursorJson, { force: true });
-    const section = () => t.page.locator("section").filter({ has: t.page.getByRole("heading", { name: "AI agents", exact: true }) });
+    const section = () => t.page.getByRole("region", { name: /^(AI agents|AI 에이전트)$/ });
     const row = (name) => section().locator("div").filter({ has: t.page.getByText(name, { exact: true }) }).last();
     await t.step("Settings → AI agents", async () => {
       await t.open(t.fixture());
-      await t.nav("Settings");
+      await t.nav("Settings", "Agents outside Threadline");
       const h = t.page.getByRole("heading", { name: "AI agents", exact: true });
       await h.scrollIntoViewIfNeeded();
       await t.see(h);
       for (const name of ["Claude Code", "Codex", "Cursor"]) await t.see(row(name).getByRole("button", { name: "Connect" }));
       await t.see(row("Windsurf").getByText("Not on this Mac"));
-      await t.see(section().getByText(/threadline mcp$/));
+      await t.see(section().locator('code[title$="threadline mcp"]'));
     });
     await t.step("Connect Claude Code", async () => {
       await t.tap(row("Claude Code").getByRole("button", { name: "Connect" }));

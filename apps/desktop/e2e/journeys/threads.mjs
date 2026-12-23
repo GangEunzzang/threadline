@@ -292,7 +292,7 @@ export default {
       if (!shown.includes("#14 Retry failed exports (open)") || !shown.includes("Changed: app/orders")) throw new Error(`work_thread: ${shown}`);
     });
     await t.step("Delete what was collected: the sessions go, the choice stays", async () => {
-      await t.nav("Settings");
+      await t.nav("Settings", "Work in this repository");
       const section = main(t).getByRole("region", { name: /Work outside Threadline/ });
       await section.scrollIntoViewIfNeeded();
       await t.see(section.getByText(/3 sessions · 4 prompts/));
@@ -421,7 +421,7 @@ export default {
       if (view.prs[0].state !== "passed" || view.prs[0].review !== "required" || merges().length !== 1) throw new Error(JSON.stringify(view.prs));
     });
     await t.step("Settings: watching, merging and the method", async () => {
-      await t.nav("Settings");
+      await t.nav("Settings", "Work in this repository");
       const section = main(t).getByRole("region", { name: /Pull request checks/ });
       await section.scrollIntoViewIfNeeded();
       await t.see(section.getByRole("switch", { name: "Merge when checks pass and reviews are satisfied" }));
@@ -503,7 +503,7 @@ export default {
       if (view.problem?.kind !== "no_remote") throw new Error(JSON.stringify(view));
       await allWork(t);
       if (await fix().count()) throw new Error("a repository without a remote asks for a sign-in");
-      await t.nav("Settings");
+      await t.nav("Settings", "Work in this repository");
       const section = main(t).getByRole("region", { name: /Pull request checks/ });
       await section.scrollIntoViewIfNeeded();
       await t.see(section.getByText(/has no origin remote, so there are no pull requests to watch/));
@@ -514,7 +514,7 @@ export default {
       await t.open(lab);
       const view = await lookAtChecks(t);
       if (view.problem?.kind !== "other_host" || view.problem.host !== "GitLab") throw new Error(JSON.stringify(view));
-      await t.nav("Settings");
+      await t.nav("Settings", "Work in this repository");
       const section = main(t).getByRole("region", { name: /Pull request checks/ });
       await section.scrollIntoViewIfNeeded();
       await t.see(section.getByText(/Checks are read from GitHub\..* pushes to GitLab/));
@@ -531,7 +531,7 @@ export default {
       settings = join(t.home, ".claude", "settings.json");
       mkdirSync(join(t.home, ".claude"), { recursive: true });
       writeFileSync(settings, MINE);
-      await t.open(t.fixture("pocket"), { name: "settings" });
+      await t.open(t.fixture("pocket"), { name: "settings", at: "repo-work" });
       await section().scrollIntoViewIfNeeded();
       await t.see(section().getByText(/Off\. Nothing is collected for this repository/));
     });
@@ -607,7 +607,7 @@ export default {
         execFileSync("git", ["add", "-A"], { cwd: repo });
         execFileSync("git", ["commit", "-q", "-m", title], { cwd: repo, env: { ...process.env, GIT_AUTHOR_DATE: then, GIT_COMMITTER_DATE: then } });
       });
-      await t.open(repo, { name: "settings" });
+      await t.open(repo, { name: "settings", at: "repo-work" });
       await t.rpc("record.set", { repo: t.repo, mode: "private", committed: "keep" });
       await collectWithHooks(t, { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 });
       await collected(t);
@@ -623,7 +623,7 @@ export default {
       if (all < done || all !== ids.length || all !== cli) throw new Error(`All ${all}, Shipped ${done}, threads ${ids.length}, command line ${cli}`);
     });
     await t.step("Settings: what is stored agrees with what was collected", async () => {
-      await t.nav("Settings");
+      await t.nav("Settings", "Work in this repository");
       await section().scrollIntoViewIfNeeded();
       await t.see(section().getByText(/5 commits · 4 pull requests · 0 saved sessions · read/));
       await t.see(section().getByText(/^5 commits · 4 pull requests · [\d.]+ (B|KB|MB)$/));
@@ -667,7 +667,7 @@ export default {
       clean(t.repo);
     });
     await t.step("Settings says pull requests come from merge commits here", async () => {
-      await t.nav("Settings");
+      await t.nav("Settings", "Work in this repository");
       const section = main(t).getByRole("region", { name: /Work outside Threadline/ });
       await section.scrollIntoViewIfNeeded();
       await t.see(section.getByText(/no origin remote, so pull requests come from merge commits/));

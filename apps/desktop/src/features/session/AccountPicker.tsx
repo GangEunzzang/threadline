@@ -80,7 +80,7 @@ export function AccountPicker({ repo, feature, agent, agentLabel }: { repo: stri
                 className={`${styles.item} ${chosen ? styles.itemOn : ""} ${off ? styles.itemOff : ""}`}
                 onClick={() => {
                   setOpen(false);
-                  if (off) go({ name: "settings" });
+                  if (off) go({ name: "settings", at: "accounts" });
                   else if (!chosen) pick.mutate(a.id);
                 }}
               >
@@ -94,7 +94,7 @@ export function AccountPicker({ repo, feature, agent, agentLabel }: { repo: stri
             );
           })}
           <span className={styles.sep} />
-          <button role="menuitem" className={styles.item} onClick={() => (setOpen(false), go({ name: "settings" }))}>
+          <button role="menuitem" className={styles.item} onClick={() => (setOpen(false), go({ name: "settings", at: "accounts" }))}>
             {t("manage")}
           </button>
         </div>

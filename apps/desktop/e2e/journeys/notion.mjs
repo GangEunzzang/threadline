@@ -64,7 +64,7 @@ async function confirmPublish(t, name) {
 
 /** Settings → Notion: the workspace, the pages read and where docs are published. */
 async function openPane(t) {
-  await t.nav("Settings");
+  await t.nav("Settings", "Notion");
   const pane = t.page.getByRole("region", { name: "Notion", exact: true });
   await t.see(pane.getByRole("heading", { name: "Notion", exact: true }));
   await pane.scrollIntoViewIfNeeded();
@@ -296,7 +296,7 @@ async function firstConnect(t, fixture, shot) {
     await t.nav("문서");
     const ko = t.page.getByRole("region", { name: "Notion", exact: true });
     await t.see(ko.getByText("문서 24개"));
-    await t.nav("설정");
+    await t.nav("설정", "Notion");
     await row(t).scrollIntoViewIfNeeded();
     await t.see(row(t).getByText("문서 24개가 문서 화면에 있어요"));
     await t.see(row(t).getByRole("button", { name: "문서 열기" }));
@@ -587,7 +587,7 @@ export default {
     seed(notion);
     await t.step("Settings → Docs shows Notion, not connected", async () => {
       await t.open(t.fixture());
-      await t.nav("Settings");
+      await t.nav("Settings", "Notion");
       await row(t).scrollIntoViewIfNeeded();
       await t.see(row(t).getByText("Not connected"));
       await shots(t, "settings-off");
@@ -634,12 +634,12 @@ export default {
     await t.step("In Korean and dark", async () => {
       await t.lang("ko");
       await t.theme("dark");
-      await t.nav("설정");
+      await t.nav("설정", "Notion");
       await row(t).scrollIntoViewIfNeeded();
       await t.see("Acme · Threadline docs · 통합 토큰");
       await t.lang("en");
       await t.theme("light");
-      await t.nav("Settings");
+      await t.nav("Settings", "Notion");
     });
     await t.step("Disconnect removes it", async () => {
       await row(t).scrollIntoViewIfNeeded();
@@ -874,7 +874,7 @@ export default {
     seed(notion);
     await t.step("The sign-in asks for your own public integration, and says why", async () => {
       await t.open(t.fixture());
-      await t.nav("Settings");
+      await t.nav("Settings", "Notion");
       await row(t).scrollIntoViewIfNeeded();
       await connectWith(t, "Sign in in the browser");
       await t.see(/Notion’s sign-in needs a client secret, so Threadline ships none/);

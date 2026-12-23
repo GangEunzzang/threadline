@@ -345,7 +345,7 @@ export function WorkScreen() {
       title={t("offerTitle")}
       actions={
         <>
-          <Button onClick={() => go({ name: "settings" })}>{t("offerAction")}</Button>
+          <Button onClick={() => go({ name: "settings", at: "repo-work" })}>{t("offerAction")}</Button>
           <Button kind="ghost" onClick={dismissOffer}>
             {t("offerLater")}
           </Button>

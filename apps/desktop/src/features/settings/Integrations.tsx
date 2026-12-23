@@ -2,7 +2,6 @@ import type { RepoInfo } from "@threadline/api-client";
 import { useT, type Dict } from "../../shared/i18n";
 import { useRoute } from "../../shared/route";
 import { TrackerRows } from "../../shared/connect/Trackers";
-import { useEffect, useRef } from "react";
 import { ConfluencePane } from "../../shared/confluence";
 import { NotionPane } from "../../shared/notion";
 import styles from "./Settings.module.css";
@@ -22,50 +21,45 @@ const text: Dict<"issues" | "footer" | "docsFooter" | "openDocs"> = {
   },
 };
 
-export function Integrations({ repo }: { repo: RepoInfo }) {
+function DocsFooter() {
   const t = useT(text);
   const go = useRoute((s) => s.go);
-  const at = useRoute((s) => (s.view.name === "settings" ? s.view.at : undefined));
-  const notion = useRef<HTMLElement>(null);
-  const confluence = useRef<HTMLElement>(null);
-  // Arriving for Notion or Confluence scrolls its section into view inside the settings page, without moving the app's own panels.
-  useEffect(() => {
-    const el = at === "notion" ? notion.current : at === "confluence" ? confluence.current : null;
-    if (!el) return;
-    for (let up = el.parentElement; up; up = up.parentElement) {
-      if (up.scrollHeight > up.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(up).overflowY)) {
-        up.scrollTo({ top: el.getBoundingClientRect().top - up.getBoundingClientRect().top + up.scrollTop - 16 });
-        break;
-      }
-    }
-  }, [at]);
   return (
-    <>
-      <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>{t("issues")}</h2>
-        <div className={styles.card}>
-          <TrackerRows repo={repo.path} />
-        </div>
-        <p className={styles.help}>{t("footer")}</p>
-      </section>
-      <section className={styles.section} ref={notion} id="settings-notion" aria-label="Notion">
-        <NotionPane repo={repo.path} />
-        <p className={styles.help}>
-          {t("docsFooter")}{" "}
-          <button className={styles.textLink} onClick={() => go({ name: "docs" })}>
-            {t("openDocs")}
-          </button>
-        </p>
-      </section>
-      <section className={styles.section} ref={confluence} id="settings-confluence" aria-label="Confluence">
-        <ConfluencePane repo={repo.path} />
-        <p className={styles.help}>
-          {t("docsFooter")}{" "}
-          <button className={styles.textLink} onClick={() => go({ name: "docs" })}>
-            {t("openDocs")}
-          </button>
-        </p>
-      </section>
-    </>
+    <p className={styles.help}>
+      {t("docsFooter")}{" "}
+      <button className={styles.textLink} onClick={() => go({ name: "docs" })}>
+        {t("openDocs")}
+      </button>
+    </p>
+  );
+}
+
+export function IssueTrackers({ repo }: { repo: RepoInfo }) {
+  const t = useT(text);
+  return (
+    <section className={styles.section}>
+      <div className={styles.card}>
+        <TrackerRows repo={repo.path} />
+      </div>
+      <p className={styles.help}>{t("footer")}</p>
+    </section>
+  );
+}
+
+export function NotionSettings({ repo }: { repo: RepoInfo }) {
+  return (
+    <section className={styles.section} id="settings-notion" aria-label="Notion">
+      <NotionPane repo={repo.path} />
+      <DocsFooter />
+    </section>
+  );
+}
+
+export function ConfluenceSettings({ repo }: { repo: RepoInfo }) {
+  return (
+    <section className={styles.section} id="settings-confluence" aria-label="Confluence">
+      <ConfluencePane repo={repo.path} />
+      <DocsFooter />
+    </section>
   );
 }

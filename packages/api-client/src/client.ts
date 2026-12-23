@@ -600,6 +600,7 @@ export type Results = {
   "files.import": string[];
   "crash.list": CrashList;
   "crash.delete": null;
+  "crash.clear": null;
   "bots.get": BotsView;
   "bots.save": BotsView;
   "bots.connect": BotsView;

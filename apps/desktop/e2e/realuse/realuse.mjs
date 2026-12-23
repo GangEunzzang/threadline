@@ -322,6 +322,7 @@ try {
       "Collect work done outside Threadline",
       async () => {
         await nav("Settings");
+        await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Work in this repository", exact: true }).click();
         const row = page.getByText("Collect work done outside Threadline").first();
         await row.scrollIntoViewIfNeeded({ timeout: 8000 });
         await row.locator("xpath=ancestor::section[1]").getByRole("switch").first().click();

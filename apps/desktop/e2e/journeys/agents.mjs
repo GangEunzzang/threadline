@@ -63,9 +63,7 @@ export default {
   "Accounts per agent": async (t) => {
     await t.open(t.fixture());
     await t.step("Open Settings → Accounts", async () => {
-      await t.nav("Settings");
-      const link = t.page.getByRole("button", { name: "Accounts", exact: true }).or(t.page.getByRole("link", { name: "Accounts", exact: true }));
-      if (await link.count()) await t.tap(link.first());
+      await t.nav("Settings", "Accounts");
       await t.see(t.page.getByRole("heading", { name: "Accounts" }));
     });
     await t.step("Each agent can add an account", async () => {
@@ -75,7 +73,7 @@ export default {
     });
     await t.step("Korean", async () => {
       await t.lang("ko");
-      await t.nav("설정");
+      await t.nav("설정", "계정");
       await t.see(t.page.getByRole("heading", { name: "계정" }).first());
     });
   },

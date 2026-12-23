@@ -481,7 +481,7 @@ export function ReportScreen({ repo }: { repo: RepoInfo }) {
               <>
                 {choice !== "last_week" && <Button onClick={() => pick("last_week")}>{t("tryLastWeek")}</Button>}
                 {uncollected.length > 0 && (
-                  <Button kind="ghost" onClick={() => go({ name: "settings" })}>
+                  <Button kind="ghost" onClick={() => go({ name: "settings", at: "repo-work" })}>
                     {t("collect")}
                   </Button>
                 )}
@@ -508,7 +508,7 @@ export function ReportScreen({ repo }: { repo: RepoInfo }) {
           <p className={styles.quiet}>
             <Icon name="info" size={12} />
             <span className={styles.quietText}>{t.plural(uncollected.length, "notCollectedOne", "notCollected", { names: uncollected.join(", ") })}</span>
-            <button className={styles.textLink} onClick={() => go({ name: "settings" })}>
+            <button className={styles.textLink} onClick={() => go({ name: "settings", at: "repo-work" })}>
               {t("setUp")}
             </button>
           </p>

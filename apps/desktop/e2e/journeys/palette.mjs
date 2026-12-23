@@ -19,7 +19,7 @@ export default {
       await search(t).fill("settings");
       await t.see(palette(t).getByRole("option", { name: /Settings/ }).first());
       await t.page.keyboard.press("Enter");
-      await t.see(t.page.getByRole("heading", { name: "Appearance" }));
+      await t.see(t.page.getByRole("heading", { name: "General" }));
     });
     await t.step("⌘K, type the feature's title, Enter", async () => {
       await openPalette(t);

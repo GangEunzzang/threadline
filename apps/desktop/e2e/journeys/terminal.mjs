@@ -347,7 +347,7 @@ export default {
       await t.see(t.page.getByRole("tab").getByText("Done"));
     });
     await t.step("Remove the hooks in Settings", async () => {
-      await t.nav("Settings");
+      await t.nav("Settings", "Agents outside Threadline");
       const section = t.page.getByRole("region", { name: "Agent hooks" });
       await section.scrollIntoViewIfNeeded();
       await t.see(section.getByText("On", { exact: true }).first());
@@ -397,7 +397,7 @@ export default {
     await t.step("Settings says the same, in dark", async () => {
       rmSync(config, { force: true });
       await t.theme("dark");
-      await t.nav("Settings");
+      await t.nav("Settings", "Agents outside Threadline");
       await section().scrollIntoViewIfNeeded();
       await t.see(section().getByText(/Codex won’t run these until it trusts them, so nothing reports yet.*choose “Trust all and continue”/));
       if (await section().getByText("On", { exact: true }).isVisible()) throw new Error("hooks Codex won't run are shown as on");
@@ -416,7 +416,7 @@ export default {
     });
     await t.step("Turning the hooks on says Codex is asked to trust them, and asks it", async () => {
       await t.theme("light");
-      await t.nav("Settings");
+      await t.nav("Settings", "Agents outside Threadline");
       await section().scrollIntoViewIfNeeded();
       await t.tap(section().getByRole("button", { name: "Remove" }).last());
       await t.until(() => !readFileSync(hooksFile, "utf8").includes("THREADLINE_AGENT_HOOK"), { what: "Threadline's hooks to go" });
@@ -433,7 +433,7 @@ export default {
     await t.step("Korean", async () => {
       rmSync(config, { force: true });
       await t.lang("ko");
-      await t.nav("설정");
+      await t.nav("설정", "Threadline 밖의 에이전트");
       const ko = t.page.getByRole("region", { name: "에이전트 훅" });
       await ko.scrollIntoViewIfNeeded();
       await t.see(ko.getByRole("button", { name: "Codex에서 신뢰" }));
@@ -767,7 +767,7 @@ export default {
       await t.see(t.page.locator(`[data-pane="${a}"] .xterm`));
     });
     await t.step("Settings keeps the choice", async () => {
-      await t.nav("Settings");
+      await t.nav("Settings", "Appearance");
       const draw = t.page.getByRole("radiogroup", { name: "Terminal drawing" });
       await draw.scrollIntoViewIfNeeded();
       await t.see(draw.getByRole("radio", { name: "GPU", checked: true }));

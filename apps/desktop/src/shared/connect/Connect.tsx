@@ -78,7 +78,7 @@ const text: Dict<Key> = {
     viaKey: "붙여넣은 키",
     viaGh: "GitHub CLI",
     waiting: "브라우저에서 로그인 마무리",
-    waitingCode: "GitHub에 이 코드 입력 · 복사됨",
+    waitingCode: "GitHub에 이 코드를 입력해 주세요. 복사해 뒀어요.",
     copyCode: "코드 복사",
     copied: "복사됨",
     openAgain: "페이지 다시 열기",
@@ -96,14 +96,14 @@ const text: Dict<Key> = {
     clientId: "클라이언트 ID",
     clientSecret: "클라이언트 시크릿",
     saveSignIn: "저장 후 로그인",
-    regOnce: "키체인에 저장 · 이후 로그인은 클릭 한 번",
+    regOnce: "키체인에 저장해요. 다음부터는 클릭 한 번으로 로그인해요.",
     reg_github: "",
-    reg_linear: "Threadline이라는 이름의 OAuth 앱 만들기 · 콜백 URL 추가",
-    reg_gitlab: "api 범위와 콜백 URL로 애플리케이션 추가 · Confidential 끔",
-    reg_gitea: "콜백 URL로 OAuth2 애플리케이션 추가 · Confidential client 끔",
-    reg_bitbucket: "워크스페이스 → Settings → OAuth consumers · 콜백 URL 추가 · private consumer 선택 · 계정 읽기, 저장소·PR 쓰기 권한",
-    reg_azure: "New registration → 모바일·데스크톱 앱, 콜백 URL 추가 · public client flows 켬 · Azure DevOps user_impersonation 권한 추가",
-    reg_jira: "OAuth 2.0 통합 만들기 · Permissions에 Jira API(read:jira-work, read:jira-user) · Authorization에 콜백 URL",
+    reg_linear: "Threadline이라는 이름의 OAuth 앱을 만들고 콜백 URL을 추가해 주세요.",
+    reg_gitlab: "api 범위와 콜백 URL로 애플리케이션을 추가하고 Confidential은 꺼 주세요.",
+    reg_gitea: "콜백 URL로 OAuth2 애플리케이션을 추가하고 Confidential client는 꺼 주세요.",
+    reg_bitbucket: "워크스페이스 → Settings → OAuth consumers에서 콜백 URL을 추가하고 private consumer를 고른 뒤, 계정 읽기와 저장소·PR 쓰기 권한을 주세요.",
+    reg_azure: "New registration에서 모바일·데스크톱 앱으로 콜백 URL을 추가하고, public client flows를 켠 뒤 Azure DevOps user_impersonation 권한을 추가해 주세요.",
+    reg_jira: "OAuth 2.0 통합을 만들고, Permissions에 Jira API(read:jira-work, read:jira-user)를, Authorization에 콜백 URL을 넣어 주세요.",
   },
 };
 
@@ -114,7 +114,7 @@ export function useConnections() {
 }
 
 /** The row's leading mark: the account's picture, its initials, or the fallback letters when there are any. */
-export function ConnectMark({ connection, fallback }: { connection: Connection | undefined; fallback?: string }) {
+export function ConnectMark({ connection, fallback }: { connection: Connection | undefined; fallback?: ReactNode }) {
   const [broken, setBroken] = useState(false);
   const avatar = connection?.state !== "off" ? connection?.account?.avatar : null;
   if (avatar && !broken) return <img className={styles.avatar} src={avatar} alt="" onError={() => setBroken(true)} />;
@@ -142,8 +142,8 @@ export function useConnectLine() {
 
 type Props = {
   connection: Connection | undefined;
-  /** Two letters shown when there's no account picture; without them a signed-out row has no tile. */
-  mark?: string;
+  /** An icon or two letters shown when there's no account picture; without them a signed-out row has no tile. */
+  mark?: ReactNode;
   title: ReactNode;
   /** The line under the title when no account is signed in. */
   meta: string;
@@ -253,17 +253,17 @@ export function ConnectBlock({ connection: c, mark, title, meta, paste, refresh 
       );
   } else if (primary?.kind === "use") {
     buttons.push(
-      <Button key="use" kind="primary" disabled={busy} onClick={() => use.mutate(primary.id)}>
+      <Button key="use" disabled={busy} onClick={() => use.mutate(primary.id)}>
         {t("use", { source: primary.source })}
       </Button>,
     );
     if (c.way === "browser") buttons.push(<Button key="in" disabled={busy} onClick={signIn}>{t("signIn")}</Button>);
   } else if (primary?.kind === "code") {
-    buttons.push(<Button key="gh" kind="primary" disabled={busy} onClick={() => start.mutate(undefined)}>{t("signInGithub")}</Button>);
+    buttons.push(<Button key="gh" disabled={busy} onClick={() => start.mutate(undefined)}>{t("signInGithub")}</Button>);
   } else if (primary?.kind === "register") {
     buttons.push(<Button key="reg" kind={c.state === "expired" ? "primary" : "secondary"} disabled={busy} onClick={() => toggle("register")}>{c.state === "expired" ? t("reconnect") : t("setUp")}</Button>);
   } else if (primary) {
-    buttons.push(<Button key="in" kind="primary" disabled={busy} onClick={signIn}>{c.state === "expired" ? t("reconnect") : t("signIn")}</Button>);
+    buttons.push(<Button key="in" disabled={busy} onClick={signIn}>{c.state === "expired" ? t("reconnect") : t("signIn")}</Button>);
   }
 
   return (

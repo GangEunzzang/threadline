@@ -3,8 +3,8 @@ import { plainText } from "../shared/plainText";
 import { classifyPrompt, isSystemPrompt } from "../shared/systemPrompt";
 
 export type Group = "Next" | "Links" | "Features" | "Screens" | "Domains" | "Docs" | "Designs" | "Sessions" | "Go to" | "Actions";
-/** `hint` says what the command is, beside its label; `keys` is its shortcut, alone at the right. */
-export type Command = { id: string; label: string; hint?: string; keys?: string; tag?: string; group: Group; run: () => void; rank?: number };
+/** `quiet` commands show only once something is typed: one page of Settings, say. `hint` says what the command is, beside its label; `keys` is its shortcut, alone at the right. */
+export type Command = { id: string; label: string; hint?: string; keys?: string; tag?: string; group: Group; run: () => void; rank?: number; quiet?: boolean };
 
 /** Prefix beats substring beats in-order letters; lower is better, null is no match. */
 export function score(label: string, query: string): number | null {
@@ -27,7 +27,7 @@ export function grouped(commands: Command[]): Command[] {
 }
 
 export function filterCommands(commands: Command[], query: string): Command[] {
-  if (!query.trim()) return grouped(commands);
+  if (!query.trim()) return grouped(commands.filter((c) => !c.quiet));
   return commands
     .map((c) => ({ c, s: score(`${c.label} ${c.hint ?? ""}`, query) }))
     .filter((x): x is { c: Command; s: number } => x.s !== null)

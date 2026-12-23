@@ -53,3 +53,5 @@
 .stateBad::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; vertical-align: 0.1em; flex: none; background: var(--tl-bad); }
 .log { margin: 4px 0 0; padding: 8px 10px; max-height: 140px; overflow: auto; border-radius: var(--tl-radius-control); background: var(--tl-sunken); font-family: var(--tl-mono); font-size: var(--tl-size-micro); line-height: 1.5; white-space: pre-wrap; word-break: break-word; user-select: text; }
 .pluginFoot { display: flex; align-items: center; gap: 8px; padding: 12px 0 14px; border-top: 1px solid var(--tl-line); }
+.where { display: flex; align-items: baseline; gap: var(--tl-space-4); min-width: 0; }
+.where > :first-child { flex: none; }

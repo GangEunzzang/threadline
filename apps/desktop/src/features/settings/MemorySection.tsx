@@ -9,7 +9,7 @@ import styles from "./Memory.module.css";
 
 type Key =
   | "memory" | "total" | "totalMac" | "copy" | "copied" | "own" | "agents" | "terminals" | "other" | "noAgents" | "noTerminals" | "noOther"
-  | "processes" | "asleep" | "working" | "idle" | OwnRole | ResourceKind;
+  | "processes" | "oneProcess" | "asleep" | "working" | "idle" | OwnRole | ResourceKind;
 
 const text: Dict<Key> = {
   en: {
@@ -26,6 +26,7 @@ const text: Dict<Key> = {
     noTerminals: "No terminal is open.",
     noOther: "Nothing else is running.",
     processes: "{n} processes",
+    oneProcess: "1 process",
     asleep: "Asleep",
     working: "Working",
     idle: "Idle",
@@ -56,6 +57,7 @@ const text: Dict<Key> = {
     noTerminals: "열린 터미널 없음",
     noOther: "그 밖에 실행 중인 것 없음",
     processes: "프로세스 {n}개",
+    oneProcess: "프로세스 1개",
     asleep: "잠듦",
     working: "작업 중",
     idle: "쉬는 중",
@@ -138,8 +140,8 @@ export function MemorySection() {
               <div key={p.pid} className={styles.item}>
                 <span className={styles.itemText}>
                   <span className={styles.itemTitle}>{ownLabel(p)}</span>
-                  <span className={styles.itemMeta} title={p.name}>
-                    {[p.name, `pid ${p.pid}`, p.processes > 1 ? t("processes", { n: p.processes }) : ""].filter(Boolean).join(" · ")}
+                  <span className={styles.itemMeta} title={`${p.name} · pid ${p.pid}`}>
+                    {p.processes > 1 ? t("processes", { n: p.processes }) : t("oneProcess")}
                   </span>
                 </span>
                 <span className={styles.num}>{size(p.memory)}</span>

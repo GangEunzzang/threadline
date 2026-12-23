@@ -77,6 +77,16 @@ pub fn delete(data_dir: &Path, id: &str) -> Result<(), String> {
     }
 }
 
+pub fn clear(data_dir: &Path) -> Result<(), String> {
+    for path in files(&dir(data_dir)) {
+        match std::fs::remove_file(&path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.to_string()),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -94,6 +104,11 @@ mod tests {
         delete(&data, &report.id).expect("deletes");
         assert!(list(&data, &[]).reports.is_empty());
         assert!(delete(&data, "../x").is_err());
+        write(&data, CrashSource::Daemon, CrashKind::Panic, "one".into(), String::new());
+        std::fs::write(dir(&data).join("notes.txt"), "kept").expect("writes");
+        clear(&data).expect("clears");
+        assert!(list(&data, &[]).reports.is_empty());
+        assert!(dir(&data).join("notes.txt").exists());
         let _ = std::fs::remove_dir_all(&data);
     }
 }

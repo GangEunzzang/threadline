@@ -38,7 +38,7 @@ const synced = (t, before) => t.until(async () => {
 const pane = (t) => t.page.locator("#settings-confluence");
 
 async function openPane(t) {
-  await t.nav("Settings");
+  await t.nav("Settings", "Confluence");
   await pane(t).scrollIntoViewIfNeeded();
   await t.see(pane(t).getByRole("heading", { name: "Confluence", exact: true }));
 }
@@ -94,7 +94,7 @@ export default {
     seed(site);
     await t.step("Settings has a Confluence row that says it isn’t connected", async () => {
       await t.open(t.fixture());
-      await t.nav("Settings");
+      await t.nav("Settings", "Confluence");
       await row(t).scrollIntoViewIfNeeded();
       await t.see(row(t).getByText("Not connected"));
     });
@@ -133,14 +133,14 @@ export default {
     await t.step("In Korean and dark it reads the same", async () => {
       await t.page.evaluate(() => (localStorage.setItem("threadline.lang", "ko"), document.documentElement.setAttribute("data-theme", "dark")));
       await t.page.reload();
-      await t.nav("설정");
+      await t.nav("설정", "Confluence");
       await row(t).scrollIntoViewIfNeeded();
       await t.see("acme.atlassian.net · Dana Kim · 스페이스 2개 · API 토큰");
       await t.page.evaluate(() => (localStorage.setItem("threadline.lang", "en"), document.documentElement.setAttribute("data-theme", "light")));
       await t.page.reload();
     });
     await t.step("Disconnect removes it", async () => {
-      await t.nav("Settings");
+      await t.nav("Settings", "Confluence");
       await row(t).scrollIntoViewIfNeeded();
       await t.tap(row(t).getByRole("button", { name: "Disconnect" }));
       await t.see(row(t).getByText("Not connected"));
@@ -409,7 +409,7 @@ export default {
     seed(site);
     await t.step("The sign-in asks for your own OAuth app, and says why", async () => {
       await t.open(t.fixture());
-      await t.nav("Settings");
+      await t.nav("Settings", "Confluence");
       await row(t).scrollIntoViewIfNeeded();
       await t.tap(row(t).getByRole("button", { name: "Connect", exact: true }));
       await t.tap(row(t).getByRole("button", { name: "Sign in with an OAuth app instead" }));
