@@ -179,9 +179,10 @@ function Switch({ on, label, onChange, children }: { on: boolean; label: string;
   );
 }
 
-type Props = { repo: string; feature: FeatureView; wide: boolean; onWide: (wide: boolean) => void };
+/** `focus`: the file to open on, when the person came here from a file's row. */
+type Props = { repo: string; feature: FeatureView; wide: boolean; onWide: (wide: boolean) => void; focus?: string };
 
-export function ReviewPanel({ repo, feature, wide, onWide }: Props) {
+export function ReviewPanel({ repo, feature, wide, onWide, focus }: Props) {
   const t = useT(text);
   const [prefs, setPrefs] = useDiffPrefs();
   const kinds = useFileKinds(repo, feature);
@@ -202,7 +203,7 @@ export function ReviewPanel({ repo, feature, wide, onWide }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<EditTarget | null>(null);
   const [cursor, setCursor] = useState<number | null>(null);
-  const [wanted, setWanted] = useState<Set<string>>(() => new Set(order.slice(0, 4)));
+  const [wanted, setWanted] = useState<Set<string>>(() => new Set(focus ? [focus, ...order.slice(0, 4)] : order.slice(0, 4)));
   const comments = useComments((s) => s.byFeature[feature.id]);
   const agentName = agentLabel(feature.last_run?.agent ?? "claude_code");
   const addComment = useComments((s) => s.add);
@@ -252,6 +253,15 @@ export function ReviewPanel({ repo, feature, wide, onWide }: Props) {
     return at;
   };
   const activePath = rows[cursor ?? v.topIndex]?.path ?? order[0];
+  const focused = useRef<string | undefined>(undefined);
+  const { scrollTo } = v;
+  useEffect(() => {
+    if (!focus || focused.current === focus) return;
+    const at = rows.findIndex((r) => r.type === "file" && r.path === focus);
+    if (at < 0) return;
+    focused.current = focus;
+    scrollTo(at);
+  }, [focus, rows, scrollTo]);
 
   const goFile = (step: 1 | -1) => {
     const from = cursor !== null && cursor >= v.start && cursor < v.end ? cursor : v.topIndex;
