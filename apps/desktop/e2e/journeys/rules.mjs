@@ -26,7 +26,8 @@ const docsBlock = (changes) => "Drafted from the code.\n\n```docs\n" + JSON.stri
 const group = (t, name) => t.page.getByRole("region", { name, exact: true });
 const row = (t, name, title) => group(t, name).getByRole("button", { name: title });
 const own = (t) => t.page.getByRole("region", { name: "Your agent setup", exact: true });
-const consent = (t) => t.page.getByRole("region", { name: "Read rule documents outside this repository?" });
+const consent = (t) => t.page.getByRole("group", { name: "Rule documents outside this repository" });
+const consentDialog = (t) => t.page.getByRole("dialog", { name: "Rule documents outside this repository" });
 /** The person's own setup is folded until asked for. */
 async function openOwn(t) {
   const head = own(t).getByRole("button", { name: /^Your agent setup/ });
@@ -59,19 +60,22 @@ export default {
       await t.see(row(t, "Skills", "send-message").getByText("Notification", { exact: true }));
       await t.see(row(t, "Personal", "My local setup").getByText("Everywhere"));
     });
-    await t.step("The vault outside the repository waits for one answer", async () => {
-      await t.see(consent(t).getByText("Rule files point to 2 documents in 1 folder outside this repository."));
-      await t.see(consent(t).getByText(/never read/));
-      await t.tap(consent(t).getByRole("button", { name: "Show the folder" }));
-      await t.see(consent(t).getByText("~/vault", { exact: true }));
+    await t.step("The vault outside the repository is one quiet line", async () => {
+      await t.see(consent(t).getByText("2 documents in 1 folder outside this repository are not read yet."));
+      const settle = (await t.rpc("rules.get", { repo: t.repo })).findings.filter((f) => f.files.some((p) => !p.startsWith("~"))).length;
+      await t.see(t.page.getByLabel(`${settle} to settle in rules`));
       const view = await t.rpc("rules.get", { repo: t.repo });
       if (view.files.some((f) => f.path.includes("vault"))) throw new Error("a vault file was read before consent");
       const outside = own(t).getByRole("region", { name: "Outside the repository" });
       await t.see(outside.getByText("~/vault/harness/_secrets"));
       await t.see(outside.getByText("Never read", { exact: true }));
     });
-    await t.step("Allow reading", async () => {
-      await t.tap(consent(t).getByRole("button", { name: "Allow", exact: true }));
+    await t.step("Review says what would be read, and Allow reads it", async () => {
+      await t.tap(consent(t).getByRole("button", { name: "Review" }));
+      await t.see(consentDialog(t).getByText(/never read/));
+      await t.see(consentDialog(t).getByText("~/vault", { exact: true }));
+      await t.tap(consentDialog(t).getByRole("button", { name: "Allow reading", exact: true }));
+      await consentDialog(t).waitFor({ state: "detached" });
       await t.tap(group(t, "Global").getByRole("button", { name: "3 documents these point to" }));
       await t.see(row(t, "Global", /^Bootstrap/));
       await t.see(row(t, "Global", "Notification decisions"));
@@ -136,13 +140,20 @@ export default {
     bigHome(homeOf(t.work, t.name));
     await t.open(rulesRepo(t), { name: "rules" });
     const waiting = () => t.page.getByRole("region", { name: "To settle", exact: true });
-    await t.step("One card asks about every folder, and the badge counts what the page lists", async () => {
-      await t.see(consent(t).getByText(/Rule files point to \d+ documents in \d+ folders outside this repository\./));
-      if ((await consent(t).count()) !== 1) throw new Error("more than one consent card");
+    await t.step("The repository's rules are what the page opens on, and the badge counts what To settle lists", async () => {
       await t.see(waiting().getByRole("heading", { name: "To settle" }));
-      await t.see(t.page.getByLabel("4 to settle in rules"));
+      await t.see(t.page.getByLabel("3 to settle in rules"));
       const cards = await waiting().getByRole("region").count();
-      if (cards !== 4) throw new Error(`the badge says 4 and the page lists ${cards}`);
+      if (cards !== 3) throw new Error(`the badge says 3 and the page lists ${cards}`);
+      await t.see(row(t, "Team", "Parcel API guide"));
+      if (await t.page.locator("main, body").first().getByRole("button", { name: "Allow reading" }).count()) throw new Error("the page opens with a button that allows reading");
+    });
+    await t.step("Folders outside the repository are one quiet line under Your agent setup", async () => {
+      await t.see(consent(t).getByText(/^\d+ documents in \d+ folders outside this repository are not read yet\.$/));
+      if ((await consent(t).count()) !== 1) throw new Error("more than one line asks about folders outside the repository");
+      const above = await own(t).evaluate((el) => el.getBoundingClientRect().top);
+      const line = await consent(t).evaluate((el) => el.getBoundingClientRect().top);
+      if (line < above) throw new Error("the question sits above the person's own setup, among the repository's rules");
     });
     await t.step("Token and key files and placeholder paths are never offered", async () => {
       const view = await t.rpc("rules.get", { repo: t.repo });
@@ -152,11 +163,15 @@ export default {
       if (view.findings.some((f) => /oauth|\.pem|<|pricing/.test(f.target ?? ""))) throw new Error("a pointer that is never followed is reported as broken");
       if (new Set(view.secrets.map((s) => s.text)).size !== view.secrets.length) throw new Error("the never-read list repeats a path");
     });
-    await t.step("The folders are a short list behind a disclosure", async () => {
-      await t.tap(consent(t).getByRole("button", { name: /^Show the \d+ folders$/ }));
-      const rows = await consent(t).getByRole("list", { name: "Folders outside this repository" }).getByRole("listitem").count();
+    await t.step("Review lists five folders and the rest on request", async () => {
+      await t.tap(consent(t).getByRole("button", { name: "Review" }));
+      await t.see(consentDialog(t).getByText(/Rule files point to \d+ documents in \d+ folders outside this repository\./));
+      const rows = await consentDialog(t).getByRole("list", { name: "Folders outside this repository" }).getByRole("listitem").count();
       if (rows !== 6) throw new Error(`${rows} rows: five folders and one "Show more" were expected`);
-      await t.see(consent(t).getByRole("button", { name: "Show 20 more" }));
+      await t.see(consentDialog(t).getByRole("button", { name: "Show 20 more" }));
+      await t.page.keyboard.press("Escape");
+      await consentDialog(t).waitFor({ state: "detached" });
+      await t.see(consent(t));
     });
     await t.step("The repository's rules come first and your own stay folded", async () => {
       await t.see(row(t, "Team", "Parcel API guide"));
@@ -180,8 +195,9 @@ export default {
       if (raw) throw new Error(`an unresolved particle: ${raw[0]}`);
       await t.lang("en");
     });
-    await t.step("Not now leaves the folders unread and the badge follows", async () => {
-      await t.tap(consent(t).getByRole("button", { name: "Not now" }));
+    await t.step("Leave them unread: the line goes and the folders can be asked about again", async () => {
+      await t.tap(consent(t).getByRole("button", { name: "Review" }));
+      await t.tap(consentDialog(t).getByRole("button", { name: "Leave them unread" }));
       await consent(t).waitFor({ state: "detached" });
       await t.see(t.page.getByLabel("3 to settle in rules"));
       await openOwn(t);
