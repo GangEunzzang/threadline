@@ -57,6 +57,11 @@ design_guides?: Array<string>,
  */
 docs_drafts?: boolean | null, 
 /**
+ * The language generated wiki and reference pages are written in: `en` or `ko`. Unset until the first pages are written, when it
+ * is taken from the language of the repository's own docs, so teammates with different app languages don't rewrite each other's pages.
+ */
+docs_lang?: string | null, 
+/**
  * Look for clean-ups of the map and docs by itself when they change (one read-only agent run each time). Off unless the team turns it on;
  * **Tidy** asks for the same run by hand.
  */

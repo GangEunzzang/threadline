@@ -3,7 +3,8 @@ import { Button, Icon } from "@threadline/ui";
 import { CappedList, Truncate } from "../../shared/ui";
 import type { ReactNode } from "react";
 import { KINDS, mapScreens } from "../../entities/ia";
-import { useT, type Dict } from "../../shared/i18n";
+import { useLang, useT, type Dict } from "../../shared/i18n";
+import { areaLabel } from "../../shared/areaLabel";
 import { ago } from "../../shared/time";
 import { usePopover } from "../../shared/usePopover";
 import { useKindLabel } from "./kinds";
@@ -130,6 +131,7 @@ export function DocInfo({ doc, map, features, busy, onFile, onScreen, onFeature,
   const t = useT(text);
   const kindLabel = useKindLabel();
   const purposeLabel = usePurposeLabel();
+  const lang = useLang((s) => s.lang);
   const screens = mapScreens(map?.map);
   const health = (id: string) => map?.screens.find((s) => s.id === id)?.health ?? "untested";
   const linked = doc.screens.map((id) => screens.find((s) => s.id === id)).filter((s): s is NonNullable<typeof s> => !!s);
@@ -184,7 +186,7 @@ export function DocInfo({ doc, map, features, busy, onFile, onScreen, onFeature,
       )}
       <div className={styles.prop}>
         <span className={styles.propLabel}>{t("area")}</span>
-        <span className={doc.areas.length ? styles.propValue : styles.propNone}>{doc.areas.length ? doc.areas.join(", ") : t("none")}</span>
+        <span className={doc.areas.length ? styles.propValue : styles.propNone}>{doc.areas.length ? doc.areas.map((a) => areaLabel(a, lang)).join(", ") : t("none")}</span>
       </div>
       {(screens.length > 0 || linked.length > 0) && (
       <div className={styles.propBlock}>

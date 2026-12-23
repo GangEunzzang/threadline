@@ -253,7 +253,8 @@ try {
     await page.getByText("Welcome to Threadline").first().waitFor({ timeout: 30_000 });
     await page.evaluate((p) => window.__tl.dialogs.push(p), repo);
     await page.getByRole("button", { name: /Open a local repository/ }).click();
-    await button("Features").waitFor({ timeout: 30_000 });
+    // A repository that isn't set up yet opens on its setup page, which covers the sidebar as soon as the app knows; either one means it was added.
+    await button("Features").or(button("Keep on this Mac")).first().waitFor({ timeout: 30_000 });
     state.repo = (await rpc("repo.open", { path: repo })).path ?? repo;
   });
   const at = () => state.repo ?? repo;
@@ -526,7 +527,8 @@ try {
     const names = docs.score.areas.map((a) => a.name);
     check("docs-areas-unique", "painful", new Set(names).size === names.length, "Docs health lists the same area twice", { actual: names.filter((n, i) => names.indexOf(n) !== i) });
     const health = page.getByText(/^Health \d+/).first();
-    if (await visible(health, 5000)) {
+    // why: the strip shows its score once the docs are indexed, which a loaded machine does slower than five seconds
+    if (await visible(health, 30_000)) {
       const strip = await body();
       const total = /\b([\d,]+) docs?\b/.exec(strip);
       numbers.docs.screen_total = total ? digits(total[1]) : undefined;

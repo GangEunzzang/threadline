@@ -52,6 +52,10 @@ pub struct RepoConfig {
     /// starter docs, and docs no rule can place are sorted. On unless the team turns it off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub docs_drafts: Option<bool>,
+    /// The language generated wiki and reference pages are written in: `en` or `ko`. Unset, it is the language the repository's own docs
+    /// are written in, so teammates with different app languages don't rewrite each other's pages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub docs_lang: Option<String>,
     /// Look for clean-ups of the map and docs by itself when they change (one read-only agent run each time). Off unless the team turns it on;
     /// **Tidy** asks for the same run by hand.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
