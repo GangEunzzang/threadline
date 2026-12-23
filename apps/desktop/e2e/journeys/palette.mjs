@@ -124,7 +124,7 @@ export default {
       await t.see(hit);
       await t.tap(hit);
       await t.see(t.page.getByRole("heading", { name: "Payments", exact: true }));
-      await t.see(t.page.getByRole("complementary", { name: "POST /api/v1/staff/payments/{payment_id}/refund" }).getByText("refund_payment").first());
+      await t.see(t.page.getByRole("group", { name: "POST /api/v1/staff/payments/{payment_id}/refund" }).getByText("refund_payment").first());
     });
     await t.step("A domain by name", async () => {
       await openPalette(t);
