@@ -79,7 +79,7 @@ const text: Dict<
     onMap: "지도에서 보기",
     page: "화면 페이지",
     loading: "바꾸는 화면 찾는 중…",
-    noMap: "지도가 없어 바꾸는 화면을 알 수 없음",
+    noMap: "지도가 없어서 바꾸는 화면을 알 수 없어요.",
     openMap: "지도 열기",
     noScreens: "지도에 있는 화면을 바꾸지 않음",
     run: "화면 점검 실행",

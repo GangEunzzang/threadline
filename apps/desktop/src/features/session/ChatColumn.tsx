@@ -1,10 +1,10 @@
 import type { Detection, FeatureView, FileChange, SpecSuggestion } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { hasSpecDraft } from "../../shared/agentText";
+import { hasSpecDraft, splitTranslation } from "../../shared/agentText";
 import { Markdown } from "../../shared/Markdown";
 import { Notice } from "../../shared/Notice";
-import { CappedList, Truncate } from "../../shared/ui";
+import { CappedList, Quote, Truncate } from "../../shared/ui";
 import { duration, resetTime } from "../../shared/time";
 import { useLang, useT, type Dict } from "../../shared/i18n";
 import { useAllowCommands } from "../../shared/useAllowCommands";
@@ -24,7 +24,7 @@ import { SignInButton } from "../../entities/account";
 const text: Dict<
   | "workedThrough" | "planLabel" | "planTitle" | "planEnded" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn" | "tokens" | "stopped"
   | "attachTitle" | "suggested" | "criterion" | "decision" | "addToSpec" | "added" | "dropHint" | "loading" | "jump"
-  | "filesOne" | "files" | "times" | "earlierOne" | "earlier" | "pausedUntil" | "dontResume" | "dontResumeTitle" | "handoffNote" | "editsNote" | "editsNoteOne" | "specDrafted" | "openSpec"
+  | "filesOne" | "files" | "times" | "original" | "agentSaid" | "earlierOne" | "earlier" | "pausedUntil" | "dontResume" | "dontResumeTitle" | "handoffNote" | "editsNote" | "editsNoteOne" | "specDrafted" | "openSpec"
 > = {
   en: {
     workedThrough: "Worked through {n} steps",
@@ -51,6 +51,8 @@ const text: Dict<
     filesOne: "{n} file changed",
     files: "{n} files changed",
     times: "{n} times",
+    original: "Show original",
+    agentSaid: "{agent} said",
     earlierOne: "Show {n} earlier message",
     earlier: "Show {n} earlier messages",
     pausedUntil: "Goes on at {time}",
@@ -87,6 +89,8 @@ const text: Dict<
     filesOne: "파일 {n}개 변경",
     files: "파일 {n}개 변경",
     times: "{n}번",
+    original: "원문 보기",
+    agentSaid: "{agent}의 말",
     earlierOne: "이전 메시지 {n}개 보기",
     earlier: "이전 메시지 {n}개 보기",
     pausedUntil: "{time}에 자동 재개",
@@ -264,7 +268,7 @@ function AgentMessage({ item, running, spec, tools, ctx }: { item: AgentItem; ru
       </span>
       {item.blocks.map((b, i) =>
         b.type === "text" ? (
-          <Markdown key={i} text={b.text} />
+          <AgentText key={i} text={b.text} />
         ) : b.type === "plan" ? (
           <Plan key={i} items={b.items} ended={!!item.finished?.ok} />
         ) : b.type === "computer" ? (
@@ -305,9 +309,17 @@ function AgentMessage({ item, running, spec, tools, ctx }: { item: AgentItem; ru
         </div>
       )}
       {item.finished && !item.finished.ok && (
-        <span className={styles.failed}>
-          {item.finished.summary && item.finished.summary !== lastText?.text && !saysLimitHit(item.finished.summary) ? item.finished.summary : t("stopped")}
-        </span>
+        <div className={styles.stopped}>
+          <span className={`${styles.system} ${styles.systemBad}`}>
+            <Icon name="x" size={12} />
+            <span className={styles.systemText}>{t("stopped")}</span>
+          </span>
+          {item.finished.summary && item.finished.summary !== lastText?.text && !saysLimitHit(item.finished.summary) && (
+            <Quote label={t("agentSaid", { agent: agentLabel(item.agent) })} title={item.finished.summary}>
+              {item.finished.summary}
+            </Quote>
+          )}
+        </div>
       )}
       {item.finished && !item.finished.ok && saysSignedOut(`${item.finished.summary ?? ""}\n${lastText?.type === "text" ? lastText.text : ""}`) && (
         <span className={styles.signIn}>
@@ -315,6 +327,20 @@ function AgentMessage({ item, running, spec, tools, ctx }: { item: AgentItem; ru
         </span>
       )}
     </div>
+  );
+}
+
+/** An agent's words. A message that says the same thing in two languages shows the app's language; the other half is behind **Show original**. */
+function AgentText({ text: body }: { text: string }) {
+  const t = useT(text);
+  const lang = useLang((s) => s.lang);
+  const halves = splitTranslation(body, lang);
+  if (!halves) return <Markdown text={body} />;
+  return (
+    <>
+      <Markdown text={halves.shown} />
+      <Fold label={t("original")} body={halves.original} />
+    </>
   );
 }
 
@@ -331,6 +357,7 @@ function Row({ item, running, spec, tools, ctx }: { item: Item; running: boolean
         <span className={styles.systemText}>
           {item.note.label}
           {item.note.detail && <code className={styles.noteDetail}>{item.note.detail}</code>}
+          {item.times && <span className={styles.systemTimes}>{t("times", { n: item.times })}</span>}
         </span>
       </div>
     );

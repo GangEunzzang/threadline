@@ -1,7 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { call, type FeatureView } from "@threadline/api-client";
 import { Badge, Button, Icon, StateCard } from "@threadline/ui";
+import { useState } from "react";
 import { agentName } from "../../shared/agentName";
+import { withoutBlocks } from "../../shared/agentText";
+import { Markdown } from "../../shared/Markdown";
+import { Quote, Truncate } from "../../shared/ui";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { hostOf, remoteOf, useHosts } from "../../shared/projects";
@@ -13,17 +17,36 @@ import { runSeq } from "./timeline";
 import styles from "./Session.module.css";
 
 const text: Dict<
-  "runs" | "empty" | "emptyBody" | "loading" | "running" | "done" | "failed" | "restore" | "checks" | "host" | "connect" | "connecting"
+  "runs" | "empty" | "emptyBody" | "loading" | "running" | "done" | "failed" | "restore" | "checks" | "host" | "connect" | "connecting" | "said" | "all" | "less"
 > = {
   en: {
     runs: "Runs", empty: "No runs yet", emptyBody: "Each time an agent works on this feature, the run shows up here with what it changed.", loading: "Loading runs…", running: "Running", done: "Finished", failed: "Failed",
-    restore: "Restore files…", checks: "Open checks", host: "Remote host · {host}", connect: "Reconnect", connecting: "Connecting…",
+    restore: "Restore files…", checks: "Open checks", host: "Remote host · {host}", connect: "Reconnect", connecting: "Connecting…", said: "{agent} said", all: "Show all", less: "Show less",
   },
   ko: {
-    runs: "실행 기록", empty: "아직 실행 기록 없음", emptyBody: "에이전트가 이 기능에서 일할 때마다 무엇을 바꿨는지와 함께 여기에 쌓여요.", loading: "실행 기록 불러오는 중…", running: "실행 중", done: "완료", failed: "실패",
-    restore: "파일 복원…", checks: "점검 열기", host: "원격 호스트 · {host}", connect: "다시 연결", connecting: "연결 중…",
+    runs: "실행 기록", empty: "아직 실행 기록이 없어요", emptyBody: "에이전트가 이 기능에서 일할 때마다 무엇을 바꿨는지와 함께 여기에 쌓여요.", loading: "실행 기록 불러오는 중…", running: "실행 중", done: "완료", failed: "실패",
+    restore: "파일 복원…", checks: "점검 열기", host: "원격 호스트 · {host}", connect: "다시 연결", connecting: "연결 중…", said: "{agent}의 말", all: "전체 보기", less: "접기",
   },
 };
+
+/** What the agent said when the run ended: its words, so a quote; a long answer shows its first lines until opened. */
+function RunSaid({ agent, text: said }: { agent: string; text: string }) {
+  const t = useT(text);
+  const [open, setOpen] = useState(false);
+  const long = said.length > 280 || said.split("\n").length > 4;
+  return (
+    <Quote as="block" label={t("said", { agent })} className={styles.runSaid}>
+      <div className={long && !open ? styles.runSaidClamp : undefined}>
+        <Markdown text={said} />
+      </div>
+      {long && (
+        <button className={styles.runSaidMore} aria-expanded={open} onClick={() => setOpen(!open)}>
+          {t(open ? "less" : "all")}
+        </button>
+      )}
+    </Quote>
+  );
+}
 
 export function RunHistory({ repo, feature, onChecks }: { repo: string; feature: FeatureView; onChecks: () => void }) {
   const t = useT(text);
@@ -93,8 +116,12 @@ export function RunHistory({ repo, feature, onChecks }: { repo: string; feature:
                 <li key={event.seq} className={styles.runRow}>
                   <div>
                     <strong>{agentName(run.agent)}</strong> <Badge tone={result ? (result.ok ? "ok" : "bad") : "accent"}>{t(result ? (result.ok ? "done" : "failed") : "running")}</Badge>
-                    <p className={styles.panelMeta}>{relativeTime(event.at_ms)} · <code>{run.branch}</code>{checkpoint && <> · {checkpoint.slice(0, 8)}</>}</p>
-                    {result?.summary && <p className={styles.cardText}>{result.summary}</p>}
+                    <p className={styles.runMeta}>
+                      <span>{relativeTime(event.at_ms)}</span>
+                      <Truncate middle className={styles.runBranch}>{run.branch}</Truncate>
+                      {checkpoint && <code>{checkpoint.slice(0, 8)}</code>}
+                    </p>
+                    {result?.summary && withoutBlocks(result.summary) && <RunSaid agent={agentName(run.agent)} text={withoutBlocks(result.summary)} />}
                   </div>
                   {result && checkpoint && seq !== null && message !== undefined && (
                     <Button kind="ghost" icon={<Icon name="undo" size={13} />} disabled={!!feature.last_run?.running || !!feature.checks?.running}

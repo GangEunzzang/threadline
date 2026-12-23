@@ -1027,10 +1027,24 @@
               "steps": [
                 "A Claude run with a weekly limit and an hour-long cache",
                 "Drag the chat to its narrowest at 1440 and 1180",
-                "Dark mode"
+                "Dark mode",
+                "Hover the plan limit beside Send"
               ],
-              "pass_when": "Send stays inside the composer and the model picker isn't cut",
+              "pass_when": "Send stays inside the composer and the model picker isn't cut; the plan limit names its window (never a bare percent) and its hover lists each window with when it resets",
               "watch_out": "The meters drop their text before anything is clipped",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
+              "name": "An answer in two languages shows one",
+              "steps": [
+                "An agent answers in English, a rule, 'Korean translation:' and the same answer in Korean",
+                "Read the chat in English",
+                "Switch to Korean",
+                "Send a message whose run stops",
+                "Solarized dark"
+              ],
+              "pass_when": "Only the half in the app's language shows, with the other behind Show original; a stopped run is a muted line with a red cross and the agent's own message as a labelled quote",
+              "watch_out": "The two halves are one stored message, not two turns: the agent wrote both",
               "command": "node apps/desktop/e2e/run.mjs workspace"
             },
             {
@@ -1114,9 +1128,10 @@
                 "Open an approved spec",
                 "Check the rail",
                 "Compare version 1 with the current spec",
-                "Korean and dark"
+                "Korean and dark",
+                "Open a spec written in Korean with a link in it"
               ],
-              "pass_when": "Done-when, decisions and versions show beside the spec, and the diff from v1 shows the added sections",
+              "pass_when": "The rail shows the done-when status and versions beside the spec without repeating the document's list, the diff from v1 shows the added sections, and Korean text breaks between words with its link as a link",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs spec"
             },
@@ -1718,9 +1733,10 @@
                 "Chat says the same count",
                 "Changes: the diff has the stage to itself",
                 "Checks → Mark as verified → Ship",
+                "Open Runs",
                 "Dark mode"
               ],
-              "pass_when": "Progress, chat and Ship's gate all say 3 of 3, each item shows its own evidence, and on Changes the diff takes at least 70% of the stage",
+              "pass_when": "Progress, chat and Ship's gate all say 3 of 3, each item shows its own evidence, and on Changes the diff takes at least 70% of the stage; Runs shows the agent's answer as a quote drawn through Markdown, with no fenced block or raw table",
               "watch_out": "Nested bullets are details of the item above them; they never get a checkbox of their own",
               "command": "node apps/desktop/e2e/run.mjs changes"
             },
@@ -3083,6 +3099,42 @@
               "pass_when": "Opening, typing and jumping never block the page's main thread past the budget, only a few screens of the doc are mounted, the far section is in view, and the API reference is an index that links to a page per group",
               "watch_out": "The budget is measured as the longest stretch the main thread could not run a timer, not as elapsed time.",
               "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Read long documents",
+              "steps": [
+                "Open a long Korean doc, one with wide tables, one with much code and an English README",
+                "Scroll the Korean doc, then pick a heading in On this page",
+                "Scroll the wide table sideways and unfold the long code block",
+                "Look at them in Solarized dark, and at a narrow window"
+              ],
+              "pass_when": "A full line holds 45 to 70 Korean or 65 to 105 Latin characters, no Korean word is cut between lines, the page never scrolls sideways, a wide table and a wide code line scroll inside themselves, and On this page marks the heading being read",
+              "watch_out": "Lines are measured from the text on screen, not from CSS, so a font that fails to load shows up here.",
+              "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Read a short README",
+              "steps": [
+                "Open the pocket fixture’s README",
+                "Look for On this page and the doc’s properties"
+              ],
+              "pass_when": "The doc’s title is at the top of the pane with nothing but its path above it, and a doc with fewer than three headings shows no outline",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Endpoints as a list in the reference",
+              "steps": [
+                "Open a backend whose biggest API group has 120 endpoints with long paths and long summaries",
+                "Sidebar → Docs → API reference → that group",
+                "Show 60 more",
+                "Click a path",
+                "Resize to 1024 and 1728, switch to Korean and dark",
+                "Open a wiki area page"
+              ],
+              "pass_when": "Each endpoint is one row with its method, its whole path on one line and its summary; nothing runs past the pane at any width, 60 rows are mounted until the rest is asked for, and a path jumps to its endpoint",
+              "watch_out": "The summary sits beside the path only when the list is at least 640px wide; under that it goes under the path, so rows are taller in a narrow pane.",
+              "command": "node apps/desktop/e2e/run.mjs docs --journey \"Endpoints as a list in the reference\""
             }
           ]
         },
@@ -3976,6 +4028,20 @@
               "command": "node apps/desktop/e2e/run.mjs sessions"
             },
             {
+              "name": "What Threadline sent is never my bubble",
+              "steps": [
+                "Sessions that open with a prompt Threadline built, 110 ordinary ones and four that start the same",
+                "The list shows 50 rows and Show 50 more",
+                "The four are one line that opens",
+                "System runs holds the runs whose feature is gone",
+                "Open one: my words are a bubble, the rest is a folded line",
+                "Korean and dark mode"
+              ],
+              "pass_when": "No row is named by a prompt, same openings are one line with a count, and a built prompt never shows as the person's message",
+              "watch_out": "A feature's own chat stays a normal row named for the feature; only its messages are folded.",
+              "command": "node apps/desktop/e2e/run.mjs sessions"
+            },
+            {
               "name": "A feature's chat is one search result",
               "steps": [
                 "A feature whose chat ran a spec draft and three builds, each leaving its own session file",
@@ -4746,6 +4812,17 @@
               ],
               "pass_when": "The window sends the menu bar model: no count and \"Nothing is waiting on you\" with nothing waiting; a count of 2 with the question first; no count while paused; nothing to show while the switch is off, also after a restart",
               "watch_out": "The harness has no app shell, so the real menu bar is never touched: the journey reads the model the window hands to tray_set (lib/shim.js). The shell's side is covered by the tray tests in apps/desktop/src-tauri",
+              "command": "node apps/desktop/e2e/run.mjs settings"
+            },
+            {
+              "name": "Every page in Korean: no destructive primary",
+              "steps": [
+                "Connect Notion, seed crash reports, switch to Korean and open Settings",
+                "At 1440×900 in Solarized dark, open each page from the list",
+                "Do the same at 1728×1084 in light"
+              ],
+              "pass_when": "No page shows a filled button whose label disconnects, deletes or clears, and no page shows two filled buttons",
+              "watch_out": "SETTINGS_SHOTS=<folder> keeps a picture of every page; SETTINGS_FIXTURE=bigco walks the big backend",
               "command": "node apps/desktop/e2e/run.mjs settings"
             }
           ]

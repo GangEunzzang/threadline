@@ -271,7 +271,7 @@ export type RewoundItem = { kind: "rewound"; key: string; seq: number; to: strin
 export type ComputerAskItem = { kind: "computer_ask"; key: string; seq: number; app: string; answer: null | "once" | "always" | "deny" };
 
 export type Item =
-  | { kind: "user"; key: string; seq: number; text: string; at: number; handoff?: boolean; edits?: { option: string; count: number }; note?: { label: string; detail?: string } }
+  | { kind: "user"; key: string; seq: number; text: string; at: number; handoff?: boolean; edits?: { option: string; count: number }; note?: { label: string; detail?: string }; times?: number }
   | { kind: "system"; key: string; seq: number; text: string; tone: "ok" | "bad" | "neutral"; feature?: string; times?: number }
   | AgentItem
   | CompactItem
@@ -789,12 +789,29 @@ export function buildTimeline(events: Event[]): Item[] {
   return out;
 }
 
-/** The same system line twice in a row is one line that says how many times. */
+/**
+ * A system line said again before anyone spoke is one line that says how many times, also when another system line sits
+ * between the two; so is a message Threadline sent for the person twice in a row.
+ */
 function sayOnce(items: Item[]): Item[] {
   const out: Item[] = [];
   for (const item of items) {
     const before = out[out.length - 1];
-    if (item.kind === "system" && before?.kind === "system" && before.text === item.text && before.tone === item.tone && before.feature === item.feature) {
+    if (item.kind === "system") {
+      let said: Item | undefined;
+      for (let i = out.length - 1; i >= 0 && out[i]?.kind === "system"; i--) {
+        const o = out[i];
+        if (o?.kind === "system" && o.text === item.text && o.tone === item.tone && o.feature === item.feature) {
+          said = o;
+          break;
+        }
+      }
+      if (said?.kind === "system") {
+        said.times = (said.times ?? 1) + 1;
+        continue;
+      }
+    }
+    if (item.kind === "user" && item.note && before?.kind === "user" && before.note && before.text === item.text) {
       before.times = (before.times ?? 1) + 1;
       continue;
     }

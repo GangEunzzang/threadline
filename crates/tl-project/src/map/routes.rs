@@ -1,4 +1,9 @@
-use std::collections::{BTreeMap, HashMap};
+use super::config::{router_file, Routers};
+use super::journeys::Index;
+use crate::domains::node::path_consts;
+use crate::domains::text::without_comments;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -101,7 +106,7 @@ fn quoted_after(text: &str, marker: &str) -> Option<String> {
     let body = &rest[1..];
     let end = body.find(q)?;
     let s = &body[..end];
-    (!s.is_empty() && s.len() < 60 && !s.contains("${")).then(|| s.to_string())
+    (!s.trim().is_empty() && s.len() < 60 && !s.contains("${")).then(|| s.to_string())
 }
 
 /// Folders holding an Expo Router `app/`: packages whose package.json depends on `expo-router`.
@@ -194,6 +199,8 @@ fn flat_route(inside: &str) -> Option<(String, Option<String>)> {
             "_index" | "index" | "route" | "page" if last => {}
             "$" => segs.push("*".into()),
             _ if p.starts_with("__") || p.starts_with("[__") => return None,
+            // `_auth.tsx` is drawn around the routes under it and has no path of its own.
+            _ if last && p.starts_with('_') => return None,
             _ if p.starts_with('_') => group = Some(group_name(p)),
             _ => {
                 let p = p.strip_suffix('_').unwrap_or(p);
@@ -216,6 +223,7 @@ fn flat_route(inside: &str) -> Option<(String, Option<String>)> {
 
 /// React Router 7 `app/routes.ts`: `route("teams/:id", "routes/team.tsx")`, `index(…)`, `prefix(…, [...])`, `layout(…, [...])`.
 fn config_routes(text: &str) -> Vec<(String, String)> {
+    let text = &without_comments(text);
     let mut out = Vec::new();
     let mut stack: Vec<(usize, String)> = Vec::new();
     let mut depth = 0usize;
@@ -230,10 +238,9 @@ fn config_routes(text: &str) -> Vec<(String, String)> {
     while i < bytes.len() {
         let c = bytes[i] as char;
         let word_start = i == 0 || !(bytes[i - 1] as char).is_ascii_alphanumeric() && bytes[i - 1] != b'_';
-        let rest = &text[i..];
-        let call = ["route(", "index(", "prefix(", "layout("].into_iter().find(|w| word_start && rest.starts_with(w));
+        let call = ["route(", "index(", "prefix(", "layout("].into_iter().find(|w| word_start && bytes[i..].starts_with(w.as_bytes()));
         if let Some(w) = call {
-            let args = strings(&rest[w.len()..], 2);
+            let args = strings(&text[i + w.len()..], 2);
             match w {
                 "route(" if args.len() == 2 => {
                     out.push((joined(&stack, &args[0]), args[1].clone()));
@@ -285,14 +292,12 @@ fn strings(args: &str, n: usize) -> Vec<String> {
 
 /// Files that configure a client-side router, the only places a `path: "/…"` is a screen.
 fn router_config(path: &str, text: &str) -> bool {
-    let name = stem(path).to_lowercase();
     let lower = text.to_lowercase();
     if lower.contains("trpc") || lower.contains("openapi") || lower.contains("procedure") || lower.contains("fetch(") || path.contains("/server/") || path.contains("/api/") {
         return false;
     }
     let library = ["react-router", "vue-router", "@angular/router", "@tanstack/react-router", "createbrowserrouter", "createrouter(", "routermodule", "<route "].iter().any(|m| lower.contains(m));
-    let named = path.split('/').any(|p| p == "router" || p == "routes") || ["router", "routes", "routing"].iter().any(|n| name == *n || name.ends_with(&format!(".{n}")) || name.ends_with(&format!("-{n}")));
-    library || named && lower.contains("path")
+    library || named_routes(path) && lower.contains("path")
 }
 
 fn config_paths(text: &str) -> Vec<String> {
@@ -312,7 +317,41 @@ fn config_paths(text: &str) -> Vec<String> {
 
 pub(crate) struct Scan {
     pub found: Vec<Found>,
-    pub packages: Vec<String>,
+    pub index: Index,
+}
+
+/// Routes of client-side routers, from the files that set one up; in an app with none, from files that look like its
+/// route list.
+fn written(rels: &[String], texts: &HashMap<String, String>, index: &Index, packages: &[String]) -> Vec<Found> {
+    let mut out: Vec<Found> = Vec::new();
+    let candidates: Vec<&String> = rels.iter().filter(|r| texts.get(*r).is_some_and(|t| router_file(t) || router_config(r, t))).collect();
+    if candidates.is_empty() {
+        return out;
+    }
+    let consts = path_consts(texts.values().map(String::as_str));
+    let routers = Routers { index, texts, consts: &consts, taken: RefCell::new(HashSet::new()) };
+    let mut with_router: Vec<String> = Vec::new();
+    for (sure, path) in [true, false].into_iter().flat_map(|sure| candidates.iter().map(move |p| (sure, *p))) {
+        let text = &texts[path];
+        let app = app_root(path, packages);
+        if router_file(text) != sure || routers.taken.borrow().contains(path) || !sure && with_router.contains(&app) && !named_routes(path) {
+            continue;
+        }
+        let whole: Vec<String> = if sure { Vec::new() } else { config_paths(text).into_iter().map(|p| p.trim_end_matches('/').to_string()).collect() };
+        let shown = routers.read(path);
+        if sure && !shown.is_empty() {
+            with_router.push(app.clone());
+        }
+        // A list that isn't a router's own may be mounted anywhere, so only its absolute paths are known.
+        out.extend(shown.into_iter().filter(|s| sure || whole.iter().any(|w| s.route.trim_end_matches('/') == w || s.route.starts_with(&format!("{w}/")))).map(|s| Found { route: s.route, file: s.file.unwrap_or_else(|| path.clone()), app: app.clone(), ..Found::default() }));
+    }
+    out
+}
+
+/// A folder or file called `routes` or `router`.
+fn named_routes(path: &str) -> bool {
+    let name = stem(path).to_lowercase();
+    path.split('/').any(|p| p == "router" || p == "routes") || ["router", "routes", "routing"].iter().any(|n| name == *n || name.ends_with(&format!(".{n}")) || name.ends_with(&format!("-{n}")))
 }
 
 /// Routes found in the code, with the file that defines each, from the app or apps that have screens.
@@ -342,6 +381,10 @@ pub(crate) fn routes(repo: &Path, files: &[PathBuf]) -> Scan {
     let mut layouts: HashMap<String, Layout> = HashMap::new();
     let mut found: Vec<Found> = Vec::new();
     let mut configured: Vec<Found> = Vec::new();
+    let mut paged: Vec<Found> = Vec::new();
+    let index = Index::new(&rels, &package_dirs);
+    // Code that isn't a file route, by path: where a router may be written.
+    let mut rest: HashMap<String, String> = HashMap::new();
     let text_of = |i: usize| fs::read_to_string(&files[i]).unwrap_or_default();
 
     for (i, path) in rels.iter().enumerate() {
@@ -372,7 +415,7 @@ pub(crate) fn routes(repo: &Path, files: &[PathBuf]) -> Scan {
                     tabs = l.tabs;
                 }
                 if title.is_none() {
-                    title = l.titles.get(&tail).cloned();
+                    title = l.titles.get(&tail).or_else(|| l.titles.get(tail.strip_suffix("/index")?)).cloned();
                 }
                 modal |= l.modals.contains(&tail);
                 if format!("{ancestor}/").len() <= d.len() {
@@ -410,6 +453,8 @@ pub(crate) fn routes(repo: &Path, files: &[PathBuf]) -> Scan {
                 if text.contains("@react-router/dev/routes") && !text.contains("flatRoutes(") {
                     for (route, file) in config_routes(&text) {
                         let file = if app.is_empty() { format!("app/{file}") } else { format!("{app}/app/{file}") };
+                        // A name with no file behind it, such as one half renamed, leaves the screen with the file that lists it.
+                        let file = if rels.contains(&file) { file } else { path.clone() };
                         configured.push(Found { route, file, app: app.clone(), ..Found::default() });
                     }
                 }
@@ -420,7 +465,7 @@ pub(crate) fn routes(repo: &Path, files: &[PathBuf]) -> Scan {
             && let Some(p) = parts.iter().position(|p| *p == "pages").filter(|p| *p == 0 || *p == 1 && parts[0] == "src").filter(|_| e != "mdx")
                 && let Some(route) = next_pages_route(&parts[p + 1..].join("/")) {
                     if !redirect_only(&text_of(i)) {
-                        found.push(Found { route, file: path.clone(), app, ..Found::default() });
+                        paged.push(Found { route, file: path.clone(), app, ..Found::default() });
                     }
                     continue;
                 }
@@ -430,14 +475,15 @@ pub(crate) fn routes(repo: &Path, files: &[PathBuf]) -> Scan {
             continue;
         }
         if code {
-            let text = text_of(i);
-            if router_config(path, &text) {
-                for route in config_paths(&text) {
-                    configured.push(Found { route, file: path.clone(), app: app.clone(), ..Found::default() });
-                }
-            }
+            rest.insert(path.clone(), without_comments(&text_of(i)));
         }
     }
+    configured.extend(written(&rels, &rest, &index, &package_dirs));
+    // A page that only mounts an app with a router of its own is not a screen beside its routes.
+    found.retain(|f| ext(&f.file) != "html" || !configured.iter().any(|c| c.app == f.app));
+    // `src/pages` is a router in Next.js, Gatsby and Nuxt, and only a folder in an app whose router is written in code.
+    let framework = |app: &str| packages.get(app).is_some_and(|t| ["\"next\"", "\"gatsby\"", "\"nuxt\""].iter().any(|f| t.contains(f)));
+    found.extend(paged.into_iter().filter(|f| framework(&f.app) || !configured.iter().any(|c| c.app == f.app)));
     found.extend(configured);
     let mut per_app: BTreeMap<String, usize> = BTreeMap::new();
     for f in &found {
@@ -454,7 +500,7 @@ pub(crate) fn routes(repo: &Path, files: &[PathBuf]) -> Scan {
         seen.push(key);
         true
     });
-    Scan { found, packages: package_dirs }
+    Scan { found, index }
 }
 
 #[cfg(test)]

@@ -111,7 +111,7 @@ const text: Dict<Key> = {
     filesMany: "파일 {n}개 · +{added} −{removed}",
     log: "최근 활동",
     logEmpty: "아직 없어요. 워커가 시작하고, 묻고, 끝내면 여기에 쌓여요.",
-    emptyTitle: "아직 워커 없음",
+    emptyTitle: "아직 워커가 없어요",
     emptyBody: "이 기능의 에이전트가 일을 나눠 워커에게 맡길 수 있어요. 워커는 각자 자기 폴더에서 일해요. 위에서 워커를 추가하거나 채팅으로 부탁해 보세요.",
     loading: "워커 불러오는 중…",
     open: "{id} 열기",

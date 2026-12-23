@@ -105,6 +105,9 @@ pub struct LivingMap {
     /// Routes the last draft found, so a route that disappears can be told from one never drafted.
     #[serde(default)]
     pub routes: Vec<String>,
+    /// The files the last draft found behind each route, so a screen follows its file when it moves.
+    #[serde(default)]
+    pub drawn: BTreeMap<String, Vec<String>>,
     /// Oldest first.
     #[serde(default)]
     pub updates: Vec<MapUpdate>,
@@ -152,16 +155,42 @@ pub struct Merged {
     pub map: FeatureMap,
     pub changes: Vec<MapChange>,
     pub routes: Vec<String>,
+    pub drawn: BTreeMap<String, Vec<String>>,
 }
 
-/// `before` are the routes the last draft found; with none, this draft only becomes the starting point.
-/// `changed` pairs each cause with the files it touched.
-pub fn merge(saved: &FeatureMap, drafted: &FeatureMap, before: &[String], changed: &[(ChangeCause, Vec<String>)]) -> Merged {
+/// The routes of a draft and the files behind each.
+pub fn drawn(drafted: &FeatureMap) -> BTreeMap<String, Vec<String>> {
+    drafted.areas.iter().flat_map(|a| &a.screens).map(|s| (normal_route(&s.route), s.files.clone())).collect()
+}
+
+/// The files of a saved screen after its page moved: what the last draft found gives way to what this one found, and
+/// files a person added stay. With no last draft to tell them apart, a screen nobody wrote on takes the draft's.
+fn refiled(s: &MapScreen, was: Option<&Vec<String>>, now: &[String]) -> Option<Vec<String>> {
+    let by_hand = s.locked || s.journeys.iter().any(|j| !j.steps.is_empty());
+    let files = match was {
+        Some(was) if was.as_slice() != now && was.iter().any(|f| s.files.contains(f)) => now.iter().chain(s.files.iter().filter(|f| !was.contains(f) && !now.contains(f))).cloned().collect(),
+        None if !by_hand => now.to_vec(),
+        _ => return None,
+    };
+    (files != s.files).then_some(files)
+}
+
+/// `before` are the routes the last draft found; with none, this draft only becomes the starting point. `was` are the
+/// files it found behind them. `changed` pairs each cause with the files it touched.
+pub fn merge(saved: &FeatureMap, drafted: &FeatureMap, before: &[String], was: &BTreeMap<String, Vec<String>>, changed: &[(ChangeCause, Vec<String>)]) -> Merged {
     let mut map = saved.clone();
     let mut changes = Vec::new();
     let mut routes: Vec<String> = drafted.areas.iter().flat_map(|a| &a.screens).map(|s| normal_route(&s.route)).collect();
     routes.sort();
     routes.dedup();
+    let now = drawn(drafted);
+    let mut left: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for s in map.areas.iter_mut().flat_map(|a| a.screens.iter_mut()) {
+        let route = normal_route(&s.route);
+        if let Some(files) = now.get(&route).and_then(|n| refiled(s, was.get(&route), n)) {
+            left.insert(s.id.clone(), std::mem::replace(&mut s.files, files));
+        }
+    }
     let saved_route = |m: &FeatureMap, r: &str| m.areas.iter().flat_map(|a| &a.screens).any(|s| normal_route(&s.route) == r);
     let mut added: Vec<String> = Vec::new();
     if !before.is_empty() {
@@ -203,13 +232,17 @@ pub fn merge(saved: &FeatureMap, drafted: &FeatureMap, before: &[String], change
             if added.contains(&s.id) || changes.iter().any(|c| c.screen == s.id) {
                 continue;
             }
-            let causes = causes_for(s, changed);
+            // A file that moved away changed the screen as much as the one it moved to; a router's own file, which a
+            // screen no longer names, did not.
+            let mut whole = s.clone();
+            whole.files.extend(left.get(&s.id).into_iter().flatten().filter(|_| was.contains_key(&normal_route(&s.route))).cloned());
+            let causes = causes_for(&whole, changed);
             if !causes.is_empty() {
                 changes.push(MapChange { kind: MapChangeKind::OutOfDate, screen: s.id.clone(), name: s.name.clone(), route: s.route.clone(), area: area.name.clone(), causes });
             }
         }
     }
-    Merged { map, changes, routes }
+    Merged { map, changes, routes, drawn: now }
 }
 
 /// A fresh draft laid over the saved map: saved ids and written journeys stay, screens a person named, placed or wrote
@@ -589,13 +622,13 @@ mod tests {
         home.journeys[0].steps = vec!["by hand".into()];
         let saved = map(vec![home.clone(), screen("help", "/help.html", &["help.html"]), screen("cart", "/cart", &["src/cart.js"])]);
         let drafted = map(vec![screen("home", "/", &["index.html"]), screen("about", "/about.html/", &["about.html"]), screen("cart", "/cart", &["src/cart.js"])]);
-        let first = merge(&saved, &drafted, &[], &[]);
+        let first = merge(&saved, &drafted, &[], &drawn(&saved), &[]);
         assert!(first.changes.is_empty(), "the first draft is only the starting point");
         assert_eq!(first.routes, vec!["/", "/about.html", "/cart"]);
 
         let before = vec!["/".to_string(), "/help.html".to_string(), "/cart".to_string()];
         let changed = vec![(cause("abc1234", 5), vec!["src/cart.js".to_string(), "about.html".to_string()])];
-        let m = merge(&saved, &drafted, &before, &changed);
+        let m = merge(&saved, &drafted, &before, &drawn(&saved), &changed);
         let kinds: Vec<(MapChangeKind, &str)> = m.changes.iter().map(|c| (c.kind, c.screen.as_str())).collect();
         assert_eq!(kinds, vec![(MapChangeKind::Added, "about"), (MapChangeKind::Removed, "help"), (MapChangeKind::OutOfDate, "cart")]);
         assert_eq!(m.changes[0].causes.len(), 1, "the new screen knows the commit that brought it");
@@ -608,7 +641,7 @@ mod tests {
         let saved = map(vec![screen("about", "/about", &["a.tsx"])]);
         let mut drafted = map(vec![screen("about", "/about", &["a.tsx"])]);
         drafted.areas.push(MapArea { name: "Admin".into(), screens: vec![screen("about", "/admin/about", &["b.tsx"])] });
-        let m = merge(&saved, &drafted, &["/about".into()], &[]);
+        let m = merge(&saved, &drafted, &["/about".into()], &drawn(&saved), &[]);
         assert_eq!(m.changes.len(), 1);
         assert_eq!(m.changes[0].screen, "about-2");
         assert_eq!(m.map.areas[1].name, "Admin");
@@ -621,7 +654,7 @@ mod tests {
         drafted.areas.push(MapArea { name: "Products".into(), screens: vec![screen("reviews", "/products/:id/reviews", &["r.tsx"])] });
         drafted.areas.push(MapArea { name: "Wishlist".into(), screens: vec![screen("wishlist", "/wishlist.html", &["wishlist.html"])] });
         let before = vec!["/products".to_string(), "/products/:id".to_string(), "/signin".to_string()];
-        let m = merge(&saved, &drafted, &before, &[]);
+        let m = merge(&saved, &drafted, &before, &drawn(&saved), &[]);
         let added: Vec<(&str, &str)> = m.changes.iter().map(|c| (c.screen.as_str(), c.area.as_str())).collect();
         assert_eq!(added, vec![("reviews", "Shop"), ("wishlist", "Wishlist")]);
         let names: Vec<&str> = m.map.areas.iter().map(|a| a.name.as_str()).collect();
@@ -638,7 +671,7 @@ mod tests {
         let drafted = map(vec![screen("home", "/", &["index.html"]), screen("cart", "/cart", &["src/cart.js"]), screen("about", "/about", &["about.html"])]);
         let ship = ChangeCause { commit: None, feature: Some(FeatureId::from_number(3)), title: "Coupons".into(), at_ms: 0 };
         let changed = vec![(cause("FEAT-3: Coupons", 0), vec!["src/cart.js".to_string()]), (ship, vec!["src/cart.js".to_string()])];
-        let mut m = merge(&saved, &drafted, &["/".into(), "/cart".into()], &changed);
+        let mut m = merge(&saved, &drafted, &["/".into(), "/cart".into()], &drawn(&saved), &changed);
         assert_eq!(m.changes[1].causes.len(), 1, "a commit and its feature are one change");
         let mut life = LivingMap::default();
         assert!(life.record(10, vec![], vec![]).is_none());

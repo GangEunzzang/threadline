@@ -52,27 +52,28 @@ impl Index {
         Index { by_stem, packages: packages.to_vec() }
     }
 
+    /// The file a module path means from another file.
+    pub fn resolve(&self, file: &str, spec: &str) -> Option<String> {
+        let dir = file.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
+        let join = |a: &str, b: &str| if a.is_empty() { b.to_string() } else { format!("{a}/{b}") };
+        let candidates: Vec<String> = if spec.starts_with("./") || spec.starts_with("../") || spec == "." || spec == ".." {
+            vec![normalize(&join(dir, spec))]
+        } else {
+            let rest = spec.strip_prefix("@/").or_else(|| spec.strip_prefix("~/"))?;
+            let app = app_root(file, &self.packages);
+            ["src", "app", ""].iter().map(|base| normalize(&join(&join(&app, base), rest))).collect()
+        };
+        candidates.iter().find_map(|c| self.by_stem.get(strip_ext(c)).or_else(|| self.by_stem.get(c))).cloned()
+    }
+
     /// The repository files a file imports: relative paths and the `@/` and `~/` aliases.
     pub fn imports(&self, file: &str, text: &str) -> BTreeSet<String> {
-        let dir = file.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
-        let app = app_root(file, &self.packages);
-        let join = |a: &str, b: &str| if a.is_empty() { b.to_string() } else { format!("{a}/{b}") };
         let mut out = BTreeSet::new();
         for marker in ["from '", "from \"", "import('", "import(\"", "require('", "require(\"", "import '", "import \""] {
             for (i, _) in text.match_indices(marker) {
                 let rest = &text[i + marker.len()..];
                 let Some(end) = rest.find(['\'', '"']) else { continue };
-                let spec = &rest[..end];
-                let candidates: Vec<String> = if spec.starts_with("./") || spec.starts_with("../") {
-                    vec![normalize(&join(dir, spec))]
-                } else if let Some(r) = spec.strip_prefix("@/").or_else(|| spec.strip_prefix("~/")) {
-                    ["src", "app", ""].iter().map(|base| normalize(&join(&join(&app, base), r))).collect()
-                } else {
-                    continue;
-                };
-                if let Some(f) = candidates.iter().find_map(|c| self.by_stem.get(strip_ext(c)).or_else(|| self.by_stem.get(c))) {
-                    out.insert(f.clone());
-                }
+                out.extend(self.resolve(file, &rest[..end]));
             }
         }
         out

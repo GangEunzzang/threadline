@@ -45,7 +45,7 @@
 .file:hover { background: var(--tl-hover); }
 .file:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: -2px; }
 .fileDir { font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-muted); }
-.fileName { max-width: 40cqi; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--tl-mono); font-size: var(--tl-size-micro); font-weight: var(--tl-weight-medium); color: var(--tl-ink); }
+.fileName { composes: truncate from "../../shared/ui/ui.module.css"; max-width: 40cqi; font-family: var(--tl-mono); font-size: var(--tl-size-micro); font-weight: var(--tl-weight-medium); color: var(--tl-ink); }
 .add { color: var(--tl-ok); font-variant-numeric: tabular-nums; font-size: var(--tl-size-micro); }
 .del { color: var(--tl-bad); font-variant-numeric: tabular-nums; font-size: var(--tl-size-micro); }
 .spark { display: flex; gap: 1px; height: 6px; }

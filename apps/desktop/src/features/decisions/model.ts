@@ -1,4 +1,4 @@
-import type { Decision, DecisionStatus, DecisionsView } from "@threadline/api-client";
+import type { Decision, DecisionDraft, DecisionStatus, DecisionsView, SourceKind } from "@threadline/api-client";
 
 export type StatusFilter = "all" | DecisionStatus;
 export const FILTERS: StatusFilter[] = ["all", "accepted", "proposed", "superseded", "deprecated"];
@@ -56,8 +56,18 @@ export function sourceRoute(link: string | null): { name: "feature"; id: string 
 
 const plain = (s: string) => s.toLowerCase().replace(/[\s.,!?。…:;'"“”‘’-]+/g, "");
 
-/** A draft whose decision only repeats its title says it once. */
-export function saysTheSame(title: string, decision: string): boolean {
-  const [a, b] = [plain(title), plain(decision)];
-  return a === b || (a.length >= 8 && b.startsWith(a) && b.length - a.length <= 2);
+export type QuotedPart = "fieldTitle" | "decision" | "question" | "context" | "consequences";
+
+/**
+ * A caught decision as rows of what was said, the decision first. The title is left out when the decision already says it,
+ * and a spec answer's context is the question it answered.
+ */
+export function quotedRows(d: Pick<DecisionDraft, "title" | "decision" | "context" | "consequences">, kind: SourceKind): { part: QuotedPart; text: string; lead: boolean }[] {
+  const rows: { part: QuotedPart; text: string; lead: boolean }[] = [];
+  const covered = d.decision.trim() !== "" && plain(d.decision).includes(plain(d.title));
+  if (!covered && d.title.trim()) rows.push({ part: d.decision.trim() ? "fieldTitle" : "decision", text: d.title, lead: true });
+  if (d.decision.trim()) rows.push({ part: "decision", text: d.decision, lead: covered });
+  if (d.context.trim()) rows.push({ part: kind === "spec" ? "question" : "context", text: d.context, lead: false });
+  if (d.consequences.trim()) rows.push({ part: "consequences", text: d.consequences, lead: false });
+  return rows;
 }

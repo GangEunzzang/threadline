@@ -3,34 +3,34 @@ import { DecisionsHere } from "../../entities/decision";
 import { doneWhenOf } from "../../entities/feature";
 import { call, type FeatureView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { iaText, mapScreens, saysNoScreens, ScreenShot, specScreens, specSection, useFeatureScreens, useMapView } from "../../entities/ia";
 import { useFeatureScreenRuns } from "../../entities/map";
 import { RulesHere } from "../../entities/rule";
 import { useLang, useT, type Dict } from "../../shared/i18n";
 import { Markdown } from "../../shared/Markdown";
 import { parseInline, type Inline } from "../../shared/parseMarkdown";
+import { plainText } from "../../shared/plainText";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { relativeTime } from "../../shared/time";
+import { CappedList } from "../../shared/ui";
 import { diffLines, parseSpec, specVersions, type SpecVersion } from "./model";
 import styles from "./SpecDoc.module.css";
 
 const text: Dict<
-  | "doneWhen" | "met" | "noReport" | "screens" | "newScreen" | "noScreens" | "screensNone" | "decisions" | "noDecisions" | "journeys" | "history" | "v" | "request" | "agent"
+  | "doneWhen" | "met" | "noReport" | "screens" | "newScreen" | "noScreens" | "screensNone" | "journeys" | "history" | "v" | "request" | "agent"
   | "person" | "approved" | "current" | "back" | "changes" | "noChanges" | "rail" | "versionOf" | "passed" | "openScreen" | "done" | "partial" | "todo"
-  | "emptyTitle" | "emptyApproved" | "emptyDraft" | "noCriteria"
+  | "emptyTitle" | "emptyApproved" | "emptyDraft" | "noCriteria" | "count" | "left" | "allMet"
 > = {
   en: {
     doneWhen: "Done when",
     met: "{done} of {total}",
-    noReport: "No report yet",
+    noReport: "No report yet.",
     screens: "Screens",
     newScreen: "New",
-    noScreens: "No screens named yet",
-    screensNone: "This feature changes no screens",
-    decisions: "Decisions",
-    noDecisions: "None yet",
+    noScreens: "No screens named yet.",
+    screensNone: "This feature changes no screens.",
     journeys: "Journeys",
     history: "History",
     v: "v{n}",
@@ -52,18 +52,19 @@ const text: Dict<
     emptyTitle: "This spec has only a title",
     emptyApproved: "Nothing was written under it before it was approved, so the agent works from the title and what you say in the chat.",
     emptyDraft: "Switch to Edit to write what it should do and how you’ll know it’s done, or ask the agent in the chat to draft it.",
-    noCriteria: "No done-when items in this spec",
+    noCriteria: "This spec has no done-when items.",
+    count: "{n} items",
+    left: "{n} not met yet",
+    allMet: "Every item is met.",
   },
   ko: {
     doneWhen: "완료 조건",
     met: "{total}개 중 {done}개",
-    noReport: "아직 보고 없음",
+    noReport: "아직 보고가 없어요.",
     screens: "화면",
     newScreen: "새 화면",
-    noScreens: "아직 정한 화면 없음",
-    screensNone: "화면 변경 없음",
-    decisions: "결정",
-    noDecisions: "아직 없음",
+    noScreens: "아직 정한 화면이 없어요.",
+    screensNone: "이 기능은 화면을 바꾸지 않아요.",
     journeys: "사용 흐름",
     history: "이력",
     v: "v{n}",
@@ -85,7 +86,10 @@ const text: Dict<
     emptyTitle: "제목만 있는 스펙",
     emptyApproved: "본문 없이 승인돼서, 에이전트는 제목과 채팅 내용만 보고 작업해요.",
     emptyDraft: "편집에서 무엇을 만들지와 완료 조건을 적거나, 채팅에서 에이전트에게 초안을 요청하세요.",
-    noCriteria: "스펙에 완료 조건 없음",
+    noCriteria: "스펙에 완료 조건이 없어요.",
+    count: "{n}개",
+    left: "아직 충족하지 못한 {n}개",
+    allMet: "모두 충족했어요.",
   },
 };
 
@@ -119,10 +123,15 @@ function namesScreen(item: string): boolean {
   return name.length > 0 && name.length <= 40 && !/[.!?。]\s|[.!?。:]$|,\s/.test(name) && !/^`[^`]*[/.][^`]*`$/.test(name);
 }
 
+/** A long identifier or path may wrap after a separator, never in the middle of a word. */
+function breakable(code: string): ReactNode[] {
+  return code.split(/(?<=[._/:-])(?=[^._/:-])/).flatMap((piece, i) => (i === 0 ? [piece] : [<wbr key={i} />, piece]));
+}
+
 function Spans({ parts }: { parts: Inline[] }) {
   return (
     <>
-      {parts.map((p, i) => (p.kind === "code" ? <code key={i}>{p.text}</code> : p.kind === "strong" ? <strong key={i}>{p.text}</strong> : <span key={i}>{p.text}</span>))}
+      {parts.map((p, i) => (p.kind === "code" ? <code key={i}>{breakable(p.text)}</code> : p.kind === "strong" ? <strong key={i}>{p.text}</strong> : <span key={i}>{p.text}</span>))}
     </>
   );
 }
@@ -159,7 +168,7 @@ function Section({ heading, body, screens }: { heading: string; body: string; sc
                   <span className={styles.chipText}>
                     <Spans parts={parseInline(name)} />
                   </span>
-                  <span className={styles.newMark}>{t("newScreen")}</span>
+                  {(isNew || screens.length > 0) && <span className={styles.newMark}>{t("newScreen")}</span>}
                 </span>
               );
             })}
@@ -167,7 +176,7 @@ function Section({ heading, body, screens }: { heading: string; body: string; sc
         )}
         {notes.length > 0 && (
           <div className={styles.prose}>
-            <Markdown text={notes.length === 1 ? notes[0]! : notes.map((n) => `- ${n}`).join("\n")} />
+            <Markdown reading text={notes.length === 1 ? notes[0]! : notes.map((n) => `- ${n}`).join("\n")} />
           </div>
         )}
       </section>
@@ -177,7 +186,7 @@ function Section({ heading, body, screens }: { heading: string; body: string; sc
     <section className={styles.section}>
       <h3 className={styles.heading}>{title}</h3>
       <div className={styles.prose}>
-        <Markdown text={withoutTaskBoxes(body)} />
+        <Markdown reading text={withoutTaskBoxes(body)} />
       </div>
     </section>
   );
@@ -191,30 +200,42 @@ function Rail({ repo, feature, versions, onVersion }: { repo: string; feature: F
   const screens = useFeatureScreens(repo, feature.id);
   const runs = useFeatureScreenRuns(repo, feature.id);
   const afterOf = (id: string) => runs.data?.screens.find((x) => x.id === id)?.after;
-  const fresh = specScreens(feature.spec, mapScreens(map.data?.map)).fresh.filter((n) => namesScreen(n));
+  const named = specScreens(feature.spec, mapScreens(map.data?.map));
+  const fresh = named.fresh.filter((n) => namesScreen(n));
+  const unknown = named.unknown.filter((n) => namesScreen(n));
   const doneWhen = doneWhenOf(feature);
-  const decisions = specSection(feature.spec, "decisions");
+  const left = doneWhen.items.filter((item) => item.status !== "done");
   return (
     <aside className={styles.rail} aria-label={t("rail")}>
       <section className={styles.block}>
         <h3 className={styles.blockTitle}>
           {t("doneWhen")}
-          {doneWhen.total > 0 && <span className={styles.blockMeta}>{doneWhen.reported ? t("met", { done: doneWhen.met, total: doneWhen.total }) : t("noReport")}</span>}
+          {doneWhen.total > 0 && <span className={styles.blockMeta}>{doneWhen.reported ? t("met", { done: doneWhen.met, total: doneWhen.total }) : t("count", { n: doneWhen.total })}</span>}
         </h3>
         {doneWhen.reported && <span className={styles.bar} role="presentation"><span className={styles.barFill} data-pct={Math.round((doneWhen.met / Math.max(1, doneWhen.total)) * 10) * 10} /></span>}
         {doneWhen.total === 0 && <p className={styles.empty}>{t("noCriteria")}</p>}
-        <ul className={styles.checks}>
-          {doneWhen.items.map((item) => (
-            <li key={item.id} className={styles.check} title={item.note || undefined}>
-              <span className={`${styles.mark} ${item.status ? styles[item.status] : ""}`} role="img" aria-label={item.status ? t(item.status) : t("noReport")}>
-                {item.status === "done" ? <Icon name="check" size={10} /> : item.status === "partial" ? "½" : null}
-              </span>
-              <span className={styles.checkText}>
-                <Spans parts={parseInline(item.text)} />
-              </span>
-            </li>
-          ))}
-        </ul>
+        {doneWhen.total > 0 && !doneWhen.reported && <p className={styles.empty}>{t("noReport")}</p>}
+        {doneWhen.reported && left.length === 0 && <p className={styles.empty}>{t("allMet")}</p>}
+        {doneWhen.reported && left.length > 0 && (
+          <>
+            <p className={styles.railNote}>{t("left", { n: left.length })}</p>
+            <CappedList
+              className={styles.checks}
+              items={left}
+              limit={4}
+              render={(item) => (
+                <li key={item.id} className={styles.check} title={plainText(item.text)}>
+                  <span className={`${styles.mark} ${item.status ? styles[item.status] : ""}`} role="img" aria-label={item.status ? t(item.status) : t("noReport")}>
+                    {item.status === "partial" ? "½" : null}
+                  </span>
+                  <span className={styles.checkText}>
+                    <Spans parts={parseInline(item.text)} />
+                  </span>
+                </li>
+              )}
+            />
+          </>
+        )}
       </section>
       {feature.screen_checks.length > 0 && (
         <section className={styles.block}>
@@ -232,7 +253,7 @@ function Rail({ repo, feature, versions, onVersion }: { repo: string; feature: F
       )}
       <section className={styles.block}>
         <h3 className={styles.blockTitle}>{t("screens")}</h3>
-        {screens.length === 0 && fresh.length === 0 && <p className={styles.empty}>{specSection(feature.spec, "screens").some(saysNoScreens) ? t("screensNone") : t("noScreens")}</p>}
+        {screens.length === 0 && fresh.length === 0 && unknown.length === 0 && <p className={styles.empty}>{specSection(feature.spec, "screens").some(saysNoScreens) ? t("screensNone") : t("noScreens")}</p>}
         {screens.length > 0 && <div className={styles.thumbs}>
           {screens.map((s) => (
             <button key={s.id} className={styles.thumbCard} onClick={() => go({ name: "screen", screen: s.id })}>
@@ -256,22 +277,19 @@ function Rail({ repo, feature, versions, onVersion }: { repo: string; feature: F
             ))}
           </ul>
         )}
-      </section>
-      <section className={styles.block}>
-        <h3 className={styles.blockTitle}>{t("decisions")}</h3>
-        {decisions.length === 0 ? (
-          <p className={styles.empty}>{t("noDecisions")}</p>
-        ) : (
-          <ul className={styles.decisions}>
-            {decisions.map((d) => (
-              <li key={d}>
-                <Spans parts={parseInline(d)} />
+        {unknown.length > 0 && (
+          <ul className={styles.list}>
+            {unknown.map((n) => (
+              <li key={n} className={styles.row} title={n.replace(/`/g, "")}>
+                <span className={styles.rowText}>
+                  <Spans parts={parseInline(n)} />
+                </span>
               </li>
             ))}
           </ul>
         )}
-        <DecisionsHere repo={repo} link={`feature:${feature.id}`} />
       </section>
+      <DecisionsHere repo={repo} link={`feature:${feature.id}`} className={styles.block} />
       {versions.length > 0 && (
         <section className={styles.block}>
           <h3 className={styles.blockTitle}>{t("history")}</h3>
@@ -338,7 +356,7 @@ export function SpecDoc({ repo, feature, meta }: { repo: string; feature: Featur
           <p className={styles.meta}>{meta}</p>
           {doc.intro && (
             <div className={styles.prose}>
-              <Markdown text={doc.intro} />
+              <Markdown reading text={doc.intro} />
             </div>
           )}
           {doc.sections.map((s) => (

@@ -19,6 +19,10 @@ pub enum SystemRun {
     AgentTrial,
     /// Another app asking for a name or a summary of a chat.
     Naming,
+    /// A step of a feature (spec, design, build, checks) whose feature is no longer here.
+    FeatureStep,
+    DocsDraft,
+    RulesDraft,
 }
 
 impl From<SideKind> for SystemRun {
@@ -68,12 +72,175 @@ const NAMING: [&str; 9] = [
     "summarise this conversation",
 ];
 
+/// What Threadline wrote around or instead of a person's message when it started a run in a feature or drafted docs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum SentPrompt {
+    SpecDraft,
+    SpecReview,
+    SpecAnswer,
+    Verify,
+    Build,
+    Carried,
+    Design,
+    DesignRevision,
+    Docs,
+    RulesDraft,
+    JourneyRepair,
+    MergeMain,
+    CiFix,
+    ReviewFix,
+    /// Only instructions added after the person's own words.
+    Wrapped,
+}
+
+/// A message as it was sent: what kind of prompt Threadline built, and the person's own words inside it when there are any.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sent {
+    pub kind: SentPrompt,
+    pub own: Option<String>,
+}
+
+/// How the prompts Threadline builds for a feature open, and the lines that fence the person's words inside them.
+/// A test beside each builder keeps these true.
+pub const SPEC_DRAFT_OPENER: &str = "Draft the spec for ";
+pub const SPEC_REVIEW_OPENER: &str = "Review the spec for ";
+pub const SPEC_ANSWER_OPENER: &str = "Answer my question about the spec for ";
+pub const VERIFY_OPENER: &str = "Check whether the work on this branch meets each \"Done when\" item of ";
+pub const BUILD_OPENER: &str = "You are building ";
+pub const CARRIED_OPENER: &str = "We're continuing our conversation as ";
+pub const DESIGN_OPENER: &str = "You are designing ";
+pub const DESIGN_REVISION_OPENER: &str = "You are revising ONE design option for ";
+pub const RULES_DRAFT_OPENER: &str = "This repository has no instructions for coding agents yet.";
+pub const MERGE_MAIN_OPENER: &str = "Bring the latest `";
+pub const CI_FIX_OPENER: &str = "Remote CI failed on pull request #";
+pub const JOURNEY_REPAIR_MARK: &str = " changed on purpose, and its journey now fails.";
+pub const DOCS_SHIPPED_OPENER: &str = "A feature has shipped: ";
+/// How that prompt read before it had an opener of its own.
+pub const DOCS_SHIPPED_MARK: &str = " has shipped. Find the project docs";
+/// Every docs prompt tells the agent to answer with proposals only.
+pub const DOCS_REPLY_MARK: &str = "Do not change any files: only reply with the proposed";
+/// How the docs prompts open, for a session known only by its first line.
+pub const DOCS_OPENERS: [&str; 12] = [
+    "Bring the doc ",
+    "This repository has almost no docs.",
+    "One paragraph of the doc ",
+    "Write an explanation page for the \"",
+    "Write a reference page for the \"",
+    "Write a how-to page for the main task people do in the \"",
+    "Bring these docs of the \"",
+    "Fix the broken links in these docs of the \"",
+    "These docs of the \"",
+    "Write the introduction of this repository's architecture overview",
+    "Write a short welcome for someone new to this code",
+    "Write the prose of the wiki page for the \"",
+];
+pub const HOW_TO_OPENER: &str = "Turn this answered question into a how-to page";
+pub const MY_MESSAGE: &str = "My message:\n";
+pub const MY_QUESTION: &str = "My question:\n";
+pub const ANSWER_SHAPE: &str = "\n\nAnswer in a few short sentences.";
+pub const CRITERIA_REMINDER_OPENER: &str = "(When you finish, end your reply with a criteria block";
+pub const REPLY_LANGUAGE_OPENER: &str = "(Write your replies to me in Korean.";
+pub const DESIGN_CHANGED_OPENER: &str = "(The design for this feature changed.";
+pub const HANDOFF_OPENER: &str = "The previous session stopped at its plan limit";
+pub const SPANS_OPENER: &str = "This feature spans ";
+pub const SPANS_CLOSER: &str = "Keep each repository's changes inside its own folder.";
+
+fn opener_of(text: &str) -> Option<SentPrompt> {
+    let first: String = text.lines().next().unwrap_or("").chars().take(400).collect();
+    // These name the feature next, so a person's "You are building a rocket" is not one of them.
+    let named = [
+        (SPEC_DRAFT_OPENER, SentPrompt::SpecDraft),
+        (SPEC_REVIEW_OPENER, SentPrompt::SpecReview),
+        (SPEC_ANSWER_OPENER, SentPrompt::SpecAnswer),
+        (VERIFY_OPENER, SentPrompt::Verify),
+        (BUILD_OPENER, SentPrompt::Build),
+        (CARRIED_OPENER, SentPrompt::Carried),
+        (DESIGN_REVISION_OPENER, SentPrompt::DesignRevision),
+        (DESIGN_OPENER, SentPrompt::Design),
+    ];
+    let id_next = |rest: &str| rest.strip_prefix("FEAT-").is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit()));
+    if let Some((_, kind)) = named.iter().find(|(opener, _)| text.strip_prefix(opener).is_some_and(id_next)) {
+        return Some(*kind);
+    }
+    let starts = [(RULES_DRAFT_OPENER, SentPrompt::RulesDraft), (MERGE_MAIN_OPENER, SentPrompt::MergeMain), (CI_FIX_OPENER, SentPrompt::CiFix), (REVIEW_REPLY_OPENER, SentPrompt::ReviewFix)];
+    if let Some((_, kind)) = starts.iter().find(|(opener, _)| text.starts_with(opener)) {
+        return Some(*kind);
+    }
+    if first.starts_with("The ") && first.contains(JOURNEY_REPAIR_MARK) {
+        return Some(SentPrompt::JourneyRepair);
+    }
+    (text.starts_with(DOCS_SHIPPED_OPENER) || first.contains(DOCS_SHIPPED_MARK) || text.starts_with(HOW_TO_OPENER) || DOCS_OPENERS.iter().any(|o| text.starts_with(o)) || text.contains(DOCS_REPLY_MARK)).then_some(SentPrompt::Docs)
+}
+
+fn cut_at<'a>(text: &'a str, mark: &str) -> &'a str {
+    text.find(mark).map_or(text, |at| &text[..at])
+}
+
+/// What Threadline put around a message before it reached the agent. `None` for a message that went as the person typed it.
+pub fn sent_prompt(message: &str) -> Option<Sent> {
+    let mut text = message.trim();
+    let mut wrapped = false;
+    if let Some(at) = text.rfind(REPLY_LANGUAGE_OPENER)
+        && text.ends_with(')')
+        && !text[at..].contains("\n\n")
+    {
+        text = text[..at].trim_end();
+        wrapped = true;
+    }
+    if text.starts_with(SPANS_OPENER)
+        && let Some(at) = text.find(SPANS_CLOSER)
+    {
+        text = text[at + SPANS_CLOSER.len()..].trim_start();
+        wrapped = true;
+    }
+    let own_of = |part: &str| {
+        let part = cut_at(part, &format!("\n\n{CRITERIA_REMINDER_OPENER}"));
+        let part = cut_at(part, &format!("\n\n{HANDOFF_OPENER}")).trim();
+        (!part.is_empty()).then(|| part.to_string())
+    };
+    match opener_of(text) {
+        Some(kind @ (SentPrompt::Build | SentPrompt::Carried)) => {
+            let own = text.split_once(&format!("\n\n{MY_MESSAGE}")).and_then(|(_, rest)| own_of(rest));
+            match own.as_deref().and_then(opener_of) {
+                Some(inner @ (SentPrompt::JourneyRepair | SentPrompt::MergeMain | SentPrompt::CiFix | SentPrompt::ReviewFix)) => Some(Sent { kind: inner, own: None }),
+                _ => Some(Sent { kind, own }),
+            }
+        }
+        Some(SentPrompt::SpecAnswer) => {
+            let own = text.split_once(&format!("\n\n{MY_QUESTION}")).map(|(_, rest)| cut_at(rest, ANSWER_SHAPE).trim().to_string()).filter(|q| !q.is_empty());
+            Some(Sent { kind: SentPrompt::SpecAnswer, own })
+        }
+        Some(kind) => Some(Sent { kind, own: None }),
+        None => {
+            let mut rest = text;
+            if rest.starts_with(DESIGN_CHANGED_OPENER) {
+                // The note, then (for a real-page option) one paragraph and a list about its temporary pages.
+                rest = rest.split_once(")\n\n").map_or("", |(_, r)| r);
+                if rest.starts_with("That option was built as a real page") {
+                    rest = rest.split_once("\n\n").map_or("", |(_, r)| r);
+                }
+                wrapped = true;
+            }
+            let reminded = rest.contains(CRITERIA_REMINDER_OPENER);
+            (wrapped || reminded).then(|| Sent { kind: SentPrompt::Wrapped, own: own_of(rest) })
+        }
+    }
+}
+
 /// What a session was for when its first message is a tool's prompt rather than a person's words. Works on the opening alone,
 /// so a title cut to one line classifies the same as the whole message.
 pub fn system_run(first_message: &str) -> Option<SystemRun> {
     let text = first_message.trim_start();
     if let Some((_, run)) = OWN.iter().find(|(opener, _)| text.starts_with(opener)) {
         return Some(*run);
+    }
+    match sent_prompt(text).map(|s| s.kind) {
+        Some(SentPrompt::Wrapped) | None => {}
+        Some(SentPrompt::Docs) => return Some(SystemRun::DocsDraft),
+        Some(SentPrompt::RulesDraft) => return Some(SystemRun::RulesDraft),
+        Some(_) => return Some(SystemRun::FeatureStep),
     }
     let head: String = text.chars().take(48).collect::<String>().to_lowercase();
     NAMING.iter().any(|n| head.starts_with(n)).then_some(SystemRun::Naming)
@@ -91,6 +258,9 @@ pub fn run_label(run: SystemRun) -> String {
         SystemRun::ReviewReply => t!("Drafting a review reply", "리뷰 답글 초안"),
         SystemRun::AgentTrial => t!("Trying an agent", "에이전트 시험 실행"),
         SystemRun::Naming => t!("Naming a chat for another app", "다른 앱의 대화 제목 짓기"),
+        SystemRun::FeatureStep => t!("A step of a feature that is no longer here", "지금은 없는 기능의 작업"),
+        SystemRun::DocsDraft => t!("Drafting docs", "문서 초안 쓰기"),
+        SystemRun::RulesDraft => t!("Drafting AGENTS.md", "AGENTS.md 초안 쓰기"),
     }
 }
 
@@ -156,6 +326,41 @@ mod tests {
         assert_eq!(system_run(&crate::ask::prompt("How do refunds work?", &[])), Some(SystemRun::DocsAnswer));
         assert_eq!(system_run(&crate::report::polish_prompt("# Report")), Some(SystemRun::ReportWording));
         assert_eq!(system_run(&crate::rules::summary_prompt("AGENTS.md", "Use pnpm.")), Some(SystemRun::RuleSummary));
+    }
+
+    #[test]
+    fn a_prompt_threadline_built_is_told_from_the_words_inside_it() {
+        let note = "\n\n(Write your replies to me in Korean. Keep code, identifiers, file names, commit messages and any JSON blocks in English.)";
+        let reminder = "\n\n(When you finish, end your reply with a criteria block with exactly one entry for each of these 2 \"Done when\" items:\n- [dw-1] Exports retry\n```criteria\n[]\n```)";
+        let build = format!("You are building FEAT-3: Retry exports.\n\nApproved spec:\nRetry exports\n\nMy message:\nStart with the table{reminder}{note}");
+        assert_eq!(sent_prompt(&build), Some(Sent { kind: SentPrompt::Build, own: Some("Start with the table".into()) }));
+        let spanning = format!("This feature spans 2 repositories. You're in shop (the current folder). Make the changes each repository needs in its own folder:\n- web: /w (branch b)\nKeep each repository's changes inside its own folder.\n\n{build}");
+        assert_eq!(sent_prompt(&spanning).map(|s| s.kind), Some(SentPrompt::Build));
+        assert_eq!(sent_prompt(&format!("Add a column for retries{reminder}{note}")), Some(Sent { kind: SentPrompt::Wrapped, own: Some("Add a column for retries".into()) }));
+        assert_eq!(sent_prompt(&format!("(The design for this feature changed. Follow the approved design in a.html (A).)\n\nMatch the header{note}")), Some(Sent { kind: SentPrompt::Wrapped, own: Some("Match the header".into()) }));
+        assert_eq!(sent_prompt("Draft the spec for FEAT-3: Retry exports. Read the code it touches so the spec is concrete."), Some(Sent { kind: SentPrompt::SpecDraft, own: None }));
+        let ask = "Answer my question about the spec for FEAT-3: Retry exports. Read the code.\n\nSpec:\nRetry\n\nMy question:\nIs the reason required?\n\nAnswer in a few short sentences. If the answer means…";
+        assert_eq!(sent_prompt(ask), Some(Sent { kind: SentPrompt::SpecAnswer, own: Some("Is the reason required?".into()) }));
+        let merge = format!("You are building FEAT-3: Retry exports.\n\nMy message:\n{}", crate::branch::conflicts_prompt("main", &["a.py".into()]));
+        assert_eq!(sent_prompt(&merge), Some(Sent { kind: SentPrompt::MergeMain, own: None }));
+        assert_eq!(sent_prompt(&crate::rules::starter_prompt(&[])).map(|s| s.kind), Some(SentPrompt::RulesDraft));
+        assert_eq!(sent_prompt("The Cart screen (/cart) changed on purpose, and its journey now fails. Update the journey").map(|s| s.kind), Some(SentPrompt::JourneyRepair));
+        assert_eq!(sent_prompt("Bring the doc docs/guide.md (\"Guide\") up to date with the code.").map(|s| s.kind), Some(SentPrompt::Docs));
+        assert_eq!(sent_prompt("Add a column for retries"), None);
+        assert_eq!(sent_prompt("You are building a rocket, right?"), None);
+        assert_eq!(sent_prompt("Why did the checks fail?\n\n(see the log)"), None);
+    }
+
+    #[test]
+    fn a_session_threadline_opened_is_never_named_by_its_prompt() {
+        assert_eq!(system_run("Draft the spec for FEAT-9: Retry exports. Read the code it touches so the spec is…"), Some(SystemRun::FeatureStep));
+        assert_eq!(system_run("You are building FEAT-9: Retry exports."), Some(SystemRun::FeatureStep));
+        assert_eq!(system_run("Bring the doc docs/guide.md (\"Guide\") up to date with the code. These files it points…"), Some(SystemRun::DocsDraft));
+        assert_eq!(system_run("FEAT-2: Retry exports has shipped. Find the project docs this change makes wrong or incomplete, and draft"), Some(SystemRun::DocsDraft));
+        assert_eq!(system_run("A feature has shipped: FEAT-2: A title long enough that the first line is cut before it"), Some(SystemRun::DocsDraft));
+        assert_eq!(system_run(&crate::rules::starter_prompt(&[])), Some(SystemRun::RulesDraft));
+        assert_eq!(system_run("Add a column for retries\n\n(Write your replies to me in Korean. Keep code in English.)"), None);
+        assert_eq!(system_run("Draft a spec for the retries"), None);
     }
 
     #[test]

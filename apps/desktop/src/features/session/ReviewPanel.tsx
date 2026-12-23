@@ -13,7 +13,7 @@ import { useComments } from "./comments";
 import { buildRows, fileModel, fileTree, nextStart, type Cell, type EditTarget, type FileState, type Row, type Side } from "./reviewModel";
 import { useVirtual } from "./useVirtual";
 import { useDiffPrefs, useViewed } from "./viewed";
-import { Truncate } from "../../shared/ui";
+import { Truncate, Segmented } from "../../shared/ui";
 import styles from "./Review.module.css";
 
 const text: Dict<
@@ -88,7 +88,7 @@ const text: Dict<
     viewedLabel: "{name} 확인",
     changedFiles: "바뀐 파일",
     loading: "변경 내용 불러오는 중…",
-    binary: "바이너리 파일이라 텍스트 변경 없음",
+    binary: "바이너리 파일이라 텍스트 변경이 없어요.",
     noLines: "바뀐 줄 없음. 이름이나 권한만 바뀐 파일",
     unchanged: "안 바뀐 줄 {n}개",
     unchangedOne: "안 바뀐 줄 {n}개",
@@ -115,7 +115,7 @@ const text: Dict<
     sinceReview: "마지막 검토 이후",
     sinceTitle: "모든 파일을 확인한 뒤 바뀐 것 ({time})",
     sinceNone: "모든 파일을 확인하면 검토 지점이 생김",
-    sinceEmpty: "마지막 검토 이후 바뀐 것 없음",
+    sinceEmpty: "마지막 검토 이후 바뀐 게 없어요.",
     reply: "답하기",
     image: "이미지",
   },
@@ -459,29 +459,26 @@ export function ReviewPanel({ repo, feature, wide, onWide, focus }: Props) {
   return (
     <div className={styles.review}>
       <div className={styles.toolbar}>
-        <span className={styles.segment} role="radiogroup" aria-label={t("which")}>
-          <button role="radio" aria-checked={!sinceMode} className={!sinceMode ? styles.segOn : styles.seg} onClick={() => setSinceMode(false)}>
-            {t("allChanges")}
-          </button>
-          <button
-            role="radio"
-            aria-checked={sinceMode}
-            disabled={!point.data}
-            title={point.data ? t("sinceTitle", { time: ago(point.data.at_ms) }) : t("sinceNone")}
-            className={sinceMode ? styles.segOn : styles.seg}
-            onClick={() => setSinceMode(true)}
-          >
-            {t("sinceReview")}
-          </button>
-        </span>
-        <span className={styles.segment} role="radiogroup" aria-label={t("layout")}>
-          <button role="radio" aria-checked={prefs.split} className={prefs.split ? styles.segOn : styles.seg} onClick={() => setPrefs({ split: true })}>
-            {t("split")}
-          </button>
-          <button role="radio" aria-checked={!prefs.split} className={!prefs.split ? styles.segOn : styles.seg} onClick={() => setPrefs({ split: false })}>
-            {t("unified")}
-          </button>
-        </span>
+        <Segmented
+          mode="radio"
+          label={t("which")}
+          value={sinceMode ? "since" : "all"}
+          onChange={(v) => setSinceMode(v === "since")}
+          options={[
+            { value: "all", label: t("allChanges") },
+            { value: "since", label: t("sinceReview"), disabled: !point.data, title: point.data ? t("sinceTitle", { time: ago(point.data.at_ms) }) : t("sinceNone") },
+          ]}
+        />
+        <Segmented
+          mode="radio"
+          label={t("layout")}
+          value={prefs.split ? "split" : "unified"}
+          onChange={(v) => setPrefs({ split: v === "split" })}
+          options={[
+            { value: "split", label: t("split") },
+            { value: "unified", label: t("unified") },
+          ]}
+        />
         <Switch on={prefs.wrap} label={t("wrapLabel")} onChange={(wrap) => setPrefs({ wrap })}>
           {t("wrap")}
         </Switch>

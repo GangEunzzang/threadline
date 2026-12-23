@@ -59,7 +59,7 @@ const text: Dict<
     testing: "테스트 중…",
     adding: "추가 중…",
     cancel: "취소",
-    none: "추가한 호스트 없음",
+    none: "추가한 호스트가 없어요.",
     found: "호스트에서 찾은 에이전트",
     noAgents: "호스트에 에이전트가 없어요. Claude Code나 Codex를 설치해 주세요.",
     connected: "연결됨",
