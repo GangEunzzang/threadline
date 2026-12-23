@@ -114,6 +114,32 @@ pub struct NotionConnection {
     pub issue: Option<NotionIssue>,
 }
 
+/// A page or database shared with the integration, placed under the shared page or database it sits in. A database's rows are counted, not listed.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionSharedItem {
+    pub id: String,
+    pub kind: NotionKind,
+    pub title: String,
+    pub icon: Option<String>,
+    pub url: String,
+    pub parent: Option<String>,
+    /// Rows of a database that are shared.
+    pub rows: u32,
+    /// Read into this repository now; before anything was picked, everything is offered ticked.
+    pub picked: bool,
+}
+
+/// Everything shared with the integration as a tree, for choosing what a repository reads.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionShared {
+    pub items: Vec<NotionSharedItem>,
+    /// Notion has more than were looked through.
+    pub more: bool,
+    pub issue: Option<NotionIssue>,
+}
+
 /// One page of what the integration can see.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -567,6 +593,9 @@ pub struct NotionState {
     /// Databases read in, by data source id.
     #[serde(default)]
     pub databases: BTreeMap<String, NotionDbRef>,
+    /// Pages and databases below a picked one that the person left out; a sync never reads them.
+    #[serde(default)]
+    pub excluded: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

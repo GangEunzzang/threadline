@@ -676,6 +676,12 @@ pub enum Request {
     NotionSources { repo: String, sources: Vec<tl_core::notion::NotionPlace> },
     #[serde(rename = "notion.sync")]
     NotionSync { repo: String },
+    /// Everything shared with the integration as a tree, with what this repository reads ticked.
+    #[serde(rename = "notion.shared")]
+    NotionShared { repo: String },
+    /// Reads the ticked pages and databases of that tree and nothing else, and starts a sync.
+    #[serde(rename = "notion.pick")]
+    NotionPick { repo: String, ids: Vec<String> },
     #[serde(rename = "notion.settings")]
     NotionSettings { repo: String, #[serde(default)] #[ts(optional)] in_repo: Option<bool>, #[serde(default)] #[ts(optional)] keep_in_sync: Option<bool> },
     /// Switches one kind of doc on or off for publishing, and says where it goes.

@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tl_core::notion::{NotionConnection, NotionItem, NotionKind, NotionLink, NotionSignIn, NotionSignInStarted, NotionVia};
+use tl_core::notion::{NotionConnection, NotionItem, NotionLink, NotionSignIn, NotionSignInStarted, NotionVia};
 use tl_core::t;
 
 const TOKEN: &str = "notion";
@@ -113,7 +113,7 @@ impl Notion {
             c.state = if s.revoked { NotionLink::Revoked } else { NotionLink::Connected };
             c.via = Some(s.via);
             c.workspace = s.workspace;
-            c.icon = s.icon;
+            c.icon = s.icon.map(|i| if i.starts_with('/') { super::view::picture(&i) } else { i });
             c.integration = s.integration;
             c.pages = s.pages;
             c.databases = s.databases;
@@ -179,10 +179,11 @@ impl Notion {
         saved.integration = name;
         saved.workspace = workspace.or(saved.workspace);
         saved.revoked = false;
-        if let Ok((items, next)) = client.search("", None, 100) {
-            saved.pages = items.iter().filter(|i| i.kind == NotionKind::Page).count() as u32;
-            saved.databases = items.iter().filter(|i| i.kind == NotionKind::Database).count() as u32;
-            saved.more = next.is_some();
+        // Notion may hand back fewer than asked for at a time, so the count follows its cursors instead of trusting one answer.
+        if let Ok((shared, more)) = client.shared(super::SHARED_LIMIT) {
+            saved.pages = shared.iter().filter(|o| o["object"] == "page").count() as u32;
+            saved.databases = shared.len() as u32 - saved.pages;
+            saved.more = more;
         }
         self.save(&saved)?;
         Ok(self.connection())
@@ -275,6 +276,15 @@ impl Notion {
         self.inner.vault.set(TOKEN, None).map_err(|e| e.0)?;
         self.inner.vault.set(APP, None).map_err(|e| e.0)?;
         Ok(self.connection())
+    }
+
+    /// Every page and database shared with the integration, up to `limit`, each with the page it sits in; true when Notion has more.
+    pub fn shared(&self, limit: usize) -> Res<(Vec<serde_json::Value>, bool)> {
+        self.with(|c| {
+            let (mut shared, more) = c.shared(limit)?;
+            c.settle_parents(&mut shared);
+            Ok((shared, more))
+        })
     }
 
     /// What the integration can see that matches `query`.

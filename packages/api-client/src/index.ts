@@ -691,6 +691,8 @@ export type { NotionConnection } from "./generated/NotionConnection";
 export type { NotionDiff } from "./generated/NotionDiff";
 export type { NotionDoc } from "./generated/NotionDoc";
 export type { NotionFound } from "./generated/NotionFound";
+export type { NotionShared } from "./generated/NotionShared";
+export type { NotionSharedItem } from "./generated/NotionSharedItem";
 export type { NotionIssue } from "./generated/NotionIssue";
 export type { NotionItem } from "./generated/NotionItem";
 export type { NotionKind } from "./generated/NotionKind";

@@ -2,8 +2,8 @@
 
 use super::{md, view, Client, Fail, Res};
 use serde_json::{json, Value};
-use std::collections::HashSet;
-use tl_core::notion::{blocks_path, database_path, file_name, mine_path, names_path, text_hash, NotionDbRef, NotionDiff, NotionDoc, NotionKind, NotionResolve, NotionState, NotionSync, DEPTH, DIR, MAX_PAGES};
+use std::collections::{HashMap, HashSet};
+use tl_core::notion::{blocks_path, database_path, file_name, mine_path, names_path, text_hash, NotionDbRef, NotionDiff, NotionDoc, NotionKind, NotionPlace, NotionResolve, NotionSharedItem, NotionState, NotionSync, DEPTH, DIR, MAX_PAGES};
 use tl_core::t;
 
 /// Notion's `last_edited_time` is cut to the minute, so a page read this soon after an edit is read once more.
@@ -48,7 +48,7 @@ struct Run<'a> {
 
 impl Run<'_> {
     fn page(&mut self, id: &str, source: &str, depth: u32, known: Option<Value>, parent: Option<&str>) -> Res<()> {
-        if self.seen.contains(id) || self.seen.len() >= MAX_PAGES {
+        if self.seen.contains(id) || self.seen.len() >= MAX_PAGES || self.state.excluded.iter().any(|x| x == id) {
             return Ok(());
         }
         let page = match known {
@@ -85,14 +85,7 @@ impl Run<'_> {
             _ => {
                 let blocks = self.client.tree(id)?;
                 self.report.read += 1;
-                let children: Vec<String> = blocks
-                    .iter()
-                    .filter_map(|b| match b["type"].as_str() {
-                        Some("child_page") => b["id"].as_str().map(String::from),
-                        Some("child_database") => b["id"].as_str().map(|i| format!("db:{i}")),
-                        _ => None,
-                    })
-                    .collect();
+                let children = below(&blocks);
                 let text = md::page_markdown(&page, &blocks);
                 let title = super::page_title(&page);
                 let path = old.as_ref().map(|d| d.path.clone()).unwrap_or_else(|| format!("{DIR}/{}", file_name(&title, id)));
@@ -163,7 +156,7 @@ impl Run<'_> {
 
     /// A database's columns and rows are kept whole, so it reads as a table; each row is a page of its own too.
     fn database(&mut self, data_source: &str, source: &str, parent: Option<&str>) -> Res<()> {
-        if !self.seen_dbs.insert(data_source.to_string()) {
+        if self.state.excluded.iter().any(|x| x == data_source) || !self.seen_dbs.insert(data_source.to_string()) {
             return Ok(());
         }
         let schema = self.client.data_source(data_source)?;
@@ -187,6 +180,162 @@ impl Run<'_> {
         }
         Ok(())
     }
+}
+
+/// The pages and databases a page leads to, wherever they sit in it: sub-pages and databases at the top, inside columns, toggles and synced blocks,
+/// and pages it links to. Databases are `db:` and the database's id.
+pub fn below(blocks: &[Value]) -> Vec<String> {
+    fn walk(blocks: &[Value], out: &mut Vec<String>) {
+        for b in blocks {
+            let kind = b["type"].as_str().unwrap_or_default();
+            let found = match kind {
+                "child_page" => b["id"].as_str().map(String::from),
+                "child_database" => b["id"].as_str().map(|i| format!("db:{i}")),
+                "link_to_page" => b[kind]["page_id"].as_str().map(String::from).or_else(|| b[kind]["database_id"].as_str().map(|i| format!("db:{i}"))),
+                _ => None,
+            };
+            match found {
+                Some(id) if !out.contains(&id) => out.push(id),
+                Some(_) => {}
+                None => walk(b[kind]["children"].as_array().map(Vec::as_slice).unwrap_or(&[]), out),
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(blocks, &mut out);
+    out
+}
+
+/// What is shared, by id, with the page or database each object sits in when that is shared too.
+struct Shared<'a> {
+    by_id: HashMap<String, &'a Value>,
+    source_of: HashMap<&'a str, String>,
+}
+
+fn id_of(o: &Value) -> String {
+    o["id"].as_str().unwrap_or_default().to_string()
+}
+
+fn is_page(o: &Value) -> bool {
+    o["object"] == "page"
+}
+
+impl<'a> Shared<'a> {
+    fn new(shared: &'a [Value]) -> Self {
+        Self { by_id: shared.iter().map(|o| (id_of(o), o)).collect(), source_of: shared.iter().filter(|o| !is_page(o)).filter_map(|o| Some((o["parent"]["database_id"].as_str()?, id_of(o)))).collect() }
+    }
+
+    /// The page a shared object sits in, or (with `true`) the database a row belongs to.
+    fn above(&self, o: &Value) -> Option<(String, bool)> {
+        let parent = if is_page(o) { &o["parent"] } else { &o["database_parent"] };
+        let page = parent["page_id"].as_str().filter(|p| self.by_id.get(*p).is_some_and(|x| is_page(x))).map(|p| (p.to_string(), false));
+        let row_of = || parent["data_source_id"].as_str().filter(|s| self.by_id.contains_key(*s)).map(String::from).or_else(|| parent["database_id"].as_str().and_then(|d| self.source_of.get(d).cloned()));
+        page.or_else(|| row_of().filter(|_| is_page(o)).map(|s| (s, true)))
+    }
+
+    fn is_row(&self, o: &Value) -> bool {
+        self.above(o).is_some_and(|(_, row)| row)
+    }
+
+    /// The nearest thing above that a tree shows: rows are folded into their database.
+    fn shown_above(&self, o: &Value) -> Option<String> {
+        let (up, row) = self.above(o)?;
+        if row {
+            return Some(up);
+        }
+        let page = self.by_id.get(&up)?;
+        if self.is_row(page) { self.above(page).map(|(db, _)| db) } else { Some(up) }
+    }
+}
+
+/// Everything shared as the tree a person chooses from: pages under the page they sit in, databases with their rows counted and not listed.
+/// `picked` says which of them are read now.
+pub fn shared_tree(shared: &[Value], state: &NotionState) -> Vec<NotionSharedItem> {
+    let all = Shared::new(shared);
+    let mut items: Vec<NotionSharedItem> = Vec::new();
+    for o in shared.iter().filter(|o| !all.is_row(o)) {
+        let Some(i) = super::item(o) else { continue };
+        let rows = if is_page(o) { 0 } else { shared.iter().filter(|r| all.above(r) == Some((i.id.clone(), true))).count() as u32 };
+        items.push(NotionSharedItem { id: i.id, kind: i.kind, title: i.title, icon: view::icon_of(o), url: i.url, parent: all.shown_above(o), rows, picked: false });
+    }
+    items.sort_by_key(|i| i.title.to_lowercase());
+    // Nothing picked yet: everything is offered. Otherwise a page is read when it sits under a picked one and wasn't left out.
+    let parents: HashMap<String, Option<String>> = items.iter().map(|i| (i.id.clone(), i.parent.clone())).collect();
+    for item in items.iter_mut() {
+        let mut at = Some(item.id.clone());
+        let mut hops = 0;
+        item.picked = state.sources.is_empty();
+        while let Some(id) = at.take().filter(|_| hops < 32 && !state.sources.is_empty()) {
+            if state.excluded.contains(&id) {
+                break;
+            }
+            if state.sources.iter().any(|s| s.id == id) {
+                item.picked = true;
+                break;
+            }
+            at = parents.get(&id).cloned().flatten();
+            hops += 1;
+        }
+    }
+    items
+}
+
+/// What to read for the ticked pages and databases of that tree: the sources to pick, and everything else shared, which is then never read.
+/// A database's rows go with it.
+pub fn pick(shared: &[Value], ticked: &[String]) -> (Vec<NotionPlace>, Vec<String>) {
+    let all = Shared::new(shared);
+    let wanted = |o: &Value| match all.above(o) {
+        Some((db, true)) => ticked.contains(&db),
+        _ => ticked.contains(&id_of(o)),
+    };
+    let (taken, left): (Vec<Value>, Vec<Value>) = shared.iter().cloned().partition(wanted);
+    (roots(&taken), left.iter().map(id_of).collect())
+}
+
+/// Of everything shared with the integration, the pages and databases to pick so that a sync reads all of it:
+/// what sits at the top, and what sits too far below a picked page for the reader to get to on its way down.
+pub fn roots(shared: &[Value]) -> Vec<NotionPlace> {
+    let all = Shared::new(shared);
+    let (by_id, above) = (&all.by_id, |o: &Value| all.above(o));
+    // How many pages down from a picked one the reader is when it gets to this page; 0 is a page to pick.
+    let mut depths: HashMap<String, u32> = HashMap::new();
+    for o in shared.iter().filter(|o| is_page(o)) {
+        let mut chain = vec![id_of(o)];
+        let mut base = None;
+        while base.is_none() {
+            let at = &chain[chain.len() - 1];
+            base = match depths.get(at).copied() {
+                Some(d) => Some(d),
+                None => match above(by_id[at]) {
+                    Some((_, true)) => Some(DEPTH),
+                    Some((up, false)) if !chain.contains(&up) => {
+                        chain.push(up);
+                        None
+                    }
+                    _ => Some(0),
+                },
+            };
+        }
+        let mut depth = base.unwrap_or(0);
+        depths.insert(chain.pop().unwrap_or_default(), depth);
+        while let Some(id) = chain.pop() {
+            depth = if depth < DEPTH { depth + 1 } else { 0 };
+            depths.insert(id, depth);
+        }
+    }
+    let mut picked: Vec<(u8, NotionPlace)> = Vec::new();
+    for o in shared {
+        let up = above(o);
+        let pick = if is_page(o) { depths.get(&id_of(o)) == Some(&0) } else { up.as_ref().is_none_or(|(page, _)| depths.get(page).copied().unwrap_or(0) >= DEPTH) };
+        // What sits at the top of the workspace is read first, so a page reached from it nests under it before it is read on its own.
+        let parent = if is_page(o) { &o["parent"] } else { &o["database_parent"] };
+        let tier = if up.is_some() { 2 } else if parent["type"] == "workspace" { 0 } else { 1 };
+        if let Some(i) = super::item(o).filter(|_| pick) {
+            picked.push((tier, NotionPlace { id: i.id, kind: i.kind, title: i.title, url: i.url }));
+        }
+    }
+    picked.sort_by_key(|(tier, p)| (*tier, p.title.to_lowercase()));
+    picked.into_iter().map(|(_, p)| p).collect()
 }
 
 /// Reads every picked source: new pages come in, pages edited in Notion are read again, and the rest cost one request each.

@@ -5,7 +5,7 @@ import { useT, type Dict } from "../i18n";
 import { useNotionSearch } from "./api";
 import styles from "./Notion.module.css";
 
-const text: Dict<"search" | "page" | "database" | "row" | "empty" | "none" | "more" | "cancel" | "add" | "addOne" | "choose" | "loading" | "shareHelp" | "picked"> = {
+const text: Dict<"search" | "page" | "database" | "row" | "empty" | "none" | "more" | "cancel" | "choose" | "loading" | "shareHelp"> = {
   en: {
     search: "Search pages and databases",
     page: "Page",
@@ -15,12 +15,9 @@ const text: Dict<"search" | "page" | "database" | "row" | "empty" | "none" | "mo
     none: "Nothing matches “{q}”.",
     more: "Show more",
     cancel: "Cancel",
-    add: "Add {n}",
-    addOne: "Add 1",
     choose: "Choose",
     loading: "Asking Notion…",
     shareHelp: "Only what is shared with the integration shows here. In Notion: ••• → Connections → add it.",
-    picked: "Already added",
   },
   ko: {
     search: "문서와 데이터베이스 검색",
@@ -31,19 +28,16 @@ const text: Dict<"search" | "page" | "database" | "row" | "empty" | "none" | "mo
     none: "“{q}”와 맞는 것이 없어요.",
     more: "더 보기",
     cancel: "취소",
-    add: "{n}개 추가",
-    addOne: "1개 추가",
     choose: "선택",
     loading: "Notion에 물어보는 중…",
     shareHelp: "통합과 공유된 것만 보여요. Notion에서 ••• → 연결 → 통합 추가.",
-    picked: "이미 추가됨",
   },
 };
 
 const place = (i: NotionItem): NotionPlace => ({ id: i.id, kind: i.kind, title: i.title, url: i.url });
 
-/** A list of what the integration can see, with search. `multiple` picks several sources; otherwise one destination. */
-export function NotionPicker({ title, multiple, taken = [], onPick, onClose }: { title: string; multiple?: boolean; taken?: string[]; onPick: (places: NotionPlace[]) => void; onClose: () => void }) {
+/** A list of what the integration can see, with search, to pick one destination from. */
+export function NotionPicker({ title, onPick, onClose }: { title: string; onPick: (places: NotionPlace[]) => void; onClose: () => void }) {
   const t = useT(text);
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
@@ -67,10 +61,7 @@ export function NotionPicker({ title, multiple, taken = [], onPick, onClose }: {
     const page = await call("notion.search", { query: asked, cursor: next });
     setExtra({ of: asked, items: [...added.items, ...page.items], next: page.next });
   };
-  const toggle = (i: NotionItem) => {
-    if (!multiple) return setPicked([place(i)]);
-    setPicked(picked.some((p) => p.id === i.id) ? picked.filter((p) => p.id !== i.id) : [...picked, place(i)]);
-  };
+  const toggle = (i: NotionItem) => setPicked([place(i)]);
   return (
     <dialog ref={ref} className={styles.dialog} onClose={(e) => e.target === e.currentTarget && onClose()} aria-labelledby={id}>
       <div className={styles.dialogHead}>
@@ -87,19 +78,17 @@ export function NotionPicker({ title, multiple, taken = [], onPick, onClose }: {
         {found.isPending && <p className={styles.empty}>{t("loading")}</p>}
         {found.data?.issue && <p className={styles.empty}>{found.data.issue.message}</p>}
         {found.data && !found.data.issue && items.length === 0 && <p className={styles.empty}>{asked ? t("none", { q: asked }) : t("empty")}</p>}
-        <ul className={styles.picks} role={multiple ? "group" : "radiogroup"} aria-label={title}>
+        <ul className={styles.picks} role="radiogroup" aria-label={title}>
           {items.map((i) => {
-            const used = taken.includes(i.id);
             const on = picked.some((p) => p.id === i.id);
+            const kind = i.kind === "database" ? t("database") : i.within ? t("row") : t("page");
             return (
               <li key={i.id}>
-                <button type="button" role={multiple ? "checkbox" : "radio"} aria-checked={on || used} disabled={used} className={styles.pick} onClick={() => toggle(i)}>
-                  <span className={styles.box}>{(on || used) && <Icon name="check" size={12} />}</span>
+                <button type="button" role="radio" aria-checked={on} className={styles.pick} onClick={() => toggle(i)}>
+                  <span className={styles.box}>{on && <Icon name="check" size={12} />}</span>
                   <Icon name={i.kind === "database" ? "stack" : "docs"} size={14} />
-                  <span className={styles.pickText}>
-                    <span className={styles.pickTitle}>{i.title}</span>
-                    <span className={styles.pickMeta}>{used ? t("picked") : i.kind === "database" ? t("database") : i.within ? t("row") : t("page")}</span>
-                  </span>
+                  <span className={`${styles.pickTitle} ${styles.grow}`}>{i.title}</span>
+                  <span className={styles.kindTag}>· {kind}</span>
                 </button>
               </li>
             );
@@ -124,7 +113,7 @@ export function NotionPicker({ title, multiple, taken = [], onPick, onClose }: {
             ref.current?.close();
           }}
         >
-          {multiple ? t.plural(picked.length || 1, "addOne", "add") : t("choose")}
+          {t("choose")}
         </Button>
       </div>
     </dialog>

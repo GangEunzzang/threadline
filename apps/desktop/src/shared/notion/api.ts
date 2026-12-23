@@ -39,7 +39,7 @@ export function useNotion(repo: string, enabled = true) {
 /** How old the last read may be before opening Docs reads Notion again. */
 const SYNC_AFTER_MS = 30 * 60_000;
 
-/** Reads Notion again when Docs opens and the last read is old, once per visit. Nothing is asked while a problem waits for the person. */
+/** Reads Notion again when Docs opens and the last read is old, once per visit. Nothing is asked while a problem waits for the person, and nothing is read that wasn't picked. */
 export function useNotionAutoSync(repo: string, view: NotionView | undefined) {
   const client = useQueryClient();
   const asked = useRef<string | null>(null);
@@ -51,6 +51,11 @@ export function useNotionAutoSync(repo: string, view: NotionView | undefined) {
     asked.current = repo;
     void call("notion.sync", { repo }).then((v) => client.setQueryData(notionKeys.view(repo), v), () => undefined);
   }, [repo, view, client]);
+}
+
+/** Everything shared with the integration as a tree, asked afresh each time the chooser opens. */
+export function useNotionShared(repo: string) {
+  return useQuery({ queryKey: ["notion", "shared", repo], queryFn: () => call("notion.shared", { repo }), gcTime: 0, staleTime: 0, retry: false });
 }
 
 /** A doc read from Notion as its blocks; `version` (when it was last read) asks again after a sync brought a newer one. The page stays on screen while its newer version is fetched. */
@@ -96,6 +101,7 @@ export function useNotionActions(repo: string) {
   return {
     sources: useMutation({ mutationFn: (sources: NotionPlace[]) => call("notion.sources", { repo, sources }), onSuccess: put }),
     sync: useMutation({ mutationFn: () => call("notion.sync", { repo }), onSuccess: put }),
+    pick: useMutation({ mutationFn: (ids: string[]) => call("notion.pick", { repo, ids }), onSuccess: docsToo }),
     push: useMutation({ mutationFn: () => call("notion.push", { repo }), onSuccess: put }),
     settings: useMutation({ mutationFn: (v: { in_repo?: boolean; keep_in_sync?: boolean }) => call("notion.settings", { repo, ...v }), onSuccess: docsToo }),
     kind: useMutation({ mutationFn: (v: { kind: PublishKind; on: boolean; place?: NotionPlace }) => call("notion.kind", { repo, ...v }), onSuccess: put }),

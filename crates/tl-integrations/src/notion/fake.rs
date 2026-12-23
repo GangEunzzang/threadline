@@ -243,7 +243,7 @@ impl Http for FakeNotion {
             ("POST", ["search"]) => {
                 let q = body["query"].as_str().unwrap_or_default().to_lowercase();
                 let mut all: Vec<Value> = w.pages.values().filter(|p| !hidden(&w, p["id"].as_str().unwrap_or_default()) && !p["in_trash"].as_bool().unwrap_or(false)).cloned().collect();
-                all.extend(w.sources.iter().filter(|(id, _)| !hidden(&w, id)).map(|(id, (title, db))| json!({ "object": "data_source", "id": id, "title": text(title), "url": format!("https://www.notion.so/{}", db.replace('-', "")), "last_edited_time": w.stamp(), "parent": { "type": "database_id", "database_id": db } })));
+                all.extend(w.sources.iter().filter(|(id, _)| !hidden(&w, id)).map(|(id, (title, db))| json!({ "object": "data_source", "id": id, "title": text(title), "url": format!("https://www.notion.so/{}", db.replace('-', "")), "last_edited_time": w.stamp(), "parent": { "type": "database_id", "database_id": db }, "database_parent": { "type": "workspace", "workspace": true } })));
                 all.retain(|o| q.is_empty() || crate::notion::plain(&o["title"]).to_lowercase().contains(&q) || crate::notion::page_title(o).to_lowercase().contains(&q));
                 Response { status: 200, body: list(all, body["start_cursor"].as_str(), body["page_size"].as_u64().unwrap_or(100) as usize) }
             }
