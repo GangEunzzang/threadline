@@ -618,9 +618,9 @@ export default {
       if (!(await row("XYZ-123").innerText()).includes("ABC-5G")) throw new Error(`the product name was cut out of the title: ${await row("XYZ-123").innerText()}`);
       const ids = (await t.rpc("threads.list", { repo: t.repo })).map((x) => x.id).sort();
       if (ids.some((id) => /ABC-5|UTF-8|SHA-256/.test(id)) || !ids.includes("issue:XYZ-140")) throw new Error(`threads: ${ids}`);
-      const [all, done] = [await pill("All"), await pill("Done")];
+      const [all, done] = [await pill("All"), await pill("Shipped")];
       const cli = JSON.parse(await tl(t, "threads", "--json")).result.length;
-      if (all < done || all !== ids.length || all !== cli) throw new Error(`All ${all}, Done ${done}, threads ${ids.length}, command line ${cli}`);
+      if (all < done || all !== ids.length || all !== cli) throw new Error(`All ${all}, Shipped ${done}, threads ${ids.length}, command line ${cli}`);
     });
     await t.step("Settings: what is stored agrees with what was collected", async () => {
       await t.nav("Settings", "Work in this repository");

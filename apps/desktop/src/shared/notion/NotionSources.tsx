@@ -7,11 +7,12 @@ import { Notice } from "../Notice";
 import { ago } from "../time";
 import { useNotionActions } from "./api";
 import { NotionChooser } from "./NotionChooser";
+import { useSkipReason } from "./skip";
 import styles from "./Notion.module.css";
 
 const text: Dict<
   | "title" | "help" | "add" | "none" | "page" | "database" | "pagesOne" | "pages" | "reading" | "openIn" | "remove" | "sync" | "syncing" | "never" | "synced" | "total" | "totalOne"
-  | "keep" | "keepOn" | "keepOff"
+  | "keep" | "keepOn" | "keepOff" | "skipped" | "skippedOne" | "under" | "untitled"
 > = {
   en: {
     title: "Read from Notion",
@@ -34,6 +35,10 @@ const text: Dict<
     keep: "Keep these pages in the repository",
     keepOn: "Written to threadline/notion/, so they can be committed.",
     keepOff: "Off: they stay on this Mac and are never committed.",
+    skipped: "{n} pages found under these and not read",
+    skippedOne: "1 page found under these and not read",
+    under: "In {page}",
+    untitled: "A page in Notion",
   },
   ko: {
     title: "Notion에서 읽기",
@@ -56,6 +61,10 @@ const text: Dict<
     keep: "이 문서를 저장소에 보관",
     keepOn: "threadline/notion/에 저장돼서 커밋할 수 있어요.",
     keepOff: "꺼짐: 이 Mac에만 있고 커밋되지 않아요.",
+    skipped: "이 문서들 아래에서 찾았지만 읽지 않은 문서 {n}개",
+    skippedOne: "이 문서들 아래에서 찾았지만 읽지 않은 문서 1개",
+    under: "{page} 안",
+    untitled: "Notion 문서",
   },
 };
 
@@ -64,6 +73,7 @@ export function NotionSources({ repo, view }: { repo: string; view: NotionView }
   const t = useT(text);
   const actions = useNotionActions(repo);
   const [picking, setPicking] = useState(false);
+  const why = useSkipReason(view.connection.integration);
   const busy = view.syncing || actions.sync.isPending || actions.sources.isPending;
   const error = actions.sources.error ?? actions.sync.error ?? actions.settings.error;
   const clear = () => {
@@ -128,6 +138,26 @@ export function NotionSources({ repo, view }: { repo: string; view: NotionView }
         <p className={styles.help} role="status">
           {t.plural(view.docs.length, "totalOne", "total")} · {view.syncing ? t("syncing") : view.synced_ms ? t("synced", { when: ago(view.synced_ms) }) : t("never")}
         </p>
+      )}
+      {view.skipped.length > 0 && (
+        <div className={styles.card} role="group" aria-label={t.plural(view.skipped.length, "skippedOne", "skipped")}>
+          <p className={styles.skippedHead}>{t.plural(view.skipped.length, "skippedOne", "skipped")}</p>
+          {view.skipped.slice(0, 20).map((s) => (
+            <div key={s.id} className={styles.row} data-skipped={s.reason}>
+              <span className={styles.rowText}>
+                <span className={styles.rowTitle}>{s.title ?? t("untitled")}</span>
+                <span className={styles.rowMetaWrap}>
+                  {t("under", { page: s.from })} · {why(s)}
+                </span>
+              </span>
+              <span className={styles.actions}>
+                <button className={styles.iconButton} aria-label={t("openIn", { title: s.title ?? t("untitled") })} title={t("openIn", { title: s.title ?? t("untitled") })} onClick={() => void openUrl(`https://www.notion.so/${s.id.replace(/^db:/, "").replace(/-/g, "")}`).catch(() => undefined)}>
+                  <Icon name="globe" size={14} />
+                </button>
+              </span>
+            </div>
+          ))}
+        </div>
       )}
       {picking && <NotionChooser repo={repo} onClose={() => setPicking(false)} />}
     </section>

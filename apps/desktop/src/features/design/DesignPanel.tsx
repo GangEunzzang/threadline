@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { call, type DesignRound, type DesignVariant, type FeatureView } from "@threadline/api-client";
-import { Button, Icon } from "@threadline/ui";
+import { Button, Icon, StateCard } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
@@ -25,7 +25,7 @@ import { DesignFrame } from "./DesignFrame";
 const text: Dict<
   | "stepRead" | "stepDraft" | "stepPick" | "stepBuild" | "progress" | "startTitle" | "lead" | "designSystem" | "componentsIn"
   | "noTokens" | "direction" | "optional" | "briefPlaceholder" | "draft3" | "addImage" | "skip" | "hint" | "approved"
-  | "noDesigns" | "approveSpecFirst" | "skipped" | "rounds"
+  | "noDesigns" | "approveSpecFirst" | "approveSpecFirstTitle" | "skipped" | "rounds"
   | "isApproved" | "buildFollows" | "tellAgent" | "allOptions" | "approveThis" | "ownDesign" | "askedFor" | "saved" | "committed" | "notCommitted" | "tip"
   | "designAgain" | "designAgainHint" | "uiKit" | "rules" | "board" | "canvas" | "view" | "wider" | "narrower" | "edit" | "editTitle" | "notInCode" | "notInCodeOne" | "reviewEdits"
   | "designSet" | "designSetHint" | "drawnWith" | "nextRoundSet"
@@ -51,6 +51,7 @@ const text: Dict<
     approved: "Approved",
     noDesigns: "The agent didn’t write any designs this round. Ask again in the chat, or skip design.",
     approveSpecFirst: "Approve the spec first. Then the agent can draft designs for it.",
+    approveSpecFirstTitle: "No designs yet",
     skipped: "Design was skipped for this feature.",
     designAgain: "Design again",
     uiKit: " · UI kit: ",
@@ -104,6 +105,7 @@ const text: Dict<
     approved: "승인됨",
     noDesigns: "이번 회차에 에이전트가 시안을 하나도 못 그렸어요. 채팅에서 다시 요청하거나 디자인을 건너뛰세요.",
     approveSpecFirst: "스펙을 먼저 승인하세요. 그러면 에이전트가 디자인 시안을 그려요.",
+    approveSpecFirstTitle: "아직 시안 없음",
     skipped: "이 기능은 디자인을 건너뛰었어요.",
     designAgain: "디자인 다시 하기",
     uiKit: " · UI 키트: ",
@@ -311,9 +313,10 @@ export function DesignPanel({ repo, feature, wide, onWide, onEditing }: { repo: 
 
   if (!feature.spec_approved) {
     return (
-      <div className={styles.empty}>
-        <Icon name="image" size={20} color="var(--tl-muted)" />
-        <p>{t("approveSpecFirst")}</p>
+      <div className={styles.panel}>
+        <StateCard icon="image" title={t("approveSpecFirstTitle")}>
+          {t("approveSpecFirst")}
+        </StateCard>
         <WaitingImage repo={repo} feature={feature} ready={false} />
       </div>
     );
@@ -321,10 +324,19 @@ export function DesignPanel({ repo, feature, wide, onWide, onEditing }: { repo: 
   if (rounds.length === 0) {
     if (!designOpen) {
       return (
-        <div className={styles.empty}>
-          <Icon name="image" size={20} color="var(--tl-muted)" />
-          <p>{t("skipped")}</p>
-          {again}
+        <div className={styles.panel}>
+          <StateCard
+            icon="image"
+            title={t("skipped")}
+            actions={
+              <Button icon={<Icon name="image" size={13} />} disabled={reopen.isPending || !!feature.last_run?.running} onClick={() => reopen.mutate(undefined)}>
+                {t("designAgain")}
+              </Button>
+            }
+          >
+            {t("designAgainHint")}
+          </StateCard>
+          {reopen.error && <Notice onDismiss={() => reopen.reset()}>{reopen.error.message}</Notice>}
         </div>
       );
     }

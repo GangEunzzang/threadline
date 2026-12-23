@@ -994,10 +994,10 @@
                 "Arrow key, then double-click the divider",
                 "⌘\\ twice, then the button on the divider",
                 "⌘K, type focus the chat",
-                "End on the divider so the stage is at its minimum"
+                "End on the divider so the chat is at its maximum"
               ],
-              "pass_when": "The chat starts at 45% of the body, follows the drag, keeps its width after a reload, steps 24px with an arrow, goes back to the default on double-click; ⌘\\ and the divider button hide and bring back the stage; ⌘K lists Focus the chat; at 420px the step tabs show only their marks with a tooltip",
-              "watch_out": "The width is one stored value for every feature; the step defaults (Spec and Checks 50%, Design, Preview and Browser 38%, the rest 45%) only apply until you drag",
+              "pass_when": "The chat starts at 400px on every step with the stage as the wide side, follows the drag, keeps its width after a reload, steps 24px with an arrow, goes back to the default on double-click; ⌘\\ and the divider button hide and bring back the stage; ⌘K lists Focus the chat; at its maximum the chat is 640px or less, the stage keeps 560px and the step tabs keep their labels",
+              "watch_out": "The width is one stored value for every feature, kept between 360 and 640px; a width saved by an older version outside that range is dropped",
               "command": "node apps/desktop/e2e/run.mjs workspace"
             },
             {
@@ -1007,7 +1007,7 @@
                 "Spec, Design and Build at 1280, 1440 and 1920 wide",
                 "Light and dark"
               ],
-              "pass_when": "Every screenshot keeps the chat at 360px or more and the stage at 420px or more, and the balance looks right",
+              "pass_when": "Every screenshot keeps the chat at 360px or more and the stage wider than the chat, and the balance looks right",
               "watch_out": "Look at the screenshots; the numbers alone don't say if the balance is right",
               "command": "node apps/desktop/e2e/run.mjs workspace"
             },
@@ -1031,6 +1031,18 @@
               ],
               "pass_when": "Send stays inside the composer and the model picker isn't cut",
               "watch_out": "The meters drop their text before anything is clipped",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
+              "name": "A long busy feature stays readable",
+              "steps": [
+                "Open a backend feature with a long Korean title, 150 changed files in three turns, a long chat, failed checks and a chat width of 1014px saved by an older version",
+                "Scroll the chat to the top",
+                "Open Build, then Ship at 1024px wide",
+                "Open the Terminal pane and go back to Stage"
+              ],
+              "pass_when": "The chat is the narrow side and every step tab shows its label; the feature opens on Checks; the prompt Threadline sent is a note and not a bubble; Jump to latest sits under the chat; a turn lists six files and folds the rest; Build and Checks both say 18 of 20 met; no text sits under a button on Ship; a pane hides the step tabs; the chat mounts under 1,200 elements",
+              "watch_out": "A long branch name or a long done-when item must wrap or truncate, never slide under Merge into main or Open a PR",
               "command": "node apps/desktop/e2e/run.mjs workspace"
             }
           ]
@@ -2629,10 +2641,11 @@
                 "Sidebar → Map",
                 "Read the Invoices card",
                 "Filter: No docs",
-                "Filter: area Payment",
+                "Area menu → Payment",
+                "Find \"invo\", then fold and unfold the Payment area",
                 "Read threadline/domains.json from git"
               ],
-              "pass_when": "The Map shows 8 domains read from the code with 24 endpoints and 6 tables, Invoices has 9 endpoints, 2 tables and 2 docs, the filters narrow the cards, and threadline/domains.json is committed with folders but no endpoint lists.",
+              "pass_when": "The Map shows 8 domains read from the code with 24 endpoints and 6 tables, Invoices has 9 endpoints, 2 tables and 2 docs and says how much of the code they cover, the filter, the area menu and the search narrow the cards, an area folds and unfolds from its header, and threadline/domains.json is committed with folders but no endpoint lists.",
               "watch_out": "The first reading runs in the background; the map shows once it is done. The file holds only names, areas and folders, so it stays small on a large backend.",
               "command": "node apps/desktop/e2e/run.mjs domains"
             },
@@ -2648,6 +2661,22 @@
               "pass_when": "The domain page lists its endpoints with full paths, tables with a relations picture, docs, tests and jobs; the endpoint panel shows the handler's source at its line, its guard, its models with where they are defined and an empty Called by.",
               "watch_out": "Source is read from the repository's own checkout, not a feature folder.",
               "command": "node apps/desktop/e2e/run.mjs domains"
+            },
+            {
+              "name": "A large backend's map folds and finds and caps",
+              "steps": [
+                "Open the generated 43-domain FastAPI repository with one 65-endpoint domain",
+                "Settings language Korean, Sidebar → Map",
+                "Read the areas and their counts",
+                "Collapse all, open one area, expand all",
+                "Area menu → pick an area",
+                "Find \"sales\" → open Sales orders",
+                "Show 40 more endpoints, then 7 more tests",
+                "Map → Tidy → Find clean-ups (30 proposals)"
+              ],
+              "pass_when": "At most a fifth of the domains sit in the catch-all area, Threadline's own area names are Korean and each area header carries its count, every area folds and unfolds, the area menu lists every area, the 65-endpoint domain draws 25 rows until asked for more, the test list opens past its cut, and the tidy review draws 8 of 30 proposals with a bulk button that is not the primary.",
+              "watch_out": "Area names taken from the code's own folder names stay as written; only the groups Threadline names itself follow the app's language. The lists do not mount rows past the cut.",
+              "command": "node apps/desktop/e2e/run.mjs domains --journey \"A large backend's map folds and finds and caps\""
             },
             {
               "name": "The domain map follows commits",
@@ -3027,6 +3056,19 @@
               "pass_when": "The README opens in the editor from the Edit button, typing changes exactly one line of the file, and Esc shows the saved text",
               "watch_out": "The caret starts at the top when the editor is opened from the button instead of a click.",
               "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Open a very long doc",
+              "steps": [
+                "Open a backend with 1,051 endpoints and a 3,000-section doc",
+                "Sidebar → Docs → the long doc",
+                "Type in the search",
+                "Follow a link to a section far down, then scroll up",
+                "Open API reference, then one group"
+              ],
+              "pass_when": "Opening, typing and jumping never block the page's main thread past the budget, only a few screens of the doc are mounted, the far section is in view, and the API reference is an index that links to a page per group",
+              "watch_out": "The budget is measured as the longest stretch the main thread could not run a timer, not as elapsed time.",
+              "command": "node apps/desktop/e2e/run.mjs docs"
             }
           ]
         },
@@ -3263,6 +3305,30 @@
               ],
               "pass_when": "Docs shows a card saying no page is shared and how to share one, never an empty list; once pages are shared the card asks what to read and the five pages come in; when Notion turns the request away the chooser says so and offers nothing to read, a read turned away shows its card in Docs, and Try again reads the pages",
               "watch_out": "Runs against fakes/notion.mjs; never a real workspace.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "Pages a wiki links to come with it",
+              "steps": [
+                "Pick only Product wiki, whose columns hold a link block, a page mention and a link in text",
+                "Rewrite the app's store as an older build left it; sync",
+                "Link one more page inside a column without the wiki's edit time moving; Docs → ⋯ → Sync now"
+              ],
+              "pass_when": "The three linked pages are read with the wiki and open in the reader; with the store as an older build left it and nothing edited in Notion, the next sync walks the wiki again and the three pages come back; Sync now walks every page again and finds a page linked later",
+              "watch_out": "The older store is made by editing local_state in the app's SQLite file; Sync now walks every picked page again, so it costs a request or two per page.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "Sub-pages in every column and why one isn’t read",
+              "steps": [
+                "Pick a wiki with three sub-pages in one column and, after two linked database views, two in the other; the first sub-page has two pages of its own, and two more sit at the top",
+                "Settings → Choose pages → untick Accounts; Notion stops sharing Reports; Read 9 pages",
+                "Settings: the list of pages found and not read; threadline notion status; the wiki's links",
+                "Docs → ⋯ → Sync now while Notion rate-limits; leave Docs and come back",
+                "Look again in Korean"
+              ],
+              "pass_when": "All ten pages are read though two linked database views sit before the second column's pages, and the views are named as something Notion won't hand over; the page left out and the page no longer shared are named with their reason in Settings, on the wiki's links, in threadline notion status and in the daemon's log, and the other eight pages stay; a sync Notion stops shows its card in Docs with what it was reading, and coming back to Docs tries again by itself",
+              "watch_out": "Pages are read level by level; a sync reads 300 pages at most and says which it left.",
               "command": "node apps/desktop/e2e/run.mjs notion"
             }
           ]
@@ -3848,7 +3914,8 @@
             "apps/desktop/src/features/session/ChatRows.tsx",
             "crates/tl-core/src/session_search.rs",
             "crates/tl-store/src/session_index.rs",
-            "crates/tl-daemon/src/session_search.rs"
+            "crates/tl-daemon/src/session_search.rs",
+            "crates/tl-core/src/system_text.rs"
           ],
           "journeys": [
             {
@@ -3862,6 +3929,20 @@
               ],
               "pass_when": "The transcript reads back and a feature is made from it",
               "watch_out": "Sessions are read from CLAUDE_CONFIG_DIR / CODEX_HOME; the harness points both at its own home",
+              "command": "node apps/desktop/e2e/run.mjs sessions"
+            },
+            {
+              "name": "A tool's own runs stay out of the list",
+              "steps": [
+                "A person's session, another app's chat-naming run, a tidy run with a JSON answer, and a session whose first message is only a file link",
+                "Sessions",
+                "System runs",
+                "Open the tidy run, open its JSON",
+                "Click the row again",
+                "Korean, dark"
+              ],
+              "pass_when": "The list shows only what a person started, named in words and never by a prompt, a link or a path; System runs brings the tools' runs in, marked; a tool's prompt is a folded line rather than the person's bubble and a long JSON answer is folded; clicking the open row closes the panel",
+              "watch_out": "A run is recognised by how its first message opens (crates/tl-core/src/system_text.rs) or by the session id Threadline kept for its own side runs",
               "command": "node apps/desktop/e2e/run.mjs sessions"
             },
             {
@@ -5317,18 +5398,43 @@
               "pass_when": "Every state has content or an empty-state message, no page errors, no stuck spinner",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs crawl"
-            },
+            }
+          ]
+        },
+        {
+          "id": "layout",
+          "name": "Layout guard",
+          "route": "/",
+          "files": [
+            "apps/desktop/e2e/lib/crawl.mjs",
+            "apps/desktop/e2e/lib/bigrepo.mjs",
+            "apps/desktop/e2e/layout-baseline.json"
+          ],
+          "journeys": [
             {
-              "name": "Crawl a big backend in Korean",
+              "name": "Layout on a big backend in Korean",
               "steps": [
-                "Open a generated backend with 42 domains, 1,051 endpoints, 67 docs and a 104-message chat",
+                "Open a generated backend with 42 domains, 1,051 endpoints, 67 docs and a 104-message chat in a 1728×1084 window",
                 "Switch to Korean",
                 "Open every sidebar page and press its tabs and filters",
-                "Open the feature with the long chat, the failed one and the draft"
+                "Open the feature with the long chat, the failed one and the draft",
+                "Open Finished, Review, Resources, Ports, New feature and Report"
               ],
-              "pass_when": "Every state has content or an empty-state message in each pane, no page errors, no spinner older than 10 s, and the highlight is on what was clicked last",
-              "watch_out": "The repository is generated by e2e/lib/bigrepo.mjs (long Korean titles, long file names); nothing in it is copied from a real one. Run it at E2E_VIEWPORT=1728x1084 to see it as on a large window.",
-              "command": "node apps/desktop/e2e/run.mjs crawl"
+              "pass_when": "No state shows a layout violation that e2e/layout-baseline.json doesn't list: text drawn over other text, text cut off with no ellipsis or title, an absolute path, a raw {placeholder} or an asset path in copy, or more than one primary button",
+              "watch_out": "The repository is generated by e2e/lib/bigrepo.mjs; nothing in it is copied from a real one. Keys name elements by tag and CSS-module class, not by text. LAYOUT_BASELINE=write rewrites the list after fixing violations; the list may only shrink (scripts/ratchets.mjs).",
+              "command": "node apps/desktop/e2e/run.mjs layout"
+            },
+            {
+              "name": "Layout on a sparse Expo app in Korean",
+              "steps": [
+                "Open the sparse Expo fixture with two features in a 1728×1084 window",
+                "Switch to Korean",
+                "Open every sidebar page and press its tabs and filters",
+                "Open a feature and a screen page"
+              ],
+              "pass_when": "No state shows a layout violation that e2e/layout-baseline.json doesn't list",
+              "watch_out": "Sparse on purpose: empty states are where lone lines and stray primaries show.",
+              "command": "node apps/desktop/e2e/run.mjs layout"
             }
           ]
         }

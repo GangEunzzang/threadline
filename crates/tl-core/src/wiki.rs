@@ -1,6 +1,7 @@
 use crate::domains::{Assembled, CallKind, Endpoint, ExternalCall, Job, Table, TableUse};
 use crate::map::FeatureMap;
 use crate::reference::{ReferenceScan, END, START};
+use crate::t;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -488,7 +489,7 @@ fn areas_chart(areas: &[WikiArea], links: &BTreeMap<(usize, usize), Link>, show:
     let grouped = groups.len() > 1 && focus.is_none();
     for (n, (group, members)) in groups.iter().enumerate() {
         if grouped && !group.is_empty() {
-            out.push_str(&format!("  subgraph g{n} [\"{}\"]\n", label(group)));
+            out.push_str(&format!("  subgraph g{n} [\"{}\"]\n", label(&group_label(group))));
         }
         for i in members {
             out.push_str(&format!("  {}a{i}[\"{}\"]\n", if grouped && !group.is_empty() { "  " } else { "" }, label(&areas[*i].name)));
@@ -658,8 +659,79 @@ fn file_link(path: &str, line: u32) -> String {
     if line > 0 { format!("[`{path}:{line}`]({}#L{line})", rel(path)) } else { format!("[`{path}`]({})", rel(path)) }
 }
 
+/// Whether docs read as Korean: at least half of them are mostly Hangul. Each doc counts once, so one very long doc doesn't decide.
+/// None when no doc has enough text to tell.
+pub fn reads_korean<'a>(texts: impl Iterator<Item = &'a str>) -> Option<bool> {
+    let (mut korean, mut docs) = (0usize, 0usize);
+    for text in texts {
+        let (mut hangul, mut letters) = (0usize, 0usize);
+        let mut fenced = false;
+        for line in text.lines() {
+            if line.trim_start().starts_with("```") {
+                fenced = !fenced;
+                continue;
+            }
+            if fenced {
+                continue;
+            }
+            for c in line.chars() {
+                if ('가'..='힣').contains(&c) {
+                    hangul += 1;
+                    letters += 1;
+                } else if c.is_alphabetic() {
+                    letters += 1;
+                }
+            }
+        }
+        if letters >= 40 {
+            docs += 1;
+            korean += usize::from(hangul * 5 >= letters);
+        }
+    }
+    (docs > 0).then_some(korean * 2 >= docs)
+}
+
+/// A group Threadline names itself, in the language of the page. A name taken from the code or typed by a person stays as written.
+pub fn group_label(name: &str) -> String {
+    if !crate::i18n::korean() {
+        return name.to_string();
+    }
+    match name {
+        "Accounts and access" => "계정과 권한",
+        "Messaging" => "메시지와 알림",
+        "Billing and sales" => "결제와 판매",
+        "Scheduling" => "일정",
+        "Content" => "콘텐츠",
+        "Inventory and delivery" => "재고와 배송",
+        "Insights" => "통계와 기록",
+        "People" => "사람과 조직",
+        "Marketing" => "마케팅",
+        "Learning" => "학습",
+        "Support" => "상담과 지원",
+        "Data" => "데이터",
+        "Platform" => "플랫폼",
+        "Other" => "기타",
+        "Domains" => "도메인",
+        other => other,
+    }
+    .to_string()
+}
+
+/// A count as people write it: `12,218`.
+pub fn num(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
 fn more(total: usize, shown: usize) -> String {
-    if total > shown { format!("\n…and {} more.\n", total - shown) } else { String::new() }
+    if total > shown { t!("\n…and {} more.\n", "\n…외 {}개.\n", num(total - shown)) } else { String::new() }
 }
 
 fn render_area(index: usize, input: &WikiInputs, links: &BTreeMap<(usize, usize), Link>) -> String {
@@ -669,48 +741,48 @@ fn render_area(index: usize, input: &WikiInputs, links: &BTreeMap<(usize, usize)
     let source = files.iter().filter(|f| is_code(f) && !is_test(f)).count();
     let mut out = String::new();
 
-    out.push_str("## At a glance\n\n| What | |\n|---|---|\n");
+    out.push_str(&t!("## At a glance\n\n| What | |\n|---|---|\n", "## 한눈에 보기\n\n| 항목 | |\n|---|---|\n"));
     if !area.group.is_empty() {
-        out.push_str(&format!("| Group | {} |\n", cell(&area.group)));
+        out.push_str(&format!("| {} | {} |\n", t!("Group", "묶음"), cell(&group_label(&area.group))));
     }
-    out.push_str(&format!("| Code | {} |\n", if area.dirs.is_empty() { "—".to_string() } else { area.dirs.iter().take(6).map(|d| code(d)).collect::<Vec<_>>().join(", ") }));
-    out.push_str(&format!("| Source files | {source} |\n"));
-    for (name, n) in [("Screens", area.screens.len()), ("Endpoints", area.endpoints.len()), ("Tables", area.tables.len()), ("Jobs", area.jobs.len()), ("Tests", area.tests_total as usize), ("Docs", area.docs.len())] {
+    out.push_str(&format!("| {} | {} |\n", t!("Code", "코드"), if area.dirs.is_empty() { "—".to_string() } else { area.dirs.iter().take(6).map(|d| code(d)).collect::<Vec<_>>().join(", ") }));
+    out.push_str(&format!("| {} | {} |\n", t!("Source files", "소스 파일"), num(source)));
+    for (name, n) in [(t!("Screens", "화면"), area.screens.len()), (t!("Endpoints", "엔드포인트"), area.endpoints.len()), (t!("Tables", "테이블"), area.tables.len()), (t!("Jobs", "작업"), area.jobs.len()), (t!("Tests", "테스트"), area.tests_total as usize), (t!("Docs", "문서"), area.docs.len())] {
         if n > 0 {
-            out.push_str(&format!("| {name} | {n} |\n"));
+            out.push_str(&format!("| {name} | {} |\n", num(n)));
         }
     }
 
     if !area.screens.is_empty() || !area.endpoints.is_empty() || !area.jobs.is_empty() {
-        out.push_str("\n## Entry points\n\n");
+        out.push_str(&t!("\n## Entry points\n\n", "\n## 들어오는 곳\n\n"));
         if !area.screens.is_empty() {
-            out.push_str("| Screen | Route | File |\n|---|---|---|\n");
+            out.push_str(&t!("| Screen | Route | File |\n|---|---|---|\n", "| 화면 | 경로 | 파일 |\n|---|---|---|\n"));
             for s in area.screens.iter().take(MAX_ENTRY) {
                 out.push_str(&format!("| {} | {} | {} |\n", cell(&s.name), if s.route.is_empty() { "—".into() } else { code(&s.route) }, s.file.as_deref().map(|f| file_link(f, 0)).unwrap_or_else(|| "—".into())));
             }
             out.push_str(&more(area.screens.len(), MAX_ENTRY));
         }
         if !area.endpoints.is_empty() {
-            out.push_str("\n| Endpoint | Handler | Where |\n|---|---|---|\n");
+            out.push_str(&t!("\n| Endpoint | Handler | Where |\n|---|---|---|\n", "\n| 엔드포인트 | 핸들러 | 위치 |\n|---|---|---|\n"));
             for e in area.endpoints.iter().take(MAX_ENTRY) {
                 out.push_str(&format!("| {} | {} | {} |\n", code(&format!("{} {}", e.method, e.path)), if e.handler.is_empty() { "—".into() } else { code(&e.handler) }, file_link(&e.file, e.line)));
             }
             out.push_str(&more(area.endpoints.len(), MAX_ENTRY));
         }
         if !area.jobs.is_empty() {
-            out.push_str("\n| Job | Runs | Where |\n|---|---|---|\n");
+            out.push_str(&t!("\n| Job | Runs | Where |\n|---|---|---|\n", "\n| 작업 | 실행 | 위치 |\n|---|---|---|\n"));
             for j in area.jobs.iter().take(MAX_ENTRY) {
-                out.push_str(&format!("| {} | {} | {} |\n", code(&j.name), cell(j.schedule.as_deref().unwrap_or("on demand")), file_link(&j.file, j.line)));
+                out.push_str(&format!("| {} | {} | {} |\n", code(&j.name), cell(j.schedule.as_deref().unwrap_or(&t!("on demand", "필요할 때"))), file_link(&j.file, j.line)));
             }
         }
     }
 
     if let Some((what, chart)) = sequence(area, &mine, input.edges) {
-        out.push_str(&format!("\n## Main flow\n\nWhat {} passes through, read from the imports of its entry file.\n\n{chart}", code(&what)));
+        out.push_str(&t!("\n## Main flow\n\nWhat {} passes through, read from the imports of its entry file.\n\n{chart}", "\n## 주요 흐름\n\n{} 요청이 거치는 파일. 진입 파일의 import를 따라 읽었어요.\n\n{chart}", code(&what)));
     }
 
     if !area.tables.is_empty() {
-        out.push_str("\n## Data it owns\n\n| Table | Model | Where |\n|---|---|---|\n");
+        out.push_str(&t!("\n## Data it owns\n\n| Table | Model | Where |\n|---|---|---|\n", "\n## 가진 데이터\n\n| 테이블 | 모델 | 위치 |\n|---|---|---|\n"));
         for t in area.tables.iter().take(MAX_ENTRY) {
             out.push_str(&format!("| {} | {} | {} |\n", code(&t.name), if t.entity.is_empty() { "—".into() } else { code(&t.entity) }, file_link(&t.file, t.line)));
         }
@@ -721,14 +793,14 @@ fn render_area(index: usize, input: &WikiInputs, links: &BTreeMap<(usize, usize)
     }
 
     let near: Vec<(&(usize, usize), &Link)> = links.iter().filter(|((a, b), _)| *a == index || *b == index).collect();
-    out.push_str("\n## How it talks to other areas\n\n");
+    out.push_str(&t!("\n## How it talks to other areas\n\n", "\n## 다른 영역과의 관계\n\n"));
     if near.is_empty() && area.calls.is_empty() {
-        out.push_str("Nothing in its code imports another area, and no other area imports it.\n");
+        out.push_str(&t!("Nothing in its code imports another area, and no other area imports it.\n", "이 영역의 코드는 다른 영역을 import하지 않고, 다른 영역도 이 영역을 import하지 않아요.\n"));
     }
     if !near.is_empty() {
-        out.push_str("| Area | Direction | How |\n|---|---|---|\n");
+        out.push_str(&t!("| Area | Direction | How |\n|---|---|---|\n", "| 영역 | 방향 | 방식 |\n|---|---|---|\n"));
         for ((a, b), l) in &near {
-            let (other, dir) = if *a == index { (*b, "uses") } else { (*a, "used by") };
+            let (other, dir) = if *a == index { (*b, t!("uses", "사용함")) } else { (*a, t!("used by", "사용됨")) };
             out.push_str(&format!("| [{}]({}.md) | {dir} | {} |\n", cell(&input.areas[other].name), input.areas[other].slug, cell(&link_note(l))));
         }
         let show: BTreeSet<usize> = near.iter().flat_map(|((a, b), _)| [*a, *b]).collect();
@@ -737,22 +809,22 @@ fn render_area(index: usize, input: &WikiInputs, links: &BTreeMap<(usize, usize)
         }
     }
     if !area.calls.is_empty() {
-        out.push_str("\n| Outside call | Through | Where |\n|---|---|---|\n");
+        out.push_str(&t!("\n| Outside call | Through | Where |\n|---|---|---|\n", "\n| 외부 호출 | 수단 | 위치 |\n|---|---|---|\n"));
         for c in area.calls.iter().take(MAX_LISTED) {
             out.push_str(&format!("| {} | {} | {} |\n", cell(c.target.as_deref().unwrap_or(match c.kind {
                 CallKind::Http => "HTTP",
-                CallKind::Queue => "queue",
+                CallKind::Queue => if crate::i18n::korean() { "큐" } else { "queue" },
             })), code(&c.via), file_link(&c.file, c.line)));
         }
     }
 
     if let Some(chart) = modules_chart(&mine, input.edges) {
-        out.push_str(&format!("\n## Modules\n\nThe most connected files and what they import.\n\n{chart}"));
+        out.push_str(&t!("\n## Modules\n\nThe most connected files and what they import.\n\n{chart}", "\n## 모듈\n\n가장 많이 연결된 파일과 그 파일이 import하는 것.\n\n{chart}"));
     }
 
-    out.push_str("\n## Tests\n\n");
+    out.push_str(&t!("\n## Tests\n\n", "\n## 테스트\n\n"));
     if area.tests.is_empty() {
-        out.push_str("No test files were found for this area.\n");
+        out.push_str(&t!("No test files were found for this area.\n", "이 영역의 테스트 파일을 찾지 못했어요.\n"));
     } else {
         for t in area.tests.iter().take(MAX_LISTED) {
             out.push_str(&format!("- {}\n", file_link(t, 0)));
@@ -761,15 +833,15 @@ fn render_area(index: usize, input: &WikiInputs, links: &BTreeMap<(usize, usize)
     }
     let journeys: Vec<(&str, &str)> = area.screens.iter().flat_map(|s| s.journeys.iter().map(move |j| (s.name.as_str(), j.as_str()))).take(MAX_LISTED).collect();
     if !journeys.is_empty() {
-        out.push_str("\nJourneys on the map:\n\n");
+        out.push_str(&t!("\nJourneys on the map:\n\n", "\n지도의 여정:\n\n"));
         for (s, j) in journeys {
             out.push_str(&format!("- {} — {}\n", cell(s), cell(j)));
         }
     }
 
-    out.push_str("\n## Docs\n\n");
+    out.push_str(&t!("\n## Docs\n\n", "\n## 문서\n\n"));
     if area.docs.is_empty() {
-        out.push_str("No hand-written doc covers this area yet.\n");
+        out.push_str(&t!("No hand-written doc covers this area yet.\n", "아직 이 영역을 다루는 직접 쓴 문서가 없어요.\n"));
     } else {
         for (p, t) in &area.docs {
             out.push_str(&format!("- [{}]({})\n", cell(t), rel(p)));
@@ -806,46 +878,46 @@ fn languages(files: &[String]) -> Vec<(&'static str, usize)> {
 
 fn render_overview(input: &WikiInputs, links: &BTreeMap<(usize, usize), Link>) -> String {
     let mut out = String::new();
-    out.push_str("## At a glance\n\n| What | |\n|---|---|\n");
+    out.push_str(&t!("## At a glance\n\n| What | |\n|---|---|\n", "## 한눈에 보기\n\n| 항목 | |\n|---|---|\n"));
     let langs = languages(input.files);
     if !langs.is_empty() {
-        out.push_str(&format!("| Languages | {} |\n", langs.iter().map(|(l, n)| format!("{l} ({n} files)")).collect::<Vec<_>>().join(", ")));
+        out.push_str(&format!("| {} | {} |\n", t!("Languages", "언어"), langs.iter().map(|(l, n)| t!("{l} ({} files)", "{l} (파일 {}개)", num(*n))).collect::<Vec<_>>().join(", ")));
     }
     if !input.frameworks.is_empty() {
-        out.push_str(&format!("| Frameworks | {} |\n", cell(&input.frameworks.join(", "))));
+        out.push_str(&format!("| {} | {} |\n", t!("Frameworks", "프레임워크"), cell(&input.frameworks.join(", "))));
     }
     let count = |f: &dyn Fn(&WikiArea) -> usize| input.areas.iter().map(f).sum::<usize>();
-    for (name, n) in [("Areas", input.areas.len()), ("Screens", count(&|a| a.screens.len())), ("Endpoints", count(&|a| a.endpoints.len())), ("Tables", count(&|a| a.tables.len())), ("Files", input.files.len())] {
+    for (name, n) in [(t!("Areas", "영역"), input.areas.len()), (t!("Screens", "화면"), count(&|a| a.screens.len())), (t!("Endpoints", "엔드포인트"), count(&|a| a.endpoints.len())), (t!("Tables", "테이블"), count(&|a| a.tables.len())), (t!("Files", "파일"), input.files.len())] {
         if n > 0 {
-            out.push_str(&format!("| {name} | {n} |\n"));
+            out.push_str(&format!("| {name} | {} |\n", num(n)));
         }
     }
-    out.push_str("\nNew here? Follow [the tour](tour.md).\n\n## Areas\n\n");
+    out.push_str(&t!("\nNew here? Follow [the tour](tour.md).\n\n## Areas\n\n", "\n처음이라면 [코드 둘러보기](tour.md)부터 따라가 보세요.\n\n## 영역\n\n"));
     if input.areas.is_empty() {
-        out.push_str("No areas yet: the map has no screens, and no endpoints, tables or code folders were found.\n");
+        out.push_str(&t!("No areas yet: the map has no screens, and no endpoints, tables or code folders were found.\n", "아직 영역이 없어요. 지도에 화면이 없고 엔드포인트, 테이블, 코드 폴더도 찾지 못했어요.\n"));
     } else {
-        out.push_str("| Area | What is in it | Code |\n|---|---|---|\n");
+        out.push_str(&t!("| Area | What is in it | Code |\n|---|---|---|\n", "| 영역 | 들어 있는 것 | 코드 |\n|---|---|---|\n"));
         let grouped = input.areas.iter().any(|a| a.group != input.areas[0].group);
         for a in input.areas {
             let mut has = Vec::new();
-            for (n, one, many) in [(a.screens.len(), "screen", "screens"), (a.endpoints.len(), "endpoint", "endpoints"), (a.tables.len(), "table", "tables"), (a.jobs.len(), "job", "jobs")] {
+            for (n, one, many, ko) in [(a.screens.len(), "screen", "screens", "화면"), (a.endpoints.len(), "endpoint", "endpoints", "엔드포인트"), (a.tables.len(), "table", "tables", "테이블"), (a.jobs.len(), "job", "jobs", "작업")] {
                 if n > 0 {
-                    has.push(format!("{n} {}", if n == 1 { one } else { many }));
+                    has.push(t!("{} {}", "{1} {0}개", num(n), if crate::i18n::korean() { ko } else if n == 1 { one } else { many }));
                 }
             }
-            let name = if a.group.is_empty() || !grouped { cell(&a.name) } else { format!("{} · {}", cell(&a.group), cell(&a.name)) };
-            out.push_str(&format!("| [{name}]({}.md) | {} | {} |\n", a.slug, if has.is_empty() { "code".into() } else { has.join(", ") }, a.dirs.iter().take(2).map(|d| code(d)).collect::<Vec<_>>().join(", ")));
+            let name = if a.group.is_empty() || !grouped { cell(&a.name) } else { format!("{} · {}", cell(&group_label(&a.group)), cell(&a.name)) };
+            out.push_str(&format!("| [{name}]({}.md) | {} | {} |\n", a.slug, if has.is_empty() { t!("code", "코드") } else { has.join(", ") }, a.dirs.iter().take(2).map(|d| code(d)).collect::<Vec<_>>().join(", ")));
         }
     }
     let all: BTreeSet<usize> = (0..input.areas.len()).collect();
-    out.push_str("\n## How the areas depend on each other\n\n");
+    out.push_str(&t!("\n## How the areas depend on each other\n\n", "\n## 영역 사이의 의존 관계\n\n"));
     match areas_chart(input.areas, links, &all, None) {
-        Some(chart) => out.push_str(&format!("An arrow points from the area that imports to the one it uses.\n\n{chart}")),
-        None => out.push_str("No area imports another, as far as the imports say.\n"),
+        Some(chart) => out.push_str(&t!("An arrow points from the area that imports to the one it uses.\n\n{chart}", "화살표는 import하는 영역에서 쓰이는 영역을 가리켜요.\n\n{chart}")),
+        None => out.push_str(&t!("No area imports another, as far as the imports say.\n", "import로 보면 다른 영역을 쓰는 영역이 없어요.\n")),
     }
     let tables: Vec<&Table> = input.areas.iter().flat_map(|a| a.tables.iter()).collect();
     if let Some(chart) = er(&tables, input.scan) {
-        out.push_str(&format!("\n## Data model\n\n{chart}{}", more(tables.len(), MAX_ER)));
+        out.push_str(&t!("\n## Data model\n\n{chart}{}", "\n## 데이터 모델\n\n{chart}{}", more(tables.len(), MAX_ER)));
     }
     let mut tops: BTreeMap<&str, usize> = BTreeMap::new();
     for f in input.files {
@@ -856,9 +928,9 @@ fn render_overview(input: &WikiInputs, links: &BTreeMap<(usize, usize), Link>) -
     if !tops.is_empty() {
         let mut list: Vec<(&str, usize)> = tops.into_iter().filter(|(t, _)| !t.starts_with('.')).collect();
         list.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
-        out.push_str("\n## Folders\n\n| Folder | Files |\n|---|---|\n");
-        for (t, n) in list.iter().take(12) {
-            out.push_str(&format!("| {} | {n} |\n", code(t)));
+        out.push_str(&t!("\n## Folders\n\n| Folder | Files |\n|---|---|\n", "\n## 폴더\n\n| 폴더 | 파일 |\n|---|---|\n"));
+        for (top, n) in list.iter().take(12) {
+            out.push_str(&format!("| {} | {} |\n", code(top), num(*n)));
         }
     }
     out
@@ -881,12 +953,12 @@ pub fn reading_order(areas: &[WikiArea], links: &BTreeMap<(usize, usize), Link>)
 fn render_tour(input: &WikiInputs, links: &BTreeMap<(usize, usize), Link>) -> String {
     let mut steps: Vec<String> = Vec::new();
     if let Some(readme) = input.docs.iter().find(|d| d.path.to_ascii_lowercase().starts_with("readme.")) {
-        steps.push(format!("**Start with the README.** [{}]({}) says what the project is for and how to run it.", cell(&readme.title), rel(&readme.path)));
+        steps.push(t!("**Start with the README.** [{}]({}) says what the project is for and how to run it.", "**README부터 읽어요.** [{}]({})에 이 프로젝트가 무엇을 하고 어떻게 실행하는지 있어요.", cell(&readme.title), rel(&readme.path)));
     }
-    steps.push("**See the whole picture.** [Architecture overview](index.md) lists the areas, how they depend on each other and the data model.".to_string());
+    steps.push(t!("**See the whole picture.** [Architecture overview](index.md) lists the areas, how they depend on each other and the data model.", "**전체 그림을 봐요.** [아키텍처 개요](index.md)에 영역과 의존 관계, 데이터 모델이 있어요."));
     let firsts: Vec<&WikiDoc> = input.docs.iter().filter(|d| d.tutorial && !d.generated && !d.path.to_ascii_lowercase().starts_with("readme.")).take(3).collect();
     if !firsts.is_empty() {
-        steps.push(format!("**Get it running.** {}", firsts.iter().map(|d| format!("[{}]({})", cell(&d.title), rel(&d.path))).collect::<Vec<_>>().join(", ")));
+        steps.push(format!("**{}** {}", t!("Get it running.", "직접 실행해 봐요."), firsts.iter().map(|d| format!("[{}]({})", cell(&d.title), rel(&d.path))).collect::<Vec<_>>().join(", ")));
     }
     for i in reading_order(input.areas, links) {
         let a = &input.areas[i];
@@ -894,17 +966,17 @@ fn render_tour(input: &WikiInputs, links: &BTreeMap<(usize, usize), Link>) -> St
         let leans: Vec<String> = links.keys().filter(|(x, _)| *x == i).map(|(_, y)| input.areas[*y].name.clone()).collect();
         let users = links.keys().filter(|(_, y)| *y == i).count();
         let why = if !leans.is_empty() {
-            format!("It builds on {}.", leans.join(", "))
+            t!("It builds on {}.", "{} 위에 만들어졌어요.", leans.join(", "))
         } else if users > 0 {
-            format!("{users} other {} lean on it, so it comes early.", if users == 1 { "area" } else { "areas" })
+            t!("{users} other {} lean on it, so it comes early.", "다른 영역 {users}곳이 기대고 있어서 먼저 읽어요.{}", if crate::i18n::korean() { "" } else if users == 1 { "area" } else { "areas" })
         } else {
-            "It stands on its own.".to_string()
+            t!("It stands on its own.", "다른 영역과 따로 서 있어요.")
         };
-        steps.push(format!("**[{}]({}.md).** {why}{}", cell(&a.name), a.slug, entry.map(|e| format!(" Open {e} first.")).unwrap_or_default()));
+        steps.push(format!("**[{}]({}.md).** {why}{}", cell(&a.name), a.slug, entry.map(|e| t!(" Open {e} first.", " {e}부터 열어 보세요.")).unwrap_or_default()));
     }
-    let refs: Vec<&WikiDoc> = input.docs.iter().filter(|d| d.generated && crate::reference::is_generated_path(&d.path) && !is_wiki_path(&d.path)).collect();
+    let refs: Vec<&WikiDoc> = input.docs.iter().filter(|d| d.generated && crate::reference::is_generated_path(&d.path) && !crate::reference::is_part_path(&d.path) && !is_wiki_path(&d.path)).collect();
     if !refs.is_empty() {
-        steps.push(format!("**Keep the reference at hand.** {}", refs.iter().map(|d| format!("[{}]({})", cell(&d.title), rel(&d.path))).collect::<Vec<_>>().join(", ")));
+        steps.push(format!("**{}** {}", t!("Keep the reference at hand.", "레퍼런스를 곁에 둬요."), refs.iter().map(|d| format!("[{}]({})", cell(&d.title), rel(&d.path))).collect::<Vec<_>>().join(", ")));
     }
     let mut dirs: BTreeMap<String, usize> = BTreeMap::new();
     for f in input.files.iter().filter(|f| is_test(f)) {
@@ -913,9 +985,9 @@ fn render_tour(input: &WikiInputs, links: &BTreeMap<(usize, usize), Link>) -> St
     if !dirs.is_empty() {
         let mut list: Vec<(String, usize)> = dirs.into_iter().collect();
         list.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        steps.push(format!("**Read a test.** Tests show how the code is meant to be used: {}.", list.iter().take(3).map(|(d, n)| format!("{} ({n})", code(if d.is_empty() { "." } else { d }))).collect::<Vec<_>>().join(", ")));
+        steps.push(t!("**Read a test.** Tests show how the code is meant to be used: {}.", "**테스트를 하나 읽어요.** 테스트는 코드를 어떻게 쓰는지 보여 줘요: {}.", list.iter().take(3).map(|(d, n)| format!("{} ({n})", code(if d.is_empty() { "." } else { d }))).collect::<Vec<_>>().join(", ")));
     }
-    let mut out = String::from("A reading path for someone new to the code, in order. Each step links to what to read.\n\n");
+    let mut out = t!("A reading path for someone new to the code, in order. Each step links to what to read.\n\n", "코드가 처음인 사람을 위한 읽는 순서예요. 단계마다 읽을 것으로 가는 링크가 있어요.\n\n");
     for (i, s) in steps.iter().enumerate() {
         out.push_str(&format!("{}. {s}\n", i + 1));
     }
@@ -926,8 +998,8 @@ fn render_tour(input: &WikiInputs, links: &BTreeMap<(usize, usize), Link>) -> St
 pub fn render(input: &WikiInputs) -> Vec<WikiPage> {
     let links = area_links(input.areas, input.edges);
     let mut out = vec![
-        WikiPage { path: OVERVIEW.into(), title: format!("{} architecture", input.name), kind: WikiKind::Overview, group: String::new(), body: render_overview(input, &links) },
-        WikiPage { path: TOUR.into(), title: "Tour of the code".into(), kind: WikiKind::Tour, group: String::new(), body: render_tour(input, &links) },
+        WikiPage { path: OVERVIEW.into(), title: t!("{} architecture", "{} 아키텍처", input.name), kind: WikiKind::Overview, group: String::new(), body: render_overview(input, &links) },
+        WikiPage { path: TOUR.into(), title: t!("Tour of the code", "코드 둘러보기"), kind: WikiKind::Tour, group: String::new(), body: render_tour(input, &links) },
     ];
     for (i, a) in input.areas.iter().enumerate() {
         out.push(WikiPage { path: a.path(), title: a.name.clone(), kind: WikiKind::Area, group: a.group.clone(), body: render_area(i, input, &links) });
@@ -955,7 +1027,7 @@ pub fn merge(existing: Option<&str>, page: &WikiPage) -> Option<String> {
                 return None;
             }
             let body_start = old.strip_prefix("---\n").and_then(|rest| rest.find("\n---\n")).map(|i| i + 9).unwrap_or(0);
-            let before = old[body_start..s].trim_start_matches('\n');
+            let before = crate::reference::retitled(old, old[body_start..s].trim_start_matches('\n'), &page.title);
             let after = &old[e + END.len()..];
             format!("{}{before}{block}{}", head(page), after.trim_start_matches('\n'))
         }
@@ -1126,5 +1198,18 @@ mod tests {
         let from_folders = areas(&FeatureMap::default(), None, &all, &[]);
         assert_eq!(from_folders.iter().map(|a| a.dirs[0].as_str()).collect::<Vec<_>>(), ["src/cart", "src/pay"]);
         assert_eq!((slug("Index"), slug("Billing & Plans"), slug("주문")), ("area-index".to_string(), "billing-plans".to_string(), "주문".to_string()));
+    }
+
+    #[test]
+    fn the_language_of_docs_is_read_from_their_prose() {
+        let korean = "# 운영 가이드\n\n".to_string() + &"처음 맡은 사람이 하루 안에 따라 할 수 있도록 `app/orders/router.py` 순서대로 정리한 안내입니다.\n".repeat(8);
+        let english = "# Guide\n\n".to_string() + &"Steps a new person can follow in a day, in order.\n".repeat(8);
+        assert_eq!(reads_korean([korean.as_str()].into_iter()), Some(true));
+        assert_eq!(reads_korean([english.as_str()].into_iter()), Some(false));
+        assert_eq!(reads_korean(["# Hi\n"].into_iter()), None);
+        let long = english.repeat(400);
+        assert_eq!(reads_korean([korean.as_str(), korean.as_str(), long.as_str()].into_iter()), Some(true), "one long doc doesn't outvote the rest");
+        assert_eq!(crate::i18n::in_language(true, || group_label("Accounts and access")), "계정과 권한");
+        assert_eq!(crate::i18n::in_language(true, || group_label("orders")), "orders");
     }
 }

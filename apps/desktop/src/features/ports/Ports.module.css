@@ -1,14 +1,10 @@
-.panel { display: flex; flex-direction: column; gap: var(--tl-space-5); padding: var(--tl-space-6) var(--tl-space-7); min-width: 0; }
+.panel { container: ports / inline-size; display: flex; flex-direction: column; gap: var(--tl-space-5); padding: var(--tl-space-6); min-width: 0; }
 .panelHead { display: flex; align-items: center; gap: var(--tl-space-4); min-height: var(--tl-control); min-width: 0; }
 .title { margin: 0; flex: none; display: flex; align-items: baseline; gap: var(--tl-space-3); font-size: var(--tl-size-section); font-weight: var(--tl-weight-strong); letter-spacing: -0.01em; }
 .count { color: var(--tl-muted); font-size: var(--tl-size-body); font-weight: var(--tl-weight-medium); font-variant-numeric: tabular-nums; }
 .help { flex: 1; min-width: 0; color: var(--tl-muted); font-size: var(--tl-size-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panelHead > button { flex: none; }
 
-.page { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: var(--tl-page-pad); display: flex; flex-direction: column; gap: var(--tl-space-6); }
-.page > * { width: 100%; max-width: var(--tl-page); margin: 0 auto; }
-.hero { display: flex; flex-direction: column; gap: var(--tl-space-1); }
-.heroTitle { margin: 0; font-size: var(--tl-size-title); font-weight: var(--tl-weight-strong); letter-spacing: -0.015em; font-variant-numeric: tabular-nums; }
-.heroSub { margin: 0; color: var(--tl-muted); font-size: var(--tl-size-meta); }
 
 .conflicts { list-style: none; margin: 0; padding: 0 var(--tl-space-1); display: flex; flex-direction: column; gap: var(--tl-space-2); }
 .conflict { display: flex; align-items: baseline; gap: var(--tl-space-4); color: var(--tl-ink); font-size: var(--tl-size-meta); line-height: 1.5; }
@@ -53,3 +49,13 @@
 
 .confirmLine { margin: 0 0 var(--tl-space-3); }
 .confirmCommand { display: block; margin-top: var(--tl-space-4); padding: var(--tl-space-4) var(--tl-space-5); border-radius: var(--tl-radius-control); background: var(--tl-sunken); box-shadow: inset 0 0 0 1px var(--tl-line); font-family: var(--tl-mono); font-size: var(--tl-size-meta); color: var(--tl-sub); overflow-wrap: anywhere; max-height: 96px; overflow: auto; }
+
+@container ports (max-width: 720px) {
+  .pid, .up { display: none; }
+}
+@container ports (max-width: 560px) {
+  .address { display: none; }
+  .head, .row { gap: var(--tl-space-4); padding: 0 var(--tl-space-4) 0 var(--tl-space-5); }
+  .by { width: 84px; }
+  .actions { width: 104px; gap: 0; }
+}

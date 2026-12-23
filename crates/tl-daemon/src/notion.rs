@@ -90,11 +90,8 @@ impl NotionDesk {
         let in_repo = state.in_repo;
         publish::settle(&mut state, &|p| app.notion_read(p, in_repo));
         let mut docs: Vec<_> = state.docs.values().cloned().collect();
-        for d in docs.iter_mut().filter(|d| !matches!(d.state, NotionSync::ChangedInNotion | NotionSync::Gone)) {
-            d.state = match app.notion_read(&d.path, in_repo) {
-                Some(t) if text_hash(&t) == d.hash => NotionSync::Current,
-                _ => NotionSync::ChangedHere,
-            };
+        for d in docs.iter_mut() {
+            d.state = sync::shown(d, app.notion_read(&d.path, in_repo).as_deref(), syncing);
         }
         docs.sort_by_key(|d| d.title.to_lowercase());
         let kinds_of = app.notion_doc_kinds().unwrap_or_default();
@@ -126,6 +123,7 @@ impl NotionDesk {
             last_publish: state.last_publish,
             databases: state.databases.into_values().collect(),
             pushing,
+            skipped: state.skipped,
         }
     }
 
@@ -212,7 +210,7 @@ impl NotionDesk {
         {
             again.insert(Self::key(app, "sync"));
         }
-        self.sync(app)
+        self.sync(app, false)
     }
 
     /// Everything shared with the integration as a tree, with what this repository reads ticked.
@@ -237,37 +235,51 @@ impl NotionDesk {
     }
 
     /// Reads the picked sources again in the background; the view says when it is done.
-    pub fn sync(self: &Arc<Self>, app: &App) -> Result<NotionView, String> {
+    pub fn sync(self: &Arc<Self>, app: &App, full: bool) -> Result<NotionView, String> {
         if self.is_busy(app, "publish") || self.is_busy(app, "push") || !self.begin(app, "sync") {
             return Ok(self.view(app));
         }
         let (me, app2) = (self.clone(), app.clone());
         std::thread::spawn(move || {
             let asked_again = |me: &Self| me.again.lock().is_ok_and(|mut again| again.remove(&Self::key(&app2, "sync")));
-            me.sync_now(&app2);
+            me.sync_now(&app2, full);
             while asked_again(&me) {
-                me.sync_now(&app2);
+                me.sync_now(&app2, false);
             }
             me.end(&app2, "sync");
             if asked_again(&me) {
-                let _ = me.sync(&app2);
+                let _ = me.sync(&app2, false);
             }
         });
         Ok(self.view(app))
     }
 
-    fn sync_now(&self, app: &App) {
+    fn sync_now(&self, app: &App, full: bool) {
         let mut state = app.notion_state();
         let shelf = RepoShelf { app, in_repo: state.in_repo };
         let run = self.link.with(|client| {
-            sync::sync(client, &mut state, &shelf, &app.notion_head(), now())?;
+            let read = if full { sync::sync_all } else { sync::sync };
+            read(client, &mut state, &shelf, &app.notion_head(), now())?;
             publish::check_published(client, &mut state, &shelf, now())
         });
         let issue = match run {
             Ok(_) => state.issue.clone(),
-            Err(f) => Some(self.issue_of(&f)),
+            Err(f) => {
+                self.link.note(&f);
+                Some(f.issue(state.at.as_deref()))
+            }
         };
+        // The log says what a sync did and what it left, so a page that didn't come in can be traced.
+        let repo = app.repo().display().to_string();
+        eprintln!("threadline-daemon: notion: {repo}: {} sync read {} pages and {} databases from {} sources", if full { "full" } else { "quick" }, state.docs.len(), state.databases.len(), state.sources.len());
+        for s in &state.skipped {
+            eprintln!("threadline-daemon: notion: {repo}: not read: {}", s.line());
+        }
+        if let Some(i) = &issue {
+            eprintln!("threadline-daemon: notion: {repo}: stopped{}: {}", i.about.as_deref().map(|a| format!(" at {a}")).unwrap_or_default(), i.message);
+        }
         let mut saved = app.notion_state();
+        saved.skipped = state.skipped;
         saved.docs = state.docs;
         saved.databases = state.databases;
         saved.published = state.published;
@@ -572,7 +584,9 @@ impl NotionDesk {
                 d.pushed_ms = Some(now());
                 d.push_note = None;
                 d.force = false;
-                d.children = sync::below(&fresh);
+                let (inside, links) = sync::edges(&fresh);
+                d.children = inside.into_iter().chain(links.iter().cloned()).collect();
+                d.links = links;
                 // Typed again while this was on its way: that newer text stays waiting and goes next.
                 if app.notion_read(&mine_path(path), false).as_deref() == Some(sent_text.as_str()) {
                     let text = md::page_markdown(&page, &fresh);
@@ -650,6 +664,7 @@ impl NotionDesk {
             icon: view::icon_of(&page),
             parent: parent_ref,
             pushed_ms: Some(now()),
+            walk: tl_core::notion::WALK,
             ..NotionDoc::default()
         };
         state.docs.insert(id, doc);

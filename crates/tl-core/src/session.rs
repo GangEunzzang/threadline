@@ -296,6 +296,9 @@ pub struct SessionSummary {
     pub started_ms: i64,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub updated_ms: i64,
+    /// Set when a tool started it for its own purposes rather than a person: its first message is that tool's prompt.
+    #[serde(default)]
+    pub system: Option<crate::system_text::SystemRun>,
 }
 
 /// What a saved session says about the work: what the person typed and the files the agent wrote, nothing of the replies.

@@ -17,7 +17,7 @@ import type { Command } from "./palette";
 
 const text: Dict<
   | "work" | "workHint" | "done" | "doneHint" | "brief" | "briefHint" | "review" | "reviewHint" | "report" | "reportHint" | "askDocs" | "askDocsHint" | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "ports" | "portsHint" | "settings" | "settingsHint" | "agentTools" | "agentToolsHint" | "docs" | "docsHint" | "rules" | "rulesHint" | "decisions" | "decisionsHint" | "issues" | "issuesHint"
-  | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
+  | "setup" | "setupHint" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
   | "runAll" | "runFailing" | "runStale" | "runHint"
   | "runCommand" | "runCommandHint"
   | "pin" | "unpin" | "pinned" | "nextStep" | "shippedHint" | "insertPrompt" | "openIn" | "openInHint" | "editShortcuts" | "themeSolarizedLight" | "themeSolarizedDark" | "themeContrast" | "pluginHint"
@@ -26,11 +26,12 @@ const text: Dict<
     work: "All work",
     workHint: "Every repository · needs you, running, in review",
     done: "Done",
-    doneHint: "Finished work to review, every repository",
+    doneHint: "Builds, checks and pull requests that ended, every repository",
+    setupHint: "Commands, environments, agents",
     brief: "Brief",
     briefHint: "What changed, what is blocked and what needs you",
-    review: "Review finished features one by one",
-    reviewHint: "J K A R",
+    review: "Review one by one",
+    reviewHint: "Approve or send back finished features, one at a time",
     report: "Write a report",
     reportHint: "Done, in progress, next",
     features: "Features",
@@ -98,12 +99,13 @@ const text: Dict<
   ko: {
     work: "전체 작업",
     workHint: "모든 저장소 · 내 차례, 실행 중, 리뷰 중",
-    done: "완료",
-    doneHint: "확인할 완료 작업, 모든 저장소",
+    done: "끝난 작업",
+    doneHint: "모든 저장소에서 끝난 빌드, 점검, PR",
+    setupHint: "명령, 환경, 에이전트",
     brief: "브리핑",
     briefHint: "바뀐 것, 막힌 일, 내 차례",
-    review: "끝난 기능 하나씩 검토",
-    reviewHint: "J K A R",
+    review: "하나씩 검토",
+    reviewHint: "끝난 기능을 하나씩 승인하거나 돌려보내기",
     report: "보고서 쓰기",
     reportHint: "한 일, 진행 중, 할 일",
     features: "기능",
@@ -178,7 +180,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
   const c = useT(commandText);
   const overrides = useKeymap((s) => s.overrides);
   const keys = (id: CommandId) => showKeys(bindingOf(id, overrides)) || undefined;
-  const action = (id: CommandId): Command => ({ id: `k-${id}`, label: c(id), hint: keys(id), group: "Actions", run: () => runCommand(id) });
+  const action = (id: CommandId): Command => ({ id: `k-${id}`, label: c(id), keys: keys(id), group: "Actions", run: () => runCommand(id) });
   const go = useRoute((s) => s.go);
   const setRepo = useRoute((s) => s.setRepo);
   const repos = useRoute((s) => s.repos);
@@ -195,7 +197,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
   const runQuick = useQuickRun((s) => s.run);
   const hereFeature = here ? features.find((f) => f.id === here) : undefined;
   const need = hereFeature ? needOf(hereFeature) : null;
-  const nextStep: Command[] = here && need ? [{ id: "a-next-step", label: t("nextStep", { action: need.action }), hint: keys("nextStep") ?? need.text, group: "Actions", run: () => runCommand("nextStep") }] : [];
+  const nextStep: Command[] = here && need ? [{ id: "a-next-step", label: t("nextStep", { action: need.action }), hint: need.text, keys: keys("nextStep"), group: "Next", run: () => runCommand("nextStep") }] : [];
   const apps = useOpenApps();
   const openIn = useOpenIn(current?.path ?? "", here ?? "");
   const plugins = usePlugins().data;
@@ -218,13 +220,13 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     ...(here ? quick.map((c) => ({ id: `quick-${c.id}`, label: t("runCommand", { name: c.name }), hint: t("runCommandHint", { command: c.run.length > 60 ? `${c.run.slice(0, 60)}…` : c.run }), group: "Actions" as const, run: () => runQuick(here, c.run) })) : []),
     ...(here ? [{ id: "a-pin", label: t(pins.isPinned(here) ? "unpin" : "pin", { id: here }), group: "Actions" as const, run: () => pins.toggle(here) }] : []),
     ...(here && current ? (apps.data ?? []).map((app) => ({ id: `a-open-${app}`, label: t("openIn", { id: here, app: APP_LABELS[app] }), hint: t("openInHint"), group: "Actions" as const, run: () => openIn.mutate(app) })) : []),
-    { id: "go-work", label: t("work"), hint: keys("allWork") ?? t("workHint"), group: "Go to", run: () => go({ name: "work" }) },
+    { id: "go-work", label: t("work"), hint: t("workHint"), keys: keys("allWork"), group: "Go to", run: () => go({ name: "work" }) },
     { id: "go-done", label: t("done"), hint: t("doneHint"), group: "Go to", run: () => go({ name: "done" }) },
     { id: "go-brief", label: t("brief"), hint: t("briefHint"), group: "Go to", run: () => go({ name: "brief" }) },
     { id: "go-review", label: t("review"), hint: t("reviewHint"), group: "Go to", run: () => go({ name: "review" }) },
     { id: "go-report", label: t("report"), hint: t("reportHint"), group: "Go to", run: () => go({ name: "report" }) },
-    { id: "go-features", label: t("features"), hint: keys("allFeatures"), group: "Go to", run: () => go({ name: "features" }) },
-    { id: "go-new", label: t("newFeature"), hint: keys("newFeature"), group: "Go to", run: () => go({ name: "new" }) },
+    { id: "go-features", label: t("features"), keys: keys("allFeatures"), group: "Go to", run: () => go({ name: "features" }) },
+    { id: "go-new", label: t("newFeature"), keys: keys("newFeature"), group: "Go to", run: () => go({ name: "new" }) },
     { id: "go-designs", label: t("designs"), group: "Go to", run: () => go({ name: "designs" }) },
     { id: "go-system", label: t("system"), group: "Go to", run: () => go({ name: "system" }) },
     { id: "go-map", label: t("map"), hint: t("mapHint"), group: "Go to", run: () => go({ name: "map" }) },
@@ -243,15 +245,15 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     { id: "go-sessions", label: t("sessions"), hint: t("sessionsHint"), group: "Go to", run: () => go({ name: "sessions" }) },
     { id: "go-agents", label: t("agents"), hint: t("agentsHint"), group: "Go to", run: () => go({ name: "agents" }) },
     { id: "go-resources", label: t("resources"), hint: t("resourcesHint"), group: "Go to", run: () => go({ name: "resources" }) },
-    { id: "go-agent-tools", label: t("agentTools"), hint: keys("agentTools") ?? t("agentToolsHint"), group: "Go to", run: () => go({ name: "agent-tools" }) },
-    { id: "go-ports", label: t("ports"), hint: keys("ports") ?? t("portsHint"), group: "Go to", run: () => go({ name: "ports" }) },
-    { id: "go-settings", label: t("settings"), hint: keys("settings") ?? t("settingsHint"), group: "Go to", run: () => go({ name: "settings" }) },
+    { id: "go-agent-tools", label: t("agentTools"), hint: t("agentToolsHint"), keys: keys("agentTools"), group: "Go to", run: () => go({ name: "agent-tools" }) },
+    { id: "go-ports", label: t("ports"), hint: t("portsHint"), keys: keys("ports"), group: "Go to", run: () => go({ name: "ports" }) },
+    { id: "go-settings", label: t("settings"), hint: t("settingsHint"), keys: keys("settings"), group: "Go to", run: () => go({ name: "settings" }) },
     ...SETTINGS_SECTIONS.map((sec) => ({ id: `go-settings-${sec.id}`, label: `${t("settings")}: ${sec.title[lang]}`, hint: sec.settings[lang].slice(0, 3).join(", "), group: "Go to" as const, quiet: true, run: () => go({ name: "settings", at: sec.id }) })),
-    { id: "a-setup", label: t("setup"), group: "Actions", run: onSetup },
-    ...repos.filter((r) => r.path !== current?.path).map((r) => ({ id: `repo-${r.path}`, label: t("switchTo", { name: r.name }), hint: r.branch, group: "Go to" as const, run: () => setRepo(r) })),
+    { id: "go-setup", label: t("setup"), hint: t("setupHint"), group: "Go to", run: onSetup },
+    ...repos.filter((r) => r.path !== current?.path).map((r) => ({ id: `repo-${r.path}`, label: t("switchTo", { name: r.name }), hint: r.branch && r.branch !== "HEAD" ? r.branch : undefined, group: "Go to" as const, run: () => setRepo(r) })),
     { id: "a-switch", label: t("addRepo"), group: "Actions", run: () => setRepo(null) },
     { id: "a-guide", label: guide.open ? t("hideGuide") : t("showGuide"), group: "Actions", run: () => guide.setOpen(!guide.open) },
-    { id: "a-shortcuts", label: t("shortcuts"), hint: keys("shortcuts"), group: "Actions", run: onShortcuts },
+    { id: "a-shortcuts", label: t("shortcuts"), keys: keys("shortcuts"), group: "Actions", run: onShortcuts },
     { id: "a-edit-shortcuts", label: t("editShortcuts"), group: "Actions", run: () => go({ name: "shortcuts" }) },
     action("nextNeedsYou"),
     ...(here ? (["nextTab", "prevTab", "toggleTerminal", "chatTerminal", "chatFocus", "annotate", "ports"] as const).map(action) : []),

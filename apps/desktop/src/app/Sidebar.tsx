@@ -83,8 +83,8 @@ const text: Dict<
     allWork: "전체 작업",
     brief: "브리핑",
     needsYou: "모든 저장소에서 {n}개가 나를 기다려요",
-    done: "완료",
-    doneNew: "확인 안 한 완료 {n}개",
+    done: "끝난 작업",
+    doneNew: "확인 안 한 끝난 작업 {n}개",
     work: "작업",
     knowledge: "지식",
     history: "기록",
@@ -127,7 +127,7 @@ export function Sidebar({ connection, waiting, needsYou, docChanges, rulesWaitin
           <Icon name="sunrise" />
           {t("brief")}
         </button>
-        <button {...navItem(view.name === "work")} onClick={() => go({ name: "work" })}>
+        <button {...navItem(view.name === "work" || view.name === "ports" || view.name === "report")} onClick={() => go({ name: "work" })}>
           <Icon name="gauge" />
           {t("allWork")}
           {needsYou > 0 && (

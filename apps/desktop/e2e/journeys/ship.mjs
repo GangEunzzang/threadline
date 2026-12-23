@@ -224,7 +224,7 @@ export default {
       await t.theme("dark");
       await t.tap(t.page.getByRole("tab", { name: /출시/ }));
       await t.tap(t.page.getByRole("button", { name: "main에 병합" }));
-      await t.see(t.page.getByRole("dialog").getByText(/되돌릴 수 없음/));
+      await t.see(t.page.getByRole("dialog").getByText(/되돌릴 수 없어요/));
       await t.tap(t.page.getByRole("dialog").getByRole("button", { name: "main에 병합" }));
       await t.until(async () => !!(await t.rpc("feature.get", { repo: t.repo, id: f.id })).shipped, { what: "the merge" });
     });

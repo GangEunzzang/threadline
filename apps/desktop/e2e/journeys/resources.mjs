@@ -32,7 +32,7 @@ export default {
       await t.see("This Mac");
       await t.see("Background service");
       await t.until(async () => !(await t.page.getByText("Measuring…").first().isVisible()), { what: "the first measurement" });
-      await t.see("Nothing running. Agent runs, terminals and previews show here while they run.");
+      await t.see("Only the background service is running. Agent runs, terminals and previews show here while they run.");
     });
     await t.step("Resources in dark", async () => {
       await t.theme("dark");
@@ -64,14 +64,15 @@ export default {
       await t.lang("en");
       await t.tap(t.page.getByRole("button", { name: "Stop" }).first());
       await t.idle(f.id, 15_000);
-      await t.see("Nothing running. Agent runs, terminals and previews show here while they run.", 15_000);
+      await t.see("Only the background service is running. Agent runs, terminals and previews show here while they run.", 15_000);
     });
   },
 
   "The sidebar names the agents it found": async (t) => {
     await t.open(t.fixture());
     await t.step("Claude Code and Codex are ready", async () => {
-      await t.see("Claude Code · Codex ready", 15_000);
+      await t.see("2 agents ready", 15_000);
+      await t.see(t.page.locator("aside").getByRole("button", { name: "Claude Code · Codex ready" }));
     });
     await t.step("Still ready after a reload, never “No agent found” on the way", async () => {
       await t.page.reload();

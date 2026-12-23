@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { buildRule, NESTED_SPEC, shot } from "../lib/doneWhen.mjs";
+import { busyFeature, tour } from "../lib/busy.mjs";
 import { richShop } from "../lib/rich.mjs";
 
 const SPEC = "Show the cart count in the header\nCustomers see how many items are in the cart.\n\n## Done when\n- The header shows the count";
@@ -336,8 +337,8 @@ export default {
       for (const raw of ['"path"', '"criterion"', "```"]) if (said.includes(raw)) throw new Error(`the chat shows ${raw}`);
       await t.see(chat.getByText("1 note on changed lines. See it in Changes."));
     });
-    await t.step("Files with the same name show their folder", async () => {
-      for (const [path, label] of [["app/orders/router.py", "orders/router.py"], ["app/customers/router.py", "customers/router.py"], ["app/orders/export.py", "export.py"]]) {
+    await t.step("Every changed file shows its folder", async () => {
+      for (const [path, label] of [["app/orders/router.py", "orders/router.py"], ["app/customers/router.py", "customers/router.py"], ["app/orders/export.py", "orders/export.py"]]) {
         const chip = (await chat.locator(`[title="${path}"]`).first().innerText()).trim();
         if (!chip.startsWith(`${label}\n`) && !chip.startsWith(`${label} `) && !chip.startsWith(`${label}+`)) throw new Error(`${path} shows as "${chip}"`);
       }
@@ -408,18 +409,16 @@ export default {
       await t.see(divider);
       await t.tap(t.page.getByRole("tab", { name: /Build/ }));
       start = await t.until(now, { what: "the divider to measure the body" });
-      const body = (await chat.boundingBox()).width + (await stage.boundingBox()).width;
-      if (Math.abs(start - Math.round(body * 0.45)) > 2) throw new Error(`the chat starts at ${start}px, not 45% of ${Math.round(body)}px`);
+      if (start !== 400) throw new Error(`the chat starts at ${start}px, not 400px`);
       if (Math.abs((await chatW()) - start) > 1) throw new Error("aria-valuenow doesn't match the chat's width");
+      if ((await stage.boundingBox()).width <= start) throw new Error("the stage is not the wide side");
     });
-    await t.step("Spec gives the chat half, Design gives the stage more", async () => {
-      const body = (await chat.boundingBox()).width + (await stage.boundingBox()).width;
-      await t.tap(t.page.getByRole("tab", { name: /Spec/ }));
-      await t.until(async () => Math.abs((await now()) - Math.round(body * 0.5)) <= 2, { what: "the chat to take half on Spec" });
-      await t.tap(t.page.getByRole("tab", { name: /Design/ }));
-      await t.until(async () => Math.abs((await now()) - Math.round(body * 0.38)) <= 2, { what: "the chat to take 38% on Design" });
-      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
-      await t.until(async () => Math.abs((await now()) - start) <= 1, { what: "the chat back at 45% on Build" });
+    await t.step("Every step keeps the same split", async () => {
+      for (const name of [/Spec/, /Design/, /Build/]) {
+        await t.tap(t.page.getByRole("tab", { name }));
+        await t.see(t.page.getByRole("tab", { name, selected: true }));
+        if ((await now()) !== start) throw new Error(`the chat is ${await now()}px on ${name}`);
+      }
     });
     await t.step("Drag the divider 160px right", async () => {
       const box = await divider.boundingBox();
@@ -471,15 +470,15 @@ export default {
       await t.see(palette.getByRole("option", { name: /Focus the chat/ }).first());
       await t.page.keyboard.press("Escape");
     });
-    await t.step("A narrow stage shows only the step marks", async () => {
+    await t.step("The chat stops at its maximum and the step tabs keep their labels", async () => {
       await divider.focus();
       await t.page.keyboard.press("End");
-      await t.until(async () => (await stage.boundingBox()).width <= 425, { what: "the stage to shrink to its minimum" });
+      await t.until(async () => (await now()) === Number(await divider.getAttribute("aria-valuemax")), { what: "the chat to reach its maximum" });
+      if ((await chatW()) > 640) throw new Error(`the chat is ${await chatW()}px wide`);
+      if ((await stage.boundingBox()).width < 559) throw new Error(`the stage shrank to ${Math.round((await stage.boundingBox()).width)}px`);
       const tab = t.page.getByRole("tab", { name: /Spec/ });
-      const label = tab.getByText("Spec", { exact: true });
-      const box = await label.boundingBox();
-      if (box && box.width > 2) throw new Error(`the step label still shows (${Math.round(box.width)}px)`);
-      if (!(await tab.getAttribute("title"))?.startsWith("Spec")) throw new Error("the collapsed tab has no tooltip");
+      const box = await tab.getByText("Spec", { exact: true }).boundingBox();
+      if (!box || box.width < 10) throw new Error("the step label is gone");
       await t.tap(tab);
       await t.see(t.page.getByRole("tab", { name: /Spec/, selected: true }));
     });
@@ -498,16 +497,135 @@ export default {
         await t.page.setViewportSize({ width, height: width === 1920 ? 1080 : 900 });
         for (const [name, tab, id] of views) {
           await t.step(`${width} ${theme} ${name}`, async () => {
-            await t.page.evaluate(([key, tab]) => localStorage.setItem(key, tab), [`threadline.tab.${t.repo}.${id}`, tab]);
+            await t.page.evaluate(([repo, id, tab]) => (localStorage.setItem(`threadline.tab.${repo}.${id}`, tab), localStorage.setItem(`threadline.tabNeed.${repo}.${id}`, "*")), [t.repo, id, tab]);
             await t.goFeature(id);
             await t.see(t.page.getByRole("separator", { name: /Resize the chat/ }));
             await t.page.waitForTimeout(400);
             const chat = (await t.page.getByRole("region", { name: "Chat with the agent" }).boundingBox()).width;
             const stage = (await t.page.getByRole("region", { name: "Feature details" }).boundingBox()).width;
-            if (chat < 359 || stage < 419) throw new Error(`chat ${Math.round(chat)}px, stage ${Math.round(stage)}px`);
+            if (chat < 359 || stage <= chat) throw new Error(`chat ${Math.round(chat)}px, stage ${Math.round(stage)}px`);
           });
         }
       }
     }
+  },
+
+  "A long busy feature stays readable": async (t) => {
+    let busy;
+    const chat = t.page.locator("#feature-chat");
+    const stage = t.page.getByRole("region", { name: "Feature details" });
+    const width = async (loc) => Math.round((await loc.boundingBox()).width);
+    const tab = (name) => t.page.getByRole("tab", { name }).first();
+    await t.step("A feature with a long chat, 150 changed files and failed checks", async () => {
+      busy = await busyFeature(t, { turns: Number(process.env.BUSY_TURNS ?? 6) });
+      if (process.env.BUSY_LANG) await t.lang(process.env.BUSY_LANG);
+      if (process.env.BUSY_THEME) await t.theme(process.env.BUSY_THEME);
+      await t.page.evaluate(() => localStorage.setItem("threadline.chatWidth", "1014"));
+      await t.goFeature(busy.id);
+      await t.see(t.page.getByRole("separator", { name: /Resize the chat|채팅 너비/ }));
+    });
+    if (process.env.BUSY_SHOTS) return tour(t, busy.id, process.env.BUSY_TAG ?? "shot");
+    await t.step("A chat width saved before there was a maximum is dropped", async () => {
+      await t.until(async () => (await width(chat)) <= 640 && (await width(stage)) > (await width(chat)), { what: "the chat to be the narrow side" });
+      for (const name of ["Spec", "Design", "Build", "Checks", "Ship"]) {
+        const label = tab(new RegExp(name)).getByText(name, { exact: true });
+        if ((await label.boundingBox())?.width < 10) throw new Error(`the ${name} tab shows no label`);
+      }
+    });
+    await t.step("It opens on the step that needs you; arrow keys move between steps", async () => {
+      await t.see(t.page.getByRole("tab", { name: /Checks/, selected: true }));
+      await tab(/Checks/).focus();
+      await t.page.keyboard.press("ArrowRight");
+      await t.see(t.page.getByRole("tab", { name: /Ship/, selected: true }));
+      await t.page.keyboard.press("ArrowLeft");
+      await t.see(t.page.getByRole("tab", { name: /Checks/, selected: true }));
+    });
+    await t.step("Only the latest turns are mounted", async () => {
+      const nodes = await chat.evaluate((el) => el.querySelectorAll("*").length);
+      const frames = await chat.evaluate(async (el) => {
+        const scroller = el.querySelector("[aria-live]");
+        const times = [];
+        let last = performance.now();
+        for (let i = 0; i < 90; i++) {
+          scroller.scrollTop = (scroller.scrollHeight * (i % 30)) / 30;
+          await new Promise((r) => requestAnimationFrame(r));
+          const now = performance.now();
+          times.push(now - last);
+          last = now;
+        }
+        times.sort((x, y) => x - y);
+        return { median: Math.round(times[45]), worst: Math.round(times[89]) };
+      });
+      console.log(`       chat: ${nodes} elements, a scrolled frame takes ${frames.median} ms (worst ${frames.worst} ms)`);
+      if (nodes > 1200) throw new Error(`the chat holds ${nodes} elements`);
+    });
+    await t.step("What Threadline sent for you is a note, not your bubble", async () => {
+      const earlier = chat.getByRole("button", { name: /^Show \d+ earlier messages?$/ });
+      const note = chat.getByText("Asked the agent to draft the spec");
+      await t.until(async () => {
+        if (await note.count()) return true;
+        await earlier.click({ timeout: 1000 }).catch(() => undefined);
+        return false;
+      }, { what: "the first message of the chat" });
+      await chat.evaluate((el) => el.querySelector("[aria-live]").scrollTo(0, 0));
+      await t.see(note);
+      if (await chat.getByText("Draft the spec from my request.").count()) throw new Error("the internal prompt shows in the chat");
+    });
+    await t.step("Jump to latest sits under the chat, not on it", async () => {
+      const jump = t.page.getByRole("button", { name: "Jump to latest" });
+      await t.see(jump);
+      const overlap = await jump.evaluate((el) => {
+        const scroller = el.closest("section").querySelector("[aria-live]").getBoundingClientRect();
+        return scroller.bottom - el.getBoundingClientRect().top;
+      });
+      if (overlap > 0) throw new Error(`the pill covers ${Math.round(overlap)}px of the chat`);
+    });
+    await t.step("A turn lists six changed files and folds the rest", async () => {
+      const more = chat.getByRole("button", { name: /^Show \d+ more$/ }).first();
+      await t.see(more);
+      const chips = await chat.locator("[class*='_file_']").count();
+      if (chips > 30) throw new Error(`${chips} file chips are on the page`);
+      if (!(await chat.getByText(/1\d\d files changed/).first().isVisible())) throw new Error("the turn doesn't say how many files it changed");
+    });
+    await t.step("Build and Checks show the same done-when count", async () => {
+      await t.see(t.page.getByRole("region", { name: "Done when" }).getByText(/18 of 20 met/));
+      await t.tap(tab(/Build/));
+      await t.see(t.page.getByRole("region", { name: "Done when" }).getByText(/18 of 20 met/));
+    });
+    await t.step("Nothing sits under a button on Ship at 1024px", async () => {
+      await t.page.setViewportSize({ width: 1024, height: 768 });
+      await t.tap(tab(/Ship/));
+      await t.see(t.page.getByRole("button", { name: /Merge into main/ }));
+      const hits = await stage.evaluate((root) => {
+        const out = [];
+        for (const button of root.querySelectorAll("[role=tabpanel] button")) {
+          const b = button.getBoundingClientRect();
+          if (!b.width) continue;
+          const walker = document.createTreeWalker(root.querySelector("[role=tabpanel]"), NodeFilter.SHOW_TEXT);
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            if (!n.textContent.trim() || button.contains(n)) continue;
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            for (const r of range.getClientRects()) {
+              if (r.width && r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1) out.push(`"${n.textContent.trim().slice(0, 30)}" under "${button.textContent.trim().slice(0, 20)}"`);
+            }
+          }
+        }
+        return out;
+      });
+      if (hits.length) throw new Error(`text under a control: ${hits.slice(0, 3).join("; ")}`);
+      if ((await width(stage)) <= (await width(chat))) throw new Error("the stage is not the wide side at 1024px");
+    });
+    await t.step("A pane replaces the step tabs", async () => {
+      await t.page.setViewportSize({ width: 1440, height: 900 });
+      await t.tap(t.page.locator("header").getByRole("button", { name: "Terminal" }));
+      await t.until(async () => (await t.page.getByRole("tab", { name: /Checks/ }).count()) === 0, { what: "the step tabs to go" });
+      await t.tap(t.page.locator("header").getByRole("button", { name: "Stage" }));
+      await t.see(tab(/Checks/));
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.see(t.page.getByRole("separator", { name: /Resize the chat/ }));
+    });
   },
 };

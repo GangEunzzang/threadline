@@ -1,7 +1,9 @@
 import type { AreaHealth, DocCheckReport, DocDraft, DocEntry, DocKind, DocsScore, FeatureId, GapKind, ScorePart } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useLayoutEffect, useRef } from "react";
-import { useT, type Dict } from "../../shared/i18n";
+import { CappedList, Truncate } from "../../shared/ui";
+import { useLayoutEffect, useRef, useState } from "react";
+import { useLang, useT, type Dict } from "../../shared/i18n";
+import { areaLabel } from "../../shared/areaLabel";
 import { band, DRAFTABLE, draftArea, withGaps } from "./model";
 import styles from "./Docs.module.css";
 
@@ -10,7 +12,8 @@ const text: Dict<
   | "coverage" | "freshness" | "links" | "duplicates" | "orphans"
   | "unscored" | "unscoredStale" | "coverageDetail" | "coverageNone" | "freshnessDetail" | "linksDetail" | "linksNone" | "duplicatesDetail" | "orphansDetail"
   | "gaps" | "noGaps" | "noGapsBody" | "no_docs" | "no_overview" | "no_reference" | "no_how_to" | "stale" | "staleOne" | "broken" | "brokenOne" | "duplicatesGap"
-  | "draft" | "drafting" | "stop" | "tidy" | "brokenTitle" | "orphansTitle" | "anchor" | "areaScore" | "more"
+  | "draft" | "update" | "fixLinks" | "drafting" | "stop" | "tidy" | "brokenTitle" | "orphansTitle" | "anchor" | "areaScore" | "more" | "points" | "line" | "copyCommand" | "copied"
+  | "rule_stale_pin" | "rule_missing_pin" | "rule_broken_link" | "rule_broken_anchor" | "rule_missing_file" | "rule_missing_symbol" | "rule_term" | "rule_banned" | "rule_heading_case"
   | "errorsOne" | "errors" | "warningsOne" | "warnings" | "docsOne" | "docsN" | "pinsOne" | "pinsN" | "checkTitle" | "checkSummary" | "checking" | "checkClean" | "checkHint" | "error" | "warning"
 > = {
   en: {
@@ -51,6 +54,21 @@ const text: Dict<
     brokenOne: "1 with broken links",
     duplicatesGap: "{n} look like copies",
     draft: "Draft this",
+    update: "Draft update",
+    fixLinks: "Fix the links",
+    points: "{n} of 100",
+    line: "line {n}",
+    copyCommand: "Copy the command",
+    copied: "Copied",
+    rule_stale_pin: "Pinned code changed",
+    rule_missing_pin: "Pinned code is gone",
+    rule_broken_link: "Broken link",
+    rule_broken_anchor: "No such heading",
+    rule_missing_file: "File not found",
+    rule_missing_symbol: "Name not found in code",
+    rule_term: "Wording",
+    rule_banned: "Word to avoid",
+    rule_heading_case: "Heading case",
     drafting: "Drafting…",
     stop: "Stop",
     tidy: "Review in Tidy",
@@ -60,7 +78,7 @@ const text: Dict<
     areaScore: "{name}: {score} of 100",
     more: "and {n} more",
     checkTitle: "Docs check",
-    checkSummary: "{errors}, {warnings} in {docs} · {pins}",
+    checkSummary: "{errors}, {warnings}",
     errorsOne: "1 error",
     errors: "{n} errors",
     warningsOne: "1 warning",
@@ -71,7 +89,7 @@ const text: Dict<
     pinsN: "{n} pinned paragraphs",
     checking: "Checking…",
     checkClean: "No problems in {docs} docs and {pins} pinned paragraphs.",
-    checkHint: "The same check runs with threadline docs check, in CI or before a push.",
+    checkHint: "The same check can run in CI or before a push:",
     error: "Error",
     warning: "Warning",
   },
@@ -80,9 +98,9 @@ const text: Dict<
     ok: "양호",
     you: "살펴볼 것 있음",
     bad: "손볼 것 많음",
-    scoredMap: "지도 영역별 점수, 영역 {n}개",
-    scoredDomains: "도메인별 점수, 도메인 {n}개",
-    scoredFolders: "코드 폴더별 점수, 폴더 {n}개",
+    scoredMap: "지도 영역 {n}개의 점수를 모았어요",
+    scoredDomains: "도메인 {n}개의 점수를 모았어요",
+    scoredFolders: "코드 폴더 {n}개의 점수를 모았어요",
     scoredNone: "저장소 전체 점수",
     breakdown: "세부 점수",
     outOf: "{weight}점 중 {points}",
@@ -113,6 +131,21 @@ const text: Dict<
     brokenOne: "끊긴 링크 있는 문서 1",
     duplicatesGap: "중복으로 보임 {n}",
     draft: "초안 만들기",
+    update: "수정안 만들기",
+    fixLinks: "링크 고치기",
+    points: "{n}점",
+    line: "{n}행",
+    copyCommand: "명령 복사",
+    copied: "복사했어요",
+    rule_stale_pin: "고정한 코드가 바뀜",
+    rule_missing_pin: "고정한 코드가 없어짐",
+    rule_broken_link: "끊긴 링크",
+    rule_broken_anchor: "없는 제목",
+    rule_missing_file: "없는 파일",
+    rule_missing_symbol: "코드에 없는 이름",
+    rule_term: "용어",
+    rule_banned: "피할 낱말",
+    rule_heading_case: "제목 표기",
     drafting: "만드는 중…",
     stop: "멈추기",
     tidy: "정리에서 보기",
@@ -122,7 +155,7 @@ const text: Dict<
     areaScore: "{name}: 100점 중 {score}",
     more: "외 {n}개",
     checkTitle: "문서 검사",
-    checkSummary: "{docs}에서 {errors}, {warnings} · {pins}",
+    checkSummary: "{errors}, {warnings}",
     errorsOne: "오류 1",
     errors: "오류 {n}",
     warningsOne: "경고 1",
@@ -133,7 +166,7 @@ const text: Dict<
     pinsN: "고정 문단 {n}개",
     checking: "검사하는 중…",
     checkClean: "문서 {docs}개와 고정 문단 {pins}개에 문제 없음",
-    checkHint: "같은 검사를 threadline docs check로 CI나 push 전에 돌릴 수 있어요.",
+    checkHint: "같은 검사를 CI나 푸시 전에 돌릴 수 있어요.",
     error: "오류",
     warning: "경고",
   },
@@ -165,12 +198,15 @@ type Props = {
   busy: boolean;
   onOpen: (path: string) => void;
   onDraft: (area: string, need: GapKind) => void;
+  onUpdate: (path: string) => void;
   onStop: (id: FeatureId) => void;
   onTidy: () => void;
 };
 
 /** The docs' score with its parts, each area's gaps with a way to draft what's missing, and the links and docs that lead nowhere. */
-export function DocsHealth({ check, checking, score, docs, drafts, busy, onOpen, onDraft, onStop, onTidy }: Props) {
+export function DocsHealth({ check, checking, score, docs, drafts, busy, onOpen, onDraft, onUpdate, onStop, onTidy }: Props) {
+  const [copied, setCopied] = useState(false);
+  const lang = useLang((s) => s.lang);
   const t = useT(text);
   const tone = band(score.score);
   const title = (path: string) => docs.find((d) => d.path === path)?.title ?? path;
@@ -233,7 +269,7 @@ export function DocsHealth({ check, checking, score, docs, drafts, busy, onOpen,
                 <span className={styles.partLabel}>{t(key)}</span>
                 <Bar value={p.weight ? p.points / p.weight : 0} />
                 <span className={styles.partPoints}>{t("outOf", { points: p.points, weight: p.weight })}</span>
-                <span className={styles.partDetail}>{detail(key, p.bad, p.of)}</span>
+                <span className={styles.partDetail} title={detail(key, p.bad, p.of)}>{detail(key, p.bad, p.of)}</span>
               </li>
             );
           })}
@@ -250,61 +286,69 @@ export function DocsHealth({ check, checking, score, docs, drafts, busy, onOpen,
             </span>
           </div>
         ) : (
-          <ul className={styles.areas}>
-            {areas.map((a: AreaHealth) => {
+          <CappedList
+            className={styles.areas}
+            items={areas}
+            limit={8}
+            step={16}
+            render={(a: AreaHealth) => {
               const running = drafting(a.name);
               return (
                 <li key={a.name} className={styles.area} aria-label={t("areaScore", { name: a.name, score: a.score })}>
-                  <div className={styles.areaTop}>
-                    <span className={`${styles.bandDot} ${styles[`band_${band(a.score)}`]}`} aria-hidden />
-                    <span className={styles.areaName} title={a.name}>
-                      {a.name}
-                    </span>
-                    <span className={styles.areaScore}>{a.score}</span>
-                  </div>
-                  <ul className={styles.gapList}>
-                    {a.gaps.map((g) => (
-                      <li key={g.kind} className={styles.gapRow}>
-                        <span className={styles.gapText}>
-                          {gapLabel(g.kind, g.docs.length)}
-                          {g.docs.length > 0 && (
-                            <span className={styles.gapDocs}>
-                              {g.docs.slice(0, 2).map((p) => (
-                                <button key={p} className={styles.gapDoc} title={p} onClick={() => onOpen(p)}>
-                                  {title(p)}
-                                </button>
-                              ))}
-                              {g.docs.length > 2 && <span className={styles.muted}>{t("more", { n: g.docs.length - 2 })}</span>}
-                            </span>
-                          )}
+                  {a.gaps.map((g, n) => (
+                    <div key={g.kind} className={styles.gapRow}>
+                      {n === 0 ? (
+                        <span className={styles.areaName}>
+                          <span className={`${styles.bandDot} ${styles[`band_${band(a.score)}`]}`} aria-hidden />
+                          <Truncate>{areaLabel(a.name, lang)}</Truncate>
                         </span>
-                        <span className={styles.gapAction}>
-                          {g.kind === "duplicates" ? (
-                            <Button kind="ghost" onClick={onTidy}>
-                              {t("tidy")}
+                      ) : (
+                        <span className={styles.areaName} aria-hidden />
+                      )}
+                      <span className={styles.gapText}>
+                        {gapLabel(g.kind, g.docs.length)}
+                        {g.docs.length > 0 && (
+                          <span className={styles.gapDocs}>
+                            {g.docs.slice(0, 2).map((p) => (
+                              <button key={p} className={styles.gapDoc} title={title(p)} onClick={() => onOpen(p)}>
+                                {title(p)}
+                              </button>
+                            ))}
+                            {g.docs.length > 2 && <span className={styles.muted}>{t("more", { n: g.docs.length - 2 })}</span>}
+                          </span>
+                        )}
+                      </span>
+                      <span className={styles.areaScore}>{n === 0 ? t("points", { n: a.score }) : ""}</span>
+                      <span className={styles.gapAction}>
+                        {g.kind === "duplicates" ? (
+                          <Button kind="ghost" onClick={onTidy}>
+                            {t("tidy")}
+                          </Button>
+                        ) : running ? (
+                          <>
+                            <span className={styles.working}>{t("drafting")}</span>
+                            <Button kind="ghost" onClick={() => onStop(running.feature)}>
+                              {t("stop")}
                             </Button>
-                          ) : running ? (
-                            <>
-                              <span className={styles.working}>{t("drafting")}</span>
-                              <Button kind="ghost" onClick={() => onStop(running.feature)}>
-                                {t("stop")}
-                              </Button>
-                            </>
-                          ) : (
-                            DRAFTABLE.includes(g.kind) && (
-                              <Button disabled={busy} onClick={() => onDraft(a.name, g.kind)}>
-                                {t("draft")}
-                              </Button>
-                            )
-                          )}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                          </>
+                        ) : g.kind === "stale" && g.docs.length === 1 ? (
+                          <Button kind="ghost" disabled={busy} onClick={() => g.docs[0] && onUpdate(g.docs[0])}>
+                            {t("update")}
+                          </Button>
+                        ) : (
+                          DRAFTABLE.includes(g.kind) && (
+                            <Button kind="ghost" disabled={busy} onClick={() => onDraft(a.name, g.kind)}>
+                              {t(g.kind === "stale" ? "update" : g.kind === "broken" ? "fixLinks" : "draft")}
+                            </Button>
+                          )
+                        )}
+                      </span>
+                    </div>
+                  ))}
                 </li>
               );
-            })}
-          </ul>
+            }}
+          />
         )}
       </section>
 
@@ -320,40 +364,56 @@ export function DocsHealth({ check, checking, score, docs, drafts, busy, onOpen,
         ) : (
           <>
             <p className={styles.muted}>
-              {t("checkSummary", { errors: t.plural(check.errors, "errorsOne", "errors"), warnings: t.plural(check.warnings, "warningsOne", "warnings"), docs: t.plural(check.docs, "docsOne", "docsN"), pins: t.plural(check.pins, "pinsOne", "pinsN") })}
+              {t("checkSummary", { errors: t.plural(check.errors, "errorsOne", "errors"), warnings: t.plural(check.warnings, "warningsOne", "warnings") })}
               {checking ? ` · ${t("checking")}` : ""}
             </p>
-            <ul className={styles.plainList}>
-              {check.findings.slice(0, 60).map((f, i) => (
+            <CappedList
+              className={styles.plainList}
+              items={check.findings}
+              limit={8}
+              step={24}
+              render={(f, i) => (
                 <li key={`${f.doc}:${f.line}:${f.rule}:${i}`}>
-                  <button className={styles.listRow} onClick={() => onOpen(f.doc)} title={`${f.doc}:${f.line}`}>
+                  <button className={styles.listRow} onClick={() => onOpen(f.doc)} title={`${title(f.doc)} · ${f.message}`}>
                     <span className={`${styles.bandDot} ${f.level === "error" ? styles.band_bad : styles.band_you}`} aria-label={t(f.level)} />
                     <span className={styles.findingDoc}>{title(f.doc)}</span>
                     <span className={styles.ellipsis}>{f.message}</span>
                     <span className={styles.rowMeta}>
-                      {f.rule.replace(/_/g, "-")} · :{f.line}
+                      {t(`rule_${f.rule}` as "rule_term")} · {t("line", { n: f.line })}
                     </span>
                   </button>
                 </li>
-              ))}
-            </ul>
+              )}
+            />
           </>
         )}
-        <p className={styles.muted}>{t("checkHint")}</p>
+        <p className={styles.checkHint}>
+          {t("checkHint")}
+          <button
+            type="button"
+            className={styles.command}
+            aria-label={copied ? t("copied") : t("copyCommand")}
+            title={copied ? t("copied") : t("copyCommand")}
+            onClick={() => void navigator.clipboard.writeText("threadline docs check").then(() => setCopied(true))}
+          >
+            <code>threadline docs check</code>
+            <Icon name={copied ? "check" : "copy"} size={12} />
+          </button>
+        </p>
       </section>
 
-      {score.broken.length > 0 && (
+      {score.broken.length > 0 && !check?.findings.some((f) => f.rule === "broken_link" || f.rule === "broken_anchor") && (
         <section className={styles.healthSection} aria-label={t("brokenTitle")}>
           <h2 className={styles.healthH2}>
             {t("brokenTitle")} <span className={styles.navCount}>{score.broken.length}</span>
           </h2>
           <ul className={styles.plainList}>
-            {score.broken.slice(0, 40).map((b) => (
+            {score.broken.slice(0, 8).map((b) => (
               <li key={`${b.doc}:${b.line}:${b.target}`}>
-                <button className={styles.listRow} onClick={() => onOpen(b.doc)} title={`${b.doc}:${b.line}`}>
+                <button className={styles.listRow} onClick={() => onOpen(b.doc)} title={b.target}>
                   <span className={styles.ellipsis}>{title(b.doc)}</span>
-                  <code className={styles.rowCode}>{b.target}</code>
-                  <span className={styles.rowMeta}>{b.anchor ? t("anchor") : `:${b.line}`}</span>
+                  <Truncate middle className={styles.rowCode}>{b.target}</Truncate>
+                  <span className={styles.rowMeta}>{b.anchor ? t("anchor") : t("line", { n: b.line })}</span>
                 </button>
               </li>
             ))}
@@ -366,16 +426,20 @@ export function DocsHealth({ check, checking, score, docs, drafts, busy, onOpen,
           <h2 className={styles.healthH2}>
             {t("orphansTitle")} <span className={styles.navCount}>{score.orphans.length}</span>
           </h2>
-          <ul className={styles.plainList}>
-            {score.orphans.slice(0, 40).map((p) => (
+          <CappedList
+            className={styles.plainList}
+            items={score.orphans}
+            limit={8}
+            step={24}
+            render={(p) => (
               <li key={p}>
                 <button className={styles.listRow} onClick={() => onOpen(p)} title={p}>
                   <span className={styles.ellipsis}>{title(p)}</span>
-                  <code className={styles.rowCode}>{p}</code>
+                  <Truncate middle className={styles.rowCode}>{p}</Truncate>
                 </button>
               </li>
-            ))}
-          </ul>
+            )}
+          />
         </section>
       )}
     </div>

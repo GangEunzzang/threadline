@@ -7,8 +7,9 @@ import { useMemo, useState } from "react";
 import { iaText, mapScreens, saysNoScreens, ScreenShot, specScreens, specSection, useFeatureScreens, useMapView } from "../../entities/ia";
 import { useFeatureScreenRuns } from "../../entities/map";
 import { RulesHere } from "../../entities/rule";
-import { useT, type Dict } from "../../shared/i18n";
+import { useLang, useT, type Dict } from "../../shared/i18n";
 import { Markdown } from "../../shared/Markdown";
+import { parseInline, type Inline } from "../../shared/parseMarkdown";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { relativeTime } from "../../shared/time";
@@ -18,6 +19,7 @@ import styles from "./SpecDoc.module.css";
 const text: Dict<
   | "doneWhen" | "met" | "noReport" | "screens" | "newScreen" | "noScreens" | "screensNone" | "decisions" | "noDecisions" | "journeys" | "history" | "v" | "request" | "agent"
   | "person" | "approved" | "current" | "back" | "changes" | "noChanges" | "rail" | "versionOf" | "passed" | "openScreen" | "done" | "partial" | "todo"
+  | "emptyTitle" | "emptyApproved" | "emptyDraft" | "noCriteria"
 > = {
   en: {
     doneWhen: "Done when",
@@ -47,6 +49,10 @@ const text: Dict<
     done: "Done",
     partial: "Partly done",
     todo: "Not done",
+    emptyTitle: "This spec has only a title",
+    emptyApproved: "Nothing was written under it before it was approved, so the agent works from the title and what you say in the chat.",
+    emptyDraft: "Switch to Edit to write what it should do and how you’ll know it’s done, or ask the agent in the chat to draft it.",
+    noCriteria: "No done-when items in this spec",
   },
   ko: {
     doneWhen: "완료 조건",
@@ -76,47 +82,102 @@ const text: Dict<
     done: "완료",
     partial: "일부 완료",
     todo: "미완료",
+    emptyTitle: "제목만 있는 스펙",
+    emptyApproved: "본문 없이 승인돼서, 에이전트는 제목과 채팅 내용만 보고 작업해요.",
+    emptyDraft: "편집에서 무엇을 만들지와 완료 조건을 적거나, 채팅에서 에이전트에게 초안을 요청하세요.",
+    noCriteria: "스펙에 완료 조건 없음",
   },
 };
+
+const headings: Dict<"problem" | "who" | "doneWhen" | "outOfScope" | "screens" | "journeys" | "risks" | "decisions"> = {
+  en: { problem: "Problem", who: "Who it’s for", doneWhen: "Done when", outOfScope: "Out of scope", screens: "Screens", journeys: "Journeys", risks: "Risks", decisions: "Decisions" },
+  ko: { problem: "문제", who: "대상", doneWhen: "완료 조건", outOfScope: "범위 밖", screens: "화면", journeys: "사용 흐름", risks: "위험", decisions: "결정" },
+};
+
+const STANDARD: Record<string, keyof (typeof headings)["en"]> = {
+  problem: "problem",
+  "who it's for": "who",
+  "who its for": "who",
+  "done when": "doneWhen",
+  "out of scope": "outOfScope",
+  screens: "screens",
+  journeys: "journeys",
+  risks: "risks",
+  decisions: "decisions",
+};
+
+/** The spec template's own headings, which the app wrote and can show in the reader's language. */
+function standardHeading(heading: string) {
+  return STANDARD[heading.toLowerCase().replace(/[’`]/g, "'").replace(/:$/, "").trim()];
+}
+
+const withoutTaskBoxes = (body: string) => body.replace(/^(\s*(?:[-*+]|\d+\.)\s+)\[[ xX]\]\s+/gm, "$1");
+
+/** A "Screens" line that names a screen, as opposed to a sentence about screens. */
+function namesScreen(item: string): boolean {
+  const name = item.replace(/^new\s*:\s*/i, "").trim();
+  return name.length > 0 && name.length <= 40 && !/[.!?。]\s|[.!?。:]$|,\s/.test(name) && !/^`[^`]*[/.][^`]*`$/.test(name);
+}
+
+function Spans({ parts }: { parts: Inline[] }) {
+  return (
+    <>
+      {parts.map((p, i) => (p.kind === "code" ? <code key={i}>{p.text}</code> : p.kind === "strong" ? <strong key={i}>{p.text}</strong> : <span key={i}>{p.text}</span>))}
+    </>
+  );
+}
 
 function Section({ heading, body, screens }: { heading: string; body: string; screens: { id: string; name: string }[] | null }) {
   const go = useRoute((s) => s.go);
   const t = useT(text);
+  const h = useT(headings);
+  const lang = useLang((s) => s.lang);
+  const standard = standardHeading(heading);
+  const title = standard && lang !== "en" ? h(standard) : heading;
   if (screens) {
-    const items = body.split("\n").map((l) => l.replace(/^[-*]\s+/, "").trim()).filter(Boolean);
+    const items = body.split("\n").map((l) => l.replace(/^[-*]\s+/, "").replace(/^\[[ xX]\]\s+/, "").trim()).filter(Boolean);
+    const named = items.filter((item) => !saysNoScreens(item) && (/^new\s*:/i.test(item) || namesScreen(item)));
+    const notes = items.filter((item) => !named.includes(item));
     return (
       <section className={styles.section}>
-        <h3 className={styles.heading}>{heading}</h3>
-        <div className={styles.chips}>
-          {items.map((item) => {
-            if (saysNoScreens(item))
-              return (
-                <span key={item} className={styles.chipNone}>
-                  {item}
+        <h3 className={styles.heading}>{title}</h3>
+        {named.length > 0 && (
+          <div className={styles.chips}>
+            {named.map((item) => {
+              const isNew = /^new\s*:/i.test(item);
+              const name = item.replace(/^new\s*:\s*/i, "");
+              const hit = isNew ? undefined : screens.find((s) => item.toLowerCase().startsWith(s.name.toLowerCase()));
+              return hit ? (
+                <button key={item} className={styles.chip} onClick={() => go({ name: "screen", screen: hit.id })} title={t("openScreen", { name: hit.name })}>
+                  <Icon name="image" size={12} />
+                  <span className={styles.chipText}>
+                    <Spans parts={parseInline(name)} />
+                  </span>
+                </button>
+              ) : (
+                <span key={item} className={styles.chipNew} title={name.replace(/`/g, "")}>
+                  <span className={styles.chipText}>
+                    <Spans parts={parseInline(name)} />
+                  </span>
+                  <span className={styles.newMark}>{t("newScreen")}</span>
                 </span>
               );
-            const hit = screens.find((s) => item.toLowerCase().startsWith(s.name.toLowerCase()) && !/^new\s*:/i.test(item));
-            return hit ? (
-              <button key={item} className={styles.chip} onClick={() => go({ name: "screen", screen: hit.id })} title={t("openScreen", { name: hit.name })}>
-                <Icon name="image" size={12} />
-                {item}
-              </button>
-            ) : (
-              <span key={item} className={styles.chipNew}>
-                <span className={styles.newMark}>{t("newScreen")}</span>
-                {item.replace(/^new\s*:\s*/i, "")}
-              </span>
-            );
-          })}
-        </div>
+            })}
+          </div>
+        )}
+        {notes.length > 0 && (
+          <div className={styles.prose}>
+            <Markdown text={notes.length === 1 ? notes[0]! : notes.map((n) => `- ${n}`).join("\n")} />
+          </div>
+        )}
       </section>
     );
   }
   return (
     <section className={styles.section}>
-      <h3 className={styles.heading}>{heading}</h3>
+      <h3 className={styles.heading}>{title}</h3>
       <div className={styles.prose}>
-        <Markdown text={body} />
+        <Markdown text={withoutTaskBoxes(body)} />
       </div>
     </section>
   );
@@ -130,7 +191,7 @@ function Rail({ repo, feature, versions, onVersion }: { repo: string; feature: F
   const screens = useFeatureScreens(repo, feature.id);
   const runs = useFeatureScreenRuns(repo, feature.id);
   const afterOf = (id: string) => runs.data?.screens.find((x) => x.id === id)?.after;
-  const fresh = specScreens(feature.spec, mapScreens(map.data?.map)).fresh;
+  const fresh = specScreens(feature.spec, mapScreens(map.data?.map)).fresh.filter((n) => namesScreen(n));
   const doneWhen = doneWhenOf(feature);
   const decisions = specSection(feature.spec, "decisions");
   return (
@@ -138,16 +199,19 @@ function Rail({ repo, feature, versions, onVersion }: { repo: string; feature: F
       <section className={styles.block}>
         <h3 className={styles.blockTitle}>
           {t("doneWhen")}
-          <span className={styles.blockMeta}>{doneWhen.reported ? t("met", { done: doneWhen.met, total: doneWhen.total }) : t("noReport")}</span>
+          {doneWhen.total > 0 && <span className={styles.blockMeta}>{doneWhen.reported ? t("met", { done: doneWhen.met, total: doneWhen.total }) : t("noReport")}</span>}
         </h3>
         {doneWhen.reported && <span className={styles.bar} role="presentation"><span className={styles.barFill} data-pct={Math.round((doneWhen.met / Math.max(1, doneWhen.total)) * 10) * 10} /></span>}
+        {doneWhen.total === 0 && <p className={styles.empty}>{t("noCriteria")}</p>}
         <ul className={styles.checks}>
           {doneWhen.items.map((item) => (
             <li key={item.id} className={styles.check} title={item.note || undefined}>
-              <span className={`${styles.mark} ${item.status ? styles[item.status] : ""}`} aria-label={item.status ? t(item.status) : t("noReport")}>
+              <span className={`${styles.mark} ${item.status ? styles[item.status] : ""}`} role="img" aria-label={item.status ? t(item.status) : t("noReport")}>
                 {item.status === "done" ? <Icon name="check" size={10} /> : item.status === "partial" ? "½" : null}
               </span>
-              <span>{item.text}</span>
+              <span className={styles.checkText}>
+                <Spans parts={parseInline(item.text)} />
+              </span>
             </li>
           ))}
         </ul>
@@ -169,7 +233,7 @@ function Rail({ repo, feature, versions, onVersion }: { repo: string; feature: F
       <section className={styles.block}>
         <h3 className={styles.blockTitle}>{t("screens")}</h3>
         {screens.length === 0 && fresh.length === 0 && <p className={styles.empty}>{specSection(feature.spec, "screens").some(saysNoScreens) ? t("screensNone") : t("noScreens")}</p>}
-        <div className={styles.thumbs}>
+        {screens.length > 0 && <div className={styles.thumbs}>
           {screens.map((s) => (
             <button key={s.id} className={styles.thumbCard} onClick={() => go({ name: "screen", screen: s.id })}>
               <ScreenShot repo={repo} map={map.data} id={s.id} />
@@ -179,15 +243,19 @@ function Rail({ repo, feature, versions, onVersion }: { repo: string; feature: F
               </span>
             </button>
           ))}
-          {fresh.map((n) => (
-            <span key={n} className={styles.thumbCard}>
-              <span className={styles.thumbNew}>{t("newScreen")}</span>
-              <span className={styles.thumbName}>
-                <span className={styles.rowText}>{n}</span>
-              </span>
-            </span>
-          ))}
-        </div>
+        </div>}
+        {fresh.length > 0 && (
+          <ul className={styles.list}>
+            {fresh.map((n) => (
+              <li key={n} className={styles.row} title={n.replace(/`/g, "")}>
+                <span className={styles.rowText}>
+                  <Spans parts={parseInline(n)} />
+                </span>
+                <span className={styles.newMark}>{t("newScreen")}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
       <section className={styles.block}>
         <h3 className={styles.blockTitle}>{t("decisions")}</h3>
@@ -196,7 +264,9 @@ function Rail({ repo, feature, versions, onVersion }: { repo: string; feature: F
         ) : (
           <ul className={styles.decisions}>
             {decisions.map((d) => (
-              <li key={d}>{d}</li>
+              <li key={d}>
+                <Spans parts={parseInline(d)} />
+              </li>
             ))}
           </ul>
         )}
@@ -255,6 +325,7 @@ export function SpecDoc({ repo, feature, meta }: { repo: string; feature: Featur
   const thread = useQuery({ queryKey: [...keys.thread(repo, feature.id), feature.updated_ms], queryFn: () => call("feature.thread", { repo, id: feature.id }), staleTime: Infinity });
   const versions = useMemo(() => specVersions(thread.data ?? []), [thread.data]);
   const [diff, setDiff] = useState<SpecVersion | null>(null);
+  const t = useT(text);
   const doc = parseSpec(feature.spec);
   const refs = mapScreens(map.data?.map);
   return (
@@ -273,6 +344,12 @@ export function SpecDoc({ repo, feature, meta }: { repo: string; feature: Featur
           {doc.sections.map((s) => (
             <Section key={s.heading} heading={s.heading} body={s.body} screens={s.heading.toLowerCase() === "screens" ? refs : null} />
           ))}
+          {!doc.intro && doc.sections.length === 0 && (
+            <div className={styles.emptyDoc}>
+              <p className={styles.emptyTitle}>{t("emptyTitle")}</p>
+              <p className={styles.empty}>{t(feature.spec_approved ? "emptyApproved" : "emptyDraft")}</p>
+            </div>
+          )}
         </article>
       )}
       <Rail repo={repo} feature={feature} versions={versions} onVersion={setDiff} />

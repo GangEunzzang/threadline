@@ -453,7 +453,221 @@ fn pages_inside_columns_and_toggles_and_linked_pages_are_found() {
         ] } },
         { "type": "synced_block", "synced_block": { "children": [{ "type": "link_to_page", "link_to_page": { "type": "database_id", "database_id": "db-2" } }, { "type": "link_to_page", "link_to_page": { "type": "page_id", "page_id": "top" } }] } }
     ]);
-    assert_eq!(sync::below(blocks.as_array().expect("blocks")), vec!["top", "in-column", "linked", "db:db-1", "db:db-2"]);
+    assert_eq!(sync::below(blocks.as_array().expect("blocks")), vec!["top", "in-column", "db:db-1", "linked", "db:db-2"], "what sits in the page first, then what it points at");
+}
+
+#[test]
+fn every_sub_page_in_every_column_is_read_also_when_the_first_has_pages_of_its_own() {
+    let (fake, client) = setup();
+    let top = json!({ "type": "workspace", "workspace": true });
+    let (wiki, all) = {
+        let mut w = fake.0.lock().expect("w");
+        let wiki = w.add_page("Product wiki", top, "Start here.\n");
+        let empty = || json!({ "type": "column", "column": { "children": [{ "type": "paragraph", "paragraph": { "rich_text": [] } }] } });
+        let list = w.insert(&wiki, &json!({ "type": "column_list", "column_list": { "children": [empty(), empty()] } }), None, 0).expect("columns");
+        let columns = w.top_ids(&list);
+        let mut all = Vec::new();
+        for title in ["Billing", "Search", "Exports"] {
+            all.push(w.add_page_in(title, &columns[0], "Text.\n"));
+        }
+        for title in ["Accounts", "Reports"] {
+            all.push(w.add_page_in(title, &columns[1], "Text.\n"));
+        }
+        for title in ["Invoices", "Refunds"] {
+            all.push(w.add_page(title, json!({ "type": "page_id", "page_id": all[0] }), "Text.\n"));
+        }
+        for title in ["Glossary", "Changelog"] {
+            all.push(w.add_page(title, json!({ "type": "page_id", "page_id": wiki }), "Text.\n"));
+        }
+        (wiki, all)
+    };
+    let mut state = NotionState { sources: vec![NotionPlace { id: wiki.clone(), kind: NotionKind::Page, title: "Product wiki".into(), url: String::new() }], ..NotionState::default() };
+    let shelf = MemShelf::default();
+    sync::sync(&client, &mut state, &shelf, "abc1234", T0).expect("sync");
+    let missing: Vec<&String> = all.iter().filter(|id| !state.docs.contains_key(*id)).collect();
+    assert!(missing.is_empty() && state.docs.len() == 10, "not read: {missing:?} of {:?}", state.docs.values().map(|d| d.title.as_str()).collect::<Vec<_>>());
+    assert!(state.skipped.is_empty(), "{:?}", state.skipped);
+    let asked = |id: &String| fake.0.lock().expect("w").log.iter().position(|l| l.contains(&format!("pages/{id}"))).expect("asked for");
+    assert!(asked(&all[4]) < asked(&all[5]), "the second column's pages are read before the first sub-page's own pages");
+
+    // One sub-page left out by choice and one Notion stops sharing: each is named with its reason, and the others still come in.
+    state.excluded = vec![all[3].clone()];
+    fake.0.lock().expect("w").hidden.push(all[4].clone());
+    sync::sync_all(&client, &mut state, &shelf, "abc1234", LATER).expect("sync");
+    assert_eq!(state.docs.len(), 8);
+    let noted: Vec<(Option<&str>, &str, tl_core::notion::NotionSkip)> = state.skipped.iter().map(|s| (s.title.as_deref(), s.from.as_str(), s.reason)).collect();
+    assert_eq!(noted, vec![(Some("Accounts"), "Product wiki", tl_core::notion::NotionSkip::LeftOut), (Some("Reports"), "Product wiki", tl_core::notion::NotionSkip::NotShared)]);
+    assert!(state.skipped[1].line().starts_with("Reports (under Product wiki) · Notion says it isn't shared with the integration"), "{}", state.skipped[1].line());
+    sync::sync(&client, &mut state, &shelf, "abc1234", LATER + 60 * 60_000).expect("sync");
+    assert_eq!(state.skipped.len(), 2, "a quick sync over unchanged pages still says what isn't read, by title");
+    assert!(state.skipped.iter().all(|s| s.title.is_some()));
+}
+
+#[test]
+fn a_database_notion_wont_give_is_named_and_the_pages_after_it_are_still_read() {
+    let (fake, client) = setup();
+    let top = json!({ "type": "workspace", "workspace": true });
+    let (wiki, after, other) = {
+        let mut w = fake.0.lock().expect("w");
+        let wiki = w.add_page("Product wiki", top.clone(), "Start here.\n");
+        let empty = || json!({ "type": "column", "column": { "children": [{ "type": "paragraph", "paragraph": { "rich_text": [] } }] } });
+        let list = w.insert(&wiki, &json!({ "type": "column_list", "column_list": { "children": [empty(), empty()] } }), None, 0).expect("columns");
+        let columns = w.top_ids(&list);
+        w.add_page_in("Billing", &columns[0], "Text.\n");
+        w.insert(&columns[1], &json!({ "type": "child_database", "child_database": { "title": "Open tasks" } }), None, 0).expect("database");
+        w.insert(&columns[1], &json!({ "type": "child_database", "child_database": { "title": "Roadmap view" } }), None, 0).expect("database");
+        let linked = w.top_ids(&columns[1])[1..].to_vec();
+        w.linked.push(linked[0].clone());
+        w.refused.push(linked[1].clone());
+        let after = vec![w.add_page_in("Accounts", &columns[1], "Text.\n"), w.add_page_in("Reports", &columns[1], "Text.\n")];
+        let other = w.add_page("Handbook", top, "Text.\n");
+        (wiki, after, other)
+    };
+    let place = |id: &String, title: &str| NotionPlace { id: id.clone(), kind: NotionKind::Page, title: title.into(), url: String::new() };
+    let mut state = NotionState { sources: vec![place(&wiki, "Product wiki"), place(&other, "Handbook")], ..NotionState::default() };
+    let shelf = MemShelf::default();
+    sync::sync(&client, &mut state, &shelf, "abc1234", T0).expect("one database Notion won't give doesn't stop the sync");
+    assert!(after.iter().all(|id| state.docs.contains_key(id)) && state.docs.len() == 5, "{:?}", state.docs.values().map(|d| d.title.as_str()).collect::<Vec<_>>());
+    assert_eq!(state.issue, None);
+    let noted: Vec<(Option<&str>, &str, tl_core::notion::NotionSkip)> = state.skipped.iter().map(|s| (s.title.as_deref(), s.from.as_str(), s.reason)).collect();
+    assert_eq!(noted, vec![(Some("Open tasks"), "Product wiki", tl_core::notion::NotionSkip::Unreadable), (Some("Roadmap view"), "Product wiki", tl_core::notion::NotionSkip::Unreadable)]);
+    assert!(state.skipped[0].line().contains("no data source an integration can read") && state.skipped[1].line().contains("Linked databases are not supported"), "{:?}", state.skipped);
+
+    // What does stop a sync says where it was.
+    {
+        let mut w = fake.0.lock().expect("w");
+        (w.limit_next, w.retry_after) = (1000, 30);
+    }
+    let stopped = sync::sync_all(&client, &mut state, &shelf, "abc1234", LATER).expect_err("rate limited");
+    assert_eq!(stopped, Fail::RateLimited(30));
+    assert_eq!(state.at.as_deref(), Some("Product wiki"));
+}
+
+#[test]
+fn walking_untouched_pages_again_never_marks_them_as_changed_here() {
+    let (fake, client) = setup();
+    let (root, child, ds, row) = workspace(&fake);
+    let mut state = picked(&root, &ds);
+    let shelf = MemShelf::default();
+    sync::sync(&client, &mut state, &shelf, "abc1234", T0).expect("sync");
+    // As an older build left them: read by an older reader, and one page's text written the way that build wrote it.
+    let path = state.docs[&child].path.clone();
+    let older = format!("{}\nA line the older build added.\n", shelf.read(&path).expect("text"));
+    shelf.write(&path, &older).expect("write");
+    for d in state.docs.values_mut() {
+        d.walk = 0;
+    }
+    state.docs.get_mut(&child).expect("child").hash = text_hash(&older);
+    let before = state.clone();
+
+    sync::sync(&client, &mut state, &shelf, "abc1234", LATER).expect("sync");
+    for (id, d) in &state.docs {
+        let text = shelf.read(&d.path);
+        assert_eq!((d.state, sync::shown(d, text.as_deref(), false)), (NotionSync::Current, NotionSync::Current), "{} shows as changed here though nobody touched it", d.title);
+        assert!(shelf.read(&sync::theirs_path(&d.path)).is_none(), "{id} waits for a choice nobody has to make");
+    }
+    assert!(!shelf.read(&path).expect("text").contains("older build"), "the text is as Notion has it now");
+
+    // Half way through that sync the new text is written and the old hash still saved: nothing is called changed until the sync ends.
+    let half = &before.docs[&child];
+    let now = shelf.read(&path);
+    assert_eq!(sync::shown(half, now.as_deref(), true), NotionSync::Current);
+    assert_eq!(sync::shown(half, now.as_deref(), false), NotionSync::ChangedHere, "which is what the list showed while the sync ran");
+
+    // A page someone did change here is still said to be changed, and a full walk leaves their text alone.
+    let mine = format!("{}\nMy own note.\n", shelf.read(&state.docs[&row].path).expect("text"));
+    shelf.write(&state.docs[&row].path, &mine).expect("write");
+    sync::sync_all(&client, &mut state, &shelf, "abc1234", LATER + 60 * 60_000).expect("sync");
+    let d = &state.docs[&row];
+    assert_eq!((d.state, sync::shown(d, shelf.read(&d.path).as_deref(), false)), (NotionSync::ChangedHere, NotionSync::ChangedHere));
+    assert_eq!(shelf.read(&d.path).as_deref(), Some(mine.as_str()));
+    assert_eq!(state.docs.values().filter(|d| d.state != NotionSync::Current).count(), 1);
+}
+
+#[test]
+fn a_page_more_levels_down_than_a_sync_follows_is_named() {
+    let (fake, client) = setup();
+    let (root, deep) = {
+        let mut w = fake.0.lock().expect("w");
+        let root = w.add_page("Handbook", json!({ "type": "workspace", "workspace": true }), "Text.\n");
+        let mut at = root.clone();
+        for title in ["One", "Two", "Three", "Four"] {
+            at = w.add_page(title, json!({ "type": "page_id", "page_id": at }), "Text.\n");
+        }
+        (root, at)
+    };
+    let mut state = NotionState { sources: vec![NotionPlace { id: root, kind: NotionKind::Page, title: "Handbook".into(), url: String::new() }], ..NotionState::default() };
+    let shelf = MemShelf::default();
+    sync::sync(&client, &mut state, &shelf, "abc1234", T0).expect("sync");
+    assert_eq!(state.docs.len(), 4);
+    assert_eq!(state.skipped.iter().map(|s| (s.id.as_str(), s.title.as_deref(), s.from.as_str(), s.reason)).collect::<Vec<_>>(), vec![(deep.as_str(), Some("Four"), "Three", tl_core::notion::NotionSkip::TooDeep)]);
+}
+
+#[test]
+fn mentions_and_links_to_notion_pages_in_the_text_lead_to_those_pages() {
+    let id = "1f2e3d4c-5b6a-7988-1f2e-3d4c5b6a7988";
+    let blocks = json!([
+        { "type": "column_list", "column_list": { "children": [{ "type": "column", "column": { "children": [
+            { "type": "paragraph", "paragraph": { "rich_text": [{ "type": "mention", "mention": { "type": "page", "page": { "id": "mentioned" } }, "plain_text": "Billing", "href": "https://www.notion.so/abc" }] } },
+            { "type": "bulleted_list_item", "bulleted_list_item": { "rich_text": [{ "type": "text", "text": { "content": "Search", "link": { "url": "https://www.notion.so/acme/Search-1f2e3d4c5b6a79881f2e3d4c5b6a7988?pvs=4" } }, "href": "https://www.notion.so/acme/Search-1f2e3d4c5b6a79881f2e3d4c5b6a7988?pvs=4" }] } },
+            { "type": "paragraph", "paragraph": { "rich_text": [{ "type": "text", "text": { "content": "Elsewhere" }, "href": "https://example.com/1f2e3d4c5b6a79881f2e3d4c5b6a7988" }, { "type": "text", "text": { "content": "Relative" }, "href": "/1f2e3d4c5b6a79881f2e3d4c5b6a7988" }, { "type": "text", "text": { "content": "App" }, "href": "https://app.notion.com/p/Search-1F2E3D4C5B6A79881F2E3D4C5B6A7988" }, { "type": "mention", "mention": { "type": "database", "database": { "id": "db-9" } } }] } }
+        ] } }] } }
+    ]);
+    let (inside, links) = sync::edges(blocks.as_array().expect("blocks"));
+    assert!(inside.is_empty());
+    assert_eq!(links, vec!["mentioned", id, "db:db-9"], "a link to another site is not a page, and the same page named twice is one");
+}
+
+#[test]
+fn pages_read_by_an_older_reader_are_walked_again_and_sync_now_finds_what_was_added() {
+    let (fake, client) = setup();
+    let top = json!({ "type": "workspace", "workspace": true });
+    let (wiki, billing, search) = {
+        let mut w = fake.0.lock().expect("w");
+        let wiki = w.add_page("Product wiki", top.clone(), "Start here.\n");
+        let billing = w.add_page("Billing", top.clone(), "How invoices are made.\n");
+        let search = w.add_page("Search", top.clone(), "How search ranks.\n");
+        let column = json!({ "type": "column", "column": { "children": [
+            { "type": "link_to_page", "link_to_page": { "type": "page_id", "page_id": billing } },
+            { "type": "paragraph", "paragraph": { "rich_text": [{ "type": "mention", "mention": { "type": "page", "page": { "id": search } }, "plain_text": "Search" }] } }
+        ] } });
+        w.insert(&wiki, &json!({ "type": "column_list", "column_list": { "children": [column] } }), None, 0).expect("columns");
+        (wiki, billing, search)
+    };
+    let mut state = NotionState { sources: vec![NotionPlace { id: wiki.clone(), kind: NotionKind::Page, title: "Product wiki".into(), url: String::new() }], ..NotionState::default() };
+    let shelf = MemShelf::default();
+    sync::sync(&client, &mut state, &shelf, "abc1234", T0).expect("sync");
+    assert_eq!(state.docs.len(), 3, "the pages linked and mentioned inside a column are read");
+    assert!([&billing, &search].iter().all(|id| state.docs[*id].parent.as_deref() == Some(wiki.as_str())));
+
+    // As an older build left it: only the wiki, walked without looking inside its columns, its edit time unchanged since.
+    for id in [&billing, &search] {
+        let gone = state.docs.remove(id).expect("doc");
+        shelf.remove(&gone.path);
+        shelf.remove(&blocks_path(&gone.path));
+    }
+    let old = state.docs.get_mut(&wiki).expect("wiki");
+    (old.children, old.links, old.walk) = (Vec::new(), Vec::new(), 0);
+    let before = fake.0.lock().expect("w").log.len();
+    sync::sync(&client, &mut state, &shelf, "abc1234", LATER).expect("sync");
+    assert_eq!(state.docs.len(), 3, "an unchanged page read by an older reader is walked again once");
+    assert!(fake.0.lock().expect("w").log.len() - before > 3);
+    let before = fake.0.lock().expect("w").log.len();
+    sync::sync(&client, &mut state, &shelf, "abc1234", LATER).expect("sync");
+    assert_eq!(fake.0.lock().expect("w").log.len() - before, 3, "after that, one request per unchanged page again");
+
+    // A page added inside the column without the wiki's edit time moving: only a full walk finds it.
+    let added = {
+        let mut w = fake.0.lock().expect("w");
+        let added = w.add_page("Pricing", top, "Plans.\n");
+        let column = w.top_ids(&w.top_ids(&wiki)[1])[0].clone();
+        w.insert(&column, &json!({ "type": "link_to_page", "link_to_page": { "type": "page_id", "page_id": added } }), None, 0).expect("link");
+        added
+    };
+    sync::sync(&client, &mut state, &shelf, "abc1234", LATER).expect("sync");
+    assert!(!state.docs.contains_key(&added));
+    sync::sync_all(&client, &mut state, &shelf, "abc1234", LATER).expect("sync");
+    assert_eq!(state.docs.get(&added).map(|d| d.title.as_str()), Some("Pricing"), "Sync now walks every page again");
 }
 
 #[test]

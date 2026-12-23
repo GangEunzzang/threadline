@@ -1,12 +1,6 @@
 .layout { flex: 1; min-height: 0; display: flex; }
 .rail { flex: none; width: 320px; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--tl-line); background: var(--tl-sunken); }
 .railHead { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--tl-space-4); padding: var(--tl-space-5) var(--tl-space-5) var(--tl-space-4) var(--tl-space-5); }
-.pills { display: flex; gap: 2px; padding: 2px; border-radius: var(--tl-radius-control); background: var(--tl-soft); }
-.pill, .pillOn { height: 24px; padding: 0 var(--tl-space-4); display: inline-flex; align-items: center; gap: var(--tl-space-3); border-radius: var(--tl-radius-sm); border: 0; background: none; color: var(--tl-sub); font: inherit; font-weight: var(--tl-weight-medium); font-size: var(--tl-size-meta); cursor: pointer; transition: background-color var(--tl-dur-fast) var(--tl-ease), color var(--tl-dur-fast) var(--tl-ease); }
-.pill:hover { color: var(--tl-ink); }
-.pillOn { background: var(--tl-raised); color: var(--tl-ink); box-shadow: 0 0 0 1px var(--tl-line); }
-.pill:focus-visible, .pillOn:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 1px; }
-.pillCount { color: var(--tl-muted); font-variant-numeric: tabular-nums; }
 .check { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--tl-accent); }
 .packList { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0 var(--tl-space-4) var(--tl-space-4); display: flex; flex-direction: column; gap: 1px; }
 .packRow { display: flex; align-items: center; gap: var(--tl-space-4); padding-left: var(--tl-space-3); border-radius: var(--tl-radius-control); transition: background-color var(--tl-dur-fast) var(--tl-ease); }
@@ -19,9 +13,10 @@
 .packNameUnread { color: var(--tl-ink); font-weight: var(--tl-weight-strong); }
 .packRowOn .packName { color: var(--tl-ink); }
 .packMeta { font-size: var(--tl-size-micro); color: var(--tl-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.packWhen { flex: none; width: 36px; text-align: right; font-size: var(--tl-size-micro); color: var(--tl-muted); font-variant-numeric: tabular-nums; }
+.packWhen { flex: none; width: 56px; text-align: right; font-size: var(--tl-size-micro); color: var(--tl-muted); font-variant-numeric: tabular-nums; }
 .mono { font-family: var(--tl-mono); }
 .keys { flex: none; padding: var(--tl-space-4) var(--tl-space-6); border-top: 1px solid var(--tl-line); font-size: var(--tl-size-micro); color: var(--tl-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.railUnits { margin: 0; padding: 0 var(--tl-space-6) var(--tl-space-4); font-size: var(--tl-size-micro); color: var(--tl-muted); font-variant-numeric: tabular-nums; }
 .railNone { margin: 0; padding: var(--tl-space-3) var(--tl-space-6) var(--tl-space-5); font-size: var(--tl-size-meta); color: var(--tl-muted); line-height: 1.5; }
 .textLink { border: 0; background: none; padding: 0; margin-left: var(--tl-space-3); font: inherit; color: var(--tl-accent); font-weight: var(--tl-weight-medium); cursor: pointer; }
 .textLink:hover { text-decoration: underline; }
@@ -51,9 +46,10 @@
 .section { display: flex; flex-direction: column; gap: var(--tl-space-5); min-width: 0; }
 .sectionTitle { display: flex; align-items: baseline; gap: var(--tl-space-4); margin: 0; font-size: var(--tl-size-section); font-weight: var(--tl-weight-strong); }
 .sectionMeta { font-size: var(--tl-size-meta); font-weight: var(--tl-weight-medium); color: var(--tl-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.asked { margin: 0; font-size: var(--tl-size-doc); line-height: 1.6; white-space: pre-wrap; color: var(--tl-ink); }
+.asked { font-size: var(--tl-size-doc); color: var(--tl-ink); max-width: 720px; }
 .criteria { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--tl-space-3); }
-.criterion { display: flex; align-items: baseline; gap: var(--tl-space-4); font-size: var(--tl-size-body); color: var(--tl-sub); }
+.criterion { display: flex; align-items: baseline; gap: var(--tl-space-5); font-size: var(--tl-size-body); color: var(--tl-sub); }
+.criterionState { flex: none; width: 64px; display: inline-flex; align-items: baseline; gap: var(--tl-space-3); font-size: var(--tl-size-meta); color: var(--tl-muted); white-space: nowrap; }
 .criterion .dot { transform: translateY(-2px); }
 
 .areas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); }
@@ -77,16 +73,11 @@
 
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; height: 36px; padding: 0 var(--tl-space-6); background: var(--tl-raised); border-radius: var(--tl-radius-card); box-shadow: var(--tl-shadow-pop); font-size: var(--tl-size-meta); color: var(--tl-ink); z-index: 20; width: auto; max-width: none; }
 
-.headActions { display: flex; align-items: center; gap: var(--tl-space-3); }
 .selectedCount { font-size: var(--tl-size-meta); color: var(--tl-sub); font-variant-numeric: tabular-nums; margin-right: var(--tl-space-3); }
 
 .skeleton { display: flex; flex-direction: column; gap: var(--tl-space-5); padding: var(--tl-space-5); }
 .skeletonBar { height: 10px; width: 60%; border-radius: var(--tl-radius-sm); background: var(--tl-soft); }
 .skeletonBar + .skeletonBar { width: 40%; }
 
-.emptyPage { display: flex; flex-direction: column; align-items: center; gap: var(--tl-space-4); margin: 12vh auto 0; padding: var(--tl-space-9) var(--tl-space-8); text-align: center; color: var(--tl-sub); max-width: 420px; }
-.emptyIcon { width: 44px; height: 44px; border-radius: var(--tl-radius-card); background: var(--tl-raised); box-shadow: inset 0 0 0 1px var(--tl-line); color: var(--tl-sub); display: grid; place-items: center; margin-bottom: var(--tl-space-2); }
-.emptyTitle { margin: 0; font-size: var(--tl-size-title); font-weight: var(--tl-weight-strong); color: var(--tl-ink); letter-spacing: -0.015em; }
-.emptyBody { margin: 0 0 var(--tl-space-4); color: var(--tl-muted); }
 
 @media (prefers-reduced-motion: reduce) { .pill, .pillOn, .packRow { transition: none; } }

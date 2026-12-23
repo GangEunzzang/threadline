@@ -19,7 +19,7 @@ export default {
       await search(t).fill("settings");
       await t.see(palette(t).getByRole("option", { name: /Settings/ }).first());
       await t.page.keyboard.press("Enter");
-      await t.see(t.page.getByRole("heading", { name: "Appearance" }));
+      await t.see(t.page.getByRole("heading", { name: "General" }));
     });
     await t.step("⌘K, type the feature's title, Enter", async () => {
       await openPalette(t);
@@ -82,7 +82,7 @@ export default {
       await openPalette(t);
       const first = palette(t).getByRole("option").first();
       await t.see(first);
-      if (!(await first.innerText()).includes("Next step: Start building")) throw new Error(`first option: ${await first.innerText()}`);
+      await t.until(async () => (await first.innerText()).includes("Next step: Start building"), { what: "the next step to be the first option" });
     });
     await t.step("Enter does it", async () => {
       await t.page.keyboard.press("Enter");
@@ -124,7 +124,7 @@ export default {
       await t.see(hit);
       await t.tap(hit);
       await t.see(t.page.getByRole("heading", { name: "Payments", exact: true }));
-      await t.see(t.page.getByRole("complementary", { name: "POST /api/v1/staff/payments/{payment_id}/refund" }).getByText("refund_payment").first());
+      await t.see(t.page.getByRole("group", { name: "POST /api/v1/staff/payments/{payment_id}/refund" }).getByText("refund_payment").first());
     });
     await t.step("A domain by name", async () => {
       await openPalette(t);

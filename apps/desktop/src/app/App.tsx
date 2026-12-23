@@ -6,7 +6,6 @@ import { EditorScreen, StartScreen, SystemScreen } from "../features/design-syst
 import { StartFromImage } from "../features/design";
 import { DesignsScreen, ScreenDetail } from "../features/designs-library";
 import { ScreenPage } from "../features/screens";
-import { needOf } from "../entities/feature";
 import { AgentsScreen } from "../features/agents";
 import { ResourcesScreen } from "../features/resources";
 import { PortsScreen } from "../features/ports";
@@ -21,7 +20,7 @@ import { DocsScreen, MarkdownField, MarkdownView, RulesScreen } from "../feature
 import { ReleasesScreen } from "../features/releases";
 import { PluginPanelScreen } from "../features/plugins";
 import { SessionsScreen } from "../features/session-history";
-import { BriefScreen, DoneScreen, ReportScreen, ReviewScreen, useAnyFeature, useNeedsYouCount, WorkScreen } from "../features/work";
+import { BriefScreen, DoneScreen, ReportScreen, ReviewScreen, useAnyFeature, useNeedsYouCount, useRepoNeedsYou, WorkScreen } from "../features/work";
 import { furthest, GuidePanel } from "../features/guide";
 import { NewFeatureScreen } from "../features/new-feature";
 import { WorkersScreen } from "../features/orchestration";
@@ -107,7 +106,7 @@ function Screens() {
   useEffect(() => {
     if (connected) void loadKeys();
   }, [connected, loadKeys]);
-  const waiting = (features.data ?? []).filter((f) => needOf(f) !== null).length;
+  const waiting = useRepoNeedsYou(repo, features.data, connected);
   const docs = useQuery({
     queryKey: keys.docs(repo?.path ?? ""),
     queryFn: () => call("docs.get", { repo: repo?.path ?? "" }),

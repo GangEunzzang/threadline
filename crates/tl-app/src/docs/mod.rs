@@ -212,6 +212,18 @@ impl App {
             if !by_hand && let Some(text) = reference::merge(old.as_deref(), &r) {
                 let _ = ports.docs.write(self.repo(), &path, &text);
             }
+            if !by_hand {
+                for part in &r.parts {
+                    let old = ports.docs.read(self.repo(), &part.path).ok().flatten();
+                    if old.as_deref().is_none_or(|o| o.contains(reference::START))
+                        && let Some(text) = reference::merge_part(old.as_deref(), part, &r.source)
+                    {
+                        let _ = ports.docs.write(self.repo(), &part.path, &text);
+                    }
+                }
+                let kept: Vec<String> = r.parts.iter().map(|p| p.path.clone()).collect();
+                ports.docs.keep_generated(self.repo(), &r.page.parts_dir(), &kept);
+            }
             out.push(GeneratedPage { page: r.page, path, source: r.source.clone(), items: reference::items(scan, r.page), by_hand });
         }
         out
@@ -237,11 +249,25 @@ impl App {
     fn read_reference(&self, head: &str) {
         let scan = Arc::new(self.inner.ports.docs.reference(self.repo(), &self.scan_scope()));
         let auto = self.repo_config().ok().flatten().is_some_and(|c| c.docs_auto());
-        let pages = if auto { self.write_reference(&scan) } else { Vec::new() };
-        let (wiki, wiki_texts) = if auto { self.write_wiki(&scan) } else { Default::default() };
+        let korean = self.docs_korean();
+        let (pages, (wiki, wiki_texts)) = tl_core::i18n::in_language(korean, || if auto { (self.write_reference(&scan), self.write_wiki(&scan)) } else { Default::default() });
         if let Ok(mut state) = self.inner.reference.lock() {
             *state = RefState { head: Some(head.to_string()), running: false, generated: pages, scan, wiki, wiki_texts };
         }
+    }
+
+    /// Whether this repository's generated pages are written in Korean: what its config says, else the language of its own docs,
+    /// else of the pages already generated, else the app's. Read from the repository, so it is the same for everyone who regenerates.
+    fn docs_korean(&self) -> bool {
+        if let Some(lang) = self.repo_config().ok().flatten().and_then(|c| c.docs_lang) {
+            return lang == "ko";
+        }
+        let texts = self.doc_texts();
+        let generated = |d: &DocEntry| reference::is_generated_path(&d.path);
+        let own = texts.iter().filter(|(d, _)| !generated(d) && !tl_core::external::is_external_path(&d.path)).map(|(_, t)| t.as_str());
+        tl_core::wiki::reads_korean(own)
+            .or_else(|| tl_core::wiki::reads_korean(texts.iter().filter(|(d, _)| generated(d)).map(|(_, t)| t.as_str())))
+            .unwrap_or_else(tl_core::i18n::korean)
     }
 
     /// Reads the code again and rewrites the reference pages now.
@@ -843,7 +869,7 @@ impl App {
             return Err(AppError::Rejected(t!("An update of {path} is already being drafted.", "{path} 문서 수정을 이미 만들고 있어요.")));
         }
         let changed = doc.stale.as_ref().map(|s| s.files.clone()).unwrap_or_default();
-        let commits: Vec<String> = built.history.iter().filter(|c| c.files.iter().any(|f| changed.contains(f))).take(12).map(|c| format!("{} {}", &c.sha[..c.sha.len().min(8)], c.subject)).collect();
+        let commits: Vec<String> = built.history.iter().filter(|c| c.files.iter().any(|f| changed.contains(f))).take(12).map(|c| format!("{} {}", &c.sha[..c.sha.floor_char_boundary(8)], c.subject)).collect();
         let text = prompt::update(doc, &changed, &commits);
         let id = self.docs_round(&t!("Update {title}", "{title} 문서 고치기", title = doc.title), &format!("Bring {path} up to date with the code it describes."), path)?;
         self.run_docs_agent(&id, self.repo().to_string_lossy().into_owned(), text, false)?;

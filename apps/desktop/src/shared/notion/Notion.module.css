@@ -49,6 +49,7 @@ button.treeTwist:focus-visible { outline: 2px solid var(--tl-focus); outline-off
 .itemIconImg { border-radius: var(--tl-radius-sm); object-fit: cover; }
 .itemIconEmoji { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; font-size: var(--tl-size-body); line-height: 1; }
 @media (prefers-reduced-motion: reduce) { .treeTwist svg { transition: none; } }
+.skippedHead { margin: 0; padding: 12px 0 4px; font-size: var(--tl-size-meta); font-weight: var(--tl-weight-strong); color: var(--tl-sub); }
 .start { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 @media (prefers-reduced-motion: reduce) { .choice { transition: none; } }
 .steps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: var(--tl-size-meta); color: var(--tl-sub); line-height: 1.5; }

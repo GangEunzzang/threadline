@@ -12,7 +12,7 @@ import styles from "./Cloud.module.css";
 const text: Dict<
   | "kicker" | "where" | "thisMac" | "thisMacNote" | "free" | "perHour" | "billed" | "untested" | "untestedTitle" | "idle" | "min" | "hour"
   | "cancel" | "start" | "starting" | "loading" | "failedToList" | "retry" | "fix" | "kickerOn" | "steps" | "shell" | "openShell" | "install"
-  | "remove" | "note" | "copy" | "copied" | "checkAgain"
+  | "remove" | "note" | "copy" | "copied" | "checkAgain" | "title" | "sub" | "subOn" | "pickFirst" | "waitRun"
 > = {
   en: {
     kicker: "Run on a cloud machine",
@@ -44,6 +44,11 @@ const text: Dict<
     copy: "Copy",
     copied: "Copied",
     checkAgain: "Check again",
+    title: "Cloud",
+    sub: "Run this feature’s agent on another machine",
+    subOn: "This feature’s agent runs on another machine",
+    pickFirst: "Pick a cloud machine first",
+    waitRun: "Wait for the agent’s run to finish",
   },
   ko: {
     kicker: "클라우드 머신에서 실행",
@@ -75,6 +80,11 @@ const text: Dict<
     copy: "복사",
     copied: "복사함",
     checkAgain: "다시 확인",
+    title: "클라우드",
+    sub: "이 기능의 에이전트를 다른 머신에서 실행해요",
+    subOn: "이 기능의 에이전트가 다른 머신에서 실행 중이에요",
+    pickFirst: "클라우드 머신을 먼저 골라 주세요",
+    waitRun: "에이전트 실행이 끝난 뒤에 시작할 수 있어요",
   },
 };
 
@@ -122,7 +132,7 @@ function Option({ repo, p, on, pick, recheck }: { repo: string; p: CloudProvider
       </button>
       {probe ? (
         <span className={styles.blocker}>
-          <BlockerCards repo={repo} probes={[probe]} onRetry={recheck} retryLabel={t("checkAgain")} />
+          <BlockerCards repo={repo} probes={[probe]} onRetry={recheck} retryLabel={t("checkAgain")} quiet={{ icon: "settings", tone: () => "you" }} />
         </span>
       ) : (
         !p.ready && p.fix && <Fix command={p.fix} />
@@ -191,6 +201,7 @@ function Picker({ repo, feature, onClose }: { repo: string; feature: FeatureView
           kind="primary"
           icon={<Icon name="cloud" size={14} />}
           disabled={picked == null || busy || actions.start.isPending}
+          title={picked == null ? t("pickFirst") : busy ? t("waitRun") : undefined}
           onClick={() => picked && actions.start.mutate({ provider: picked, idleMin: idle })}
         >
           {actions.start.isPending ? t("starting") : t("start")}
@@ -245,8 +256,11 @@ function Machine({ repo, feature }: { repo: string; feature: FeatureView }) {
 export function CloudPanel({ repo, feature, onClose }: { repo: string; feature: FeatureView; onClose: () => void }) {
   const t = useT(text);
   return (
-    <section className={styles.panel} aria-label={t("kicker")}>
-      <span className={styles.kicker}>{feature.cloud ? t("kickerOn") : t("kicker")}</span>
+    <section className={styles.panel} aria-label={feature.cloud ? t("kickerOn") : t("kicker")}>
+      <div className={styles.head}>
+        <h2 className={styles.paneTitle}>{t("title")}</h2>
+        <span className={styles.sub}>{feature.cloud ? t("subOn") : t("sub")}</span>
+      </div>
       {feature.cloud ? <Machine repo={repo} feature={feature} /> : <Picker repo={repo} feature={feature} onClose={onClose} />}
     </section>
   );

@@ -6,9 +6,9 @@
 .group { display: block; padding: 10px 12px 4px; font-size: var(--tl-size-micro); font-weight: var(--tl-weight-medium); color: var(--tl-muted); }
 .item, .itemOn { width: 100%; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-sub); font: inherit; text-align: left; cursor: pointer; }
 .itemOn { background: var(--tl-selected); color: var(--tl-ink); }
-.label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hint { font-size: var(--tl-size-micro); color: var(--tl-muted); white-space: nowrap; letter-spacing: 0.04em; }
+.label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.keys { flex: none; margin-left: auto; padding-left: var(--tl-space-5); font-size: var(--tl-size-micro); color: var(--tl-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .none { padding: 20px 12px; color: var(--tl-muted); }
 .foot { display: flex; gap: 16px; padding: 8px 16px; border-top: 1px solid var(--tl-line); font-size: var(--tl-size-micro); color: var(--tl-muted); background: var(--tl-sunken); }
 .tag { flex: none; height: 18px; display: inline-flex; align-items: center; padding: 0 6px; border-radius: var(--tl-radius-sm); box-shadow: inset 0 0 0 1px var(--tl-line); font-size: var(--tl-size-micro); color: var(--tl-muted); }
-.detail { flex: 0 1 auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--tl-size-meta); color: var(--tl-muted); }
+.detail { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--tl-size-meta); color: var(--tl-muted); }

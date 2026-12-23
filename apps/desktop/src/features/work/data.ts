@@ -1,11 +1,11 @@
 import { useQueries } from "@tanstack/react-query";
-import { call, type RepoInfo, type RepoState, type RunRecord } from "@threadline/api-client";
-import { needOf } from "../../entities/feature";
-import { mostUrgent, ofFeature, useTermAgents } from "../../entities/term-agent";
+import { call, type FeatureView, type RepoInfo, type RepoState, type RunRecord } from "@threadline/api-client";
+import { collected, useThreadsOf } from "../../entities/outside";
+import { useTermAgents } from "../../entities/term-agent";
 import { keys } from "../../shared/queryKeys";
 import { headOf, useRepoHealths } from "../../shared/repoHealth";
 import { useRoute } from "../../shared/route";
-import { doneKey, isUnreadDone, useDoneInbox, type DoneItem } from "./model";
+import { collapseDone, doneKey, isUnreadEntry, rowsOf, sortDone, useDoneInbox, waitsOnYou, workCounts, type DoneItem, type WorkCounts, type WorkRow } from "./model";
 
 /** `gone`: the repository's folder can't be read, so nothing was asked of it. */
 export type RepoLoad<T> = { repo: RepoInfo; data: T | undefined; pending: boolean; error: Error | null; gone: Exclude<RepoState, "ready"> | null; head: string; refetch: () => void };
@@ -49,11 +49,30 @@ export function useAllFinished(enabled = true) {
   });
 }
 
-/** Features waiting on you across every repository, for the sidebar and the Dock badge. */
-export function useNeedsYouCount(enabled: boolean): number {
+/** Every sidebar repository's features as rows, with their terminals: the rows every count is made from. */
+export function useWorkRows(enabled = true): WorkRow[] {
   const terminals = useTermAgents(enabled).data;
-  const waiting = (repo: string, id: string) => mostUrgent(ofFeature(terminals, repo, id))?.state === "waiting";
-  return useAllFeatures(enabled).reduce((n, r) => n + (r.data ?? []).filter((f) => f.group !== "shipped" && (needOf(f) !== null || waiting(r.repo.path, f.id))).length, 0);
+  return useAllFeatures(enabled).flatMap((l) => (l.data ? rowsOf(l.repo, l.data, terminals) : []));
+}
+
+/** The numbers about work across every repository, for the sidebar, the Dock badge, the Brief and All work. */
+export function useWorkCounts(enabled: boolean): WorkCounts {
+  const loads = useAllFeatures(enabled);
+  const terminals = useTermAgents(enabled).data;
+  const threads = useThreadsOf(loads.filter((l) => l.data).map((l) => l.repo), enabled);
+  const rows = loads.flatMap((l) => (l.data ? rowsOf(l.repo, l.data, terminals) : []));
+  return workCounts(rows, threads.flatMap((o) => collected(o.data)));
+}
+
+/** What waits on you across every repository, for the sidebar and the Dock badge. */
+export function useNeedsYouCount(enabled: boolean): number {
+  return useWorkCounts(enabled).needs;
+}
+
+/** What waits on you in one repository, for the count beside Features. */
+export function useRepoNeedsYou(repo: RepoInfo | null | undefined, features: FeatureView[] | undefined, enabled = true): number {
+  const terminals = useTermAgents(enabled && !!repo).data;
+  return repo && features ? rowsOf(repo, features, terminals).filter(waitsOnYou).length : 0;
 }
 
 export function useDoneItems(enabled = true) {
@@ -64,11 +83,12 @@ export function useDoneItems(enabled = true) {
   return { loads, items };
 }
 
+/** Finished work not looked at yet: the number beside Finished in the sidebar, in All work's header and in its own headline. */
 export function useUnreadDoneCount(enabled: boolean): number {
   const { items } = useDoneItems(enabled);
   const since = useDoneInbox((s) => s.since);
   const marks = useDoneInbox((s) => s.marks);
-  return items.filter((d) => isUnreadDone({ since, marks }, doneKey(d.repo.path, d.item), d.item.at_ms)).length;
+  return collapseDone(sortDone(items)).filter((e) => isUnreadEntry({ since, marks }, e)).length;
 }
 
 /** Whether any sidebar repository has a feature; null until every readable one has answered. */

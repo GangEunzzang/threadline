@@ -1,4 +1,8 @@
-.ask { display: flex; flex-direction: column; gap: 16px; max-width: 760px; padding: 28px 36px 48px; }
+.ask { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.examples { display: flex; flex-wrap: wrap; gap: var(--tl-space-3); margin: 0; padding: 0; list-style: none; }
+.example { height: var(--tl-control); max-width: 100%; padding: 0 var(--tl-space-5); border: 0; border-radius: var(--tl-radius-control); background: none; box-shadow: inset 0 0 0 1px var(--tl-line); color: var(--tl-sub); font: inherit; font-size: var(--tl-size-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.example:hover { background: var(--tl-hover); color: var(--tl-ink); }
+.example:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 1px; }
 .head { display: flex; flex-direction: column; gap: 4px; }
 .title { margin: 0; font-size: var(--tl-size-title); font-weight: var(--tl-weight-strong); color: var(--tl-ink); }
 .help { margin: 0; color: var(--tl-sub); font-size: var(--tl-size-meta); }

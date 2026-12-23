@@ -1,6 +1,6 @@
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import type { DesignSystemView, RepoInfo, SetInfo, Token, TokenGroup } from "@threadline/api-client";
-import { Button, Icon } from "@threadline/ui";
+import { Button, Icon, StateCard } from "@threadline/ui";
 import { useEffect, useState } from "react";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { useT, type Dict } from "../../shared/i18n";
@@ -8,6 +8,7 @@ import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { usePopover } from "../../shared/usePopover";
+import { OFF_SCAN_CAP, offSystemValues } from "./model";
 import { usePickedSet } from "./picked";
 import { useCreateSet, useDefaultSet, useDeleteSet, useExportSet, useFixOffSystem, useRenameSet, useSetApp, useSetNotes, useSets, useSystem } from "./api";
 import { Swatch } from "./Swatch";
@@ -16,7 +17,7 @@ import styles from "./System.module.css";
 const text: Dict<
   | "usesOne" | "uses" | "designs" | "designSystem" | "changeStart" | "editTokens" | "forkedFrom" | "tokensFrom" | "componentsIn" | "agentsRead"
   | "noTokens" | "pickStart" | "chooseStart" | "colors" | "other" | "components" | "outsideLabel" | "outsideOne" | "outsideMany" | "checking"
-  | "allInSystem" | "closest" | "more" | "askFix" | "askFixHint"
+  | "allInSystem" | "closest" | "more" | "askFix" | "askFixHint" | "placesOne" | "placesMany"
   | "sets" | "newSet" | "isDefault" | "fromCode" | "fromCodeIn" | "tokensOne" | "tokensMany" | "more2" | "rename" | "duplicate" | "makeDefault" | "exportJson" | "delete"
   | "deleteTitle" | "deleteBody" | "deleteAction" | "copyOf" | "name" | "save" | "cancel" | "appFolder" | "appNone" | "appHint" | "theme" | "base" | "themeValues"
   | "notes" | "notesHint" | "notesPlaceholder" | "notesSaved" | "followsCode" | "exported" | "exportTitle" | "groupColor" | "groupType" | "groupSpace" | "groupRadius"
@@ -43,9 +44,11 @@ const text: Dict<
     outsideOne: "{n} value outside the system",
     outsideMany: "{n} values outside the system",
     checking: "Checking…",
-    allInSystem: "Every color in your code comes from the design system.",
+    allInSystem: "No color in your code sits outside the design system.",
     closest: "Closest: {value}",
     more: "And {n} more.",
+    placesOne: "{n} place",
+    placesMany: "{n} places",
     askFix: "Ask an agent to fix these",
     askFixHint: "Starts a feature that swaps them for the closest tokens.",
     sets: "Design sets",
@@ -112,10 +115,12 @@ const text: Dict<
     outsideOne: "시스템 밖 값 {n}개",
     outsideMany: "시스템 밖 값 {n}개",
     checking: "확인하는 중…",
-    allInSystem: "코드의 모든 색이 디자인 시스템에서 와요.",
+    allInSystem: "코드에 디자인 시스템 밖의 색이 없어요.",
     closest: "가장 가까운 값: {value}",
     more: "{n}개 더 있어요.",
-    askFix: "에이전트에게 고치라고 하기",
+    placesOne: "{n}곳",
+    placesMany: "{n}곳",
+    askFix: "에이전트에게 고쳐 달라고 하기",
     askFixHint: "가장 가까운 토큰으로 바꾸는 기능을 시작해요.",
     sets: "디자인 세트",
     newSet: "새 세트",
@@ -161,6 +166,8 @@ const text: Dict<
     noTokensSet: "토큰 없음",
   },
 };
+
+const OFF_SHOWN = 12;
 
 function TokenRow({ token, value }: { token: Token; value: string }) {
   const t = useT(text);
@@ -248,6 +255,8 @@ export function SystemScreen({ repo }: { repo: RepoInfo }) {
   const shownTheme = v?.themes.find((th) => th.name === theme) ?? null;
   const valueOf = (tok: Token) => shownTheme?.tokens.find((x) => x.name === tok.name)?.value ?? tok.value;
   const colors = v?.tokens.filter((tok) => tok.group === "color") ?? [];
+  const outside = offSystemValues(v?.off_system ?? []);
+  const capped = (v?.off_system.length ?? 0) >= OFF_SCAN_CAP;
   const names = sets.data?.sets.map((s) => s.name.toLowerCase()) ?? [];
   const copyName = (name: string) => {
     let next = t("copyOf", { name });
@@ -272,6 +281,9 @@ export function SystemScreen({ repo }: { repo: RepoInfo }) {
         crumbs={[{ label: t("designs"), to: { name: "designs" } }, { label: t("designSystem") }]}
         right={
           <span className={styles.headerActions}>
+            <Button kind="ghost" icon={<Icon name="plus" size={14} />} onClick={() => go({ name: "system-start" })}>
+              {t("newSet")}
+            </Button>
             {v && (
               <span ref={menuRoot} className={styles.menuRoot}>
                 <Button ref={menuButton} kind="ghost" aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t("more2", { name: v.source.name })} title={t("setOptions")} icon={<Icon name="more" size={14} />} onClick={() => setMenuOpen(!menuOpen)} />
@@ -297,10 +309,7 @@ export function SystemScreen({ repo }: { repo: RepoInfo }) {
                 )}
               </span>
             )}
-            <Button kind="ghost" icon={<Icon name="plus" size={14} />} onClick={() => go({ name: "system-start" })}>
-              {t("newSet")}
-            </Button>
-            {v?.source.managed && (
+            {v?.source.managed && v.tokens.length > 0 && (
               <Button kind="primary" onClick={() => (show(v.id), go({ name: "system-edit" }))}>
                 {t("editTokens")}
               </Button>
@@ -317,7 +326,7 @@ export function SystemScreen({ repo }: { repo: RepoInfo }) {
             <SetRow key={s.id} set={s} current={s.id === picked} isDefault={s.id === sets.data.default} onPick={() => (setTheme(null), show(s.id))} />
           ))}
         </nav>
-        <div className={styles.main}>
+        <div className={`${styles.main} ${styles.column}`}>
           {error && <Notice onDismiss={reset}>{error.message}</Notice>}
           {exported && (
             <Notice tone="info" onDismiss={() => setExported(null)}>
@@ -337,7 +346,7 @@ export function SystemScreen({ repo }: { repo: RepoInfo }) {
                     }}
                   >
                     <input className={styles.renameInput} autoFocus aria-label={t("name")} value={renaming} onChange={(e) => setRenaming(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setRenaming(null)} />
-                    <Button type="submit" kind="primary" disabled={rename.isPending}>
+                    <Button type="submit" disabled={rename.isPending}>
                       {t("save")}
                     </Button>
                     <Button kind="ghost" onClick={() => setRenaming(null)}>
@@ -377,11 +386,18 @@ export function SystemScreen({ repo }: { repo: RepoInfo }) {
               </div>
               {v.tokens.length === 0 && (
                 <div className={styles.emptyCard}>
-                  <Icon name="image" size={20} color="var(--tl-muted)" />
-                  <p>{t("pickStart")}</p>
-                  <Button kind="primary" onClick={() => (show(v.id), go(v.source.managed ? { name: "system-edit" } : { name: "system-start" }))}>
-                    {v.source.managed ? t("editTokens") : t("chooseStart")}
-                  </Button>
+                  <StateCard
+                    size="inline"
+                    icon="image"
+                    title={t("noTokensSet")}
+                    actions={
+                      <Button kind="primary" onClick={() => (show(v.id), go(v.source.managed ? { name: "system-edit" } : { name: "system-start" }))}>
+                        {v.source.managed ? t("editTokens") : t("chooseStart")}
+                      </Button>
+                    }
+                  >
+                    {t("pickStart")}
+                  </StateCard>
                 </div>
               )}
               {v.tokens.length > 0 && (
@@ -462,14 +478,18 @@ export function SystemScreen({ repo }: { repo: RepoInfo }) {
           )}
         </div>
         <aside className={styles.side} aria-label={t("outsideLabel")}>
-          <h2 className={styles.sideTitle}>{v ? t.plural(v.off_system.length, "outsideOne", "outsideMany", { n: `${v.off_system.length}${v.off_system.length === 50 ? "+" : ""}` }) : t("checking")}</h2>
-          {v && v.off_system.length === 0 && <p className={styles.sideText}>{t("allInSystem")}</p>}
+          <h2 className={styles.sideTitle}>
+            {outside.length > 0 && <span className={styles.offDot} aria-hidden />}
+            {v ? t.plural(outside.length, "outsideOne", "outsideMany", { n: `${outside.length}${capped ? "+" : ""}` }) : t("checking")}
+          </h2>
+          {v && outside.length === 0 && <p className={styles.sideText}>{t("allInSystem")}</p>}
           <ul className={styles.offList}>
-            {v?.off_system.slice(0, 12).map((o) => (
-              <li key={`${o.file}:${o.line}:${o.value}`} className={styles.off}>
+            {outside.slice(0, OFF_SHOWN).map((o) => (
+              <li key={o.value} className={styles.off}>
                 <span className={styles.offValue}>
                   <Swatch color={o.value} />
                   {o.value}
+                  {o.places > 1 && <span className={styles.offCount}>{t.plural(o.places, "placesOne", "placesMany")}</span>}
                 </span>
                 <span className={styles.offWhere}>
                   {o.file}:{o.line}
@@ -478,16 +498,15 @@ export function SystemScreen({ repo }: { repo: RepoInfo }) {
               </li>
             ))}
           </ul>
-          {v && v.off_system.length > 12 && <span className={styles.sideText}>{t("more", { n: v.off_system.length - 12 })}</span>}
-          <span className={styles.spacer} />
+          {outside.length > OFF_SHOWN && <span className={styles.sideText}>{t("more", { n: outside.length - OFF_SHOWN })}</span>}
           {fix.error && <Notice onDismiss={() => fix.reset()}>{fix.error.message}</Notice>}
-          {v && v.off_system.length > 0 && (
-            <>
-              <Button kind="primary" icon={<Icon name="agents" size={13} />} disabled={fix.isPending} onClick={() => fix.mutate(undefined, { onSuccess: (f) => go({ name: "feature", id: f.id }) })}>
+          {outside.length > 0 && (
+            <div className={styles.sideAction}>
+              <Button icon={<Icon name="agents" size={14} />} disabled={fix.isPending} onClick={() => fix.mutate(undefined, { onSuccess: (f) => go({ name: "feature", id: f.id }) })}>
                 {t("askFix")}
               </Button>
               <span className={styles.sideText}>{t("askFixHint")}</span>
-            </>
+            </div>
           )}
         </aside>
       </div>

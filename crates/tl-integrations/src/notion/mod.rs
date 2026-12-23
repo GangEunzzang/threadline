@@ -40,6 +40,8 @@ pub enum Fail {
     RateLimited(u32),
     /// The integration may read but wasn't given the capability to change content.
     ReadOnly,
+    /// Notion understood the request and won't do it for this page or database (a linked view of a database, a block it doesn't serve). Asking again won't help.
+    Invalid(String),
     Other(String),
 }
 
@@ -52,7 +54,7 @@ impl Fail {
             Fail::NotShared(m) => NotionIssue { kind: NotionProblem::NotShared, message: m.clone(), retry_after: None, about },
             Fail::RateLimited(s) => NotionIssue { kind: NotionProblem::RateLimited, message: t!("Notion asked to slow down. Try again in {s} seconds.", "Notion이 요청을 줄여 달라고 했어요. {s}초 뒤에 다시 시도해 주세요."), retry_after: Some(*s), about },
             Fail::ReadOnly => NotionIssue { kind: NotionProblem::ReadOnly, message: t!("The Notion integration can read pages but not change them.", "Notion 통합이 문서를 읽을 수는 있지만 바꿀 수는 없어요."), retry_after: None, about },
-            Fail::Other(m) => NotionIssue { kind: NotionProblem::Other, message: m.clone(), retry_after: None, about },
+            Fail::Invalid(m) | Fail::Other(m) => NotionIssue { kind: NotionProblem::Other, message: m.clone(), retry_after: None, about },
         }
     }
 
@@ -116,7 +118,10 @@ impl Client {
                     std::thread::sleep(self.backoff(wait, tries));
                 }
                 500..600 if tries < TRIES => std::thread::sleep(self.backoff(1, tries)),
-                status => return Err(Fail::Other(if message.is_empty() { t!("Notion answered {status}.", "Notion이 {status}로 답했어요.") } else { message })),
+                status => {
+                    let said = if message.is_empty() { t!("Notion answered {status}.", "Notion이 {status}로 답했어요.") } else { message };
+                    return Err(if (400..500).contains(&status) { Fail::Invalid(said) } else { Fail::Other(said) });
+                }
             }
         }
     }
@@ -227,8 +232,12 @@ impl Client {
         for b in blocks.iter_mut() {
             let kind = b["type"].as_str().unwrap_or_default().to_string();
             if b["has_children"].as_bool().unwrap_or(false) && !matches!(kind.as_str(), "child_page" | "child_database") && depth < 8 {
-                let inner = self.tree_at(b["id"].as_str().unwrap_or_default(), depth + 1)?;
-                b[kind.as_str()]["children"] = Value::Array(inner);
+                // A block whose inside Notion won't give (a synced block whose original isn't shared) costs that block's inside, not the page.
+                match self.tree_at(b["id"].as_str().unwrap_or_default(), depth + 1) {
+                    Ok(inner) => b[kind.as_str()]["children"] = Value::Array(inner),
+                    Err(Fail::NotShared(_) | Fail::Invalid(_)) => {}
+                    Err(e) => return Err(e),
+                }
             }
         }
         Ok(blocks)
@@ -237,7 +246,7 @@ impl Client {
     /// The first data source of a database, which is what its rows are read from.
     pub fn data_source_of(&self, database: &str) -> Res<String> {
         let v = self.call("GET", &format!("/v1/databases/{database}"), None)?;
-        v["data_sources"][0]["id"].as_str().map(String::from).ok_or_else(|| Fail::Other(t!("That database has no data source to read.", "그 데이터베이스에는 읽을 데이터 소스가 없어요.")))
+        v["data_sources"][0]["id"].as_str().map(String::from).ok_or_else(|| Fail::Invalid(t!("It has no data source an integration can read; a linked view of a database is like that.", "통합이 읽을 수 있는 데이터 소스가 없어요. 데이터베이스의 링크된 보기가 그래요.")))
     }
 
     pub fn data_source(&self, id: &str) -> Res<Value> {

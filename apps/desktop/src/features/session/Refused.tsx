@@ -3,9 +3,10 @@ import { useT, type Dict } from "../../shared/i18n";
 import { serverOf, toolLabel, type Refusal } from "./timeline";
 import styles from "./Refused.module.css";
 
-const text: Dict<"title" | "resolved" | "help" | "once" | "always" | "server" | "allowedOnce" | "allowedAlways" | "rule"> = {
+const text: Dict<"title" | "past" | "resolved" | "help" | "once" | "always" | "server" | "allowedOnce" | "allowedAlways" | "rule"> = {
   en: {
     title: "Not allowed yet",
+    past: "Tools the agent was refused",
     resolved: "Tools you allowed",
     help: "Allowing one tells the agent to try again.",
     once: "Allow once",
@@ -17,6 +18,7 @@ const text: Dict<"title" | "resolved" | "help" | "once" | "always" | "server" | 
   },
   ko: {
     title: "아직 허용 안 된 도구",
+    past: "에이전트가 쓰지 못한 도구",
     resolved: "허용한 도구",
     help: "허용하면 에이전트가 다시 시도해요.",
     once: "이번만 허용",
@@ -34,9 +36,9 @@ export function Refused({ items, tools }: { items: Refusal[]; tools: ToolLink })
   const t = useT(text);
   const resolved = items.every((r) => r.allowed);
   const open = !resolved && tools.canAllow;
-  const title = resolved ? t("resolved") : t("title");
+  const title = resolved ? t("resolved") : open ? t("title") : t("past");
   return (
-    <div className={resolved ? styles.boxDone : styles.box} role="group" aria-label={title}>
+    <div className={open ? styles.box : styles.boxDone} role="group" aria-label={title}>
       <span className={styles.title}>
         <Icon name="lock" size={12} />
         {title}

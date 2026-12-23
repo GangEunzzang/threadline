@@ -9,10 +9,12 @@
   "rust-ignored-test": 2,
   "rust-test-sleep": 31,
   "request-path-unwrap": 0,
+  "byte-capped-slice": 9,
   "lint-suppression": 31,
   "todo-without-issue": 0,
-  "extra-primary-button": 87,
-  "clipped-without-ellipsis": 6,
+  "extra-primary-button": 73,
+  "clipped-without-ellipsis": 5,
   "date-format-bypass": 2,
+  "layout-baseline": 1,
   "duplicate-figure": 0
 }

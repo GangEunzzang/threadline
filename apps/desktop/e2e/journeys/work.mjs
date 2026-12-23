@@ -362,10 +362,10 @@ export default {
     await t.step("Korean, dark", async () => {
       await t.theme("dark");
       await t.lang("ko");
-      if (await t.page.locator("aside").getByRole("button", { name: /^완료/ }).count()) throw new Error("Done stays in the sidebar with nothing left to review");
+      if (await t.page.locator("aside").getByRole("button", { name: /^끝난 작업/ }).count()) throw new Error("Done stays in the sidebar with nothing left to review");
       await t.tap(t.page.locator("aside").getByRole("button", { name: /^전체 작업/ }));
-      await t.tap(main(t).getByRole("button", { name: "완료함" }));
-      await t.see("모두 확인함");
+      await t.tap(main(t).getByRole("button", { name: "끝난 작업" }));
+      await t.see("모두 확인했어요");
       await t.tap(t.page.getByRole("tab", { name: /^전체/ }));
       await t.see(main(t).getByText("빌드 완료").first());
     });
@@ -400,7 +400,7 @@ export default {
       await t.theme("dark");
       await t.lang("ko");
       await t.tap(t.page.locator("aside").getByRole("button", { name: /^전체 작업/ }));
-      await t.see("진행 중인 작업 없음");
+      await t.see("진행 중인 작업이 없어요");
     });
   },
 
@@ -422,6 +422,16 @@ export default {
       await t.see(gone());
       if ((await gone().count()) !== 1) throw new Error(`the card shows ${await gone().count()} times`);
       if (await main(t).getByText(/Couldn’t load|isn’t inside a git repository/).count()) throw new Error("a raw error still shows");
+    });
+    await t.step("The Brief names it in one line and leaves the card to All work", async () => {
+      await t.tap(t.page.locator("aside").getByRole("button", { name: "Brief", exact: true }));
+      const line = main(t).getByText(/^The folder for .+ can’t be read, so its work isn’t counted here\.$/);
+      await t.see(line);
+      const said = await line.innerText();
+      if (!said.includes(name) || !said.includes("ghost") || (await line.count()) !== 1) throw new Error(`one line should name both folders: ${said}`);
+      if (await gone().count()) throw new Error("the missing-folder card shows on the Brief too");
+      await t.tap(main(t).getByRole("button", { name: "Show in All work" }));
+      await t.see(gone());
     });
     await t.step("Its pages leave the sidebar: one card, nothing else to open", async () => {
       const side = t.page.locator("aside");
@@ -490,18 +500,20 @@ export default {
       await t.idle(asked.id);
       await t.idle(failed.id);
     });
-    await t.step("Brief at the top of the sidebar: needs you in order, blocked apart", async () => {
+    await t.step("Brief at the top of the sidebar: needs you in order, what failed last, and the same count as the sidebar", async () => {
       await t.tap(t.page.locator("aside").getByRole("button", { name: "Brief", exact: true }));
-      await t.see(main(t).getByRole("heading", { name: "2 need you" }));
+      await t.see(main(t).getByRole("heading", { name: "3 need you" }));
+      await t.see(main(t).getByText(/^1 blocked · /));
+      await t.see(t.page.locator("aside").getByLabel("3 waiting on you, every repository"));
       const needs = main(t).getByRole("region", { name: "Needs you" });
       await t.see(needs.getByText("Show the cart count in the header"));
       await t.see(needs.getByText("Savings goal on Home"));
       const order = await needs.locator("[data-nav]").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
       if (!order[0]?.includes(asked.id)) throw new Error(`the question isn't first: ${order.join(" | ")}`);
-      await t.see(main(t).getByRole("region", { name: "Blocked" }).getByText("Add a wishlist"));
+      if (!order.at(-1)?.includes(failed.id)) throw new Error(`what failed isn't last: ${order.join(" | ")}`);
       await t.see(main(t).getByRole("region", { name: "What changed" }).getByText("Build failed").first());
     });
-    await t.step("Only Brief is highlighted, and the key hint lines up with the cards", async () => {
+    await t.step("Only Brief is highlighted, and the key hint ends where the cards end", async () => {
       const lit = await t.page.locator("aside").evaluate((side) => {
         const selected = getComputedStyle(document.querySelector("aside [aria-current=page]")).backgroundColor;
         return [...side.querySelectorAll("button")].filter((b) => getComputedStyle(b).backgroundColor === selected).map((b) => (b.textContent ?? "").trim());
@@ -509,7 +521,7 @@ export default {
       if (lit.length !== 1 || !lit[0].startsWith("Brief")) throw new Error(`highlighted: ${lit.join(", ")}`);
       const hint = await main(t).getByText("↑↓ move · Enter open").boundingBox();
       const card = await main(t).getByRole("region", { name: "Needs you" }).boundingBox();
-      if (Math.abs(hint.x - card.x) > 16) throw new Error(`the hint starts at ${hint.x}, the cards at ${card.x}`);
+      if (Math.abs(hint.x + hint.width - (card.x + card.width)) > 16) throw new Error(`the hint ends at ${hint.x + hint.width}, the cards at ${card.x + card.width}`);
     });
     await t.step("Approve the spec in one click", async () => {
       const row = main(t).getByRole("region", { name: "Needs you" }).locator("div").filter({ hasText: "Savings goal on Home" }).last();
@@ -534,7 +546,7 @@ export default {
         window.__tl.links.push("threadline://brief");
         window.__tlEmit("threadline://link", null);
       });
-      await t.see(main(t).getByRole("heading", { name: "2 need you" }));
+      await t.see(main(t).getByRole("heading", { name: "3 need you" }));
     });
     await t.step("Korean and dark", async () => {
       await t.theme("dark");

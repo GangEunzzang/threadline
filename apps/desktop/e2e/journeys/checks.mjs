@@ -31,8 +31,8 @@ async function built(t, edits) {
 }
 
 async function checksTab(t) {
-  await t.tap(t.page.getByRole("tab", { name: /Checks/ }));
-  await t.see(t.page.getByRole("button", { name: /Run checks|Run again/ }).first());
+  await t.tap(t.page.getByRole("tab", { name: /Checks|점검/ }));
+  await t.see(t.page.getByRole("button", { name: /Run checks|Run again|점검 실행|다시 실행/ }).first());
 }
 
 export default {
@@ -95,7 +95,7 @@ export default {
     t.scenario([{ match: "Done when", edits: {}, text: report, result: report }]);
     await t.step("Check against the spec", async () => {
       await checksTab(t);
-      await t.tap(t.page.getByRole("button", { name: "Check against the spec" }));
+      await t.tap(t.page.getByRole("button", { name: "Run the check" }));
       await t.see(t.page.getByText("no test for 0 yet").first(), 20_000);
     });
     await t.step("Korean", async () => {

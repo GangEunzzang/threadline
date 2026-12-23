@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { approve, b, CLIENT, OAUTH_TOKEN, seed, seedPages, seedTeam, startNotion, TOKEN } from "../fakes/notion.mjs";
 import { mcp, tl } from "../lib/cli.mjs";
 
@@ -12,7 +13,7 @@ const serverFor = async (journey) => {
   if (!servers.has(journey)) servers.set(journey, await startNotion());
   return servers.get(journey);
 };
-for (const name of ["Connect Notion with a token", "Read Notion pages as docs", "Notion on a repository with few docs", "Fix what stops Notion", "Sign in to Notion with a public integration", "Publish docs to Notion with a preview", "A page changed in Notion", "Publish from a repository with few docs", "Read a Notion page as a page", "A Notion database on a repository with few docs", "Edit a Notion page in place", "Edit a Notion row on a repository with few docs", "Docs and Notion in one place", "New page on a repository with few docs", "First Notion connect reads what was shared", "First Notion connect on a repository with few docs", "Notion connected with nothing shared yet"]) await serverFor(name);
+for (const name of ["Connect Notion with a token", "Read Notion pages as docs", "Notion on a repository with few docs", "Fix what stops Notion", "Sign in to Notion with a public integration", "Publish docs to Notion with a preview", "A page changed in Notion", "Publish from a repository with few docs", "Read a Notion page as a page", "A Notion database on a repository with few docs", "Edit a Notion page in place", "Edit a Notion row on a repository with few docs", "Docs and Notion in one place", "New page on a repository with few docs", "First Notion connect reads what was shared", "First Notion connect on a repository with few docs", "Notion connected with nothing shared yet", "Pages a wiki links to come with it", "Sub-pages in every column and why one isn’t read"]) await serverFor(name);
 
 export const env = ({ journey }) => ({ THREADLINE_NOTION_BASE: servers.get(journey)?.url ?? "http://127.0.0.1:9", THREADLINE_OAUTH_PORT: "0" });
 
@@ -256,9 +257,9 @@ async function firstConnect(t, fixture, shot) {
     await t.see(glossary);
     await t.tap(main.getByText("Older pages"));
     for (const title of ["Billing", "Search", "Archive", "Glossary"]) if (await main.getByRole("button", { name: title, exact: true }).isDisabled()) throw new Error(`${title} is a dead button`);
-    for (const [name, id] of [[/^Accounts and servers\s*Open in Notion$/, ids.accounts], [/^A page in Notion\s*Open in Notion$/, ids.secret]]) {
+    for (const [name, id, why] of [[/^Accounts and servers\s*Open in Notion$/, ids.accounts, "Left out when you chose what to read."], [/^A page in Notion\s*Open in Notion$/, ids.secret, "Notion says it isn’t shared with Threadline docs."]]) {
       const link = main.getByRole("button", { name });
-      if (!(await link.getAttribute("title"))?.startsWith("Not read here")) throw new Error(`${name} doesn't say why it isn't here`);
+      if (!(await link.getAttribute("title"))?.startsWith(why)) throw new Error(`${name} doesn't say why it isn't here: ${await link.getAttribute("title")}`);
       await t.tap(link);
       const opened = await t.page.evaluate(() => window.__tl.opened.at(-1)?.url);
       if (opened !== `https://www.notion.so/${id.replaceAll("-", "")}`) throw new Error(`opened ${opened}`);
@@ -326,7 +327,192 @@ async function firstConnect(t, fixture, shot) {
   });
 }
 
+/** Rewrites what the repository remembers about Notion, in the app's own store, the way an older build would have left it. */
+function rewriteState(t, mine, change) {
+  const stores = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const file = join(dir, name);
+      const s = statSync(file, { throwIfNoEntry: false });
+      if (s?.isDirectory()) walk(file);
+      else if (s?.isFile() && s.size >= 16 && readFileSync(file).subarray(0, 15).toString() === "SQLite format 3") stores.push(file);
+    }
+  };
+  walk(join(t.work, "data"));
+  let done = 0;
+  for (const file of stores) {
+    const db = new DatabaseSync(file);
+    try {
+      const rows = db.prepare("SELECT key, value FROM local_state WHERE key = 'local:notion'").all();
+      for (const r of rows) {
+        const state = JSON.parse(r.value);
+        if (!mine(state)) continue;
+        change(state);
+        db.prepare("UPDATE local_state SET value = ? WHERE key = ?").run(JSON.stringify(state), r.key);
+        done += 1;
+      }
+    } catch {
+      // not the store that keeps it
+    } finally {
+      db.close();
+    }
+  }
+  if (done !== 1) throw new Error(`rewrote the Notion state in ${done} stores`);
+}
+
 export default {
+  "Sub-pages in every column and why one isn’t read": async (t) => {
+    const notion = await serverFor(t.name);
+    const wiki = notion.page("Product wiki", [b.p("Start here."), b.columns([b.h(3, "Areas")], [b.h(3, "More")])]);
+    const [left, right] = notion.children(notion.children(wiki).find((k) => k.type === "column_list").id).map((c) => c.id);
+    const first = ["Billing", "Search", "Exports"].map((title) => notion.page(title, [b.p(`About ${title.toLowerCase()}.`)], { inside: left }));
+    // Linked views of databases sit before the second column's pages: Notion gives an integration nothing for one and an error for the other.
+    notion.linked("Open tasks", right);
+    notion.linked("Roadmap view", right, { refuse: true });
+    const second = ["Accounts", "Reports"].map((title) => notion.page(title, [b.p(`About ${title.toLowerCase()}.`)], { inside: right }));
+    for (const title of ["Invoices", "Refunds"]) notion.page(title, [b.p("Text.")], { page: first[0] });
+    for (const title of ["Glossary", "Changelog"]) notion.page(title, [b.p("Text.")], { page: wiki });
+    const tree = t.page.getByRole("region", { name: "Notion", exact: true });
+    const main = t.page.getByRole("article");
+    const read = (n) => t.until(async () => {
+      const v = await view(t);
+      return !v.syncing && v.docs.length === n && v;
+    }, { what: `${n} pages to be read` });
+    await t.step("A wiki with three sub-pages in one column and, after two linked database views, two in the other: all ten pages are read and the views are named", async () => {
+      await t.open(t.fixture("pocket"));
+      await connect(t);
+      await t.rpc("notion.sources", { repo: t.repo, sources: [{ id: wiki, kind: "page", title: "Product wiki", url: "" }] });
+      const v = await read(10);
+      if (v.issue || v.skipped.map((x) => `${x.title}:${x.reason}`).join() !== "Open tasks:unreadable,Roadmap view:unreadable") throw new Error(JSON.stringify([v.issue, v.skipped]));
+      await t.nav("Docs");
+      await t.see(tree.getByText("10 pages"));
+      for (const title of ["Billing", "Search", "Exports", "Accounts", "Reports", "Glossary", "Changelog"]) await t.see(tree.getByRole("button", { name: title, exact: true }));
+      const order = notion.seen.map((r) => r.path);
+      if (order.indexOf(`pages/${second[1]}`) > order.findIndex((path) => path.startsWith("pages/") && notion.titleOf(path.slice(6)) === "Invoices")) throw new Error("the second column waited for the first sub-page's own pages");
+    });
+    await t.step("One page is left out by choice and Notion stops sharing another: Settings, the page and the command line each say which and why", async () => {
+      await openPane(t);
+      await t.tap(t.page.getByRole("button", { name: "Choose pages" }));
+      await t.tap(chooser(t).getByRole("button", { name: "Show the pages under Product wiki" }));
+      await t.tap(chooser(t).getByRole("checkbox", { name: "Accounts", exact: true }));
+      notion.hide(second[1]);
+      await t.tap(chooser(t).getByRole("button", { name: "Read 9 pages" }));
+      const v = await read(8);
+      if (v.skipped.map((x) => `${x.title}:${x.reason}`).sort().join() !== "Accounts:left_out,Open tasks:unreadable,Reports:not_shared,Roadmap view:unreadable") throw new Error(JSON.stringify(v.skipped));
+      const list = t.page.getByRole("group", { name: "4 pages found under these and not read" });
+      await list.scrollIntoViewIfNeeded();
+      await t.see(list.locator('[data-skipped="left_out"]').getByText("In Product wiki · Left out when you chose what to read. Tick it under Choose pages to read it."));
+      await t.see(list.locator('[data-skipped="not_shared"]').getByText(/^In Product wiki · Notion says it isn’t shared with Threadline docs\./));
+      await t.see(list.locator('[data-skipped="unreadable"]').filter({ hasText: "Open tasks" }).getByText(/Notion won’t hand it to an integration; a linked view of a database is like that\./));
+      await shots(t, "skipped");
+      const status = (await tl(t, "", ["notion", "status"])).out;
+      if (!status.includes("Open tasks (under Product wiki) · Notion won't hand it to an integration: It has no data source an integration can read") || !/Roadmap view \(under Product wiki\) · Notion won't hand it to an integration: .*Linked databases are not supported/.test(status)) throw new Error(status);
+      if (!status.includes("Found but not read: 4") || !status.includes("Accounts (under Product wiki) · left out when choosing what to read") || !/Reports \(under Product wiki\) · Notion says it isn't shared with the integration/.test(status)) throw new Error(status);
+      const logged = readdirSync(t.work).filter((f) => f.endsWith("-daemon.log")).some((f) => readFileSync(join(t.work, f), "utf8").includes("not read: Reports (under Product wiki)"));
+      if (!logged) throw new Error("the log doesn't say which page wasn't read");
+      await t.nav("Docs");
+      await t.tap(tree.getByRole("button", { name: "Product wiki", exact: true }));
+      const hint = await main.getByRole("button", { name: /^Reports/ }).getAttribute("title");
+      if (!hint?.startsWith("Notion says it isn’t shared with Threadline docs.")) throw new Error(`the link says: ${hint}`);
+      const left = await main.getByRole("button", { name: /^Accounts/ }).getAttribute("title");
+      if (!left?.startsWith("Left out when you chose what to read.")) throw new Error(`the link says: ${left}`);
+    });
+    await t.step("A sync Notion stops says so in Docs and names what it was reading; coming back to Docs tries again by itself", async () => {
+      notion.limit(1000, 30);
+      await t.more("Sync now");
+      await t.until(async () => {
+        const v = await view(t);
+        return !v.syncing && v.issue?.kind === "rate_limited";
+      }, { what: "the sync to be turned away" });
+      const slow = t.page.getByRole("alert", { name: "Notion asked to slow down" });
+      await t.see(slow.getByText("Try again in 30 seconds. What was read so far is kept."));
+      await t.see(tree.getByText("8 pages"));
+      const status = (await tl(t, "", ["notion", "status"])).out;
+      if (!status.includes("Needs you: Notion asked to slow down. Try again in 30 seconds. (reading Product wiki)")) throw new Error(status);
+      const logged = readdirSync(t.work).filter((f) => f.endsWith("-daemon.log")).some((f) => readFileSync(join(t.work, f), "utf8").includes("stopped at Product wiki: Notion asked to slow down"));
+      if (!logged) throw new Error("the log doesn't say where the sync stopped");
+      await shots(t, "sync-stopped");
+      notion.limit(0);
+      await t.nav("Rules");
+      await t.nav("Docs");
+      await t.until(async () => {
+        const v = await view(t);
+        return !v.syncing && !v.issue;
+      }, { what: "the sync to be tried again by itself" });
+      await t.until(async () => (await t.page.getByRole("alert", { name: "Notion asked to slow down" }).count()) === 0, { what: "the card to go once the sync went through" });
+    });
+    await t.step("In Korean the reasons read in Korean", async () => {
+      await t.lang("ko");
+      await t.nav("설정");
+      const list = t.page.getByRole("group", { name: "이 문서들 아래에서 찾았지만 읽지 않은 문서 4개" });
+      await list.scrollIntoViewIfNeeded();
+      await t.see(list.getByText(/읽을 문서를 고를 때 뺀 문서예요\./));
+      await t.see(list.getByText(/Notion이 Threadline docs와\(과\) 공유되지 않았다고 해요\./));
+      await shots(t, "skipped-ko");
+      await t.lang("en");
+    });
+  },
+  "Pages a wiki links to come with it": async (t) => {
+    const notion = await serverFor(t.name);
+    const billing = notion.page("Billing", [b.p("How invoices are made.")]);
+    const search = notion.page("Search", [b.p("How search ranks results.")]);
+    const notes = notion.page("Field notes", [b.p("What customers said.")]);
+    const wiki = notion.page("Product wiki", [b.p("Start here."), b.columns([b.h(3, "Areas"), b.link(billing)], [b.h(3, "More"), b.mention(search, "Search"), b.text(["See the ", ["field notes", {}, `https://www.notion.so/${notes.replaceAll("-", "")}`], "."])])]);
+    const tree = t.page.getByRole("region", { name: "Notion", exact: true });
+    const main = t.page.getByRole("article");
+    const read = (n) => t.until(async () => {
+      const v = await view(t);
+      return !v.syncing && v.docs.length === n && v;
+    }, { what: `${n} pages to be read` });
+    const reopen = async () => {
+      await t.nav("Rules");
+      await t.nav("Docs");
+    };
+    await t.step("Only the wiki is picked; the pages its columns link to, mention and link in text are read with it", async () => {
+      await t.open(t.fixture("pocket"));
+      await connect(t);
+      await t.rpc("notion.sources", { repo: t.repo, sources: [{ id: wiki, kind: "page", title: "Product wiki", url: "" }] });
+      const v = await read(4);
+      if (v.docs.map((d) => d.title).sort().join() !== "Billing,Field notes,Product wiki,Search") throw new Error(JSON.stringify(v.docs.map((d) => d.title)));
+      await t.nav("Docs");
+      await t.see(tree.getByText("4 pages"));
+      for (const title of ["Billing", "Search", "Field notes"]) await t.see(tree.getByRole("button", { name: title, exact: true }));
+      await t.tap(tree.getByRole("button", { name: "Product wiki", exact: true }));
+      await t.tap(main.getByRole("button", { name: "Billing", exact: true }));
+      await t.see(main.getByText("How invoices are made."));
+      await shots(t, "wiki-links");
+    });
+    await t.step("A store left by an older build, with nothing edited in Notion since: the next sync walks the wiki again and the pages come back", async () => {
+      rewriteState(t, (state) => state.sources?.some((x) => x.id === wiki), (state) => {
+        for (const [id, doc] of Object.entries(state.docs)) {
+          if (id !== wiki) delete state.docs[id];
+          else Object.assign(doc, { children: [], links: undefined, walk: undefined });
+        }
+      });
+      if ((await view(t)).docs.length !== 1) throw new Error("the older state wasn't taken");
+      const before = notion.seen.length;
+      await t.rpc("notion.sync", { repo: t.repo });
+      await read(4);
+      if (!notion.seen.slice(before).some((r) => r.path === `blocks/${wiki}/children`)) throw new Error("the wiki wasn't walked again");
+      await reopen();
+      await t.see(tree.getByText("4 pages"));
+    });
+    await t.step("A page linked inside a column later, without the wiki’s edit time moving: Sync now finds it", async () => {
+      const pricing = notion.page("Pricing", [b.p("Plans and prices.")]);
+      const column = notion.children(notion.children(wiki).find((k) => k.type === "column_list").id)[0].id;
+      const edited = notion.pages.get(wiki).last_edited_time;
+      notion.put(column, b.link(pricing));
+      if (notion.pages.get(wiki).last_edited_time !== edited) throw new Error("the stand-in moved the wiki's edit time");
+      // That a sync trusting edit times misses it is in the unit test: here a page read moments ago is read once more anyway.
+      await reopen();
+      const before = notion.seen.length;
+      await t.more("Sync now");
+      await read(5);
+      await t.see(tree.getByRole("button", { name: "Pricing", exact: true }), 20_000);
+      for (const id of [wiki, billing, search, notes]) if (!notion.seen.slice(before).some((r) => r.path === `blocks/${id}/children`)) throw new Error("Sync now didn't walk every page again");
+      if (notion.writes().length) throw new Error(`reading wrote to Notion: ${JSON.stringify(notion.writes())}`);
+    });
+  },
   "First Notion connect reads what was shared": (t) => firstConnect(t, "shop", "first"),
   "First Notion connect on a repository with few docs": (t) => firstConnect(t, "pocket", "first-pocket"),
   "Notion connected with nothing shared yet": async (t) => {
@@ -353,6 +539,7 @@ export default {
       for (const id of Object.values(ids)) notion.show(id);
       await t.tap(t.page.getByRole("region", { name: "Notion is connected, but no page is shared with it yet" }).getByRole("button", { name: "Check again" }));
       const card = t.page.getByRole("region", { name: "Notion is connected · 5 pages and 2 databases shared" });
+      await t.see(card.getByText("Nothing is read until you choose. Only the pages you tick come into Docs and are shown to agents."));
       await t.tap(card.getByRole("button", { name: "Choose what to read" }));
       await t.tap(chooser(t).getByRole("button", { name: "Read 5 pages" }));
       await t.see(tree.getByText("5 pages"), 30_000);
@@ -370,9 +557,13 @@ export default {
       await t.tap(chooser(t).getByRole("button", { name: "Cancel" }));
       await t.rpc("notion.sources", { repo: t.repo, sources: [{ id: ids.handbook, kind: "page", title: "Team handbook", url: "" }] });
       await t.until(async () => !(await view(t)).syncing, { what: "the read to be turned away" });
+      // Coming back to Docs tries the stopped sync again by itself; with Notion still turning requests away it stops again, and only then is the card pressed.
+      const asked = notion.seen.length;
       await reopen();
+      await t.until(async () => notion.seen.length > asked && !(await view(t)).syncing, { what: "the sync to be tried again by itself" });
       const slow = t.page.getByRole("alert", { name: "Notion asked to slow down" });
       await t.see(slow.getByText("Try again in 30 seconds. What was read so far is kept."));
+      await t.see(slow.getByRole("button", { name: "Try again" }));
       await shots(t, "first-read-slow");
       notion.limit(0);
       await t.tap(slow.getByRole("button", { name: "Try again" }));

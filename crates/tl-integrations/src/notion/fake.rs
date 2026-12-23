@@ -16,6 +16,9 @@ pub struct World {
     /// Data source id → (title, database id).
     pub sources: BTreeMap<String, (String, String)>,
     pub hidden: Vec<String>,
+    /// Databases that are linked views: Notion describes them with no data source, or refuses them.
+    pub linked: Vec<String>,
+    pub refused: Vec<String>,
     pub seq: u64,
     pub minute: u32,
     /// The next this many requests are answered 429.
@@ -88,6 +91,17 @@ impl World {
         id
     }
 
+    /// A page that sits inside a block of another page (a column, a toggle) and names that block as its parent, as Notion does.
+    pub fn add_page_in(&mut self, title: &str, block: &str, markdown: &str) -> String {
+        let id = self.add_page(title, json!({ "type": "block_id", "block_id": block }), markdown);
+        self.blocks.insert(format!("ref-{id}"), json!({ "object": "block", "id": id, "type": "child_page", "has_children": true, "child_page": { "title": title } }));
+        self.kids.entry(block.to_string()).or_default().push(format!("ref-{id}"));
+        if let Some(b) = self.blocks.get_mut(block) {
+            b["has_children"] = true.into();
+        }
+        id
+    }
+
     pub fn add_source(&mut self, title: &str) -> String {
         let (ds, db) = (self.id("d"), self.id("b"));
         self.sources.insert(ds.clone(), (title.to_string(), db));
@@ -131,7 +145,7 @@ impl World {
         }
     }
 
-    fn insert(&mut self, parent: &str, block: &Value, after: Option<&str>, depth: u32) -> Result<String, String> {
+    pub fn insert(&mut self, parent: &str, block: &Value, after: Option<&str>, depth: u32) -> Result<String, String> {
         if depth > 2 {
             return Err("children nested more than two levels deep in one request".into());
         }
@@ -341,6 +355,8 @@ impl Http for FakeNotion {
                 w.touch(&parent);
                 Response { status: 200, body: json!({ "object": "block", "id": id, "in_trash": true }) }
             }
+            ("GET", ["databases", id]) if w.linked.iter().any(|l| l == id) => Response { status: 200, body: json!({ "object": "database", "id": id, "data_sources": [] }) },
+            ("GET", ["databases", id]) if w.refused.iter().any(|l| l == id) => fail(400, "validation_error", "Database with ID is a linked database. Linked databases are not supported."),
             ("GET", ["databases", id]) => match w.sources.iter().find(|(_, (_, db))| db == id) {
                 Some((ds, (title, _))) => Response { status: 200, body: json!({ "object": "database", "id": id, "data_sources": [{ "id": ds, "name": title }] }) },
                 None => missing(id),

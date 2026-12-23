@@ -1,20 +1,23 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Lexer, type Token, type Tokens } from "marked";
 import { Icon } from "@threadline/ui";
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { useMermaid } from "../../shared/mermaid";
 import { useT, type Dict } from "../../shared/i18n";
 import { useDocImage } from "./api";
 import { highlightCode, type CodePart } from "../../shared/highlight";
-import { resolveLink, uniqueSlugger, type DiffBlock } from "./model";
+import { findHeading, resolveLink, uniqueSlugger, type DiffBlock } from "./model";
 import styles from "./DocMarkdown.module.css";
 
-const text: Dict<"added" | "removed" | "notDoc" | "outside" | "noImage" | "copy" | "copied" | "drawing" | "diagram" | "note" | "tip" | "important" | "warning" | "caution"> = {
+const text: Dict<"added" | "removed" | "notDoc" | "outside" | "noImage" | "copy" | "copied" | "drawing" | "diagram" | "note" | "tip" | "important" | "warning" | "caution" | "moreRows" | "rowsShown" | "bigDiagram" | "draw"> = {
   en: {
+    bigDiagram: "A large diagram", draw: "Draw it", moreRows: "Show {n} more rows", rowsShown: "{shown} of {total} rows",
     added: "Added", removed: "Removed", notDoc: "Only Markdown docs open here", outside: "This link points outside the repository", noImage: "Image not found: {path}", copy: "Copy", copied: "Copied", drawing: "Drawing…", diagram: "Diagram",
     note: "Note", tip: "Tip", important: "Important", warning: "Warning", caution: "Caution",
   },
   ko: {
+    bigDiagram: "큰 다이어그램", draw: "그리기", moreRows: "{n}행 더 보기", rowsShown: "{total}행 중 {shown}행",
     added: "추가", removed: "삭제", notDoc: "여기서는 마크다운 문서만 열려요", outside: "저장소 밖을 가리키는 링크예요", noImage: "이미지를 찾지 못했어요: {path}", copy: "복사", copied: "복사함", drawing: "그리는 중…", diagram: "다이어그램",
     note: "참고", tip: "팁", important: "중요", warning: "경고", caution: "주의",
   },
@@ -53,12 +56,30 @@ export function CodeBlock({ code, lang, label }: { code: string; lang?: string; 
   );
 }
 
-export function Diagram({ source }: { source: string }) {
+const DRAW_ASKED_FROM = 1_800;
+
+function Drawn({ source }: { source: string }) {
   const t = useT(text);
   const drawn = useMermaid(source);
   if (drawn && "error" in drawn) return <CodeBlock code={source} lang="mermaid" />;
   if (!drawn) return <p className={styles.drawing}>{t("drawing")}</p>;
   return <div className={styles.diagram} role="img" aria-label={t("diagram")} dangerouslySetInnerHTML={{ __html: drawn.svg }} />;
+}
+
+/** A Mermaid block as a picture. A big one takes a moment to lay out, so it is drawn when asked for. */
+export function Diagram({ source }: { source: string }) {
+  const t = useT(text);
+  const [asked, setAsked] = useState(false);
+  if (source.length < DRAW_ASKED_FROM || asked) return <Drawn source={source} />;
+  return (
+    <div className={styles.diagramAsk}>
+      <Icon name="stack" size={14} />
+      <span className={styles.diagramAskText}>{t("bigDiagram")}</span>
+      <button type="button" className={styles.tableMoreButton} onClick={() => setAsked(true)}>
+        {t("draw")}
+      </button>
+    </div>
+  );
 }
 
 const plainText = (tokens: Token[]): string => tokens.map((t) => ("tokens" in t && t.tokens ? plainText(t.tokens) : "text" in t ? String(t.text) : "")).join("");
@@ -181,8 +202,16 @@ function Inline({ tokens, ctx }: { tokens: Token[]; ctx: DocContext }) {
             return <em key={i}><Inline tokens={(tok as Tokens.Em).tokens} ctx={ctx} /></em>;
           case "del":
             return <del key={i}><Inline tokens={(tok as Tokens.Del).tokens} ctx={ctx} /></del>;
-          case "codespan":
-            return <code key={i}>{decodeEntities(tok.text)}</code>;
+          case "codespan": {
+            const route = METHOD.exec(decodeEntities(tok.text));
+            if (!route) return <code key={i}>{decodeEntities(tok.text)}</code>;
+            return (
+              <span key={i} className={styles.routeCode}>
+                <MethodChip method={route[1] ?? ""} />
+                <code>{route[2]}</code>
+              </span>
+            );
+          }
           case "br":
             return <br key={i} />;
           case "link": {
@@ -318,10 +347,60 @@ function taskStarts(groups: Group[], base: number): number[] {
   return out;
 }
 
-function Blocks({ tokens, ctx, ids, marks, tasks }: { tokens: Token[]; ctx: DocContext; ids: Map<Token, string>; marks?: (raw: string) => ReactNode; tasks?: Tasks }) {
+const ROWS_FIRST = 60;
+const ROWS_STEP = 300;
+
+/** A table shows its first rows; a long one is never mounted whole until asked for. */
+function Table({ table, ctx, rows }: { table: Tokens.Table; ctx: DocContext; rows?: number }) {
   const t = useT(text);
-  const groups = grouped(tokens);
-  const starts = tasks ? taskStarts(groups, tasks.base) : [];
+  const [asked, setShown] = useState(ROWS_FIRST);
+  const shown = rows ?? asked;
+  const align = (a: string | null) => (a === "center" ? styles.center : a === "right" ? styles.right : undefined);
+  const rest = table.rows.length - shown;
+  return (
+    <div className={styles.tableWrap} data-doc-table>
+      <table>
+        <thead>
+          <tr>
+            {table.header.map((c, j) => (
+              <th key={j} className={align(c.align)}>
+                <Inline tokens={c.tokens} ctx={ctx} />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.slice(0, shown).map((row, r) => (
+            <tr key={r}>
+              {row.map((c, j) => {
+                const cellText = plainText(c.tokens).trim();
+                return (
+                  <td key={j} className={align(c.align)}>
+                    {METHODS.has(cellText) ? <MethodChip method={cellText} /> : <Inline tokens={c.tokens} ctx={ctx} />}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {rest > 0 && (
+        <div className={styles.tableMore}>
+          <span>{t("rowsShown", { shown: shown.toLocaleString(), total: table.rows.length.toLocaleString() })}</span>
+          <button type="button" className={styles.tableMoreButton} onClick={() => setShown(shown + ROWS_STEP)}>
+            {t("moreRows", { n: Math.min(ROWS_STEP, rest).toLocaleString() })}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Blocks({ tokens, ctx, ids, marks, tasks, rows }: { tokens: Token[]; ctx: DocContext; ids: Map<Token, string>; marks?: (raw: string) => ReactNode; tasks?: Tasks; rows?: number }) {
+  const t = useT(text);
+  const groups = useMemo(() => grouped(tokens), [tokens]);
+  const base = tasks?.base;
+  const starts = useMemo(() => (base === undefined ? [] : taskStarts(groups, base)), [groups, base]);
   return (
     <>
       {groups.map((g, i) => {
@@ -423,39 +502,8 @@ function Blocks({ tokens, ctx, ids, marks, tasks }: { tokens: Token[]; ctx: DocC
               </List>
             );
           }
-          case "table": {
-            const tb = tok as Tokens.Table;
-            const align = (a: string | null) => (a === "center" ? styles.center : a === "right" ? styles.right : undefined);
-            return (
-              <div key={i} className={styles.tableWrap}>
-                <table>
-                  <thead>
-                    <tr>
-                      {tb.header.map((c, j) => (
-                        <th key={j} className={align(c.align)}>
-                          <Inline tokens={c.tokens} ctx={ctx} />
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {tb.rows.map((row, r) => (
-                      <tr key={r}>
-                        {row.map((c, j) => {
-                          const cellText = plainText(c.tokens).trim();
-                          return (
-                            <td key={j} className={align(c.align)}>
-                              {METHODS.has(cellText) ? <MethodChip method={cellText} /> : <Inline tokens={c.tokens} ctx={ctx} />}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            );
-          }
+          case "table":
+            return <Table key={i} table={tok as Tokens.Table} ctx={ctx} rows={rows} />;
           case "html": {
             const images = imgSources(tok.text);
             const words = tagText(tok.text);
@@ -496,19 +544,238 @@ export const tintsClass = styles.tints ?? "";
 /** The classes a doc's text sits in; `page` reads like a page: a large title, roomy blocks. */
 export const docClass = (variant?: "page") => (variant === "page" ? `${styles.doc} ${styles.page}` : (styles.doc ?? ""));
 
+const CHUNKED_FROM = 20_000;
+const CHUNK = 6_000;
+const FIRST = 12_000;
+const STEP = 16_000;
+const NEED = "tl-doc-need";
+const FENCE = /^\s*(?:>\s*)*(```+|~~~+)/;
+const HEADING = /^(?:>\s*)*#{1,6}\s/;
+
+const TABLE_RULE = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/;
+
+/** `rows` is the rest of a long table whose first rows are in `raw`: they are parsed when asked for. */
+type Chunk = { raw: string; headings: string[]; tasksBefore: number; rows?: string[] };
+
+/**
+ * A long doc in pieces that each parse on their own: cut at headings, and at paragraph breaks once a piece is long,
+ * never inside a code fence or a `<details>`. Heading ids are worked out up front so links land before the text is parsed.
+ */
+export function chunksOf(source: string): Chunk[] {
+  if (source.length < CHUNKED_FROM) return [{ raw: source, headings: [], tasksBefore: 0 }];
+  const slug = uniqueSlugger();
+  const out: Chunk[] = [];
+  let lines: string[] = [];
+  let size = 0;
+  let headings: string[] = [];
+  let fence: string | null = null;
+  let details = 0;
+  let tasks = 0;
+  let tasksBefore = 0;
+  const flush = () => {
+    if (lines.every((l) => l.trim() === "")) {
+      lines = [];
+      return;
+    }
+    out.push({ raw: lines.join("\n"), headings, tasksBefore });
+    tasksBefore = tasks;
+    lines = [];
+    headings = [];
+    size = 0;
+  };
+  const all = source.split("\n");
+  for (let i = 0; i < all.length; i++) {
+    const line = all[i] ?? "";
+    if (!fence && details <= 0 && line.includes("|") && /^\s*\|?[^|]/.test(line) && TABLE_RULE.test(all[i + 1] ?? "") && (all[i + 1] ?? "").includes("-")) {
+      let end = i + 2;
+      while (end < all.length && (all[end] ?? "").trim() !== "" && (all[end] ?? "").includes("|")) end++;
+      if (end - (i + 2) > ROWS_FIRST) {
+        flush();
+        out.push({ raw: all.slice(i, i + 2 + ROWS_FIRST).join("\n"), headings: [], tasksBefore, rows: all.slice(i + 2 + ROWS_FIRST, end) });
+        i = end - 1;
+        continue;
+      }
+    }
+    const mark = FENCE.exec(line)?.[1];
+    if (mark && (!fence || mark.startsWith(fence))) fence = fence ? null : mark.slice(0, 3);
+    else if (!fence) {
+      details += (line.match(/<details[\s>]/gi)?.length ?? 0) - (line.match(/<\/details>/gi)?.length ?? 0);
+      const open = details > 0 || /<details[\s>]/i.test(line);
+      if (HEADING.test(line)) {
+        if (!open && line.startsWith("#")) flush();
+        const tok = Lexer.lex(line.replace(/^(?:>\s*)+/, ""))[0];
+        if (tok?.type === "heading") headings.push(slug(tok as Tokens.Heading));
+      } else if (!open && size > CHUNK && line.trim() === "" && /^\S/.test(all[i + 1] ?? "") && !/^\s*([-*+>|]|\d+[.)])/.test(all[i + 1] ?? "")) {
+        lines.push(line);
+        flush();
+        continue;
+      }
+      if (TASK.test(line)) tasks++;
+    }
+    lines.push(line);
+    size += line.length + 1;
+  }
+  flush();
+  return out;
+}
+
+function assignIds(tokens: Token[], given: string[], ids: Map<Token, string>) {
+  let n = 0;
+  const walk = (list: Token[]) => {
+    for (const tok of list) {
+      if (tok.type === "heading") ids.set(tok, given[n++] ?? slugOf(tok as Tokens.Heading));
+      else if (tok.type === "blockquote") walk((tok as Tokens.Blockquote).tokens);
+    }
+  };
+  walk(tokens);
+}
+
+const slugOf = (h: Tokens.Heading) => uniqueSlugger()(h);
+
+const Piece = memo(function Piece({ chunk, ctx, marks, toggle }: { chunk: Chunk; ctx: DocContext; marks?: (raw: string) => ReactNode; toggle?: (n: number) => void }) {
+  const t = useT(text);
+  const [more, setMore] = useState(0);
+  const rest = (chunk.rows?.length ?? 0) - more;
+  const { tokens, ids } = useMemo(() => {
+    const tokens = Lexer.lex(more > 0 && chunk.rows ? `${chunk.raw}\n${chunk.rows.slice(0, more).join("\n")}` : chunk.raw) as Token[];
+    const ids = new Map<Token, string>();
+    assignIds(tokens, chunk.headings, ids);
+    return { tokens, ids };
+  }, [chunk, more]);
+  const tasks = useMemo(() => (toggle ? { base: chunk.tasksBefore, toggle } : undefined), [toggle, chunk.tasksBefore]);
+  return (
+    <>
+      <Blocks tokens={tokens} ctx={ctx} ids={ids} marks={marks} tasks={tasks} rows={chunk.rows ? ROWS_FIRST + more : undefined} />
+      {chunk.rows && rest > 0 && (
+        <div className={styles.tableMore}>
+          <span>{t("rowsShown", { shown: (ROWS_FIRST + more).toLocaleString(), total: (ROWS_FIRST + chunk.rows.length).toLocaleString() })}</span>
+          <button type="button" className={styles.tableMoreButton} onClick={() => setMore(more + ROWS_STEP)}>
+            {t("moreRows", { n: Math.min(ROWS_STEP, rest).toLocaleString() })}
+          </button>
+        </div>
+      )}
+    </>
+  );
+});
+
+/** Asks the doc under `root` to mount the piece that holds a heading or some text. Long docs mount as they are scrolled. */
+export function needInDoc(root: Element | null, want: { anchor?: string; text?: string }) {
+  root?.querySelector("[data-doc-long]")?.dispatchEvent(new CustomEvent(NEED, { detail: want }));
+}
+
+function scroller(el: HTMLElement | null): HTMLElement | null {
+  for (let p = el?.parentElement ?? null; p; p = p.parentElement) if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p;
+  return null;
+}
+
+/** How many chunks from `at` make up `budget` characters, going forward or back. */
+function span(chunks: Chunk[], at: number, budget: number, dir: 1 | -1): number {
+  let used = 0;
+  let i = at;
+  while (i >= 0 && i < chunks.length && used < budget) {
+    used += chunks[i]?.raw.length ?? 0;
+    i += dir;
+  }
+  return i;
+}
+
+/** A long doc, mounted a few screens at a time around where the reader is. */
+function LongDoc({ source, ctx, marks, toggle }: { source: string; ctx: DocContext; marks?: (raw: string) => ReactNode; toggle?: (n: number) => void }) {
+  const chunks = useMemo(() => chunksOf(source), [source]);
+  const paged = typeof IntersectionObserver !== "undefined";
+  const [state, setState] = useState({ chunks, from: 0, to: span(chunks, 0, FIRST, 1) });
+  const win = state.chunks === chunks ? state : { chunks, from: 0, to: span(chunks, 0, FIRST, 1) };
+  const from = paged ? win.from : 0;
+  const to = paged ? Math.min(win.to, chunks.length) : chunks.length;
+  const host = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLSpanElement>(null);
+  const bottom = useRef<HTMLSpanElement>(null);
+  const grewUp = useRef<number | null>(null);
+
+  useEffect(() => {
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        if (e.target === bottom.current) setState({ chunks, from, to: span(chunks, to, STEP, 1) });
+        else {
+          grewUp.current = host.current?.scrollHeight ?? null;
+          setState({ chunks, from: Math.max(0, span(chunks, from - 1, STEP / 2, -1) + 1), to });
+        }
+      }
+    });
+    if (bottom.current) io.observe(bottom.current);
+    if (top.current) io.observe(top.current);
+    return () => io.disconnect();
+  }, [chunks, from, to]);
+
+  // What was mounted above pushes the text down; the reader stays where they were.
+  useLayoutEffect(() => {
+    const before = grewUp.current;
+    grewUp.current = null;
+    const el = host.current;
+    if (before === null || !el) return;
+    const pane = scroller(el);
+    if (pane) pane.scrollTop += el.scrollHeight - before;
+  }, [from]);
+
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const onNeed = (e: Event) => {
+      const want = (e as CustomEvent<{ anchor?: string; text?: string }>).detail;
+      let at = -1;
+      if (want.anchor) {
+        const id = findHeading(chunks.flatMap((c) => c.headings), want.anchor);
+        if (id) at = chunks.findIndex((c) => c.headings.includes(id));
+      } else if (want.text) {
+        const q = want.text.toLowerCase();
+        at = chunks.findIndex((c) => c.raw.toLowerCase().includes(q));
+      }
+      if (at < 0 || (at >= from && at < to)) return;
+      flushSync(() => setState({ chunks, from: at, to: span(chunks, at, FIRST, 1) }));
+    };
+    el.addEventListener(NEED, onNeed);
+    return () => el.removeEventListener(NEED, onNeed);
+  }, [chunks, from, to]);
+
+  return (
+    <div ref={host} className={styles.long} data-doc-long data-doc-from={from} data-doc-to={to} data-doc-chunks={chunks.length}>
+      {from > 0 && <span ref={top} className={styles.sentinelTop} aria-hidden />}
+      {chunks.slice(from, to).map((c, i) => (
+        <div key={from + i} className={styles.piece} data-first={from + i === 0 || undefined}>
+          <Piece chunk={c} ctx={ctx} marks={marks} toggle={toggle} />
+        </div>
+      ))}
+      {to < chunks.length && <span ref={bottom} className={styles.sentinel} aria-hidden />}
+    </div>
+  );
+}
+
 /** Read-only rendering of a doc. With `diff`, each block is marked kept, added or removed. `marks` adds something after a top-level block, keyed by its Markdown with whitespace collapsed. */
-export function DocMarkdown({ source, diff, ctx, marks, variant, onToggleTask }: { source?: string; diff?: DiffBlock[]; ctx: DocContext; marks?: (raw: string) => ReactNode; variant?: "page"; onToggleTask?: (n: number) => void }) {
+export const DocMarkdown = memo(function DocMarkdown({ source, diff, ctx, marks, variant, onToggleTask }: { source?: string; diff?: DiffBlock[]; ctx: DocContext; marks?: (raw: string) => ReactNode; variant?: "page"; onToggleTask?: (n: number) => void }) {
+  if (!diff && (source ?? "").length >= CHUNKED_FROM) {
+    return (
+      <div className={docClass(variant)} data-selectable>
+        <LongDoc source={source ?? ""} ctx={ctx} marks={marks} toggle={onToggleTask} />
+      </div>
+    );
+  }
+  return <Whole source={source} diff={diff} ctx={ctx} marks={marks} variant={variant} onToggleTask={onToggleTask} />;
+});
+
+function Whole({ source, diff, ctx, marks, variant, onToggleTask }: { source?: string; diff?: DiffBlock[]; ctx: DocContext; marks?: (raw: string) => ReactNode; variant?: "page"; onToggleTask?: (n: number) => void }) {
   const t = useT(text);
   const parts = useMemo(
     () => (diff ?? [{ kind: "same" as const, raw: source ?? "" }]).map((d) => ({ kind: d.kind, tokens: Lexer.lex(d.raw) as Token[] })),
     [diff, source],
   );
   const ids = useMemo(() => headingIds(parts), [parts]);
+  const tasks = useMemo(() => (onToggleTask && !diff ? { base: 0, toggle: onToggleTask } : undefined), [onToggleTask, diff]);
   return (
     <div className={docClass(variant)} data-selectable>
       {parts.map((p, i) =>
         p.kind === "same" ? (
-          <Blocks key={i} tokens={p.tokens} ctx={ctx} ids={ids} marks={marks} tasks={onToggleTask && !diff ? { base: 0, toggle: onToggleTask } : undefined} />
+          <Blocks key={i} tokens={p.tokens} ctx={ctx} ids={ids} marks={marks} tasks={tasks} />
         ) : (
           <div key={i} className={p.kind === "add" ? styles.add : styles.remove}>
             <span className={styles.srOnly}>{p.kind === "add" ? t("added") : t("removed")}</span>

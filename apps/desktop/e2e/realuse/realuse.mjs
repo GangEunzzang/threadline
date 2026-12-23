@@ -253,7 +253,8 @@ try {
     await page.getByText("Welcome to Threadline").first().waitFor({ timeout: 30_000 });
     await page.evaluate((p) => window.__tl.dialogs.push(p), repo);
     await page.getByRole("button", { name: /Open a local repository/ }).click();
-    await button("Features").waitFor({ timeout: 30_000 });
+    // A repository that isn't set up yet opens on its setup page, which covers the sidebar as soon as the app knows; either one means it was added.
+    await button("Features").or(button("Keep on this Mac")).first().waitFor({ timeout: 30_000 });
     state.repo = (await rpc("repo.open", { path: repo })).path ?? repo;
   });
   const at = () => state.repo ?? repo;
@@ -366,8 +367,8 @@ try {
       const m = new RegExp(`\\b${name}\\s+([\\d,]+)`).exec(text);
       return m ? digits(m[1]) : undefined;
     };
-    numbers.collect.tabs = { all: tab("All"), done: tab("Done") };
-    if (tab("All") !== undefined && tab("Done") !== undefined) check("work-tabs", "minor", tab("All") >= tab("Done"), "All work: the All tab counts fewer threads than Done", { values: numbers.collect.tabs });
+    numbers.collect.tabs = { all: tab("All"), done: tab("Shipped") };
+    if (tab("All") !== undefined && tab("Shipped") !== undefined) check("work-tabs", "minor", tab("All") >= tab("Shipped"), "All work: the All tab counts fewer threads than Shipped", { values: numbers.collect.tabs });
   });
 
   // ---- 4. rules -----------------------------------------------------------------------------------------------------
@@ -527,7 +528,8 @@ try {
     const names = docs.score.areas.map((a) => a.name);
     check("docs-areas-unique", "painful", new Set(names).size === names.length, "Docs health lists the same area twice", { actual: names.filter((n, i) => names.indexOf(n) !== i) });
     const health = page.getByText(/^Health \d+/).first();
-    if (await visible(health, 5000)) {
+    // why: the strip shows its score once the docs are indexed, which a loaded machine does slower than five seconds
+    if (await visible(health, 30_000)) {
       const strip = await body();
       const total = /\b([\d,]+) docs?\b/.exec(strip);
       numbers.docs.screen_total = total ? digits(total[1]) : undefined;

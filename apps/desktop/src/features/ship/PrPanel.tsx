@@ -118,7 +118,7 @@ export function PrPanel({ repo, feature, status, loading, error, onRefresh }: { 
           <span className={styles.help}>
             {t("feedback", { what })}
           </span>
-          <Button kind="primary" icon={<Icon name="agents" size={13} />} disabled={feedback.isPending || running} onClick={() => feedback.mutate()}>
+          <Button icon={<Icon name="agents" size={13} />} disabled={feedback.isPending || running} onClick={() => feedback.mutate()}>
             {t("sendAgent")}
           </Button>
         </div>

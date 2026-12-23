@@ -560,6 +560,11 @@ pub fn notion_status(v: &serde_json::Value, repo: Option<&str>) -> String {
         } else {
             format!("{reads}: {} · {} pages as docs", names.join(", "), v["docs"].as_array().map(Vec::len).unwrap_or(0))
         });
+        let skipped: Vec<tl_core::notion::NotionSkipped> = serde_json::from_value(v["skipped"].clone()).unwrap_or_default();
+        if !skipped.is_empty() {
+            out.push(format!("Found but not read: {}", skipped.len()));
+            out.extend(skipped.iter().map(|s| format!("  {}", s.line())));
+        }
         for d in v["docs"].as_array().into_iter().flatten().filter(|d| d["state"] != "current") {
             out.push(format!("  {} · {}", d["path"].as_str().unwrap_or_default(), d["state"].as_str().unwrap_or_default().replace('_', " ")));
         }
@@ -572,7 +577,8 @@ pub fn notion_status(v: &serde_json::Value, repo: Option<&str>) -> String {
         out.push(format!("  {} · {}", p["path"].as_str().unwrap_or_default(), p["state"].as_str().unwrap_or_default().replace('_', " ")));
     }
     if let Some(m) = v["issue"]["message"].as_str().or_else(|| c["issue"]["message"].as_str()) {
-        out.push(format!("Needs you: {m}"));
+        let about = v["issue"]["about"].as_str().map(|a| format!(" (reading {a})")).unwrap_or_default();
+        out.push(format!("Needs you: {m}{about}"));
     }
     if v["sources"].is_null() && c["state"] == "connected" {
         out.push("Reads: run this inside a repository to see what it reads. What is read is chosen per repository.".to_string());

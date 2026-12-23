@@ -1,7 +1,7 @@
-import type { DocDraft, DocEntry, FeatureView, NotionView, PendingDocChange, RepoInfo } from "@threadline/api-client";
+import type { DocDraft, DocEntry, DocPinOp, FeatureView, NotionView, PendingDocChange, RepoInfo } from "@threadline/api-client";
 import { Button, Icon, StateCard } from "@threadline/ui";
 import { call } from "@threadline/api-client";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useIa } from "../../entities/ia";
 import { TidyButton, TidyReview, useTidy } from "../../entities/tidy";
 import { useT, type Dict } from "../../shared/i18n";
@@ -10,6 +10,7 @@ import { useRoute } from "../../shared/route";
 import { RulesHere } from "../../entities/rule";
 import { Source } from "../../entities/source";
 import { ScreenHeader } from "../../shared/ScreenHeader";
+import { Segmented, Truncate } from "../../shared/ui";
 import { usePopover } from "../../shared/usePopover";
 import { useSetupDialog } from "../../shared/setupDialog";
 import { useDoc, useDocActions, useDocCheck, useDocs, useDocSearch } from "./api";
@@ -19,7 +20,7 @@ import { Ask } from "./Ask";
 import { ChangeReview } from "./ChangeReview";
 import { agentName } from "../../shared/agentName";
 import { DocInfo } from "./DocInfo";
-import { DocMarkdown, type DocContext } from "./DocMarkdown";
+import { DocMarkdown, needInDoc, type DocContext } from "./DocMarkdown";
 import { DocsHealth } from "./DocsHealth";
 import { DocsNav, type NavMode } from "./DocsNav";
 import { useKindLabel } from "./kinds";
@@ -40,7 +41,7 @@ import type { Block } from "./page/notion";
 
 const DocEditor = lazy(() => import("./editor/DocEditor"));
 const NotionEditor = lazy(() => import("./editor/NotionEditor"));
-import { band, byKind, byPurpose, changeKey, docBody, filterDocs, findHeading, isWikiPath, openChanges, withTitle, type DocFilter } from "./model";
+import { band, byKind, byPurpose, changeKey, docBody, docCounts, filterDocs, partOf, findHeading, isWikiPath, openChanges, withTitle, type DocFilter } from "./model";
 import { usePurposeLabel } from "./purposes";
 import styles from "./Docs.module.css";
 
@@ -48,7 +49,7 @@ const text: Dict<
   | "docs" | "search" | "searchLabel" | "clear" | "setup" | "reload" | "loadFailed" | "loadFailedTitle" | "pick" | "missing" | "accepted" | "open" | "dismissed" | "undo" | "otherChanges" | "change"
   | "notion" | "startTitle" | "startHelp" | "startDraft" | "startSetup" | "health" | "total" | "totalOne" | "dupesOne" | "stale" | "unsorted" | "dupes" | "uncovered" | "metaHidden" | "metaShown" | "showAll"
   | "pinsStale" | "pinsStaleOne" | "generatedTag" | "generatedTagHelp" | "score" | "scoreLabel" | "part_coverage" | "part_freshness" | "part_links" | "part_duplicates" | "part_orphans" | "byPurpose"
-  | "review" | "reviewLabel" | "reviewMenu" | "more" | "tidy" | "countsNotion" | "countsConfluence" | "metaShow"
+  | "askCrumb" | "filtering" | "readingCode" | "readingCodeHelp" | "review" | "reviewLabel" | "reviewMenu" | "more" | "tidy" | "countsNotion" | "countsConfluence" | "metaShow"
   | "exportSite" | "askDocs" | "wikiSaved" | "wikiTitle" | "wikiBody" | "wikiBodyTour" | "wikiDraft" | "wikiRedraft" | "wikiDrafting" | "byWiki" | "closePeek"
   | "confluenceLine" | "confluenceLineOne" | "confluenceSyncNow" | "confluenceReading" | "confluenceConnect" | "confluenceNeeds" | "confluenceOpen"
   | "newPage" | "moveToNotion" | "copyToRepo" | "notionLine" | "notionLineOne" | "notionSyncNow" | "notionReading" | "notionIdle" | "notionJump" | "notionConnect" | "notionNeeds" | "notionOpen"
@@ -139,6 +140,10 @@ const text: Dict<
     generatedTag: "Generated",
     generatedTagHelp: "Written from the code and kept current; your text above or below the markers stays",
     score: "Health {n}",
+    askCrumb: "Ask",
+    readingCode: "Reading the code…",
+    readingCodeHelp: "The reference pages and the wiki are being written from the code in the background. Everything else works meanwhile.",
+    filtering: "Showing: {what}",
     scoreLabel: "Docs health {n} of 100. Show the breakdown and gaps",
     part_coverage: "Coverage",
     part_freshness: "Freshness",
@@ -261,7 +266,11 @@ const text: Dict<
     pinsStaleOne: "오래된 문단 1",
     generatedTag: "자동 생성",
     generatedTagHelp: "코드에서 만들고 계속 맞춰요. 표시 위아래에 쓴 내용은 남아요",
-    score: "상태 {n}",
+    score: "상태 {n}점",
+    askCrumb: "묻기",
+    readingCode: "코드 읽는 중…",
+    readingCodeHelp: "코드에서 레퍼런스와 위키를 만들고 있어요. 그동안 다른 일은 그대로 할 수 있어요.",
+    filtering: "{what}만 보는 중",
     scoreLabel: "문서 상태 100점 중 {n}. 세부 점수와 빈칸 보기",
     part_coverage: "범위",
     part_freshness: "최신성",
@@ -277,7 +286,7 @@ const text: Dict<
     askDocs: "묻기",
     exportSite: "사이트 내보내기",
     wikiTitle: "아직 표와 그림만 있어요",
-    wikiBody: "이 문서는 코드에서 만들고 계속 맞춰요. 에이전트가 그 위에 글을 쓸 수 있어요. 이 부분이 무엇을 하고 어떻게 동작하는지요. 저장하기 전에 확인해요.",
+    wikiBody: "이 문서는 코드에서 만들고 계속 맞춰요. 에이전트가 이 부분이 무엇을 하고 어떻게 동작하는지 설명하는 글을 그 위에 쓸 수 있어요. 저장하기 전에 확인해요.",
     wikiBodyTour: "이 읽는 순서는 영역끼리 기대는 관계에서 나와요. 에이전트가 그 위에 짧은 안내를 쓸 수 있어요. 저장하기 전에 확인해요.",
     wikiDraft: "글 만들기",
     wikiRedraft: "글 다시 만들기",
@@ -306,6 +315,7 @@ const text: Dict<
 };
 
 const UNDO_MS = 10_000;
+const CLICK_TO_EDIT_MAX = 120_000;
 
 /** Words from a block that read the same in the rendered doc, to find and scroll to it. */
 function jumpText(block: string): string {
@@ -352,6 +362,12 @@ function highlight(pane: HTMLElement | null, root: HTMLElement | null, query: st
   registry.set("doc-search", new Highlight(...ranges));
   reveal(pane, ranges[0]?.startContainer.parentElement, true);
 }
+
+/** The doc as it reads, worked out once per text: a re-render of the screen around it costs nothing. */
+const DocText = memo(function DocText({ text: raw, title, ctx, marks, onToggleTask }: { text: string; title: string; ctx: DocContext; marks?: (raw: string) => ReactNode; onToggleTask?: (n: number) => void }) {
+  const source = useMemo(() => withTitle(docBody(raw), title), [raw, title]);
+  return <DocMarkdown source={source} ctx={ctx} marks={marks} variant="page" onToggleTask={onToggleTask} />;
+});
 
 function StaleCard({ doc, drafting, busy, onUpdate, onReviewed, onStop }: { doc: DocEntry; drafting: DocDraft | null; busy: boolean; onUpdate: () => void; onReviewed: () => void; onStop: () => void }) {
   const t = useT(text);
@@ -438,9 +454,21 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   const confluence = useConfluence(repo.path);
   const confluenceActions = useConfluenceActions(repo.path);
   useConfluenceAutoSync(repo.path, confluence.data);
-  const inTree = useMemo(() => new Set(filter === "all" ? [...(notion.data?.docs ?? []), ...(confluence.data?.docs ?? [])].map((d) => d.path) : []), [notion.data, confluence.data, filter]);
-  const visible = useMemo(() => filterDocs(all.filter((d) => (showMeta || d.kind !== "meta" || filter !== "all") && !inTree.has(d.path)), filter), [all, showMeta, filter, inTree]);
+  const outside = useMemo(() => new Set([...(notion.data?.docs ?? []), ...(confluence.data?.docs ?? [])].map((d) => d.path)), [notion.data, confluence.data]);
+  // Every count on this screen is counted from the docs the list can show, so the strip, the menu and the groups agree.
+  const listed = useMemo(() => all.filter((d) => !outside.has(d.path) && !(partOf(d.path) && known.has(partOf(d.path) ?? ""))), [all, outside, known]);
+  const parts = useMemo(() => {
+    const out = new Map<string, DocEntry[]>();
+    for (const d of all) {
+      const parent = partOf(d.path);
+      if (parent && known.has(parent)) out.set(parent, [...(out.get(parent) ?? []), d]);
+    }
+    return out;
+  }, [all, known]);
+  const visible = useMemo(() => filterDocs(listed.filter((d) => showMeta || d.kind !== "meta" || d.placed === "guess" || filter !== "all"), filter), [listed, showMeta, filter]);
   const groups = useMemo(() => byKind(visible, showMeta || filter !== "all"), [visible, showMeta, filter]);
+  const counted = useMemo(() => all.filter((d) => !outside.has(d.path)), [all, outside]);
+  const tally = useMemo(() => docCounts(counted), [counted]);
   const purposes = useMemo(() => byPurpose(visible), [visible]);
   const score = docs.data?.score ?? null;
   const showHealth = view === "health" && !!score;
@@ -474,8 +502,9 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   const wikiPage = wiki.find((p) => p.path === path) ?? null;
   const updating = drafts.find((d) => d.doc === path && d.state === "drafting") ?? null;
   const docPins = docs.data?.pins.find((p) => p.path === path);
-  const staleParagraphs = all.reduce((n, d) => n + d.stale_pins, 0);
-  const marks = usePinMarks(docPins, actions.pin.isPending, !!updating, (op) => path && actions.pin.mutate({ path, op }));
+  const pinMutate = actions.pin.mutate;
+  const onPinOp = useCallback((op: DocPinOp) => void (path && pinMutate({ path, op })), [path, pinMutate]);
+  const marks = usePinMarks(docPins, actions.pin.isPending, !!updating, onPinOp);
   const check = useDocCheck(repo.path, view === "health");
   const notionDoc = notion.data?.docs.find((d) => d.path === path) ?? null;
   const asPage = !!notionDoc && changes.length === 0;
@@ -512,6 +541,8 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   const shown = local && local.path === path && local.over === current ? local.text : current;
   const editable = !!entry && !change && !notionDoc && !confluenceDoc && typeof shown === "string" && /\.(md|markdown)$/i.test(path ?? "");
   const isEditing = editable && editing?.path === path;
+  // A generated page is rewritten from the code and a very long one is slow to open in the editor: those are edited from the Edit button only.
+  const clickToEdit = editable && !entry?.generated && typeof shown === "string" && shown.length < CLICK_TO_EDIT_MAX;
   const kept = useMemo(() => (draftSeen >= 0 && editable && !isEditing && path && typeof shown === "string" ? readDraft(repo.path, path) : null), [editable, isEditing, path, shown, repo.path, draftSeen]);
   const unsaved = kept && kept.text !== shown ? kept : null;
   const pages = useMemo(() => all.filter((d) => d.path !== path).map((d) => ({ path: d.path, title: d.title || d.path })), [all, path]);
@@ -528,7 +559,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
     void refetchDocs();
     void refetchDoc();
   }, [refetchDocs, refetchDoc]);
-  const tickTask = (n: number) => {
+  const tickTask = useCallback((n: number) => {
     if (!path || typeof shown !== "string") return;
     const next = toggleTask(shown, n);
     if (next === null) return;
@@ -546,7 +577,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
         setTaskNote(true);
       },
     );
-  };
+  }, [path, shown, current, repo.path, refetchDoc]);
   const notionPages = useMemo(() => (notion.data?.docs ?? []).filter((d) => d.path !== path).map((d) => ({ path: d.url, title: d.title })), [notion.data, path]);
   const startNotionEdit = (e: React.MouseEvent) => {
     if (!notionEditable || !path || editing?.path === path) return;
@@ -576,6 +607,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
 
   const scrollTo = useCallback((id: string) => {
     const root = articleRef.current;
+    needInDoc(root, { anchor: id });
     const ids = Array.from(root?.querySelectorAll("[id]") ?? [], (e) => e.id);
     const found = findHeading(ids, id);
     reveal(paneRef.current, found ? root?.querySelector(`[id="${CSS.escape(found)}"]`) : null);
@@ -624,7 +656,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const sideRef = useRef<HTMLElement>(null);
+  const sideRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const side = sideRef.current;
     const el = side?.querySelector('[aria-current="true"]');
@@ -641,11 +673,14 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
       if (anchor) scrollTo(anchor);
       else if (topOf.current !== path) paneRef.current?.scrollTo({ top: 0 });
       topOf.current = path;
-      highlight(paneRef.current, articleRef.current, mark && mark.path === path ? mark.query : "");
+      const query = mark && mark.path === path ? mark.query : "";
+      if (query.trim()) needInDoc(articleRef.current, { text: query.trim() });
+      highlight(paneRef.current, articleRef.current, query);
     });
     return () => window.cancelAnimationFrame(frame);
   }, [ready, anchor, mark, path, scrollTo, current, change]);
 
+  const askExamples = useMemo(() => [...new Set(listed.flatMap((d) => d.areas))].slice(0, 3), [listed]);
   const [tidying, setTidying] = useState(false);
   const [exporting, setExporting] = useState(false);
   const { open: moreOpen, setOpen: setMoreOpen, root: moreRoot, button: moreButton } = usePopover<HTMLSpanElement>();
@@ -666,7 +701,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
 
   const header = (
     <>
-      <ScreenHeader crumbs={showDb ? [{ label: t("docs"), to: { name: "docs" } }, { label: showDb.title }] : path && all.length + pending.length > 0 ? [{ label: t("docs"), to: { name: "docs" } }, { label: title }] : [{ label: t("docs") }]} right={
+      <ScreenHeader crumbs={showDb ? [{ label: t("docs"), to: { name: "docs" } }, { label: showDb.title }] : showHealth ? [{ label: t("docs"), to: { name: "docs", path: path ?? undefined } }, { label: t("health") }] : view === "ask" ? [{ label: t("docs"), to: { name: "docs", path: path ?? undefined } }, { label: t("askCrumb") }] : path && all.length + pending.length > 0 ? [{ label: t("docs"), to: { name: "docs" } }, { label: title }] : [{ label: t("docs") }]} right={
             <>
               {all.length > 0 && (
                 <Button kind="ghost" icon={<Icon name="plus" size={14} />} onClick={() => setMaking({ kind: "new" })}>
@@ -685,7 +720,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                         {tidyCount > 0 && <span className={styles.menuCount}>{tidyCount}</span>}
                       </button>
                     )}
-                    {health && health.unsorted > 0 && (
+                    {tally.unsorted > 0 && (
                       <button role="menuitem" className={styles.menuItem} disabled={docs.data?.sorting || actions.sort.isPending} onClick={inMore(() => actions.sort.mutate())}>
                         <Icon name="rotate" size={14} />
                         <span className={styles.menuLabel}>{docs.data?.sorting ? t("sorting") : t("sortAgent")}</span>
@@ -697,11 +732,11 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                         <span className={styles.menuLabel}>{t("exportSite")}</span>
                       </button>
                     )}
-                    {health && health.meta > 0 && (
+                    {tally.meta > 0 && (
                       <button role="menuitemcheckbox" aria-checked={showMeta} className={styles.menuItem} onClick={inMore(toggleMeta)}>
                         <Icon name="eyes" size={14} />
                         <span className={styles.menuLabel}>{t("metaShow")}</span>
-                        <span className={styles.menuCount}>{health.meta}</span>
+                        <span className={styles.menuCount}>{tally.meta}</span>
                         {showMeta && <Icon name="check" size={12} />}
                       </button>
                     )}
@@ -889,10 +924,10 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   }
 
   const strip: { key: DocFilter; label: string; n: number; tone?: "you" }[] = [
-    ...(health && health.stale > 0 ? [{ key: "stale" as const, label: t("stale", { n: health.stale }), n: health.stale, tone: "you" as const }] : []),
-    ...(staleParagraphs > 0 ? [{ key: "pins" as const, label: t.plural(staleParagraphs, "pinsStaleOne", "pinsStale"), n: staleParagraphs, tone: "you" as const }] : []),
-    ...(health && health.unsorted > 0 ? [{ key: "unsorted" as const, label: t("unsorted", { n: health.unsorted }), n: health.unsorted }] : []),
-    ...(health && health.duplicates > 0 ? [{ key: "dup" as const, label: t.plural(health.duplicates, "dupesOne", "dupes"), n: health.duplicates }] : []),
+    ...(tally.stale > 0 ? [{ key: "stale" as const, label: t("stale", { n: tally.stale }), n: tally.stale, tone: "you" as const }] : []),
+    ...(tally.pins > 0 ? [{ key: "pins" as const, label: t.plural(tally.pins, "pinsStaleOne", "pinsStale"), n: tally.pins, tone: "you" as const }] : []),
+    ...(tally.unsorted > 0 ? [{ key: "unsorted" as const, label: t("unsorted", { n: tally.unsorted }), n: tally.unsorted }] : []),
+    ...(tally.dup > 0 ? [{ key: "dup" as const, label: t.plural(tally.dup, "dupesOne", "dupes"), n: tally.dup }] : []),
   ];
   const uncovered = health && health.screens > 0 ? health.screens_without_docs : 0;
   const toReview = strip.reduce((n, s) => n + s.n, 0) + uncovered + (notionIssue ? 1 : 0) + (confluenceIssue ? 1 : 0);
@@ -901,7 +936,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
     fn();
   };
   const counts = [
-    t.plural(health?.total ?? all.length, "totalOne", "total"),
+    t.plural(tally.total, "totalOne", "total", { n: tally.total.toLocaleString() }),
     ...(confluenceOn && confluence.data ? [t("countsConfluence", { n: confluence.data.docs.length })] : []),
   ].join(" · ");
 
@@ -978,6 +1013,12 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               {t("countsNotion", { n: notion.data.docs.length })}
             </button>
           )}
+          {docs.data?.reading_code && (
+            <span className={styles.stripBusy} role="status" title={t("readingCodeHelp")}>
+              <span className={styles.spin} aria-hidden />
+              {t("readingCode")}
+            </span>
+          )}
           <span className={styles.stripSpacer} />
           <button className={styles.stripItem} aria-pressed={view === "ask"} onClick={() => go(view === "ask" ? { name: "docs", path: path ?? undefined } : { name: "docs", path: path ?? undefined, view: "ask" })}>
             <Icon name="help" size={12} />
@@ -986,7 +1027,8 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
         </div>
         {notionStart}
         <div className={styles.layout}>
-          <aside ref={sideRef} className={styles.side}>
+          <aside className={styles.side}>
+            <div className={styles.sideTop}>
             <div className={styles.searchBox}>
               <Icon name="search" size={14} />
               <input
@@ -1019,19 +1061,30 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               )}
             </div>
             {!query.trim() && (
-              <div className={styles.seg} role="tablist" aria-label={t("modes")}>
-                {([["type", t("byType")], ["purpose", t("byPurpose")], ...(site ? [["site", t("bySite")]] : []), ["folders", t("byFolder")], ...(wiki.length > 0 ? [["wiki", t("byWiki")]] : [])] as [NavMode, string][]).map(([m, l]) => (
-                  <button key={m} role="tab" aria-selected={navMode === m} className={styles.segItem} title={m === "site" && site ? `${site.tool} · ${site.config}` : undefined} onClick={() => setMode(m)}>
-                    {l}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                className={styles.modes}
+                label={t("modes")}
+                value={navMode}
+                onChange={setMode}
+                options={[
+                  { value: "type" as NavMode, label: t("byType") },
+                  { value: "purpose" as NavMode, label: t("byPurpose") },
+                  ...(site ? [{ value: "site" as NavMode, label: t("bySite"), title: `${site.tool} · ${site.config}` }] : []),
+                  { value: "folders" as NavMode, label: t("byFolder") },
+                  ...(wiki.length > 0 ? [{ value: "wiki" as NavMode, label: t("byWiki") }] : []),
+                ]}
+              />
             )}
             {filter !== "all" && !query.trim() && (
-              <Button kind="ghost" icon={<Icon name="x" size={12} />} onClick={() => setFilter("all")}>
-                {t("showAll")}
-              </Button>
+              <div className={styles.filterLine}>
+                <Truncate className={styles.filterWhat}>{t("filtering", { what: strip.find((x) => x.key === filter)?.label ?? "" })}</Truncate>
+                <Button kind="ghost" icon={<Icon name="x" size={12} />} onClick={() => setFilter("all")}>
+                  {t("showAll")}
+                </Button>
+              </div>
             )}
+            </div>
+            <div ref={sideRef} className={styles.sideList}>
             {notion.data && !query.trim() && filter === "all" && <NotionTree view={notion.data} reveal={notionJump} selected={showHealth || view === "ask" || showDb ? null : path} database={showDb?.id ?? null} onOpen={(p) => open(p)} onDatabase={openDatabase} />}
             {confluence.data && !query.trim() && filter === "all" && <ConfluenceTree view={confluence.data} selected={showHealth || view === "ask" || showDb ? null : path} onOpen={(p) => open(p)} />}
             <DocsNav
@@ -1043,6 +1096,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               site={site}
               wiki={wiki}
               docs={visible}
+              parts={parts}
               kindLabel={(k) => kindLabel(k)}
               selected={showHealth || view === "ask" || showDb ? null : path}
               pending={pending}
@@ -1060,19 +1114,22 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               onReady={(id) => go({ name: "feature", id })}
               onRules={() => go({ name: "rules" })}
             />
+            </div>
           </aside>
           <div ref={paneRef} className={styles.main}>
             {view === "ask" ? (
-              <Ask repo={repo.path} question={q} agentName={agentName} onOpenDoc={(p, a) => (open(p), setAnchor(a))} onSetUp={() => go({ name: "agents" })} />
+              <div className={styles.docGrid}>
+                <div className={styles.article}>
+                  <Ask repo={repo.path} question={q} agentName={agentName} examples={askExamples} onOpenDoc={(p, a) => (open(p), setAnchor(a))} onSetUp={() => go({ name: "agents" })} />
+                </div>
+              </div>
             ) : showHealth && score ? (
-              <>
-                {error && (
-                  <div className={styles.healthNotice}>
-                    <Notice onDismiss={clearErrors}>{error.message}</Notice>
-                  </div>
-                )}
-                <DocsHealth check={check.data ?? null} checking={check.isFetching} score={score} docs={all} drafts={drafts} busy={actions.gap.isPending} onOpen={(p) => open(p)} onDraft={(area, need) => actions.gap.mutate({ area, need })} onStop={(id) => stop.mutate(id)} onTidy={() => setTidying(true)} />
-              </>
+              <div className={styles.docGrid}>
+                <div className={styles.article}>
+                {error && <Notice onDismiss={clearErrors}>{error.message}</Notice>}
+                <DocsHealth check={check.data ?? null} checking={check.isFetching} score={score} docs={counted} drafts={drafts} busy={actions.gap.isPending} onOpen={(p) => open(p)} onDraft={(area, need) => actions.gap.mutate({ area, need })} onUpdate={(p) => actions.update.mutate(p)} onStop={(id) => stop.mutate(id)} onTidy={() => setTidying(true)} />
+                </div>
+              </div>
             ) : showDb ? (
               <div className={styles.docGrid}>
                 <article className={`${styles.article} ${styles.wideArticle}`} aria-label={showDb.title}>
@@ -1081,7 +1138,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               </div>
             ) : (
             <div className={styles.docGrid}>
-              <article ref={articleRef} className={styles.article} aria-label={title}>
+              <article ref={articleRef} className={`${styles.article} ${entry && !change ? "" : styles.articleAlone}`} aria-label={title}>
                 {accepted && (
                   <div className={styles.banner} role="status">
                     <span className={styles.bannerText}>{savedWiki ? t("wikiSaved") : t("accepted", { id: accepted.id, title: accepted.title })}</span>
@@ -1094,7 +1151,9 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                 {error && <Notice onDismiss={clearErrors}>{error.message}</Notice>}
                 {path && !(asPage && page.data) && !confluenceDoc && (
                   <div className={styles.docMeta}>
-                    <code className={styles.docPath}>{path}</code>
+                    <Truncate middle className={styles.docPath} title={path}>
+                      {path}
+                    </Truncate>
                     {entry && <span className={styles.kindTag}>{entry.placed === "guess" ? kindLabel("unsorted") : kindLabel(entry.kind, 1)}</span>}
                     {isNotionDoc(path) && <span className={styles.kindTag}>Notion</span>}
                     {(entry?.generated || (!entry && wikiPage)) && (
@@ -1103,6 +1162,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                         {t("generatedTag")}
                       </span>
                     )}
+                    <span className={styles.docMetaGrow} />
                     {wikiPage?.has_prose && !wikiPage.drafting && !change && (
                       <Button kind="ghost" icon={<Icon name="rotate" size={14} />} disabled={actions.wikiDraft.isPending} onClick={() => actions.wikiDraft.mutate(wikiPage.path)}>
                         {t("wikiRedraft")}
@@ -1280,7 +1340,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                     ))}
                   </div>
                 ) : isEditing && path && typeof shown === "string" ? (
-                  <Suspense fallback={<DocMarkdown source={withTitle(docBody(shown), title)} ctx={ctx} variant="page" />}>
+                  <Suspense fallback={<DocText text={shown} title={title} ctx={ctx} />}>
                     <DocEditor
                       key={path}
                       repo={repo.path}
@@ -1296,9 +1356,9 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                       onDone={leaveEditor}
                     />
                   </Suspense>
-                ) : shown !== undefined && shown !== null ? (
-                  <div className={editable ? styles.editableDoc : undefined} onClick={startEdit}>
-                    <DocMarkdown source={withTitle(docBody(shown), title)} ctx={ctx} marks={marks} variant="page" onToggleTask={editable ? tickTask : undefined} />
+                ) : typeof shown === "string" ? (
+                  <div className={clickToEdit ? styles.editableDoc : undefined} onClick={clickToEdit ? startEdit : undefined}>
+                    <DocText text={shown} title={title} ctx={ctx} marks={marks} onToggleTask={editable ? tickTask : undefined} />
                   </div>
                 ) : (
                   exists &&

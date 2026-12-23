@@ -165,6 +165,10 @@ impl App {
             if self.repo().join(&p).is_file() && vcs.track(self.repo(), &p).is_ok() {
                 paths.push(p);
             }
+            let parts = page.parts_dir();
+            if self.repo().join(&parts).is_dir() && vcs.track(self.repo(), &parts).is_ok() {
+                paths.push(parts);
+            }
         }
         let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
         if vcs.commit_paths(self.repo(), &paths, message).unwrap_or(false) && life.head.is_some() && life.head == before {

@@ -2,7 +2,7 @@ import type { DocEntry, PendingDocChange } from "@threadline/api-client";
 import { Lexer, type Tokens } from "marked";
 import { describe, expect, it } from "vitest";
 import headingIds from "../../../../../crates/tl-core/src/fixtures/heading_ids.json";
-import { band, buildTree, lineDiff, byKind, byPurpose, draftArea, changeKey, countChanges, diffBlocks, docBody, filterDocs, withTitle, navPaths, openChanges, resolveLink, uniqueSlugger, findHeading, headingId } from "./model";
+import { docCounts, partOf, band, buildTree, lineDiff, byKind, byPurpose, draftArea, changeKey, countChanges, diffBlocks, docBody, filterDocs, withTitle, navPaths, openChanges, resolveLink, uniqueSlugger, findHeading, headingId } from "./model";
 
 const doc = (path: string, title: string, more: Partial<DocEntry> = {}): DocEntry => ({ path, title, changed_ms: null, kind: "guide", summary: "", areas: [], screens: [], features: [], refs: [], stale: null, dup_of: null, placed: "rules", obsolete: false, purpose: null, purpose_reason: "", purpose_placed: "rules", stale_pins: 0, generated: false, ...more });
 
@@ -159,5 +159,30 @@ describe("byPurpose", () => {
 describe("lineDiff", () => {
   it("lines up kept, removed and added lines, removals first", () => {
     expect(lineDiff("a\nb\nc", "a\nB\nc").map((l) => `${l.kind}:${l.text}`)).toEqual(["same:a", "remove:b", "add:B", "same:c"]);
+  });
+});
+
+describe("docCounts", () => {
+  it("counts once, from one list", () => {
+    const docs = [doc("a.md", "A", { placed: "guess" }), doc("b.md", "B", { placed: "guess", obsolete: true }), doc("c.md", "C", { dup_of: "a.md", stale_pins: 2 })];
+    const counts = docCounts(docs);
+    expect(counts).toMatchObject({ total: 3, unsorted: 1, dup: 1, pins: 2 });
+    expect(filterDocs(docs, "unsorted")).toHaveLength(counts.unsorted);
+    expect(byKind(docs, true).find((g) => g.key === "unsorted")?.docs).toHaveLength(counts.unsorted);
+  });
+});
+
+describe("partOf", () => {
+  it("names the page a part belongs to", () => {
+    expect(partOf("threadline/reference/api/orders.md")).toBe("threadline/reference/api.md");
+    expect(partOf("threadline/reference/api.md")).toBeNull();
+    expect(partOf("docs/api/orders.md")).toBeNull();
+  });
+});
+
+describe("buildTree", () => {
+  it("reads a chain of single folders as one row", () => {
+    const tree = buildTree([doc("a/b/c/one.md", "One"), doc("a/b/c/two.md", "Two"), doc("README.md", "Readme")]);
+    expect(tree.map((n) => n.name)).toEqual(["README.md", "a/b/c"]);
   });
 });

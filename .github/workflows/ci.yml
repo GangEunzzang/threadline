@@ -313,6 +313,48 @@ jobs:
           path: realuse-out
           retention-days: 7
 
+  # The layout guard: every screen on a large window in Korean, on a generated big backend and a sparse app.
+  # A violation that apps/desktop/e2e/layout-baseline.json doesn't list fails: overlapping text, cut-off text, raw paths or placeholders, two primary buttons.
+  layout:
+    needs: [changes, e2e-daemon]
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: e2e-daemon
+          path: target/debug
+      - run: chmod +x target/debug/threadline-daemon target/debug/threadline
+      - id: playwright
+        run: echo "version=$(node -p "require('./apps/desktop/package.json').devDependencies.playwright")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Chromium for the journeys
+        run: |
+          pnpm --filter @threadline/desktop exec playwright install --only-shell chromium
+          starts='import("playwright").then(async (p) => { const b = await p.chromium.launch(); await b.close(); })'
+          pnpm --filter @threadline/desktop exec node -e "$starts" || { pnpm --filter @threadline/desktop exec playwright install-deps chromium && pnpm --filter @threadline/desktop exec node -e "$starts"; }
+      - name: Layout guard at 1728x1084 in Korean
+        run: node apps/desktop/e2e/run.mjs layout
+        env:
+          E2E_OUT: ${{ github.workspace }}/layout-out
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: layout-evidence
+          path: layout-out
+          retention-days: 7
+
   # WebKit is the engine of the macOS window. The crawler walks every screen in it on each UI change;
   # the journeys in it found nothing Chromium hadn't over 57 runs, so they run on main and every night.
   e2e-webkit:
@@ -375,7 +417,7 @@ jobs:
   passed:
     name: PR checks passed
     if: always() && github.event.action != 'closed'
-    needs: [changes, guards, rust, linux-daemon, web, docs, e2e-daemon, release-checks, e2e, realuse, e2e-webkit]
+    needs: [changes, guards, rust, linux-daemon, web, docs, e2e-daemon, release-checks, e2e, realuse, layout, e2e-webkit]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

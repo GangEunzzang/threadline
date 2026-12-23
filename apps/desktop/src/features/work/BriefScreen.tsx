@@ -1,30 +1,30 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { call, type Finished, type LiveSession, type PingView } from "@threadline/api-client";
-import { Button, Icon, StatusIcon } from "@threadline/ui";
+import { Button, Icon, StateCard, StatusIcon } from "@threadline/ui";
 import { useState, type ReactNode } from "react";
 import { GateCard, headline, statusOf, type NeedTab } from "../../entities/feature";
 import { mapKey } from "../../entities/ia/useIa";
 import { useLiveSessions } from "../../entities/outside";
 import { PortsLink } from "../../entities/ports";
-import { TermAgentDot } from "../../entities/term-agent";
+import { TermAgentDot, useTermAgents } from "../../entities/term-agent";
 import { agentName } from "../../shared/agentName";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
-import { RepoUnavailable } from "../../shared/RepoUnavailable";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
 import { relativeTime, ago } from "../../shared/time";
+import { KeysHint, Page, PageTitle } from "../../shared/ui";
 import { useOpenThread } from "./Collected";
 import { useAllFeatures, useAllFinished } from "./data";
-import type { WorkRow } from "./model";
+import { isBlocked, type WorkRow } from "./model";
 import { moveFocus, useOpenFeature, useSlow } from "./WorkScreen";
 import { briefOf, useBriefSeen, type Change } from "./brief";
 import styles from "./Brief.module.css";
 
 const text: Dict<
-  | "title" | "needOne" | "needMany" | "nothing" | "sub" | "subFirst" | "changeOne" | "changeMany" | "repoOne" | "repoMany" | "markSeen" | "writeReport" | "needs" | "blocked" | "changed" | "noneNeeds" | "noneBlocked" | "noneChanged"
+  | "goneLine" | "seeInWork" | "title" | "needOne" | "needMany" | "nothing" | "sub" | "subFirst" | "blockedSub" | "newFeature" | "dailyOn" | "dailyOff" | "changeOne" | "changeMany" | "repoOne" | "repoMany" | "markSeen" | "writeReport" | "needs" | "blocked" | "changed" | "noneNeeds" | "noneBlocked" | "noneChanged"
   | "build_ok" | "build_bad" | "design_ok" | "design_bad" | "checks_ok" | "checks_bad" | "pr_opened" | "merged" | "pr_checks_ok" | "pr_checks_bad" | "map_run_ok" | "map_run_bad"
   | "moved" | "mapUpdated" | "screensOne" | "screensMany" | "open" | "openPr" | "openMap" | "map" | "daily" | "dailyMeta" | "dailyAt" | "sendNow" | "sent"
   | "loadFailed" | "retry" | "slow" | "keys" | "caughtUp" | "caughtUpBody" | "allWork" | "more" | "less"
@@ -41,6 +41,10 @@ const text: Dict<
     needOne: "{n} needs you",
     needMany: "{n} need you",
     nothing: "Nothing needs you",
+    blockedSub: "{n} blocked",
+    newFeature: "New feature",
+    dailyOn: "On",
+    dailyOff: "Off",
     sub: "{changes} since you last looked {when} · {repos}",
     subFirst: "{changes} in the last day · {repos}",
     changeOne: "{n} change",
@@ -76,10 +80,12 @@ const text: Dict<
     openMap: "Open map",
     map: "Map",
     daily: "Daily brief",
-    dailyMeta: "A notification with this summary every day, to the places in Settings → Notifications.",
+    dailyMeta: "A notification with this summary every day. Where it goes is set in Settings → Notifications.",
     dailyAt: "Time of the daily brief",
     sendNow: "Send now",
     sent: "Sent the brief to {places}.",
+    goneLine: "The folder for {repo} can’t be read, so its work isn’t counted here.",
+    seeInWork: "Show in All work",
     loadFailed: "Couldn’t load {repo}: {error}",
     retry: "Try again",
     slow: "Waiting for the background service to read every repository…",
@@ -101,6 +107,10 @@ const text: Dict<
     needOne: "{n}개가 나를 기다려요",
     needMany: "{n}개가 나를 기다려요",
     nothing: "기다리는 일이 없어요",
+    blockedSub: "막힘 {n}개",
+    newFeature: "새 기능",
+    dailyOn: "켜짐",
+    dailyOff: "꺼짐",
     sub: "마지막 확인({when}) 이후 {changes} · {repos}",
     subFirst: "최근 하루 {changes} · {repos}",
     changeOne: "변경 {n}개",
@@ -112,9 +122,9 @@ const text: Dict<
     needs: "내 차례",
     blocked: "막힘",
     changed: "바뀐 것",
-    noneNeeds: "기다리는 일 없음",
-    noneBlocked: "막힌 일 없음",
-    noneChanged: "마지막 확인 이후 바뀐 것 없음",
+    noneNeeds: "기다리는 일이 없어요.",
+    noneBlocked: "막힌 일이 없어요.",
+    noneChanged: "마지막 확인 이후 바뀐 것이 없어요.",
     build_ok: "빌드 완료",
     build_bad: "빌드 실패",
     design_ok: "디자인 시안 도착",
@@ -136,15 +146,17 @@ const text: Dict<
     openMap: "지도 열기",
     map: "지도",
     daily: "매일 브리핑",
-    dailyMeta: "매일 이 요약을 알림으로 보내요. 보낼 곳은 설정 → 알림",
+    dailyMeta: "매일 이 요약을 알림으로 보내요. 보낼 곳은 설정 → 알림에서 정해요.",
     dailyAt: "매일 브리핑 시간",
     sendNow: "지금 보내기",
     sent: "{places}에 브리핑을 보냈어요.",
+    goneLine: "{repo} 폴더를 읽을 수 없어서 그 저장소의 작업은 여기에 세지 않았어요.",
+    seeInWork: "전체 작업에서 보기",
     loadFailed: "{repo}를 불러오지 못했어요: {error}",
     retry: "다시 시도",
     slow: "백그라운드 서비스가 저장소를 읽는 중…",
     keys: "↑↓ 이동 · Enter 열기",
-    caughtUp: "모두 확인함",
+    caughtUp: "모두 확인했어요",
     caughtUpBody: "기다리는 일, 막힌 일, 마지막 확인 이후 바뀐 것이 없어요.",
     allWork: "전체 작업 보기",
     more: "{n}개 더 보기",
@@ -165,7 +177,8 @@ function useMaps() {
   });
 }
 
-function NeedRow({ row, blocked }: { row: WorkRow; blocked?: boolean }) {
+function NeedRow({ row }: { row: WorkRow }) {
+  const blocked = isBlocked(row);
   const open = useOpenFeature();
   const client = useQueryClient();
   const { f, need } = row;
@@ -187,7 +200,7 @@ function NeedRow({ row, blocked }: { row: WorkRow; blocked?: boolean }) {
         <span className={styles.what} title={what}>
           {what}
         </span>
-        <span className={styles.repo} title={row.repo.path}>
+        <span className={styles.repo} title={row.repo.name}>
           {row.repo.name}
         </span>
         <span className={styles.when}>{relativeTime(f.updated_ms)}</span>
@@ -263,7 +276,7 @@ function ChangeRow({ change }: { change: Change }) {
         <span className={styles.what} title={detail}>
           {detail}
         </span>
-        <span className={styles.repo} title={change.repo.path}>
+        <span className={styles.repo} title={change.repo.name}>
           {change.repo.name}
         </span>
         <span className={styles.when}>{relativeTime(change.at)}</span>
@@ -296,7 +309,7 @@ function OutsideRow({ session }: { session: LiveSession }) {
         <span className={styles.what} title={session.detail ?? session.branch ?? ""}>
           {session.detail ?? [agent, session.branch].filter(Boolean).join(" · ")}
         </span>
-        <span className={styles.repo} title={session.repo}>
+        <span className={styles.repo} title={name}>
           {name}
         </span>
         <span className={styles.when}>{relativeTime(session.at_ms)}</span>
@@ -310,12 +323,13 @@ function OutsideRow({ session }: { session: LiveSession }) {
   );
 }
 
-function Group({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+function Group({ title, count, action, children }: { title: string; count?: number; action?: ReactNode; children: ReactNode }) {
   return (
     <section className={styles.group} aria-label={title}>
       <div className={styles.groupHead}>
         <h2 className={styles.groupName}>{title}</h2>
-        <span className={styles.groupCount}>{count}</span>
+        {count !== undefined && <span className={styles.groupCount}>{count}</span>}
+        {action && <span className={styles.groupAction}>{action}</span>}
       </div>
       <div className={styles.card}>{children}</div>
     </section>
@@ -334,38 +348,38 @@ function Daily() {
   });
   const at = view.data?.prefs.brief_at ?? null;
   return (
-    <section className={styles.group} aria-label={t("daily")}>
+    <Group
+      title={t("daily")}
+      action={
+        <Button kind="ghost" onClick={() => send.mutate()} disabled={send.isPending || !view.data}>
+          {t("sendNow")}
+        </Button>
+      }
+    >
       {sent !== null && (
         <Notice tone="info" onDismiss={() => setSent(null)}>
           {t("sent", { places: sent || "—" })}
         </Notice>
       )}
       {(save.error ?? send.error) && <Notice onDismiss={() => (save.reset(), send.reset())}>{(save.error ?? send.error)?.message ?? ""}</Notice>}
-      <div className={styles.card}>
-        <div className={styles.dailyRow}>
-          <span className={styles.dailyText}>
-            <span className={styles.dailyTitle}>{t("daily")}</span>
-            <span className={styles.dailyMeta}>{t("dailyMeta")}</span>
-          </span>
-          <Button kind="ghost" onClick={() => send.mutate()} disabled={send.isPending || !view.data}>
-            {t("sendNow")}
-          </Button>
-          {at !== null && (
-            <input
-              type="time"
-              className={styles.time}
-              aria-label={t("dailyAt")}
-              value={hhmm(at)}
-              onChange={(e) => {
-                const [h = NaN, m = NaN] = e.target.value.split(":").map(Number);
-                if (Number.isFinite(h) && Number.isFinite(m)) save.mutate(h * 60 + m);
-              }}
-            />
-          )}
-          <button role="switch" aria-checked={at !== null} aria-label={t("daily")} disabled={!view.data} className={at !== null ? styles.switchOn : styles.switch} onClick={() => save.mutate(at === null ? 9 * 60 : null)} />
-        </div>
+      <div className={styles.dailyRow}>
+        <span className={styles.dailyMeta}>{t("dailyMeta")}</span>
+        {at !== null && (
+          <input
+            type="time"
+            className={styles.time}
+            aria-label={t("dailyAt")}
+            value={hhmm(at)}
+            onChange={(e) => {
+              const [h = NaN, m = NaN] = e.target.value.split(":").map(Number);
+              if (Number.isFinite(h) && Number.isFinite(m)) save.mutate(h * 60 + m);
+            }}
+          />
+        )}
+        <span className={styles.switchState}>{t(at !== null ? "dailyOn" : "dailyOff")}</span>
+        <button role="switch" aria-checked={at !== null} aria-label={t("daily")} disabled={!view.data} className={at !== null ? styles.switchOn : styles.switch} onClick={() => save.mutate(at === null ? 9 * 60 : null)} />
       </div>
-    </section>
+    </Group>
   );
 }
 
@@ -392,94 +406,99 @@ export function BriefScreen() {
   const markSeen = useBriefSeen((s) => s.markSeen);
   const [all, setAll] = useState(false);
   const firstLook = localStorage.getItem("threadline.brief.seen") === null;
-  const { needs, blocked, changes } = briefOf(features, finished, maps, seen);
+  const terminals = useTermAgents().data;
+  const { needs, blocked, changes } = briefOf(features, finished, maps, seen, terminals);
   const outside = useLiveSessions().data ?? [];
   const pending = features.some((l) => l.pending && !l.error) || finished.some((l) => l.pending && !l.error);
   const slow = useSlow(pending);
   const problems = features.filter((l) => l.gone || l.error);
+  const gone = [...new Set(problems.filter((l) => l.gone).map((l) => l.repo.name))];
   const repos = features.length;
-  const caughtUp = !pending && needs.length === 0 && blocked.length === 0 && changes.length === 0 && problems.length === 0 && outside.length === 0;
+  const caughtUp = !pending && needs.length === 0 && changes.length === 0 && problems.length === 0 && outside.length === 0;
   const shown = all ? changes : changes.slice(0, SHOWN);
+  const since = t(firstLook ? "subFirst" : "sub", { changes: t.plural(changes.length, "changeOne", "changeMany"), when: ago(seen), repos: t.plural(repos, "repoOne", "repoMany") });
 
   return (
     <>
       <ScreenHeader
         crumbs={[{ label: t("title") }]}
-        right={
-          <span className={styles.headActions}>
+        tools={
+          <>
             <PortsLink />
             <Button kind="ghost" icon={<Icon name="docs" size={14} />} onClick={() => go({ name: "report" })}>
               {t("writeReport")}
             </Button>
-            {changes.length > 0 && <Button onClick={() => markSeen()}>{t("markSeen")}</Button>}
-          </span>
+            {changes.length > 0 && (
+              <Button kind="ghost" icon={<Icon name="check" size={14} />} onClick={() => markSeen()}>
+                {t("markSeen")}
+              </Button>
+            )}
+          </>
+        }
+        primary={
+          <Button kind="primary" icon={<Icon name="plus" size={14} />} onClick={() => go({ name: "new" })}>
+            {t("newFeature")}
+          </Button>
         }
       />
-      <div className={`${screenStyles.body} ${styles.page}`} onKeyDown={moveFocus}>
-        <section className={styles.hero} aria-label={t("title")}>
-          <h1 className={styles.heroTitle}>{needs.length > 0 ? t.plural(needs.length, "needOne", "needMany") : t("nothing")}</h1>
-          <p className={styles.heroSub}>{t(firstLook ? "subFirst" : "sub", { changes: t.plural(changes.length, "changeOne", "changeMany"), when: ago(seen), repos: t.plural(repos, "repoOne", "repoMany") })}</p>
-        </section>
-        {slow && <p className={styles.slow}>{t("slow")}</p>}
-        {problems.map((l) =>
-          l.gone ? (
-            <RepoUnavailable key={l.repo.path} repo={l.repo} state={l.gone} size="inline" />
-          ) : (
-            <Notice key={l.repo.path} action={<Button onClick={l.refetch}>{t("retry")}</Button>}>
-              {t("loadFailed", { repo: l.repo.name, error: l.error?.message ?? "" })}
+      <div className={screenStyles.body} onKeyDown={moveFocus}>
+        <Page>
+          <PageTitle
+            title={needs.length > 0 ? t.plural(needs.length, "needOne", "needMany") : t("nothing")}
+            sub={blocked > 0 ? `${t("blockedSub", { n: blocked })} · ${since}` : since}
+            aside={!caughtUp && <KeysHint />}
+          />
+          {slow && <p className={styles.slow}>{t("slow")}</p>}
+          {gone.length > 0 && (
+            <Notice tone="info" action={<Button kind="ghost" onClick={() => go({ name: "work" })}>{t("seeInWork")}</Button>}>
+              {t("goneLine", { repo: gone.join(", ") })}
             </Notice>
-          ),
-        )}
-        {pending && needs.length === 0 && changes.length === 0 ? (
-          <Skeleton />
-        ) : caughtUp ? (
-          <div className={styles.caughtUp}>
-            <span className={styles.caughtIcon}>
-              <Icon name="check" size={20} />
-            </span>
-            <p className={styles.caughtTitle}>{t("caughtUp")}</p>
-            <p className={styles.caughtBody}>{t("caughtUpBody")}</p>
-            <Button onClick={() => go({ name: "work" })}>{t("allWork")}</Button>
-          </div>
-        ) : (
-          <>
-            <Group title={t("needs")} count={needs.length}>
-              {needs.length === 0 ? <p className={styles.none}>{t("noneNeeds")}</p> : needs.map((r) => r.f.gate ? <GateCard key={`${r.repo.path}#${r.f.id}`} repo={r.repo.path} id={r.f.id} title={r.f.title} gate={r.f.gate} flat compact /> : <NeedRow key={`${r.repo.path}#${r.f.id}`} row={r} />)}
-            </Group>
-            {outside.length > 0 && (
-              <Group title={t("outside")} count={outside.length}>
-                {outside.map((o) => (
-                  <OutsideRow key={`${o.repo}#${o.session}`} session={o} />
-                ))}
+          )}
+          {problems
+            .filter((l) => !l.gone)
+            .map((l) => (
+              <Notice key={l.repo.path} action={<Button onClick={l.refetch}>{t("retry")}</Button>}>
+                {t("loadFailed", { repo: l.repo.name, error: l.error?.message ?? "" })}
+              </Notice>
+            ))}
+          {pending && needs.length === 0 && changes.length === 0 ? (
+            <Skeleton />
+          ) : caughtUp ? (
+            <StateCard icon="check" title={t("caughtUp")} actions={<Button onClick={() => go({ name: "work" })}>{t("allWork")}</Button>}>
+              <p>{t("caughtUpBody")}</p>
+            </StateCard>
+          ) : (
+            <>
+              <Group title={t("needs")} count={needs.length}>
+                {needs.length === 0 ? <p className={styles.none}>{t("noneNeeds")}</p> : needs.map((r) => (r.f.gate ? <GateCard key={`${r.repo.path}#${r.f.id}`} repo={r.repo.path} id={r.f.id} title={r.f.title} gate={r.f.gate} flat compact /> : <NeedRow key={`${r.repo.path}#${r.f.id}`} row={r} />))}
               </Group>
-            )}
-            {blocked.length > 0 && (
-              <Group title={t("blocked")} count={blocked.length}>
-                {blocked.map((r) => (
-                  <NeedRow key={`${r.repo.path}#${r.f.id}`} row={r} blocked />
-                ))}
-              </Group>
-            )}
-            <Group title={t("changed")} count={changes.length}>
-              {changes.length === 0 ? (
-                <p className={styles.none}>{t("noneChanged")}</p>
-              ) : (
-                <>
-                  {shown.map((c) => (
-                    <ChangeRow key={c.key} change={c} />
+              {outside.length > 0 && (
+                <Group title={t("outside")} count={outside.length}>
+                  {outside.map((o) => (
+                    <OutsideRow key={`${o.repo}#${o.session}`} session={o} />
                   ))}
-                  {changes.length > SHOWN && (
-                    <button className={styles.more} onClick={() => setAll((v) => !v)}>
-                      {all ? t("less") : t("more", { n: changes.length - SHOWN })}
-                    </button>
-                  )}
-                </>
+                </Group>
               )}
-            </Group>
-          </>
-        )}
-        <Daily />
-        <p className={styles.keys}>{t("keys")}</p>
+              <Group title={t("changed")} count={changes.length}>
+                {changes.length === 0 ? (
+                  <p className={styles.none}>{t("noneChanged")}</p>
+                ) : (
+                  <>
+                    {shown.map((c) => (
+                      <ChangeRow key={c.key} change={c} />
+                    ))}
+                    {changes.length > SHOWN && (
+                      <button className={styles.more} onClick={() => setAll((v) => !v)}>
+                        {all ? t("less") : t("more", { n: changes.length - SHOWN })}
+                      </button>
+                    )}
+                  </>
+                )}
+              </Group>
+            </>
+          )}
+          <Daily />
+        </Page>
       </div>
     </>
   );

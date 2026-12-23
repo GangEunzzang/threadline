@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LinkFound, SessionHit } from "@threadline/api-client";
-import { domainHit, filterCommands, hitTarget, linkRows, mergeResults, score, SESSION_RANK, sessionRow, type Command } from "./palette";
+import { domainHit, filterCommands, grouped, hitTarget, linkRows, mergeResults, score, SESSION_RANK, sessionRow, type Command } from "./palette";
 
 const cmd = (label: string): Command => ({ id: label, label, group: "Actions", run: () => undefined });
 
@@ -69,5 +69,23 @@ describe("mergeResults", () => {
     expect(domainHit({ ...base, kind: "domain", label: "Orders", method: null, path: null }, 0)).toEqual({ label: "Orders", hint: "", to: { name: "domain", domain: "orders" }, rank: 88 });
     expect(domainHit({ ...base, kind: "endpoint", label: "GET /orders/{id}", method: "GET", path: "/orders/{id}" }, 1)).toEqual({ label: "GET /orders/{id}", hint: "Orders", to: { name: "domain", domain: "orders", method: "GET", path: "/orders/{id}" }, rank: 80 });
     expect(domainHit({ ...base, kind: "table", label: "order_lines", method: null, path: null }, 30).rank).toBe(40);
+  });
+});
+
+describe("grouped", () => {
+  it("shows each group once, places before actions", () => {
+    const c = (label: string, group: Command["group"]): Command => ({ id: label, label, group, run: () => undefined });
+    const out = grouped([c("Next step", "Actions"), c("FEAT-1", "Features"), c("All work", "Go to"), c("Run all", "Actions"), c("Docs", "Go to")]);
+    expect(out.map((x) => x.group)).toEqual(["Features", "Go to", "Go to", "Actions", "Actions"]);
+    expect(out.map((x) => x.label)).toEqual(["FEAT-1", "All work", "Docs", "Next step", "Run all"]);
+  });
+});
+
+describe("sessionRow", () => {
+  it("never shows a message Threadline sent as the session's title or as what was said", () => {
+    const hit = { repo: "/r/shop", repo_name: "shop", agent: "claude_code", id: "s1", title: "Name this chat from the user's first request.", messages: [{ n: 0, parts: [{ text: "Draft the spec from my request." }] }] } as unknown as Parameters<typeof sessionRow>[0];
+    const row = sessionRow(hit, "Untitled session", "/r/shop");
+    expect(row.label).toBe("Untitled session");
+    expect(row.hint).toBe("Asked the agent to draft the spec");
   });
 });

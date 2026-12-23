@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { call, type FeatureView, type Finished } from "@threadline/api-client";
-import { Button, Icon, StatusIcon } from "@threadline/ui";
+import { Button, Icon, StateCard, StatusIcon } from "@threadline/ui";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { needOf, type NeedTab } from "../../entities/feature";
 import { useT, type Dict } from "../../shared/i18n";
@@ -9,19 +9,24 @@ import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
 import { relativeTime } from "../../shared/time";
+import { KeysHint, Page, PageTitle, Segmented, Toolbar, Truncate } from "../../shared/ui";
 import { useAllFeatures, useDoneItems } from "./data";
-import { doneKey, isUnreadDone, sortDone, useDoneInbox, type DoneItem } from "./model";
+import { collapseDone, doneKey, doneUnits, entryKeys, isUnreadEntry, sortDone, useDoneInbox, type DoneEntry, type DoneItem } from "./model";
 import { moveFocus, useOpenFeature, useSlow } from "./WorkScreen";
 import styles from "./Work.module.css";
 
 const text: Dict<
-  | "title" | "newOne" | "newMany" | "caughtUp" | "sub" | "show" | "unread" | "all" | "markAll" | "select" | "selectAll" | "selected"
+  | "failedSub" | "times" | "timesTitle"
+  | "oneByOneN" | "title" | "newOne" | "newMany" | "caughtUp" | "sub" | "show" | "unread" | "all" | "markAll" | "select" | "selectAll" | "selected"
   | "openPrs" | "ship" | "review" | "archive" | "clear" | "markUnread" | "open" | "openPr" | "archived" | "undo"
   | "build_ok" | "build_bad" | "design_ok" | "design_bad" | "checks_ok" | "checks_bad" | "pr_opened" | "merged" | "pr_checks_ok" | "pr_checks_bad" | "map_run_ok" | "map_run_bad"
   | "into" | "options" | "failing" | "emptyTitle" | "emptyBody" | "allWork" | "noneNew" | "showAll" | "loadFailed" | "retry" | "slow" | "keys" | "shipFailed" | "shipBlocked" | "repoMap" | "oneByOne"
 > = {
   en: {
     title: "Done",
+    failedSub: "{n} failed",
+    times: "×{n}",
+    timesTitle: "Happened {n} times; the latest is shown",
     newOne: "{n} finished since you last looked",
     newMany: "{n} finished since you last looked",
     caughtUp: "All caught up",
@@ -71,17 +76,21 @@ const text: Dict<
     shipBlocked: "{id} can’t open a pull request: {reason}",
     repoMap: "Map",
     oneByOne: "Review one by one",
+    oneByOneN: "Review one by one · {n} features",
   },
   ko: {
-    title: "완료",
-    newOne: "마지막 확인 이후 {n}개 완료",
-    newMany: "마지막 확인 이후 {n}개 완료",
-    caughtUp: "모두 확인함",
+    title: "끝난 작업",
+    failedSub: "실패 {n}개",
+    times: "×{n}",
+    timesTitle: "{n}번 있었고, 가장 최근 것을 보여 줘요",
+    newOne: "마지막 확인 이후 끝난 작업 {n}개",
+    newMany: "마지막 확인 이후 끝난 작업 {n}개",
+    caughtUp: "모두 확인했어요",
     sub: "최근 2주 빌드, 점검, PR, 지도 실행 · 저장소 {repos}개",
     show: "보기",
     unread: "새 항목",
     all: "전체",
-    markAll: "모두 확인함으로 표시",
+    markAll: "모두 확인함",
     select: "{what} 선택",
     selectAll: "전체 선택",
     selected: "{n}개 선택",
@@ -110,10 +119,10 @@ const text: Dict<
     into: "{target}에 병합",
     options: "시안 {n}개",
     failing: "실패: {names}",
-    emptyTitle: "완료된 작업 없음",
+    emptyTitle: "끝난 작업이 없어요",
     emptyBody: "모든 저장소의 빌드, 점검, PR, 지도 실행 결과가 여기에 모여요.",
     allWork: "전체 작업 보기",
-    noneNew: "마지막 확인 이후 새 항목 없음",
+    noneNew: "마지막 확인 이후 새 항목이 없어요.",
     showAll: "전체 보기",
     loadFailed: "{repo}를 불러오지 못했어요: {error}",
     retry: "다시 시도",
@@ -123,6 +132,7 @@ const text: Dict<
     shipBlocked: "{id} PR을 열 수 없어요: {reason}",
     repoMap: "지도",
     oneByOne: "하나씩 검토",
+    oneByOneN: "하나씩 검토 · 기능 {n}개",
   },
 };
 
@@ -156,7 +166,7 @@ function useDetail() {
   };
 }
 
-type RowProps = { d: DoneItem; unread: boolean; selected: boolean; onSelect: () => void; onOpen: () => void; onUnread: () => void };
+type RowProps = { d: DoneEntry; unread: boolean; selected: boolean; onSelect: () => void; onOpen: () => void; onUnread: () => void };
 
 function Row({ d, unread, selected, onSelect, onOpen, onUnread }: RowProps) {
   const t = useT(text);
@@ -177,13 +187,16 @@ function Row({ d, unread, selected, onSelect, onOpen, onUnread }: RowProps) {
       <button className={styles.doneOpen} data-nav onClick={onOpen} onKeyDown={keyDown} aria-label={`${what(item)}: ${name}`}>
         <StatusIcon state={item.ok ? "done" : "failed"} progress={1} />
         <span className={styles.what}>{what(item)}</span>
-        <span className={styles.repo} title={d.repo.path}>
+        <span className={styles.repo} title={d.repo.name}>
           {d.repo.name}
         </span>
         <span className={styles.id}>{item.feature ?? t("repoMap")}</span>
-        <span className={`${styles.name} ${unread ? styles.nameUnread : ""}`} title={item.title}>
-          {item.title}
-        </span>
+        <Truncate className={`${styles.name} ${unread ? styles.nameUnread : ""}`}>{item.title}</Truncate>
+        {d.same.length > 0 && (
+          <span className={styles.times} title={t("timesTitle", { n: d.same.length + 1 })}>
+            {t("times", { n: d.same.length + 1 })}
+          </span>
+        )}
         {detail && (
           <span className={styles.detail} title={detail}>
             {detail}
@@ -191,20 +204,20 @@ function Row({ d, unread, selected, onSelect, onOpen, onUnread }: RowProps) {
         )}
         <span className={styles.when}>{relativeTime(item.at_ms)}</span>
       </button>
-      <span className={styles.hoverCell}>
+      <span className={styles.actionCell}>
         {!unread && (
           <button className={styles.ghostSmall} onClick={onUnread}>
             {t("markUnread")}
           </button>
         )}
-      </span>
-      <span className={styles.actionCell}>
         {item.url ? (
-          <Button onClick={() => void openUrl(item.url ?? "")} icon={<Icon name="release" size={12} />}>
+          <Button kind="ghost" onClick={() => void openUrl(item.url ?? "")} icon={<Icon name="release" size={12} />}>
             {t("openPr")}
           </Button>
         ) : (
-          <Button onClick={onOpen}>{t("open")}</Button>
+          <Button kind="ghost" onClick={onOpen}>
+            {t("open")}
+          </Button>
         )}
       </span>
     </div>
@@ -233,10 +246,12 @@ export function DoneScreen() {
   const [show, setShow] = useState<Show>("unread");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [undo, setUndo] = useState<string[] | null>(null);
-  const sorted = sortDone(items);
+  const sorted = collapseDone(sortDone(items));
   const keyOf = (d: DoneItem) => doneKey(d.repo.path, d.item);
-  const isUnread = (d: DoneItem) => isUnreadDone({ since, marks }, keyOf(d), d.item.at_ms);
+  const isUnread = (d: DoneEntry) => isUnreadEntry({ since, marks }, d);
+  const failed = sorted.filter((d) => isUnread(d) && !d.item.ok).length;
   const unreadCount = sorted.filter(isUnread).length;
+  const units = doneUnits(sorted.filter(isUnread));
   const list = show === "unread" ? sorted.filter(isUnread) : sorted;
   const selected = list.filter((d) => picked.has(keyOf(d)));
   const pending = loads.some((l) => l.pending && !l.error);
@@ -258,8 +273,8 @@ export function DoneScreen() {
     });
   const clear = () => setPicked(new Set());
 
-  const open = (d: DoneItem) => {
-    review([keyOf(d)]);
+  const open = (d: DoneEntry) => {
+    review(entryKeys(d));
     if (d.item.feature) openFeature(d.repo, d.item.feature, TAB[d.item.kind]);
     else {
       if (d.repo.path !== current?.path) setRepo(d.repo);
@@ -275,7 +290,7 @@ export function DoneScreen() {
   const prUrls = [...new Set(withPr.map((d) => d.item.url ?? ""))];
 
   const ship = useMutation({
-    mutationFn: async (batch: DoneItem[]) => {
+    mutationFn: async (batch: DoneEntry[]) => {
       const errors: string[] = [];
       for (const d of batch) {
         const id = d.item.feature ?? "";
@@ -292,7 +307,7 @@ export function DoneScreen() {
       }
       if (errors.length > 0) throw new Error(errors.join(" · "));
     },
-    onSettled: (_data, _error, batch) => review(batch.map(keyOf)),
+    onSettled: (_data, _error, batch) => review(batch.flatMap(entryKeys)),
   });
 
   const doArchive = (keys: string[]) => {
@@ -308,50 +323,45 @@ export function DoneScreen() {
     <>
       <ScreenHeader
         crumbs={[{ label: t("title") }]}
-        right={
+        tools={
           sorted.length > 0 && (
-            <span className={styles.headActions}>
+            <>
               {sorted.some((d) => d.item.feature) && (
                 <Button kind="ghost" icon={<Icon name="eyes" size={14} />} onClick={() => go({ name: "review" })}>
-                  {t("oneByOne")}
+                  {units.features > 0 ? t("oneByOneN", { n: units.features }) : t("oneByOne")}
                 </Button>
               )}
-              <Button kind="secondary" icon={<Icon name="check" size={14} />} disabled={unreadCount === 0} onClick={() => reviewAll()}>
+              <Button kind="ghost" icon={<Icon name="check" size={14} />} disabled={unreadCount === 0} onClick={() => reviewAll()}>
                 {t("markAll")}
               </Button>
-            </span>
+            </>
           )
         }
       />
-      <div className={`${screenStyles.body} ${styles.page}`}>
+      <div className={screenStyles.body}>
+        <Page>
         {empty ? (
-          <div className={styles.empty}>
-            <span className={styles.emptyIcon}>
-              <Icon name="inbox" size={22} />
-            </span>
-            <p className={styles.emptyTitle}>{t("emptyTitle")}</p>
-            <p className={styles.emptyBody}>{t("emptyBody")}</p>
-            <Button kind="primary" size="large" onClick={() => go({ name: "work" })}>
-              {t("allWork")}
-            </Button>
-          </div>
+          <StateCard icon="inbox" title={t("emptyTitle")} actions={<Button onClick={() => go({ name: "work" })}>{t("allWork")}</Button>}>
+            <p>{t("emptyBody")}</p>
+          </StateCard>
         ) : (
           <>
-            <section className={styles.hero} aria-label={t("title")}>
-              <h1 className={styles.heroTitle}>{unreadCount > 0 ? t.plural(unreadCount, "newOne", "newMany") : t("caughtUp")}</h1>
-              <p className={styles.heroSub}>{t("sub", { repos: loads.length })}</p>
-            </section>
-            <div className={styles.bar}>
-              <div className={styles.pills} role="tablist" aria-label={t("show")}>
-                {(["unread", "all"] as const).map((id) => (
-                  <button key={id} role="tab" aria-selected={show === id} className={show === id ? styles.pillOn : styles.pill} onClick={() => setShow(id)}>
-                    {t(id)}
-                    <span className={styles.pillCount}>{id === "unread" ? unreadCount : sorted.length}</span>
-                  </button>
-                ))}
-              </div>
-              <span className={styles.keys}>{t("keys")}</span>
-            </div>
+            <PageTitle
+              title={unreadCount > 0 ? t.plural(unreadCount, "newOne", "newMany") : t("caughtUp")}
+              sub={failed > 0 ? `${t("failedSub", { n: failed })} · ${t("sub", { repos: loads.length })}` : t("sub", { repos: loads.length })}
+              aside={<KeysHint select />}
+            />
+            <Toolbar>
+              <Segmented<Show>
+                label={t("show")}
+                value={show}
+                onChange={setShow}
+                options={[
+                  { value: "unread", label: t("unread"), count: unreadCount },
+                  { value: "all", label: t("all"), count: sorted.length },
+                ]}
+              />
+            </Toolbar>
             {slow && <p className={styles.slow}>{t("slow")}</p>}
             {loads
               .filter((l) => l.error)
@@ -384,10 +394,10 @@ export function DoneScreen() {
                         {t("ship")} {shippable.length}
                       </Button>
                     )}
-                    <Button kind="ghost" icon={<Icon name="check" size={12} />} onClick={() => (review(selected.map(keyOf)), clear())}>
+                    <Button kind="ghost" icon={<Icon name="check" size={12} />} onClick={() => (review(selected.flatMap(entryKeys)), clear())}>
                       {t("review")}
                     </Button>
-                    <Button kind="ghost" icon={<Icon name="inbox" size={12} />} onClick={() => doArchive(selected.map(keyOf))}>
+                    <Button kind="ghost" icon={<Icon name="inbox" size={12} />} onClick={() => doArchive(selected.flatMap(entryKeys))}>
                       {t("archive")}
                     </Button>
                     <span className={styles.grow} />
@@ -431,6 +441,7 @@ export function DoneScreen() {
             </div>
           </>
         )}
+        </Page>
       </div>
       {undo && (
         <div className={styles.undo} role="status">

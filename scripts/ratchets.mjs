@@ -37,6 +37,12 @@ const APP_TESTS = () => files(["apps/desktop/src", "apps/mobile/src", "packages"
 const JOURNEYS = () => files(["apps/desktop/e2e/journeys", "apps/desktop/e2e/realuse"], [".mjs"]);
 const REQUEST_PATHS = () => files(["crates/tl-daemon/src", "crates/tl-app/src"], [".rs"], (f) => !/(^|\/)tests?(\/|\.rs$)/.test(f));
 const RUST = () => files(["crates", "apps/desktop/src-tauri/src"], [".rs"]);
+const RUST_SOURCES = () => files(["crates"], [".rs"], (f) => !/(^|\/)tests?(\/|\.rs$)/.test(f) && !f.startsWith("crates/tl-testkit/"));
+/** A slice whose bound is a length capped by `min`, or an offset plus a window, and that nothing on the line makes character-safe. */
+function byteCapped(line) {
+  if (/^\s*\/\//.test(line) || /char_boundary|as_bytes\(\)|\bclip\(/.test(line)) return false;
+  return /\[[^\]\[]*\.\.[^\]\[]*(len\(\)\.min\(|\.min\([a-z_.]*len\(\)\))[^\]]*\]|\[[^\]\[]*(len\(\)\.min\(|\.min\([a-z_.]*len\(\)\))[^\]\[]*\.\.[^\]]*\]|\[[^\]\[]*\.\.[a-z_.*()]+ ?\+ ?\d{2,}\]/.test(line);
+}
 const RUST_TESTS = () => files(["crates"], [".rs"], (f) => /\/tests\//.test(f) || f.startsWith("crates/tl-testkit/"));
 const SCREENS = () => files(["apps/desktop/src"], [".tsx"], (f) => !isTest(f));
 const STYLES = () => files(["apps/desktop/src", "packages/ui/src"], [".css"]);
@@ -137,6 +143,10 @@ export const RULES = {
     what: "unwrap()/expect() in the service's request paths (crates/tl-daemon, crates/tl-app, outside tests)",
     hits: () => byLine(REQUEST_PATHS(), (l) => /\.unwrap\(\)|\.expect\(/.test(l) && !/^\s*\/\//.test(l), { prepare: beforeTests }),
   },
+  "byte-capped-slice": {
+    what: "a Rust slice cut at a computed length (`&s[..s.len().min(n)]`, `&s[at..at + 200]`): on a string that panics inside a Korean letter or an emoji; use floor_char_boundary, a clip helper or chars(), or slice bytes",
+    hits: () => byLine(RUST_SOURCES(), (l) => byteCapped(l), { prepare: beforeTests, unlessExplained: true }),
+  },
   "lint-suppression": {
     what: "@ts-ignore, @ts-expect-error, eslint-disable and #[allow(clippy::…)] outside tests",
     hits: () => [...byLine(APP_CODE(), (l) => /@ts-ignore|@ts-expect-error|eslint-disable/.test(l)), ...byLine(RUST(), (l) => /#!?\[allow\(clippy::/.test(l), { prepare: beforeTests })],
@@ -156,6 +166,17 @@ export const RULES = {
   "date-format-bypass": {
     what: "dates formatted outside shared/time.ts (use timeAgo, ago, absoluteDate, monthLabel or clock)",
     hits: () => byLine(APP_CODE().filter((f) => !f.endsWith("apps/desktop/src/shared/time.ts")), (l) => /toLocaleDateString\(|toLocaleTimeString\(|Intl\.(DateTimeFormat|RelativeTimeFormat)/.test(l)),
+  },
+  "layout-baseline": {
+    what: "layout violations the crawler tolerates (apps/desktop/e2e/layout-baseline.json): fix one and remove its line; never add one",
+    hits: () => {
+      try {
+        const all = JSON.parse(readFileSync(join(ROOT, "apps", "desktop", "e2e", "layout-baseline.json"), "utf8"));
+        return Object.entries(all).flatMap(([fixture, keys]) => keys.map((k) => `${fixture}: ${k}`));
+      } catch {
+        return [];
+      }
+    },
   },
   "duplicate-figure": {
     what: "one figure on screen computed in more than one place (marked `ratchet:duplicate-figure` where found)",

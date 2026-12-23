@@ -31,7 +31,7 @@ export function Relations({ tables }: { tables: Table[] }) {
           ))}
         </svg>
       </div>
-      {d.more > 0 && <p className={styles.muted}>{t("relationsMore", { n: d.more })}</p>}
+      {d.more + d.unrelated > 0 && <p className={styles.muted}>{[d.more > 0 && t("relationsMore", { n: d.more }), d.unrelated > 0 && t("unrelated", { n: d.unrelated })].filter(Boolean).join(" ")}</p>}
     </figure>
   );
 }

@@ -25,6 +25,8 @@ export const b = {
   bookmark: (url, caption = "") => ({ type: "bookmark", bookmark: { url, caption: caption ? rich(caption) : [] } }),
   /** A link to a page (or, with `database`, a database) elsewhere in the workspace; Notion sends only the id, never a title. */
   link: (id, database = false) => ({ type: "link_to_page", link_to_page: database ? { type: "database_id", database_id: id } : { type: "page_id", page_id: id } }),
+  /** A paragraph that mentions a page, the way typing @ and a page's name does. */
+  mention: (id, title) => ({ type: "paragraph", paragraph: { rich_text: [{ type: "mention", mention: { type: "page", page: { id } }, plain_text: title }] } }),
   columns: (...cols) => ({ type: "column_list", column_list: { children: cols.map((children) => ({ type: "column", column: { children } })) } }),
   /** Text in pieces: `b.text(["plain ", ["bold", { bold: true }], ["link", {}, "https://…"]])`. */
   text: (parts) => ({ type: "paragraph", paragraph: { rich_text: parts.flatMap((part) => (typeof part === "string" ? rich(part) : rich(part[0], part[1]).map((r) => (part[2] ? { ...r, text: { ...r.text, link: { url: part[2] } }, href: part[2] } : r)))) } }),
@@ -33,6 +35,8 @@ export const b = {
 
 const fill = (list) =>
   (list ?? []).map((r) => {
+    // A mention of a page comes back as Notion sends one: the page's id, its title as plain text, and its address.
+    if (r.type === "mention") return { ...r, href: r.mention?.page?.id ? `https://www.notion.so/${r.mention.page.id.replaceAll("-", "")}` : null, annotations: { bold: false, italic: false, strikethrough: false, underline: false, code: false, color: "default" } };
     const content = r.text?.content ?? r.plain_text ?? "";
     return { type: "text", text: { content, link: r.text?.link ?? null }, plain_text: content, href: r.text?.link?.url ?? null, annotations: { bold: false, italic: false, strikethrough: false, underline: false, code: false, color: "default", ...(r.annotations ?? {}) } };
   });
@@ -43,6 +47,7 @@ export async function startNotion() {
   const kids = new Map();
   const sources = new Map();
   const hidden = new Set();
+  const views = new Map();
   const seen = [];
   const state = { revoked: false, limit: 0, retryAfter: 1, minute: Math.floor(Date.now() / 60_000), seq: 0, workspace: "Acme", codes: new Map(), signedIn: false, delay: 0, pageCap: 100, cursors: new Map() };
   const id = (p) => `${p}${String(++state.seq).padStart(7, "0")}-0000-4000-8000-000000000000`;
@@ -112,6 +117,21 @@ export async function startNotion() {
         kids.set(page, [...(kids.get(page) ?? []), `ref-${database}`]);
       }
       return sid;
+    },
+    /** Adds a block inside another block (a column, a toggle) and leaves the page's edit time where it was. */
+    put: (parent, block) => {
+      const made = insert(parent, block);
+      if (blocks.get(parent)) blocks.get(parent).has_children = true;
+      return made;
+    },
+    /** A linked view of a database inside a block of a page. Notion describes it with no data source an integration can read, or (`refuse`) answers 400 for it. */
+    linked(title, parent, { refuse = false } = {}) {
+      const database = id("b");
+      views.set(database, refuse);
+      blocks.set(`ref-${database}`, { object: "block", id: database, type: "child_database", parent, has_children: false, child_database: { title } });
+      kids.set(parent, [...(kids.get(parent) ?? []), `ref-${database}`]);
+      if (blocks.get(parent)) blocks.get(parent).has_children = true;
+      return database;
     },
     /** A teammate rewrites a page; its edit time moves on a minute. */
     edit(pid, content) {
@@ -299,6 +319,10 @@ export async function startNotion() {
           blocks.delete(parts[1]);
           touch(blk.parent);
           return send(200, { object: "block", id: parts[1], in_trash: true });
+        }
+        if (parts[0] === "databases" && req.method === "GET" && views.has(parts[1])) {
+          if (views.get(parts[1])) return fail(400, "validation_error", "Database with ID " + parts[1] + " is a linked database. Linked databases are not supported.");
+          return send(200, { object: "database", id: parts[1], data_sources: [] });
         }
         if (parts[0] === "databases" && req.method === "GET") {
           const hit = [...sources.entries()].find(([, s]) => s.database === parts[1]);

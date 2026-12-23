@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decodeEntities, DocMarkdown, type DocContext } from "./DocMarkdown";
+import { chunksOf, decodeEntities, DocMarkdown, type DocContext } from "./DocMarkdown";
 import { diffBlocks } from "./model";
 
 afterEach(cleanup);
@@ -57,5 +57,33 @@ describe("decodeEntities", () => {
     const notes = screen.getAllByRole("note");
     expect(notes.map((n) => n.textContent)).toEqual(["⚠️WarningCareful now.", "💡Bright idea."]);
     expect(screen.getByText("Just a quote.").closest("blockquote")).toBeTruthy();
+  });
+});
+
+describe("chunksOf", () => {
+  const section = (n: number) => `## Section ${n}\n\nText about item ${n}.\n\n- [ ] check ${n}\n\n\`\`\`sh\n# not a heading ${n}\ncurl /items/${n}\n\`\`\`\n`;
+  const rows = (n: number) => Array.from({ length: n }, (_, i) => `| row ${i} | value |`).join("\n");
+
+  it("leaves a short doc whole", () => {
+    expect(chunksOf("# Title\n\nText.\n")).toHaveLength(1);
+  });
+
+  it("cuts a long doc at headings and knows every heading id before parsing", () => {
+    const source = `# Long\n\n${Array.from({ length: 400 }, (_, i) => section(i % 2 ? 1 : i)).join("\n")}`;
+    const chunks = chunksOf(source);
+    expect(chunks.length).toBeGreaterThan(300);
+    expect(chunks.map((c) => c.raw).join("\n")).toBe(source);
+    const ids = chunks.flatMap((c) => c.headings);
+    expect(ids.slice(0, 5)).toEqual(["long", "section-0", "section-1", "section-2", "section-1-1"]);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(chunks.every((c) => (c.raw.match(/```/g)?.length ?? 0) % 2 === 0)).toBe(true);
+    expect(chunks[3]?.tasksBefore).toBe(2);
+  });
+
+  it("keeps the rest of a long table for later", () => {
+    const source = `# Table\n\n${"Filler line of text.\n\n".repeat(1200)}| Name | Value |\n|---|---|\n${rows(500)}\n\nAfter the table.\n`;
+    const table = chunksOf(source).find((c) => c.rows);
+    expect(table?.rows).toHaveLength(440);
+    expect(table?.raw.split("\n")).toHaveLength(62);
   });
 });

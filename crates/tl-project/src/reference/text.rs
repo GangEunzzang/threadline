@@ -122,7 +122,7 @@ pub fn unquote(s: &str) -> String {
 
 /// The 1-based line `at` (a byte offset) falls on.
 pub fn line_of(text: &str, at: usize) -> u32 {
-    text[..at.min(text.len())].bytes().filter(|b| *b == b'\n').count() as u32 + 1
+    text.as_bytes()[..at.min(text.len())].iter().filter(|b| **b == b'\n').count() as u32 + 1
 }
 
 pub fn indent(line: &str) -> usize {

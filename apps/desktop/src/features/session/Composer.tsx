@@ -55,7 +55,7 @@ const text: Dict<
     askLabel: "Ask about the spec",
     hintNewRound: "Starts a new design round",
     hintSkipDesign: "Skips design and builds",
-    hintContinue: "Continues on {branch}",
+    hintContinue: "Continues on this feature’s branch",
     hintNew: "Starts a new branch and folder for this feature",
     attached: "Attached files",
     remove: "Remove {name}",
@@ -98,7 +98,7 @@ const text: Dict<
     askLabel: "스펙 질문",
     hintNewRound: "새 디자인 회차를 시작해요",
     hintSkipDesign: "디자인을 건너뛰고 빌드해요",
-    hintContinue: "{branch}에서 이어서 작업해요",
+    hintContinue: "이 기능의 브랜치에서 이어서 작업해요",
     hintNew: "이 기능의 새 브랜치와 기능 폴더를 만들어요",
     attached: "첨부한 파일",
     remove: "{name} 빼기",
@@ -494,7 +494,7 @@ export function Composer({
             : designOpen
               ? t("hintSkipDesign")
               : feature.last_run
-                ? t("hintContinue", { branch: feature.last_run.branch })
+                ? t("hintContinue")
                 : t("hintNew");
   const fileName = (f: string) => (f.includes(PASTE_DIR) ? t("pasted") : (f.split("/").pop() ?? f));
 
@@ -642,10 +642,14 @@ export function Composer({
             }}
             onPaste={onPaste}
           />
-          <span className={chat.hint} title={hint}>
-            {hint}
-          </span>
           <div className={chat.barBox}>
+          <div className={chat.status}>
+            <span className={chat.hint} title={feature.last_run && !running ? `${hint}\n${feature.last_run.branch}` : hint}>
+              {hint}
+            </span>
+            {!asking && <ContextGauge context={feature.context} window={optionsFor(agentModels, choice).window} />}
+            {!asking && !running && agent === "claude_code" && <PromptCacheTimer cache={feature.prompt_cache} />}
+          </div>
           <div className={chat.bar}>
             {!asking && (
               <>
@@ -677,10 +681,9 @@ export function Composer({
                 onMakeDefault={() => setDefault.mutate({ agent, choice })}
               />
             )}
+            <span className={chat.barSpace} />
             {!asking && <LimitsChip agent={agent} label={agentLabel(agent)} report={nextAccount(accounts.data, feature, agent)?.usage ?? usage.data?.find((r) => r.agent === agent)} />}
             {!asking && <AccountPicker repo={repo} feature={feature} agent={agent} agentLabel={agentLabel(agent)} />}
-            {!asking && <ContextGauge context={feature.context} window={optionsFor(agentModels, choice).window} />}
-            {!asking && !running && agent === "claude_code" && <PromptCacheTimer cache={feature.prompt_cache} />}
             {running && (
               <Button icon={<Icon name="stop" size={13} />} onClick={() => stop.mutate()} disabled={stop.isPending}>
                 {t("stop")}

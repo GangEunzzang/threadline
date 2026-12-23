@@ -15,14 +15,15 @@ import styles from "./Gallery.module.css";
 import { statusText, TONE } from "./status";
 
 const text: Dict<
-  | "designs" | "designSystem" | "emptyTitle" | "emptyBody" | "unsortedTitle" | "unsortedHelp" | "openScreen" | "earlier" | "later" | "version" | "designOne"
+  | "designs" | "designSystem" | "emptyTitle" | "emptyBody" | "emptyAction" | "unsortedTitle" | "unsortedHelp" | "openScreen" | "earlier" | "later" | "version" | "designOne"
   | "designMany" | "loading" | "open" | "scrub" | "approved" | "options" | "noScreenDesigns" | "noUnsorted" | "showAll" | "fileHere"
 > = {
   en: {
     designs: "Designs",
     designSystem: "Design system",
     emptyTitle: "No designs yet",
-    emptyBody: "When an agent drafts designs for a feature, each screen’s versions collect here, filed under the map’s screens.",
+    emptyBody: "When an agent drafts designs for a feature, each screen’s versions collect here.",
+    emptyAction: "New feature",
     unsortedTitle: "Unsorted",
     unsortedHelp: "These features don’t name a screen on the map yet.",
     openScreen: "Open screen",
@@ -45,7 +46,8 @@ const text: Dict<
     designs: "디자인",
     designSystem: "디자인 시스템",
     emptyTitle: "아직 디자인 없음",
-    emptyBody: "에이전트가 기능의 디자인 시안을 그리면 화면별 버전이 지도의 화면 아래에 모임",
+    emptyBody: "에이전트가 기능의 디자인 시안을 그리면 화면별 버전이 여기에 모여요.",
+    emptyAction: "새 기능",
     unsortedTitle: "미분류",
     unsortedHelp: "아직 지도의 화면을 정하지 않은 기능",
     openScreen: "화면 열기",
@@ -148,10 +150,10 @@ export function DesignsScreen({ repo }: { repo: RepoInfo }) {
         crumbs={[{ label: t("designs") }]}
         right={
           <>
-            <Button title={st("fromImageTitle")} icon={<Icon name="plus" size={14} />} onClick={() => openImage()}>
+            <Button kind="ghost" title={st("fromImageTitle")} icon={<Icon name="plus" size={14} />} onClick={() => openImage()}>
               {st("fromImage")}
             </Button>
-            <Button icon={<Icon name="image" size={14} />} onClick={() => go({ name: "system" })}>
+            <Button kind="ghost" icon={<Icon name="image" size={14} />} onClick={() => go({ name: "system" })}>
               {t("designSystem")}
             </Button>
           </>
@@ -160,10 +162,12 @@ export function DesignsScreen({ repo }: { repo: RepoInfo }) {
       <div className={styles.body}>
         <ScreenTree ia={ia} map={map} at={place} onPick={setPlace} count={count} unsorted={ia.unsorted.designs.filter(ok).length} />
         <div className={styles.main}>
-          <div className={styles.top}>
-            <FilterBar value={filters} onChange={setFilters} features={features} />
-            <span className={styles.total}>{t.plural(total, "designOne", "designMany")}</span>
-          </div>
+          {total > 0 && (
+            <div className={styles.top}>
+              <FilterBar value={filters} onChange={setFilters} features={features} />
+              <span className={styles.total}>{t.plural(total, "designOne", "designMany")}</span>
+            </div>
+          )}
           {error && <Notice>{error.message}</Notice>}
           {loading && (
             <div className={styles.skeleton} aria-label={t("loading")} aria-busy="true">
@@ -179,6 +183,9 @@ export function DesignsScreen({ repo }: { repo: RepoInfo }) {
               </span>
               <p className={styles.emptyTitle}>{t("emptyTitle")}</p>
               <p>{t("emptyBody")}</p>
+              <Button kind="primary" size="large" className={styles.emptyAction} onClick={() => go({ name: "new" })}>
+                {t("emptyAction")}
+              </Button>
             </div>
           )}
           {!loading && total > 0 && nothing && (

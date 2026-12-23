@@ -2,6 +2,7 @@ import type { Event, FileChange, SpecSuggestion, TaskKind } from "@threadline/ap
 import { tr, type Dict } from "../../shared/i18n";
 import { resetTime } from "../../shared/time";
 import { agentName } from "../../shared/agentName";
+import { classifyPrompt } from "../../shared/systemPrompt";
 
 const text: Dict<
   | "created" | "specApproved" | "specApprovedNoDesign" | "checksPassed" | "checksFailed" | "verified" | "merged" | "prOpened" | "released" | "imageAdded"
@@ -241,6 +242,8 @@ export type AgentItem = {
   branch: string;
   blocks: Block[];
   files: FileChange[];
+  /** The files whose numbers moved since the run before: a turn doesn't list again what an earlier one already showed. */
+  changed: FileChange[];
   finished: null | { ok: boolean; summary: string | null; durationMs: number; costUsd: number | null };
   /** Input plus output tokens, when the agent reports them. */
   tokens: number | null;
@@ -268,8 +271,8 @@ export type RewoundItem = { kind: "rewound"; key: string; seq: number; to: strin
 export type ComputerAskItem = { kind: "computer_ask"; key: string; seq: number; app: string; answer: null | "once" | "always" | "deny" };
 
 export type Item =
-  | { kind: "user"; key: string; seq: number; text: string; at: number; handoff?: boolean; edits?: { option: string; count: number } }
-  | { kind: "system"; key: string; seq: number; text: string; tone: "ok" | "bad" | "neutral"; feature?: string }
+  | { kind: "user"; key: string; seq: number; text: string; at: number; handoff?: boolean; edits?: { option: string; count: number }; note?: { label: string; detail?: string } }
+  | { kind: "system"; key: string; seq: number; text: string; tone: "ok" | "bad" | "neutral"; feature?: string; times?: number }
   | AgentItem
   | CompactItem
   | RewoundItem
@@ -353,6 +356,7 @@ export function buildTimeline(events: Event[]): Item[] {
   let stackedOn: string | null = null;
   let restacked = false;
   let handoff = false;
+  let lastCriteria = "";
   const attempts = new Map<number, number>();
   const noDesign = new Set<number>();
   events.forEach((e, i) => {
@@ -372,12 +376,12 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       case "message_sent": {
         texts.set(e.seq, k.text);
-        push({ kind: "user", key: `u${e.seq}`, text: k.text, at: e.at_ms, handoff, edits: designEdits(k.text) });
+        push({ kind: "user", key: `u${e.seq}`, text: k.text, at: e.at_ms, handoff, edits: designEdits(k.text), note: classifyPrompt(k.text) ?? undefined });
         handoff = false;
         const before = current ? runs.get(current) : undefined;
         if (current && before && !before.finished) {
           before.continued = true;
-          const after: AgentItem = { ...before, key: `r${e.seq}c`, seq: e.seq, blocks: [], files: [], refused: [], continued: false };
+          const after: AgentItem = { ...before, key: `r${e.seq}c`, seq: e.seq, blocks: [], files: [], changed: [], refused: [], continued: false };
           runs.set(current, after);
           items.push(after);
         }
@@ -395,7 +399,7 @@ export function buildTimeline(events: Event[]): Item[] {
           break;
         }
         current = k.run_id;
-        const item: AgentItem = { kind: "agent", key: `r${e.seq}`, seq: e.seq, turn: runSeq(k.run_id), tasks: [], agent: k.agent, branch: k.branch, blocks: [], files: [], finished: null, tokens: null, suggestions: [], refused: [], continued: false };
+        const item: AgentItem = { kind: "agent", key: `r${e.seq}`, seq: e.seq, turn: runSeq(k.run_id), tasks: [], agent: k.agent, branch: k.branch, blocks: [], files: [], changed: [], finished: null, tokens: null, suggestions: [], refused: [], continued: false };
         runs.set(k.run_id, item);
         items.push(item);
         break;
@@ -605,7 +609,9 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       case "criteria_report": {
         const met = k.items.filter((i) => i.status === "done").length;
-        push({ kind: "system", key: `s${e.seq}`, text: t("criteria", { met, total: k.items.length }), tone: met === k.items.length ? "ok" : "neutral" });
+        const line = t("criteria", { met, total: k.items.length });
+        if (line !== lastCriteria) push({ kind: "system", key: `s${e.seq}`, text: line, tone: met === k.items.length ? "ok" : "neutral" });
+        lastCriteria = line;
         break;
       }
       case "design_revision_requested":
@@ -761,7 +767,13 @@ export function buildTimeline(events: Event[]): Item[] {
     }
   }
   for (const card of compacts.values()) if (card.state === "failed") Object.assign(card, { summary: t("compactFailed") });
-  let out = items;
+  const seen = new Map<string, string>();
+  for (const item of items) {
+    if (item.kind !== "agent") continue;
+    item.changed = item.files.filter((f) => seen.get(f.path) !== `${f.added}/${f.removed}`);
+    for (const f of item.files) seen.set(f.path, `${f.added}/${f.removed}`);
+  }
+  let out = sayOnce(items);
   for (const { from, to } of hiddenRanges(events)) {
     const rewind = out.find((i): i is RewoundItem => i.kind === "rewound" && i.seq === to);
     const gone = out.filter((i) => i.seq >= from && i.seq < to);
@@ -773,6 +785,20 @@ export function buildTimeline(events: Event[]): Item[] {
     const index = out.indexOf(last);
     last.earlier = out.slice(0, index);
     out = out.slice(index);
+  }
+  return out;
+}
+
+/** The same system line twice in a row is one line that says how many times. */
+function sayOnce(items: Item[]): Item[] {
+  const out: Item[] = [];
+  for (const item of items) {
+    const before = out[out.length - 1];
+    if (item.kind === "system" && before?.kind === "system" && before.text === item.text && before.tone === item.tone && before.feature === item.feature) {
+      before.times = (before.times ?? 1) + 1;
+      continue;
+    }
+    out.push(item);
   }
   return out;
 }

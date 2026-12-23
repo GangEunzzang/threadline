@@ -6,14 +6,25 @@
 .toggle { flex: none; display: inline-flex; align-items: center; gap: var(--tl-space-2); height: 24px; padding: 0 var(--tl-space-3); border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-sub); font: inherit; font-weight: var(--tl-weight-medium); cursor: pointer; transition: background-color var(--tl-dur-fast) var(--tl-ease), color var(--tl-dur-fast) var(--tl-ease); }
 .toggle:hover { background: var(--tl-hover); color: var(--tl-ink); }
 .toggle:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 1px; }
-.why { margin: 0; display: flex; align-items: center; gap: var(--tl-space-3); color: var(--tl-muted); }
-.runs { list-style: none; margin: 0; padding: 0 0 var(--tl-space-2); display: flex; flex-direction: column; max-height: 200px; overflow-y: auto; }
-.run { display: flex; align-items: center; gap: var(--tl-space-5); height: var(--tl-row); }
+.why { margin: 0; display: flex; gap: var(--tl-space-3); color: var(--tl-muted); }
+.why { align-items: flex-start; line-height: 1.5; }
+.why svg { flex: none; margin-top: 3px; }
+.footer { max-height: 50%; min-height: 0; }
+.runs { list-style: none; margin: 0; padding: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.run { flex: none; display: grid; grid-template-columns: 64px minmax(0, 1fr) 148px 64px 72px; grid-template-areas: "name who tokens time cost"; align-items: center; column-gap: var(--tl-space-5); min-height: var(--tl-row); }
 .run + .run { box-shadow: inset 0 1px 0 var(--tl-line); }
-.runName { flex: none; width: 52px; color: var(--tl-sub); white-space: nowrap; }
-.runWho { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--tl-space-3); color: var(--tl-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.model { font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; }
-.tag, .tagSlot { flex: none; width: 52px; }
-.tag { display: inline-flex; justify-content: center; height: 18px; align-items: center; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--tl-line); color: var(--tl-sub); font-size: var(--tl-size-micro); }
-.num { flex: none; width: 64px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.numWide { flex: none; width: 140px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.runName { grid-area: name; color: var(--tl-sub); white-space: nowrap; }
+.runWho { grid-area: who; min-width: 0; display: flex; align-items: center; gap: var(--tl-space-3); color: var(--tl-ink); white-space: nowrap; }
+.agent { flex: none; }
+.model { min-width: 0; font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; }
+.tag { flex: none; display: inline-flex; align-items: center; height: 18px; padding: 0 var(--tl-space-3); border-radius: 999px; box-shadow: inset 0 0 0 1px var(--tl-line); color: var(--tl-sub); font-size: var(--tl-size-micro); }
+.runTokens { grid-area: tokens; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.runTime { grid-area: time; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.runCost { grid-area: cost; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--tl-ink); }
+.more { align-self: flex-start; flex: none; display: inline-flex; align-items: center; gap: var(--tl-space-3); height: 24px; margin-left: calc(-1 * var(--tl-space-3)); padding: 0 var(--tl-space-3); border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-sub); font: inherit; font-weight: var(--tl-weight-medium); cursor: pointer; transition: background-color var(--tl-dur-fast) var(--tl-ease), color var(--tl-dur-fast) var(--tl-ease); }
+.more:hover { background: var(--tl-hover); color: var(--tl-ink); }
+.more:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 1px; }
+@container stage (max-width: 640px) {
+  .run { grid-template-columns: 64px minmax(0, 1fr) 64px 72px; grid-template-areas: "name who time cost" ". tokens tokens tokens"; row-gap: 0; padding: var(--tl-space-3) 0; }
+  .runTokens { text-align: left; color: var(--tl-muted); font-size: var(--tl-size-micro); }
+}

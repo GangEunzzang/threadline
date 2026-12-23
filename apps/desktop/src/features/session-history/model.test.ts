@@ -1,9 +1,9 @@
 import type { SessionRow } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { filterRows, filtered, folderOf, NO_FILTERS, placeOf, searchParams, turnAt } from "./model";
+import { filterRows, filtered, folderOf, modelLabel, NO_FILTERS, placeOf, replyParts, searchParams, turnAt } from "./model";
 
 const row = (agent: string, origin: string, cwd: string, feature: string | null = null): SessionRow => ({
-  summary: { agent, id: `${agent}-${origin}`, title: "t", cwd, origin, branch: null, model: null, messages: 2, started_ms: 0, updated_ms: 0 },
+  summary: { agent, id: `${agent}-${origin}`, title: "t", cwd, origin, branch: null, model: null, messages: 2, started_ms: 0, updated_ms: 0, system: null },
   feature,
   feature_title: feature ? "Coupons" : null,
   started_here: !!feature && origin.startsWith("sdk"),
@@ -17,6 +17,33 @@ describe("session history", () => {
     expect(placeOf(row("claude_code", "claude-vscode", "/r"))).toBe("vscode");
     expect(placeOf(row("codex", "codex_exec", "/r"))).toBe("script");
     expect(placeOf(row("codex", "something", "/r"))).toBe("other");
+    expect(placeOf(row("codex", "codex_sdk_ts", "/r"))).toBe("script");
+    expect(placeOf(row("codex", "orca_desktop", "/r"))).toBe("orca");
+  });
+
+  it("keeps a tool's own runs out of the list until they are asked for", () => {
+    const naming = row("claude_code", "sdk-cli", "/r");
+    naming.summary.system = "naming";
+    const rows = [row("claude_code", "cli", "/r"), naming];
+    expect(filterRows(rows, "all", "any")).toHaveLength(1);
+    expect(filterRows(rows, "all", "any", true)).toHaveLength(2);
+  });
+
+  it("names a model instead of printing its id", () => {
+    expect(modelLabel("claude-opus-4-5-20251101")).toBe("Claude Opus 4.5");
+    expect(modelLabel("gpt-5.5-codex")).toBe("GPT-5.5 Codex");
+    expect(modelLabel("claude-fake")).toBe("Claude Fake");
+    expect(modelLabel("o3")).toBe("o3");
+  });
+
+  it("folds a long code block or a reply that is only JSON, and leaves short code in the prose", () => {
+    const ops = JSON.stringify(Array.from({ length: 12 }, (_, i) => ({ op: "rename", id: i })), null, 1);
+    expect(replyParts(ops).map((p) => p.kind)).toEqual(["code"]);
+    const mixed = replyParts(`Here are the proposals.\n\n\`\`\`json\n${ops}\n\`\`\`\n\nThat is all.`);
+    expect(mixed.map((p) => p.kind)).toEqual(["text", "code", "text"]);
+    expect(mixed[1]).toMatchObject({ lang: "json", lines: ops.split("\n").length });
+    expect(replyParts("Run it:\n\n```sh\nnpm test\n```").map((p) => p.kind)).toEqual(["text"]);
+    expect(replyParts("[see the note]").map((p) => p.kind)).toEqual(["text"]);
   });
 
   it("shows the folder relative to the repository, also when the system resolved /var to /private/var", () => {

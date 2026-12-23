@@ -1,7 +1,9 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
+import type { NotionSkipped } from "@threadline/api-client";
 import { Icon, type IconName } from "@threadline/ui";
 import { Fragment, type ReactNode } from "react";
 import { useT, type Dict } from "../../../shared/i18n";
+import { useSkipReason } from "../../../shared/notion";
 import { Callout, CodeBlock, Diagram, Toggle } from "../DocMarkdown";
 import { DatabaseView } from "./DatabaseView";
 import { bodyOf, fileUrl, host, isImageIcon, kidsOf, pageIdOf, plain, runs, tint, type Block, type Heading, type Rich } from "./notion";
@@ -21,6 +23,9 @@ export type PageContext = {
   databaseOf: (database: string) => string | undefined;
   /** The title of a page or database read here, for a link that carries none. */
   titleOf?: (id: string) => string | undefined;
+  /** A page or database found in this page that the last sync didn't read, with why. */
+  skipOf?: (id: string) => NotionSkipped | undefined;
+  integration?: string | null;
   openPath: (path: string) => void;
   openDatabase: (id: string) => void;
   scrollTo: (id: string) => void;
@@ -89,7 +94,7 @@ function PageIcon({ icon, fallback = "docs", size = 16 }: { icon?: string | null
 /** A sub-page or a page linked to, as the row Notion shows for it. */
 function PageLink({ title, icon, onOpen, outside, kind = "docs" }: { title: string; icon?: string | null; onOpen: () => void; /** Not read here: it opens in Notion, and says so. */ outside?: { hint: string; label: string }; kind?: IconName }) {
   return (
-    <button className={styles.pageLink} title={outside?.hint} onClick={onOpen}>
+    <button className={styles.pageLink} title={outside?.hint ?? title} onClick={onOpen}>
       <span className={styles.pageLinkIcon} aria-hidden>
         <PageIcon icon={icon} fallback={kind} />
       </span>
@@ -135,7 +140,11 @@ function One({ block, ctx, heads }: { block: Block; ctx: PageContext; heads: Map
   const tone = [ink ? styles[`ink_${ink}`] : "", fill ? styles[`block_${fill}`] : ""].filter(Boolean).join(" ") || undefined;
   const rich = <RichText rich={v.rich_text} ctx={ctx} />;
   const caption = v.caption?.length ? <figcaption className={styles.caption}><RichText rich={v.caption} ctx={ctx} /></figcaption> : null;
-  const outside = { hint: t("notRead"), label: t("inNotion") };
+  const why = useSkipReason(ctx.integration);
+  const outsideOf = (id: string | undefined) => {
+    const skipped = id ? ctx.skipOf?.(id) : undefined;
+    return { hint: skipped ? why(skipped) : t("notRead"), label: t("inNotion") };
+  };
   const inNotion = (id: string | undefined) => void (id && openUrl(`https://www.notion.so/${id.replace(/-/g, "")}`).catch(() => undefined));
   switch (block.type) {
     case "paragraph":
@@ -263,18 +272,18 @@ function One({ block, ctx, heads }: { block: Block; ctx: PageContext; heads: Map
       return <NotionBlocks blocks={kidsOf(block)} ctx={ctx} heads={heads} />;
     case "child_page": {
       const path = block.id ? ctx.pathOf(block.id) : undefined;
-      return <PageLink title={v.title || t("untitled")} onOpen={() => (path ? ctx.openPath(path) : inNotion(block.id))} outside={path ? undefined : outside} />;
+      return <PageLink title={v.title || t("untitled")} onOpen={() => (path ? ctx.openPath(path) : inNotion(block.id))} outside={path ? undefined : outsideOf(block.id)} />;
     }
     case "link_to_page": {
       const id = v.page_id ?? v.database_id ?? "";
       const path = ctx.pathOf(id);
       const db = ctx.databaseOf(id);
       const title = v.title || ctx.titleOf?.(id) || t(v.database_id ? "aDatabase" : "aPage");
-      return <PageLink title={title} kind={v.database_id ? "stack" : "docs"} onOpen={() => (path ? ctx.openPath(path) : db ? ctx.openDatabase(db) : inNotion(id))} outside={path || db ? undefined : outside} />;
+      return <PageLink title={title} kind={v.database_id ? "stack" : "docs"} onOpen={() => (path ? ctx.openPath(path) : db ? ctx.openDatabase(db) : inNotion(id))} outside={path || db ? undefined : outsideOf(id)} />;
     }
     case "child_database": {
       const id = block.id ? ctx.databaseOf(block.id) : undefined;
-      if (!id) return <PageLink title={v.title || t("database")} kind="stack" onOpen={() => inNotion(block.id)} outside={outside} />;
+      if (!id) return <PageLink title={v.title || t("database")} kind="stack" onOpen={() => inNotion(block.id)} outside={outsideOf(block.id)} />;
       return <DatabaseView repo={ctx.repo} id={id} onOpenRow={ctx.openPath} onOpen={() => ctx.openDatabase(id)} inline />;
     }
     case "table_of_contents": {

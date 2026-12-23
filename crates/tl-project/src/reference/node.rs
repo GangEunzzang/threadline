@@ -34,7 +34,7 @@ fn env_reads(path: &str, text: &str, found: &mut Found) {
             if name.is_empty() || !name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_') {
                 continue;
             }
-            let after = rest[name.len().min(rest.len())..].trim_start().trim_start_matches([']', ')']).trim_start();
+            let after = rest[rest.floor_char_boundary(name.len())..].trim_start().trim_start_matches([']', ')']).trim_start();
             let default = after.strip_prefix("??").or_else(|| after.strip_prefix("||")).map(|d| d.trim_start()).and_then(|d| strings(d.split([',', ';', ')', '\n']).next().unwrap_or("")).into_iter().next().map(|s| format!("\"{s}\"")).or_else(|| Some(ident(d).to_string()).filter(|n| n.chars().next().is_some_and(|c| c.is_ascii_digit()))));
             found.add_env(EnvVar { name, default, used_in: vec![path.to_string()], ..EnvVar::default() });
         }

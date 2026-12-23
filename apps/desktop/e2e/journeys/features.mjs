@@ -413,12 +413,12 @@ export default {
       const end = Date.now() + 4000;
       while (Date.now() < end) {
         const text = await t.page.locator("aside").last().innerText().catch(() => "");
-        for (const s of ["No agent found", "Claude Code · Codex ready", "Starting background service…"]) if (text.includes(s)) seen.add(s);
-        if (seen.has("Claude Code · Codex ready")) break;
+        for (const s of ["No agent found", "2 agents ready", "Starting background service…"]) if (text.includes(s)) seen.add(s);
+        if (seen.has("2 agents ready")) break;
         await new Promise((r) => setTimeout(r, 15));
       }
       if (seen.has("No agent found")) throw new Error(`showed "No agent found" before the agents were detected (saw: ${[...seen].join(" → ")})`);
-      if (!seen.has("Claude Code · Codex ready")) throw new Error(`never showed the stand-in agents as ready (saw: ${[...seen].join(" → ")})`);
+      if (!seen.has("2 agents ready")) throw new Error(`never showed the stand-in agents as ready (saw: ${[...seen].join(" → ")})`);
     });
   },
 

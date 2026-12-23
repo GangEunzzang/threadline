@@ -1,11 +1,12 @@
 import type { FeatureView } from "@threadline/api-client";
-import { Button, Icon } from "@threadline/ui";
+import { Icon } from "@threadline/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { useT, type Dict } from "../../shared/i18n";
 import { useFork, useUndoRewind } from "./api";
 import { useSessionPanel, type RewindMode } from "./panel";
+import chat from "./Chat.module.css";
 import styles from "./Session.module.css";
 import type { CompactItem, RewoundItem } from "./timeline";
 
@@ -146,17 +147,19 @@ export function ReplyActions({ repo, feature, turn, reply }: { repo: string; fea
   if (!feature.session.turns.some((x) => x.seq === turn)) return null;
   return (
     <>
-      <div className={styles.replyActions}>
-        <Button kind="secondary" icon={<Icon name="branch" size={12} />} title={t("forkTitle")} disabled={fork.isPending} onClick={() => fork.mutate(turn, { onSuccess: (f) => go({ name: "feature", id: f.id }) })}>
-          {t("fork")}
-        </Button>
+      <div className={`${styles.replyActions} ${chat.turnActions}`}>
         <button
           className={styles.textButton}
           onClick={() => {
             void navigator.clipboard.writeText(reply).then(() => setCopied(true));
           }}
         >
+          <Icon name="copy" size={12} />
           {copied ? t("copied") : t("copy")}
+        </button>
+        <button className={styles.textButton} title={t("forkTitle")} disabled={fork.isPending} onClick={() => fork.mutate(turn, { onSuccess: (f) => go({ name: "feature", id: f.id }) })}>
+          <Icon name="branch" size={12} />
+          {t("fork")}
         </button>
       </div>
       {fork.error && <Notice onDismiss={() => fork.reset()}>{fork.error.message}</Notice>}

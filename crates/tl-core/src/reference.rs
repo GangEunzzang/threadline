@@ -1,3 +1,5 @@
+use crate::t;
+use crate::wiki::num;
 use serde::{Deserialize, Serialize};
 
 /// A field of a request, a schema, a settings class or a command: what it's called, its type and whether it must be given.
@@ -153,14 +155,32 @@ impl RefPage {
         })
     }
 
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> String {
         match self {
-            RefPage::Api => "API reference",
-            RefPage::Database => "Database reference",
-            RefPage::Environment => "Environment variables",
-            RefPage::Cli => "Command line",
+            RefPage::Api => t!("API reference", "API 레퍼런스"),
+            RefPage::Database => t!("Database reference", "데이터베이스 레퍼런스"),
+            RefPage::Environment => t!("Environment variables", "환경 변수"),
+            RefPage::Cli => t!("Command line", "명령줄"),
         }
     }
+
+    /// The folder a page's parts live in, when it is long enough to be split: `threadline/reference/api`.
+    pub fn parts_dir(self) -> String {
+        self.path().trim_end_matches(".md").to_string()
+    }
+}
+
+/// Whether `path` is one part of a split reference page, such as `threadline/reference/api/orders.md`.
+pub fn is_part_path(path: &str) -> bool {
+    path.strip_prefix(DIR).and_then(|r| r.strip_prefix('/')).is_some_and(|r| r.contains('/') && crate::docs::is_markdown(r))
+}
+
+/// One part of a long page: a group of endpoints with a page of its own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Part {
+    pub path: String,
+    pub title: String,
+    pub body: String,
 }
 
 /// A reference page and how it was last written.
@@ -193,7 +213,13 @@ pub struct Rendered {
     pub page: RefPage,
     pub source: String,
     pub body: String,
+    /// Pages the body links to instead of holding everything itself. Empty for a page short enough to read whole.
+    pub parts: Vec<Part>,
 }
+
+/// An API with more endpoints than this gets an index page and a page per group: one page of everything is too long to open or read.
+pub const SPLIT_FROM: usize = 150;
+const MAX_PARTS: usize = 60;
 
 fn cell(s: &str) -> String {
     s.replace('|', "\\|").replace('\n', " ").trim().to_string()
@@ -238,12 +264,13 @@ fn json_example(fields: &[Field]) -> String {
 fn fields_table(fields: &[Field], with_place: bool) -> String {
     let mut out = String::new();
     if with_place {
-        out.push_str("| Name | In | Type | Required | Default | Notes |\n|---|---|---|---|---|---|\n");
+        out.push_str(&t!("| Name | In | Type | Required | Default | Notes |\n|---|---|---|---|---|---|\n", "| 이름 | 위치 | 타입 | 필수 | 기본값 | 설명 |\n|---|---|---|---|---|---|\n"));
     } else {
-        out.push_str("| Name | Type | Required | Default | Notes |\n|---|---|---|---|---|\n");
+        out.push_str(&t!("| Name | Type | Required | Default | Notes |\n|---|---|---|---|---|\n", "| 이름 | 타입 | 필수 | 기본값 | 설명 |\n|---|---|---|---|---|\n"));
     }
+    let yes = t!("yes", "예");
     for f in fields {
-        let req = if f.required { "yes" } else { "" };
+        let req = if f.required { yes.as_str() } else { "" };
         let default = f.default.as_deref().map(cell_code).unwrap_or_default();
         let note = f.note.as_deref().map(cell).unwrap_or_default();
         if with_place {
@@ -255,12 +282,96 @@ fn fields_table(fields: &[Field], with_place: bool) -> String {
     out
 }
 
-fn render_api(scan: &ReferenceScan) -> Option<String> {
+fn op_text(op: &ApiOp, scan: &ReferenceScan) -> String {
+    let mut out = format!("\n### {} {}\n\n", op.method, op.path);
+    if let Some(s) = op.summary.as_deref().filter(|s| !s.trim().is_empty()) {
+        out.push_str(&format!("{}\n\n", s.trim()));
+    }
+    out.push_str(&t!("Handler: `{}:{}`", "핸들러: `{}:{}`", op.file, op.line));
+    if !op.auth.is_empty() {
+        out.push_str(&t!(" · Auth: {}", " · 인증: {}", op.auth.iter().map(|a| code(a)).collect::<Vec<_>>().join(", ")));
+    }
+    out.push_str("\n\n");
+    if !op.params.is_empty() {
+        out.push_str(&t!("**Parameters**\n\n", "**파라미터**\n\n"));
+        out.push_str(&fields_table(&op.params, true));
+        out.push('\n');
+    }
+    let body = op.body.as_ref().and_then(|b| scan.schemas.iter().find(|s| &s.name == b));
+    if let Some(b) = &op.body {
+        out.push_str(&t!("**Request body**: `{b}`\n\n", "**요청 본문**: `{b}`\n\n"));
+    }
+    if let Some(r) = &op.response {
+        out.push_str(&t!("**Response**: `{r}`\n\n", "**응답**: `{r}`\n\n"));
+    }
+    if op.method == "WS" {
+        return out;
+    }
+    let path = op.path.split('/').map(|s| if s.starts_with('{') || s.starts_with(':') || s.starts_with('<') { "1" } else { s }).collect::<Vec<_>>().join("/");
+    let sent = |place: &'static str| op.params.iter().filter(move |p| p.place.as_deref() == Some(place) && p.required);
+    let query: Vec<String> = sent("query").map(|p| format!("{}=…", p.name)).collect();
+    let url = if query.is_empty() { format!("$BASE_URL{path}") } else { format!("$BASE_URL{path}?{}", query.join("&")) };
+    let mut curl = format!("curl -X {} \"{url}\"", if op.method == "ANY" { "GET" } else { &op.method });
+    for p in sent("header") {
+        curl.push_str(&format!(" \\\n  -H '{}: …'", p.name));
+    }
+    for p in sent("cookie") {
+        curl.push_str(&format!(" \\\n  -b '{}=…'", p.name));
+    }
+    for p in sent("form") {
+        curl.push_str(&format!(" \\\n  -F '{}=…'", p.name));
+    }
+    if let Some(b) = body {
+        curl.push_str(&format!(" \\\n  -H 'Content-Type: application/json' \\\n  -d '{}'", json_example(&b.fields).replace('\n', "\n  ")));
+    }
+    out.push_str(&format!("```sh\n{curl}\n```\n"));
+    out
+}
+
+fn schemas_text(scan: &ReferenceScan, ops: &[&ApiOp]) -> String {
+    let used: Vec<&Schema> = scan.schemas.iter().filter(|s| ops.iter().any(|o| o.body.as_deref() == Some(&s.name) || o.response.as_deref().is_some_and(|r| r.contains(&s.name)))).collect();
+    let mut out = String::new();
+    if !used.is_empty() {
+        out.push_str(&t!("\n## Schemas\n", "\n## 스키마\n"));
+        for s in used {
+            out.push_str(&format!("\n### {}\n\n", s.name));
+            out.push_str(&t!("Defined in `{}:{}`.\n\n", "`{}:{}`에 정의.\n\n", s.file, s.line));
+            out.push_str(&fields_table(&s.fields, false));
+        }
+    }
+    out
+}
+
+fn ops_table(ops: &[&ApiOp], ids: &[String]) -> String {
+    let mut out = t!("| Method | Path | Summary |\n|---|---|---|\n", "| 메서드 | 경로 | 요약 |\n|---|---|---|\n");
+    for (op, id) in ops.iter().zip(ids) {
+        out.push_str(&format!("| {} | [{}](#{id}) | {} |\n", op.method, cell(&op.path), op.summary.as_deref().map(cell).unwrap_or_default()));
+    }
+    out
+}
+
+/// A file name for a group's page that stays put when the group's name is spelled a little differently.
+fn part_slug(tag: &str, taken: &mut std::collections::HashSet<String>) -> String {
+    let mut base: String = tag.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+    while base.contains("--") {
+        base = base.replace("--", "-");
+    }
+    let base = base.trim_matches('-').to_string();
+    let base = if base.is_empty() { "group".to_string() } else { base };
+    let mut slug = base.clone();
+    let mut n = 1;
+    while !taken.insert(slug.clone()) {
+        n += 1;
+        slug = format!("{base}-{n}");
+    }
+    slug
+}
+
+fn render_api(scan: &ReferenceScan) -> Option<(String, Vec<Part>)> {
     if scan.api.is_empty() {
         return None;
     }
-    let mut out = String::new();
-    out.push_str(&format!("{} endpoints, read from {}.\n\n", scan.api.len(), scan.api_source));
+    let mut out = t!("{} endpoints, read from {}.\n\n", "엔드포인트 {}개. {}에서 읽었어요.\n\n", num(scan.api.len()), scan.api_source);
     let mut groups: Vec<(String, Vec<&ApiOp>)> = Vec::new();
     for op in &scan.api {
         let tag = op.tags.first().cloned().unwrap_or_else(|| op.path.trim_start_matches('/').split('/').next().filter(|s| !s.is_empty() && !s.starts_with('{') && !s.starts_with(':')).unwrap_or("root").to_string());
@@ -268,6 +379,48 @@ fn render_api(scan: &ReferenceScan) -> Option<String> {
             Some((_, list)) => list.push(op),
             None => groups.push((tag, vec![op])),
         }
+    }
+    // Tags that name every router make hundreds of tiny pages; the folder a handler lives in is the coarser unit people know.
+    if scan.api.len() > SPLIT_FROM && groups.len() > MAX_PARTS {
+        let mut by_folder: Vec<(String, Vec<&ApiOp>)> = Vec::new();
+        for op in &scan.api {
+            let dirs: Vec<&str> = op.file.rsplit_once('/').map(|(d, _)| d).unwrap_or("").split('/').filter(|s| !s.is_empty()).collect();
+            let name = dirs.get(1).or(dirs.first()).copied().unwrap_or("root").to_string();
+            match by_folder.iter_mut().find(|(t, _)| *t == name) {
+                Some((_, list)) => list.push(op),
+                None => by_folder.push((name, vec![op])),
+            }
+        }
+        if by_folder.len() > 1 && by_folder.len() < groups.len() {
+            groups = by_folder;
+        }
+    }
+    if scan.api.len() > SPLIT_FROM && groups.len() > 1 {
+        let mut taken = std::collections::HashSet::new();
+        let mut parts = Vec::new();
+        out.push_str(&t!("| Group | Endpoints | Paths |\n|---|---|---|\n", "| 묶음 | 엔드포인트 | 경로 |\n|---|---|---|\n"));
+        for (tag, ops) in &groups {
+            let slug = part_slug(tag, &mut taken);
+            let mut ids = crate::doc_anchor::GitHubIds::default();
+            let anchors: Vec<String> = ops.iter().map(|op| ids.next(&format!("{} {}", op.method, op.path))).collect();
+            let mut body = t!("{} endpoints in {}. [All groups](../api.md)\n\n", "{1} 묶음의 엔드포인트 {0}개. [모든 묶음](../api.md)\n\n", num(ops.len()), cell(tag));
+            body.push_str(&ops_table(ops, &anchors));
+            for op in ops {
+                body.push_str(&op_text(op, scan));
+            }
+            body.push_str(&schemas_text(scan, ops));
+            let mut roots: Vec<String> = Vec::new();
+            for op in ops {
+                let root = format!("/{}", op.path.trim_start_matches('/').split('/').filter(|s| !s.starts_with('{') && !s.starts_with(':')).take(2).collect::<Vec<_>>().join("/"));
+                if !roots.contains(&root) {
+                    roots.push(root);
+                }
+            }
+            let shown = roots.iter().take(3).map(|r| code(r)).collect::<Vec<_>>().join(", ");
+            out.push_str(&format!("| [{}](api/{slug}.md) | {} | {shown}{} |\n", cell(tag), num(ops.len()), if roots.len() > 3 { format!(" +{}", roots.len() - 3) } else { String::new() }));
+            parts.push(Part { path: format!("{}/{slug}.md", RefPage::Api.parts_dir()), title: format!("API · {tag}"), body });
+        }
+        return Some((out, parts));
     }
     let mut ids = crate::doc_anchor::GitHubIds::default();
     let anchors: Vec<Vec<String>> = groups
@@ -277,68 +430,16 @@ fn render_api(scan: &ReferenceScan) -> Option<String> {
             ops.iter().map(|op| ids.next(&format!("{} {}", op.method, op.path))).collect()
         })
         .collect();
-    out.push_str("| Method | Path | Summary |\n|---|---|---|\n");
-    for ((_, ops), ids) in groups.iter().zip(&anchors) {
-        for (op, id) in ops.iter().zip(ids) {
-            out.push_str(&format!("| {} | [{}](#{id}) | {} |\n", op.method, cell(&op.path), op.summary.as_deref().map(cell).unwrap_or_default()));
-        }
-    }
-    for (tag, ops) in groups {
+    let all: Vec<&ApiOp> = groups.iter().flat_map(|(_, ops)| ops.iter().copied()).collect();
+    out.push_str(&ops_table(&all, &anchors.concat()));
+    for (tag, ops) in &groups {
         out.push_str(&format!("\n## {tag}\n"));
         for op in ops {
-            out.push_str(&format!("\n### {} {}\n\n", op.method, op.path));
-            if let Some(s) = op.summary.as_deref().filter(|s| !s.trim().is_empty()) {
-                out.push_str(&format!("{}\n\n", s.trim()));
-            }
-            out.push_str(&format!("Handler: `{}:{}`", op.file, op.line));
-            if !op.auth.is_empty() {
-                out.push_str(&format!(" · Auth: {}", op.auth.iter().map(|a| code(a)).collect::<Vec<_>>().join(", ")));
-            }
-            out.push_str("\n\n");
-            if !op.params.is_empty() {
-                out.push_str("**Parameters**\n\n");
-                out.push_str(&fields_table(&op.params, true));
-                out.push('\n');
-            }
-            let body = op.body.as_ref().and_then(|b| scan.schemas.iter().find(|s| &s.name == b));
-            if let Some(b) = &op.body {
-                out.push_str(&format!("**Request body**: `{b}`\n\n"));
-            }
-            if let Some(r) = &op.response {
-                out.push_str(&format!("**Response**: `{r}`\n\n"));
-            }
-            if op.method == "WS" {
-                continue;
-            }
-            let path = op.path.split('/').map(|s| if s.starts_with('{') || s.starts_with(':') || s.starts_with('<') { "1" } else { s }).collect::<Vec<_>>().join("/");
-            let sent = |place: &'static str| op.params.iter().filter(move |p| p.place.as_deref() == Some(place) && p.required);
-            let query: Vec<String> = sent("query").map(|p| format!("{}=…", p.name)).collect();
-            let url = if query.is_empty() { format!("$BASE_URL{path}") } else { format!("$BASE_URL{path}?{}", query.join("&")) };
-            let mut curl = format!("curl -X {} \"{url}\"", if op.method == "ANY" { "GET" } else { &op.method });
-            for p in sent("header") {
-                curl.push_str(&format!(" \\\n  -H '{}: …'", p.name));
-            }
-            for p in sent("cookie") {
-                curl.push_str(&format!(" \\\n  -b '{}=…'", p.name));
-            }
-            for p in sent("form") {
-                curl.push_str(&format!(" \\\n  -F '{}=…'", p.name));
-            }
-            if let Some(b) = body {
-                curl.push_str(&format!(" \\\n  -H 'Content-Type: application/json' \\\n  -d '{}'", json_example(&b.fields).replace('\n', "\n  ")));
-            }
-            out.push_str(&format!("```sh\n{curl}\n```\n"));
+            out.push_str(&op_text(op, scan));
         }
     }
-    let used: Vec<&Schema> = scan.schemas.iter().filter(|s| scan.api.iter().any(|o| o.body.as_deref() == Some(&s.name) || o.response.as_deref().is_some_and(|r| r.contains(&s.name)))).collect();
-    if !used.is_empty() {
-        out.push_str("\n## Schemas\n");
-        for s in used {
-            out.push_str(&format!("\n### {}\n\nDefined in `{}:{}`.\n\n", s.name, s.file, s.line));
-            out.push_str(&fields_table(&s.fields, false));
-        }
-    }
-    Some(out)
+    out.push_str(&schemas_text(scan, &all));
+    Some((out, Vec::new()))
 }
 
 fn mermaid_name(s: &str) -> String {
@@ -349,7 +450,7 @@ fn render_db(scan: &ReferenceScan) -> Option<String> {
     if scan.tables.is_empty() {
         return None;
     }
-    let mut out = format!("{} tables, read from {}.\n\n", scan.tables.len(), scan.db_source);
+    let mut out = t!("{} tables, read from {}.\n\n", "테이블 {}개. {}에서 읽었어요.\n\n", num(scan.tables.len()), scan.db_source);
     let shown: Vec<&DbTable> = scan.tables.iter().take(24).collect();
     out.push_str("```mermaid\nerDiagram\n");
     for t in &shown {
@@ -373,25 +474,26 @@ fn render_db(scan: &ReferenceScan) -> Option<String> {
         }
     }
     out.push_str("```\n");
+    let yes = t!("yes", "예");
     for t in &scan.tables {
         out.push_str(&format!("\n## {}\n\n", t.name));
         if !t.entity.is_empty() && t.entity != t.name {
-            out.push_str(&format!("Mapped by `{}` in `{}:{}`.\n\n", t.entity, t.file, t.line));
+            out.push_str(&t!("Mapped by `{}` in `{}:{}`.\n\n", "`{}` 모델. `{}:{}`.\n\n", t.entity, t.file, t.line));
         } else {
-            out.push_str(&format!("Defined in `{}:{}`.\n\n", t.file, t.line));
+            out.push_str(&t!("Defined in `{}:{}`.\n\n", "`{}:{}`에 정의.\n\n", t.file, t.line));
         }
         if t.columns.is_empty() {
-            out.push_str("Its columns aren't declared where this could read them.\n");
+            out.push_str(&t!("Its columns aren't declared where this could read them.\n", "컬럼이 읽을 수 있는 곳에 선언되어 있지 않아요.\n"));
             continue;
         }
-        out.push_str("| Column | Type | Null | Key | Default | References |\n|---|---|---|---|---|---|\n");
+        out.push_str(&t!("| Column | Type | Null | Key | Default | References |\n|---|---|---|---|---|---|\n", "| 컬럼 | 타입 | 널 | 키 | 기본값 | 참조 |\n|---|---|---|---|---|---|\n"));
         for c in &t.columns {
             let key = [c.primary.then_some("PK"), c.unique.then_some("unique"), c.references.as_ref().map(|_| "FK")].into_iter().flatten().collect::<Vec<_>>().join(", ");
             out.push_str(&format!(
                 "| {} | {} | {} | {key} | {} | {} |\n",
                 cell_code(&c.name),
                 cell_code(&c.kind),
-                if c.nullable { "yes" } else { "" },
+                if c.nullable { yes.as_str() } else { "" },
                 c.default.as_deref().map(cell_code).unwrap_or_default(),
                 c.references.as_deref().map(|r| format!("[{r}](#{})", anchor_of(r.split('.').next().unwrap_or(r)))).unwrap_or_default()
             ));
@@ -404,7 +506,12 @@ fn render_env(scan: &ReferenceScan) -> Option<String> {
     if scan.env.is_empty() {
         return None;
     }
-    let mut out = format!("{} variables the code reads.\n\n| Name | Type | Default | Required | Defined in | Used in | Notes |\n|---|---|---|---|---|---|---|\n", scan.env.len());
+    let mut out = t!(
+        "{} variables the code reads.\n\n| Name | Type | Default | Required | Defined in | Used in | Notes |\n|---|---|---|---|---|---|---|\n",
+        "코드가 읽는 변수 {}개.\n\n| 이름 | 타입 | 기본값 | 필수 | 정의된 곳 | 쓰는 곳 | 설명 |\n|---|---|---|---|---|---|---|\n",
+        num(scan.env.len())
+    );
+    let yes = t!("yes", "예");
     for v in &scan.env {
         let list = |l: &[String]| {
             let mut s = l.iter().take(3).map(|f| code(f)).collect::<Vec<_>>().join(", ");
@@ -418,7 +525,7 @@ fn render_env(scan: &ReferenceScan) -> Option<String> {
             code(&v.name),
             v.kind.as_deref().map(code).unwrap_or_default(),
             v.default.as_deref().map(code).unwrap_or_default(),
-            if v.required { "yes" } else { "" },
+            if v.required { yes.as_str() } else { "" },
             list(&v.defined_in),
             list(&v.used_in),
             v.note.as_deref().map(cell).unwrap_or_default()
@@ -436,7 +543,7 @@ fn render_cli(scan: &ReferenceScan) -> Option<String> {
     if scan.cli.is_empty() {
         return None;
     }
-    let mut out = format!("{} commands, read from {}.\n\n| Command | Summary |\n|---|---|\n", scan.cli.len(), scan.cli_source);
+    let mut out = t!("{} commands, read from {}.\n\n| Command | Summary |\n|---|---|\n", "명령 {}개. {}에서 읽었어요.\n\n| 명령 | 요약 |\n|---|---|\n", num(scan.cli.len()), scan.cli_source);
     for c in &scan.cli {
         out.push_str(&format!("| [{}](#{}) | {} |\n", cell(&c.name), anchor_of(&c.name), c.summary.as_deref().map(cell).unwrap_or_default()));
     }
@@ -445,7 +552,7 @@ fn render_cli(scan: &ReferenceScan) -> Option<String> {
         if let Some(s) = c.summary.as_deref().filter(|s| !s.trim().is_empty()) {
             out.push_str(&format!("{}\n\n", s.trim()));
         }
-        out.push_str(&format!("Defined in `{}:{}`.\n\n", c.file, c.line));
+        out.push_str(&t!("Defined in `{}:{}`.\n\n", "`{}:{}`에 정의.\n\n", c.file, c.line));
         if !c.options.is_empty() {
             out.push_str(&fields_table(&c.options, true));
             out.push('\n');
@@ -462,12 +569,12 @@ pub fn render(scan: &ReferenceScan) -> Vec<Rendered> {
     for page in RefPage::ALL {
         let (body, source) = match page {
             RefPage::Api => (render_api(scan), scan.api_source.clone()),
-            RefPage::Database => (render_db(scan), scan.db_source.clone()),
-            RefPage::Environment => (render_env(scan), "settings and config".to_string()),
-            RefPage::Cli => (render_cli(scan), scan.cli_source.clone()),
+            RefPage::Database => (render_db(scan).map(|b| (b, Vec::new())), scan.db_source.clone()),
+            RefPage::Environment => (render_env(scan).map(|b| (b, Vec::new())), t!("settings and config", "설정과 구성")),
+            RefPage::Cli => (render_cli(scan).map(|b| (b, Vec::new())), scan.cli_source.clone()),
         };
-        if let Some(body) = body {
-            out.push(Rendered { page, source, body });
+        if let Some((body, parts)) = body {
+            out.push(Rendered { page, source, body, parts });
         }
     }
     out
@@ -475,17 +582,35 @@ pub fn render(scan: &ReferenceScan) -> Vec<Rendered> {
 
 /// The page with `r` between its markers, keeping what people wrote around them. None when the file was written by hand (it has no markers), or nothing changed.
 pub fn merge(existing: Option<&str>, r: &Rendered) -> Option<String> {
-    let head = format!("---\ntitle: {}\ngenerated: threadline\nsource: {}\ndiataxis: reference\n---\n\n", r.page.title(), r.source);
-    let block = format!("{START}\n\n{}\n{END}\n", r.body.trim_end());
+    merge_text(existing, &r.page.title(), &r.source, &r.body)
+}
+
+/// One part of a split page, written the same way as a whole page.
+pub fn merge_part(existing: Option<&str>, part: &Part, source: &str) -> Option<String> {
+    merge_text(existing, &part.title, source, &part.body)
+}
+
+/// The text above the markers with its heading renamed, when that heading is still the title the page was generated with (its language or its name changed since).
+pub(crate) fn retitled(old: &str, before: &str, title: &str) -> String {
+    let (front, _) = crate::docs::frontmatter(old);
+    match crate::docs::field(&front, "title").map(|was| format!("# {was}\n")) {
+        Some(heading) if before.starts_with(&heading) => format!("# {title}\n{}", &before[heading.len()..]),
+        _ => before.to_string(),
+    }
+}
+
+fn merge_text(existing: Option<&str>, title: &str, source: &str, body: &str) -> Option<String> {
+    let head = format!("---\ntitle: {title}\ngenerated: threadline\nsource: {source}\ndiataxis: reference\n---\n\n");
+    let block = format!("{START}\n\n{}\n{END}\n", body.trim_end());
     let text = match existing {
-        None => format!("{head}# {}\n\n{block}", r.page.title()),
+        None => format!("{head}# {title}\n\n{block}"),
         Some(old) => {
             let (Some(s), Some(e)) = (old.find(START), old.find(END)) else { return None };
             if e < s {
                 return None;
             }
             let body_start = old.strip_prefix("---\n").and_then(|rest| rest.find("\n---\n")).map(|i| i + 9).unwrap_or(0);
-            let before = old[body_start..s].trim_start_matches('\n');
+            let before = retitled(old, old[body_start..s].trim_start_matches('\n'), title);
             let after = &old[e + END.len()..];
             format!("{head}{before}{block}{}", after.trim_start_matches('\n'))
         }
@@ -563,6 +688,24 @@ mod tests {
     }
 
     #[test]
+    fn a_long_api_is_an_index_with_a_page_per_group() {
+        let mut scan = scan();
+        scan.api = (0..SPLIT_FROM + 30).map(|i| ApiOp { method: "GET".into(), path: format!("/group-{}/items/{i}", i % 6), tags: vec![format!("Group {}", i % 6)], file: "app/router.py".into(), line: i as u32 + 1, ..ApiOp::default() }).collect();
+        let api = render(&scan).into_iter().find(|r| r.page == RefPage::Api).expect("api");
+        assert_eq!(api.parts.len(), 6);
+        assert!(api.body.contains("| [Group 0](api/group-0.md) | 30 | `/group-0/items` |"), "{}", api.body);
+        assert!(!api.body.contains("###"), "the index holds no endpoint: {}", api.body);
+        let part = &api.parts[0];
+        assert_eq!(part.path, "threadline/reference/api/group-0.md");
+        assert!(is_part_path(&part.path) && is_generated_path(&part.path) && !is_part_path("threadline/reference/api.md"));
+        assert!(part.body.contains("[All groups](../api.md)") && part.body.contains("| GET | [/group-0/items/0](#get-group-0items0) |") && part.body.contains("### GET /group-0/items/0"), "{}", part.body);
+        assert_eq!(part.body.matches("\n### GET ").count(), 30);
+        let text = merge_part(None, part, &api.source).expect("new part");
+        assert!(text.starts_with("---\ntitle: API · Group 0\ngenerated: threadline\n") && is_generated(&text));
+        assert!(api.body.len() < 2_000, "the index stays short: {}", api.body.len());
+    }
+
+    #[test]
     fn keeps_hand_written_text_around_the_markers() {
         let r = &render(&scan())[0];
         let first = merge(None, r).expect("new page");
@@ -575,6 +718,10 @@ mod tests {
         assert!(merged.contains("Ask the platform team") && merged.contains("Rate limits apply.") && merged.contains("Read an order") && !merged.contains("Read one order"));
         assert_eq!(merged.matches(START).count(), 1);
         assert_eq!(merge(Some("# API\n\nWritten by hand."), r), None, "a page without markers is never overwritten");
+        let mut renamed = r.clone();
+        renamed.parts = vec![Part { path: "threadline/reference/api/orders.md".into(), title: "API · orders".into(), body: "x".into() }];
+        let korean = crate::i18n::in_language(true, || merge(Some(&edited), &renamed)).expect("renamed");
+        assert!(korean.contains("title: API 레퍼런스\n") && korean.contains("# API 레퍼런스\n\nAsk the platform team"), "{korean}");
         assert!(is_generated_path("threadline/reference/api.md") && !is_generated_path("docs/api.md"));
     }
 }
