@@ -4,6 +4,7 @@ import { Button, Icon, StateCard } from "@threadline/ui";
 import { useT, type Dict } from "./i18n";
 import { useRoute } from "./route";
 import { ScreenHeader, screenStyles } from "./ScreenHeader";
+import { Path } from "./ui";
 import styles from "./RepoUnavailable.module.css";
 
 const text: Dict<
@@ -86,8 +87,8 @@ export function RepoUnavailable({ repo, state, size = "page" }: { repo: RepoInfo
       <p>
         {t(body)} {state !== "no_commits" && t("kept")}
       </p>
-      <span className={styles.path} title={repo.path}>
-        {repo.path}
+      <span className={styles.path}>
+        <Path value={repo.path} />
       </span>
       {locate.error && (
         <span className={styles.error} role="alert">

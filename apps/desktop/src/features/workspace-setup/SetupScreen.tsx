@@ -10,6 +10,7 @@ import { keys } from "../../shared/queryKeys";
 import { screenless, useRepoKind } from "../../shared/repoKind";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
+import { Page, PageTitle } from "../../shared/ui";
 import { useSetupDialog } from "../../shared/setupDialog";
 import { useTrySample } from "../../shared/useTrySample";
 import { Autosaver, type SaveState } from "./autosave";
@@ -848,24 +849,28 @@ export function SetupScreen({ repo, onClose, inShell = false }: { repo: RepoInfo
   return (
     <div className={styles.screen}>
       {inShell ? (
-        <ScreenHeader crumbs={[{ label: t("settings"), to: { name: "settings" } }, { label: t("setupTitle") }]} right={tools} />
+        <ScreenHeader crumbs={[{ label: t("settings"), to: { name: "settings" } }, { label: t("setupTitle") }]} tools={tools} />
       ) : (
         <div className={styles.top} data-tauri-drag-region>
           {tools}
         </div>
       )}
       <Body className={styles.main}>
-        <div className={styles.column}>
-          <div className={styles.intro}>
-            {!inShell && <span className={styles.eyebrow}>{t("settingUp", { name: repo.name })}</span>}
-            <h1 className={inShell ? styles.pageTitle : styles.title}>{firstRun === false ? t("setupTitle") : t("almost")}</h1>
-            <p className={styles.lead}>{inShell ? t("leadFor", { name: repo.name }) : t("lead")}</p>
-          </div>
+        <Page width="narrow" className={styles.column}>
+          {inShell ? (
+            <PageTitle title={t("setupTitle")} sub={t("leadFor", { name: repo.name })} />
+          ) : (
+            <div className={styles.intro}>
+              <span className={styles.eyebrow}>{t("settingUp", { name: repo.name })}</span>
+              <h1 className={styles.title}>{firstRun === false ? t("setupTitle") : t("almost")}</h1>
+              <p className={styles.lead}>{t("lead")}</p>
+            </div>
+          )}
           {report.error && <Notice>{report.error.message}</Notice>}
           {!ready && !report.error && <p className={styles.note}>{t("looking")}</p>}
           {ready && <Form repo={repo} report={fresh} noScreens={screenless(kind)} firstRun={firstRun === true} closerRef={closer} onSaveState={setSave} onDone={done} />}
           {sample.error && <Notice onDismiss={() => sample.reset()}>{sample.error.message}</Notice>}
-        </div>
+        </Page>
       </Body>
       {asking && (
         <ConfirmDialog title={t("unsavedTitle")} action={t("closeAnyway")} danger onConfirm={() => onClose?.()} onClose={() => setAsking(false)}>

@@ -6,11 +6,10 @@
 .link { display: inline-flex; align-items: center; height: var(--tl-control); padding: 0 var(--tl-space-5); border-radius: var(--tl-radius-control); color: var(--tl-sub); font-weight: var(--tl-weight-medium); text-decoration: none; transition: background-color var(--tl-dur-fast) var(--tl-ease), color var(--tl-dur-fast) var(--tl-ease); }
 .link:hover { background: var(--tl-hover); color: var(--tl-ink); }
 .main { flex: 1; min-height: 0; overflow: auto; }
-.column { max-width: var(--tl-page-narrow); margin: 0 auto; padding: var(--tl-page-pad); display: flex; flex-direction: column; gap: var(--tl-space-7); }
+.column { gap: var(--tl-space-7); }
 .intro { display: flex; flex-direction: column; gap: 8px; }
 .eyebrow { font-size: var(--tl-size-meta); color: var(--tl-muted); }
 .title { margin: 0; font-size: var(--tl-size-display); font-weight: var(--tl-weight-strong); letter-spacing: -0.01em; }
-.pageTitle { margin: 0; font-size: var(--tl-size-title); font-weight: var(--tl-weight-strong); letter-spacing: -0.01em; }
 .lead { margin: 0; color: var(--tl-sub); line-height: 1.6; }
 .progress { display: flex; align-items: center; gap: 10px; }
 .track { flex: 1; height: 6px; border-radius: 999px; background: var(--tl-soft); overflow: hidden; }

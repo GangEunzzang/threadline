@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useT } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { ScreenHeader } from "../../shared/ScreenHeader";
+import { Truncate } from "../../shared/ui";
 import { AddServerDialog, ChangeDialog } from "./ServerDialogs";
 import { ExportDialog, InstallSkillDialog } from "./SkillDialogs";
 import { text } from "./copy";
@@ -49,9 +50,7 @@ function ServerMatrix({ hub, onCell }: { hub: ToolsHub; onCell: (s: HubServer, a
                   {s.ours && <span className={styles.tag}>{t("ours")}</span>}
                 </span>
                 <span className={styles.serverLine}>
-                  <span className={styles.serverCmd} title={serverLine(s)}>
-                    {serverLine(s)}
-                  </span>
+                  <Truncate className={styles.serverCmd}>{serverLine(s)}</Truncate>
                   {s.secrets.length > 0 && (
                     <span className={styles.meta}>
                       <Icon name="lock" size={12} />
