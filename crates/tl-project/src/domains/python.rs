@@ -2,7 +2,8 @@
 
 use super::text::*;
 use super::{Found, Sources};
-use std::collections::{HashMap, HashSet};
+use std::borrow::Cow;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use tl_core::domains::Endpoint;
 
 #[derive(Clone, Debug, Default)]
@@ -18,6 +19,8 @@ struct RouterDef {
     prefix: String,
     tags: Vec<String>,
     deps: Vec<String>,
+    /// The application itself, not a router that waits to be included.
+    app: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -29,6 +32,8 @@ struct Include {
     deps: Vec<String>,
     /// Flask: a prefix given when registering replaces the blueprint's own.
     replaces: bool,
+    /// `x.init_app(app)`, which any extension has: a router only when `x` is one.
+    extension: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -50,10 +55,15 @@ struct PyFile {
     imports: HashMap<String, Import>,
     routers: Vec<RouterDef>,
     includes: Vec<Include>,
+    /// Something was included that isn't a name: a loop, a call, an unpacked list.
+    unread_include: bool,
     routes: Vec<Route>,
 }
 
-const ROUTERS: &[&str] = &["APIRouter", "FastAPI", "Blueprint", "Flask", "Starlette", "APIBlueprint", "OpenAPI", "Quart", "Sanic"];
+const ROUTERS: &[&str] = &["APIRouter", "FastAPI", "Blueprint", "Flask", "Starlette", "APIBlueprint", "OpenAPI", "Quart", "Sanic", "Namespace", "Api"];
+const APPS: &[&str] = &["FastAPI", "Flask", "Starlette", "OpenAPI", "Quart", "Sanic"];
+/// How code finds modules without importing them by name.
+const FOUND_AT_RUN_TIME: &[&str] = &["import_module(", "iter_modules(", "walk_packages(", "__import__("];
 const VERBS: &[&str] = &["get", "post", "put", "patch", "delete", "head", "options", "trace"];
 const VERB_CALLS: &[&str] = &[".route(", ".get(", ".post(", ".put(", ".patch(", ".delete(", ".api_route(", ".websocket("];
 const PLAIN_TYPES: &[&str] = &["Request", "Response", "WebSocket", "BackgroundTasks", "UploadFile", "Session", "AsyncSession", "HTTPConnection", "SecurityScopes", "Any", "Optional", "Decimal", "Path", "JSONResponse", "StreamingResponse", "FileResponse", "RedirectResponse", "HTMLResponse", "PlainTextResponse", "Annotated", "Literal", "Union", "Dict", "List", "Sequence", "Iterable", "Depends", "None", "True", "False"];
@@ -252,6 +262,17 @@ pub(crate) fn path_value(expr: &str, consts: &HashMap<String, String>) -> String
     consts.get(name).cloned().unwrap_or_else(|| if name.is_empty() { String::new() } else { format!("{{{name}}}") })
 }
 
+/// `consts` with the file's own on top: every router file may have a `PREFIX` of its own.
+fn with_own<'a>(text: &str, consts: &'a HashMap<String, String>) -> Cow<'a, HashMap<String, String>> {
+    let own = path_consts(&[text]);
+    if own.iter().all(|(k, v)| consts.get(k) == Some(v)) {
+        return Cow::Borrowed(consts);
+    }
+    let mut out = consts.clone();
+    out.extend(own);
+    Cow::Owned(out)
+}
+
 /// `NAME = "/path"` anywhere in the code: prefixes kept in settings and constants.
 pub(crate) fn path_consts(texts: &[&str]) -> HashMap<String, String> {
     let mut out: HashMap<String, String> = HashMap::new();
@@ -288,7 +309,9 @@ fn doc_line(after_def: &str) -> Option<String> {
     Some(first.chars().take(140).collect())
 }
 
-fn parse(text: &str, consts: &HashMap<String, String>) -> PyFile {
+/// `text` is the file's code without comments and docstrings; `written` is the file as it is, for its summaries.
+fn parse(text: &str, written: &str, consts: &HashMap<String, String>) -> PyFile {
+    let consts = &*with_own(text, consts);
     let mut file = PyFile { imports: imports(text), ..PyFile::default() };
     let starts = line_starts(text);
     for (n, start) in starts.iter().enumerate() {
@@ -300,7 +323,7 @@ fn parse(text: &str, consts: &HashMap<String, String>) -> PyFile {
         }
         let offset = start + (raw.len() - raw.trim_start().len());
         if let Some(decorator) = line.strip_prefix('@') {
-            decorated(text, offset + 1, decorator, n as u32 + 1, consts, &mut file);
+            decorated(text, written, offset + 1, decorator, n as u32 + 1, consts, &mut file);
             continue;
         }
         if let Some(eq) = line.find('=').filter(|i| !line[*i..].starts_with("==") && line[..*i].chars().all(|c| is_ident(c) || " :.[],".contains(c)))
@@ -312,38 +335,71 @@ fn parse(text: &str, consts: &HashMap<String, String>) -> PyFile {
                 && let Some((inner, _)) = balanced(text, offset + open)
             {
                 let args = split_top(inner, b',');
-                let prefix = kwarg(&args, "prefix").or_else(|| kwarg(&args, "url_prefix")).map(|p| path_value(p, consts)).unwrap_or_default();
-                file.routers.push(RouterDef { name: name.to_string(), prefix, tags: kwarg(&args, "tags").map(strings).unwrap_or_default(), deps: kwarg(&args, "dependencies").map(depends).unwrap_or_default() });
+                let kind = last_ident(callee);
+                let mut prefix = kwarg(&args, "prefix").or_else(|| kwarg(&args, "url_prefix")).map(|p| path_value(p, consts)).unwrap_or_default();
+                if kind == "Namespace" {
+                    // Flask-RESTX puts a namespace under its name unless it is told a path.
+                    prefix = kwarg(&args, "path").map(|p| path_value(p, consts)).or_else(|| args.first().and_then(|a| str_lit(a)).map(|n| format!("/{n}"))).unwrap_or_default();
+                }
+                file.routers.push(RouterDef { name: name.to_string(), prefix, tags: kwarg(&args, "tags").map(strings).unwrap_or_default(), deps: kwarg(&args, "dependencies").map(depends).unwrap_or_default(), app: APPS.contains(&kind) });
+                // Flask-RESTful's `Api(bp)` adds its resources to the blueprint it is given.
+                if kind == "Api"
+                    && let Some(on) = args.first().filter(|a| positional(a) && a.chars().all(is_ident))
+                {
+                    file.includes.push(Include { parent: on.to_string(), child: name.to_string(), ..Include::default() });
+                }
                 continue;
             }
         }
-        for (marker, flask) in [(".include_router(", false), (".register_blueprint(", true), (".mount(", false)] {
+        for (marker, flask) in [(".include_router(", false), (".register_blueprint(", true), (".mount(", false), (".add_namespace(", true)] {
             let Some(at) = line.find(marker) else { continue };
             let Some((inner, _)) = balanced(text, offset + at + marker.len() - 1) else { continue };
             let args = split_top(inner, b',');
             let parent = name_before(line, at).to_string();
             let given: Vec<&str> = args.iter().filter(|a| positional(a)).copied().collect();
             let (child, mounted) = if marker == ".mount(" { (given.get(1).copied(), given.first().map(|p| path_value(p, consts))) } else { (given.first().copied(), None) };
-            let Some(child) = child.filter(|c| c.chars().all(|ch| is_ident(ch) || ch == '.')) else { continue };
-            let prefix = mounted.or_else(|| kwarg(&args, "prefix").or_else(|| kwarg(&args, "url_prefix")).map(|p| path_value(p, consts)));
-            file.includes.push(Include { parent, child: child.to_string(), replaces: flask && prefix.is_some(), prefix, tags: kwarg(&args, "tags").map(strings).unwrap_or_default(), deps: kwarg(&args, "dependencies").map(depends).unwrap_or_default() });
+            let Some(child) = child.filter(|c| c.chars().all(|ch| is_ident(ch) || ch == '.')) else {
+                file.unread_include |= marker != ".mount(";
+                continue;
+            };
+            let prefix = mounted.or_else(|| kwarg(&args, "prefix").or_else(|| kwarg(&args, "url_prefix")).or_else(|| kwarg(&args, "path").filter(|_| marker == ".add_namespace(")).map(|p| path_value(p, consts)));
+            file.includes.push(Include { parent, child: child.to_string(), replaces: flask && prefix.is_some(), extension: false, prefix, tags: kwarg(&args, "tags").map(strings).unwrap_or_default(), deps: kwarg(&args, "dependencies").map(depends).unwrap_or_default() });
+        }
+        if let Some(at) = line.find(".init_app(")
+            && let Some((inner, _)) = balanced(text, offset + at + 9)
+            && let Some(app) = split_top(inner, b',').first().filter(|a| a.chars().all(is_ident))
+        {
+            file.includes.push(Include { parent: app.to_string(), child: name_before(line, at).to_string(), extension: true, ..Include::default() });
         }
         for marker in [".add_api_route(", ".add_url_rule(", ".add_route(", ".add_websocket_route("] {
             let Some(at) = line.find(marker) else { continue };
             let Some((inner, _)) = balanced(text, offset + at + marker.len() - 1) else { continue };
             let args = split_top(inner, b',');
             let Some(path) = args.first().filter(|a| positional(a)).map(|p| path_value(p, consts)) else { continue };
-            let handler = kwarg(&args, "view_func").or_else(|| kwarg(&args, "endpoint")).or_else(|| args.get(1).copied().filter(|a| positional(a))).map(|h| last_ident(h).to_string()).unwrap_or_default();
-            let methods = if marker == ".add_websocket_route(" { vec!["WS".to_string()] } else { kwarg(&args, "methods").map(|m| strings(m).iter().map(|s| s.to_uppercase()).collect()).unwrap_or_else(|| vec!["GET".to_string()]) };
+            let handler = kwarg(&args, "view_func").or_else(|| kwarg(&args, "endpoint")).or_else(|| args.get(1).copied().filter(|a| positional(a))).map(|h| last_ident(h.split(".as_view(").next().unwrap_or(h)).to_string()).unwrap_or_default();
+            let methods = if marker == ".add_websocket_route(" { vec!["WS".to_string()] } else { listed_methods(&args) };
             file.routes.push(Route { router: name_before(line, at).to_string(), methods, path, handler, line: n as u32 + 1, response: kwarg(&args, "response_model").map(|r| r.to_string()), ..Route::default() });
         }
+        if let Some(at) = line.find(".add_resource(")
+            && let Some((inner, _)) = balanced(text, offset + at + 13)
+        {
+            let args = split_top(inner, b',');
+            for path in args.iter().skip(1).filter(|a| positional(a)).filter_map(|a| str_lit(a)) {
+                file.routes.push(Route { router: name_before(line, at).to_string(), path, handler: last_ident(args[0]).to_string(), line: n as u32 + 1, ..Route::default() });
+            }
+        }
     }
-    starlette(text, &starts, &mut file);
+    starlette(text, &starts, consts, &mut file);
     file
 }
 
+/// The methods a route lists; none when it leaves them to its handler: a function answers GET, a class what it defines.
+fn listed_methods(args: &[&str]) -> Vec<String> {
+    kwarg(args, "methods").map(|m| strings(m).iter().map(|s| s.to_uppercase()).collect()).unwrap_or_default()
+}
+
 /// One `@router.get("/x")` and the handler under it.
-fn decorated(text: &str, at: usize, decorator: &str, line: u32, consts: &HashMap<String, String>, file: &mut PyFile) {
+fn decorated(text: &str, written: &str, at: usize, decorator: &str, line: u32, consts: &HashMap<String, String>, file: &mut PyFile) {
     let Some(open) = decorator.find('(') else { return };
     let target = &decorator[..open];
     let Some((router, verb)) = target.rsplit_once('.') else { return };
@@ -360,7 +416,7 @@ fn decorated(text: &str, at: usize, decorator: &str, line: u32, consts: &HashMap
     } else if VERBS.contains(&verb) {
         vec![verb.to_uppercase()]
     } else {
-        kwarg(&args, "methods").map(|m| strings(m).iter().map(|s| s.to_uppercase()).collect::<Vec<_>>()).filter(|m| !m.is_empty()).unwrap_or_else(|| vec!["GET".into()])
+        listed_methods(&args)
     };
     let mut auth: Vec<String> = kwarg(&args, "dependencies").map(depends).unwrap_or_default();
     let mut handler = String::new();
@@ -388,6 +444,9 @@ fn decorated(text: &str, at: usize, decorator: &str, line: u32, consts: &HashMap
             };
             continue;
         }
+        if let Some(class) = stmt.strip_prefix("class ") {
+            handler = ident(class).to_string();
+        }
         let def = stmt.strip_prefix("async def ").or_else(|| stmt.strip_prefix("def "));
         if let Some(def) = def {
             handler = ident(def).to_string();
@@ -403,7 +462,10 @@ fn decorated(text: &str, at: usize, decorator: &str, line: u32, consts: &HashMap
                 let tail = &text[close..];
                 let colon = tail.find(":\n").or_else(|| tail.find(':')).unwrap_or(0);
                 returns = tail[..colon].trim().strip_prefix("->").and_then(|r| model(r.trim())).map(|_| tail[..colon].trim().trim_start_matches("->").trim().to_string());
-                summary = summary.or_else(|| doc_line(&tail[tail.ceil_char_boundary(colon + 1)..]));
+                summary = summary.or_else(|| {
+                    let from = close + tail.ceil_char_boundary(colon + 1);
+                    written.get(from..).and_then(doc_line)
+                });
             }
         }
         break;
@@ -412,29 +474,72 @@ fn decorated(text: &str, at: usize, decorator: &str, line: u32, consts: &HashMap
     file.routes.push(Route { router: router.to_string(), methods, path, handler, line, auth, request, response, tags: kwarg(&args, "tags").map(strings).unwrap_or_default(), summary });
 }
 
-/// Starlette's `Route("/x", endpoint)` lists, with the `Mount("/p", routes=[…])` around them.
-fn starlette(text: &str, starts: &[usize], file: &mut PyFile) {
-    if !text.contains("Route(") {
+/// Starlette's `Route("/x", endpoint)` lists, with the `Mount("/p", routes=[…])` around them. A list is a router of its
+/// own: an application, or a mount in another file, takes it by name.
+fn starlette(text: &str, starts: &[usize], consts: &HashMap<String, String>, file: &mut PyFile) {
+    if !text.contains("Route(") && !text.contains("Mount(") && !text.contains("routes=") {
         return;
     }
-    let mounts: Vec<(usize, usize, String)> = words(text, "Mount(")
+    let mut holders: Vec<(usize, usize, String)> = Vec::new();
+    for (n, start) in starts.iter().enumerate() {
+        let line = &text[*start..starts.get(n + 1).copied().unwrap_or(text.len())];
+        let name = ident(line);
+        let Some(eq) = line.find('=').filter(|eq| !name.is_empty() && *eq >= name.len()) else { continue };
+        let value = line[eq + 1..].trim_start();
+        let open = start + line.len() - value.len();
+        if value.starts_with('[') {
+            let Some((inner, end)) = balanced(text, open) else { continue };
+            if ["Route(", "Mount("].iter().any(|m| inner.contains(m)) {
+                file.routers.push(RouterDef { name: name.to_string(), ..RouterDef::default() });
+                holders.push((open, end, name.to_string()));
+            }
+        } else if let Some(paren) = value.find('(').filter(|p| ROUTERS.contains(&last_ident(&value[..*p])))
+            && let Some((inner, end)) = balanced(text, open + paren)
+        {
+            holders.push((open, end, name.to_string()));
+            if let Some(list) = kwarg(&split_top(inner, b','), "routes").filter(|l| l.chars().all(|c| is_ident(c) || c == '.')) {
+                file.includes.push(Include { parent: name.to_string(), child: list.to_string(), ..Include::default() });
+            }
+        }
+    }
+    let holder = |at: usize| holders.iter().find(|(a, b, _)| *a <= at && at < *b).map(|(_, _, n)| n.clone()).unwrap_or_default();
+    let mounts: Vec<(usize, usize, String, Vec<&str>)> = words(text, "Mount(")
         .filter_map(|at| {
             let (inner, end) = balanced(text, at + 5)?;
-            let path = split_top(inner, b',').first().and_then(|p| str_lit(p))?;
-            Some((at, end, path))
+            let args = split_top(inner, b',');
+            let path = kwarg(&args, "path").or_else(|| args.first().copied()).map(|p| path_value(p, consts))?;
+            Some((at, end, path, args))
         })
         .collect();
+    let above = |at: usize| -> String { mounts.iter().filter(|(a, b, _, _)| *a < at && at < *b).map(|(_, _, p, _)| p.as_str()).collect() };
+    for (at, _, path, args) in &mounts {
+        let given = kwarg(args, "app").or_else(|| kwarg(args, "routes")).or_else(|| args.get(1).copied().filter(|a| positional(a)));
+        if let Some(child) = given.filter(|c| c.chars().all(|ch| is_ident(ch) || ch == '.')) {
+            file.includes.push(Include { parent: holder(*at), child: child.to_string(), prefix: Some(format!("{}{path}", above(*at))), ..Include::default() });
+        }
+    }
     for marker in ["Route(", "WebSocketRoute("] {
         for at in words(text, marker) {
             let Some((inner, _)) = balanced(text, at + marker.len() - 1) else { continue };
             let args = split_top(inner, b',');
             let Some(path) = args.first().and_then(|p| str_lit(p)) else { continue };
-            let prefix: String = mounts.iter().filter(|(a, b, _)| *a < at && at < *b).map(|(_, _, p)| p.as_str()).collect();
             let handler = kwarg(&args, "endpoint").or_else(|| args.get(1).copied().filter(|a| positional(a))).map(|h| last_ident(h).to_string()).unwrap_or_default();
-            let methods = if marker == "WebSocketRoute(" { vec!["WS".to_string()] } else { kwarg(&args, "methods").map(|m| strings(m).iter().map(|s| s.to_uppercase()).collect()).unwrap_or_else(|| vec!["GET".to_string()]) };
-            file.routes.push(Route { router: String::new(), methods, path: join(&prefix, &path), handler, line: line_at(starts, at), ..Route::default() });
+            let methods = if marker == "WebSocketRoute(" { vec!["WS".to_string()] } else { listed_methods(&args) };
+            file.routes.push(Route { router: holder(at), methods, path: join(&above(at), &path), handler, line: line_at(starts, at), ..Route::default() });
         }
     }
+}
+
+/// The HTTP methods a class of this name defines, looked up where the file defines or imports it. None for a function.
+fn class_methods(file: usize, name: &str, files: &[&str], texts: &[&str], modules: &Modules, depth: u8) -> Option<Vec<String>> {
+    let text = texts.get(file)?;
+    if let Some((_, _, _, body)) = super::pydata::classes(text).into_iter().find(|(n, _, _, _)| *n == name) {
+        let defines = |verb: &&&str| body.lines().any(|l| l.trim_start().trim_start_matches("async ").strip_prefix("def ").is_some_and(|d| ident(d) == **verb));
+        return Some(VERBS.iter().filter(defines).map(|v| v.to_uppercase()).collect());
+    }
+    let import = imports(text).remove(name).filter(|_| depth < 4)?;
+    let from = modules.find(&import.module, files[file], files)?;
+    class_methods(from, import.name.as_deref()?, files, texts, modules, depth + 1)
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -448,7 +553,7 @@ type Node = (usize, String);
 
 struct Graph<'a> {
     files: &'a [&'a str],
-    parsed: &'a HashMap<usize, PyFile>,
+    parsed: &'a BTreeMap<usize, PyFile>,
     modules: &'a Modules,
     edges: HashMap<Node, Vec<(Option<Node>, &'a Include)>>,
 }
@@ -528,6 +633,56 @@ impl Graph<'_> {
     }
 }
 
+/// Which routers no application can reach, as far as the code says so without doubt.
+struct Served {
+    /// There is an application to be left out of, and nothing finds modules at run time.
+    known: bool,
+    /// Every include was followed to a router.
+    all_read: bool,
+    imported: HashSet<usize>,
+}
+
+impl Served {
+    fn of(files: &[&str], texts: &[&str], parsed: &BTreeMap<usize, PyFile>, modules: &Modules, unread: bool) -> Self {
+        let known = parsed.values().any(|f| f.routers.iter().any(|r| r.app)) && !texts.iter().any(|t| FOUND_AT_RUN_TIME.iter().any(|m| t.contains(m)));
+        let mut imported = HashSet::new();
+        for (i, text) in texts.iter().enumerate().filter(|(i, t)| known && !super::test_code(files[*i], t)) {
+            for line in text.lines().map(str::trim) {
+                if let Some(names) = line.strip_prefix("import ") {
+                    imported.extend(names.split(',').filter_map(|m| modules.find(m.split(" as ").next().unwrap_or(m).trim(), files[i], files)));
+                }
+            }
+            for import in imports(text).values() {
+                imported.extend(modules.find(&import.module, files[i], files));
+                if let Some(name) = &import.name {
+                    let sep = if import.module.ends_with('.') { "" } else { "." };
+                    imported.extend(modules.find(&format!("{}{sep}{name}", import.module), files[i], files));
+                }
+            }
+            if text.contains("import *") {
+                imported.extend(text.lines().filter_map(|l| l.trim().strip_prefix("from ").and_then(|l| l.strip_suffix(" import *"))).filter_map(|m| modules.find(m.trim(), files[i], files)));
+            }
+        }
+        Self { known, all_read: !unread, imported }
+    }
+
+    /// A router that is no application, that nothing served includes, and whose file nobody imports or whose
+    /// repository's includes were all read.
+    fn never(&self, node: &Node, graph: &Graph) -> bool {
+        self.known && self.unreached(node, graph, 0)
+    }
+
+    fn unreached(&self, node: &Node, graph: &Graph, depth: u8) -> bool {
+        if depth > 8 || graph.def(node).is_none_or(|d| d.app) {
+            return false;
+        }
+        match graph.edges.get(node) {
+            Some(above) => above.iter().all(|(parent, _)| parent.as_ref().is_some_and(|p| self.unreached(p, graph, depth + 1))),
+            None => self.all_read || !self.imported.contains(&node.0),
+        }
+    }
+}
+
 pub(crate) fn draft(src: &Sources, out: &mut Found) {
     let files: Vec<&str> = src.of(&["py"]).map(|(rel, _)| rel).collect();
     let texts: Vec<&str> = src.of(&["py"]).map(|(_, text)| text).collect();
@@ -536,25 +691,30 @@ pub(crate) fn draft(src: &Sources, out: &mut Found) {
     }
     let consts = path_consts(&texts);
     let modules = Modules::new(&files);
-    let mut parsed: HashMap<usize, PyFile> = HashMap::new();
+    let mut parsed: BTreeMap<usize, PyFile> = BTreeMap::new();
     for (i, text) in texts.iter().enumerate() {
-        let routed = ROUTERS.iter().any(|r| text.contains(r)) || text.contains("include_router") || text.contains("register_blueprint") || text.contains("Route(") || text.contains('@') && VERB_CALLS.iter().any(|v| text.contains(v));
+        let routed = ROUTERS.iter().any(|r| text.contains(r)) || text.contains("include_router") || text.contains("register_blueprint") || text.contains("Route(") || text.contains("Mount(") || text.contains('@') && VERB_CALLS.iter().any(|v| text.contains(v));
         if routed && !super::test_code(files[i], text) {
-            parsed.insert(i, parse(text, &consts));
+            parsed.insert(i, parse(text, src.written(files[i]).unwrap_or(text), &consts));
         } else if files[i].ends_with("__init__.py") {
             parsed.insert(i, PyFile { imports: imports(text), ..PyFile::default() });
         }
     }
     let mut graph = Graph { files: &files, parsed: &parsed, modules: &modules, edges: HashMap::new() };
     let mut edges: HashMap<Node, Vec<(Option<Node>, &Include)>> = HashMap::new();
+    let mut unread = parsed.values().any(|f| f.unread_include);
     for (i, file) in &parsed {
         for inc in &file.includes {
-            let Some(child) = graph.resolve(*i, &inc.child, 0) else { continue };
+            let Some(child) = graph.resolve(*i, &inc.child, 0) else {
+                unread |= !inc.extension;
+                continue;
+            };
             let parent = graph.resolve(*i, &inc.parent, 0).filter(|p| *p != child);
             edges.entry(child).or_default().push((parent, inc));
         }
     }
     graph.edges = edges;
+    let served = Served::of(&files, &texts, &parsed, &modules, unread);
     for (i, file) in &parsed {
         let text = texts[*i];
         let flask = text.contains("flask") || text.contains("Blueprint");
@@ -563,6 +723,13 @@ pub(crate) fn draft(src: &Sources, out: &mut Found) {
         }
         for route in &file.routes {
             let node = graph.resolve(*i, &route.router, 0);
+            if node.as_ref().is_some_and(|n| served.never(n, &graph)) {
+                continue;
+            }
+            let methods = match route.methods.is_empty() {
+                true => class_methods(*i, &route.handler, &files, &texts, &modules, 0).filter(|m| !m.is_empty()).unwrap_or_else(|| vec!["GET".to_string()]),
+                false => route.methods.clone(),
+            };
             let own = node.as_ref().and_then(|n| graph.def(n)).cloned().unwrap_or_default();
             let chains = node.as_ref().map(|n| graph.chains(n, &mut Vec::new())).unwrap_or_else(|| vec![Chain::default()]);
             let replaced = node.as_ref().is_some_and(|n| graph.replaced(n));
@@ -584,7 +751,7 @@ pub(crate) fn draft(src: &Sources, out: &mut Found) {
                         tags.push(t.clone());
                     }
                 }
-                for method in &route.methods {
+                for method in &methods {
                     out.endpoints.push(Endpoint { method: method.clone(), path: path.clone(), file: files[*i].to_string(), line: route.line, handler: route.handler.clone(), auth: auth.clone(), request: route.request.clone(), response: route.response.clone(), tags: tags.clone(), summary: route.summary.clone(), ..Endpoint::default() });
                 }
             }

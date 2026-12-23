@@ -80,7 +80,7 @@ pub struct PluginManifest {
 
 impl PluginManifest {
     pub fn parse(text: &str) -> Result<Self, String> {
-        let m: Self = serde_json::from_str(text).map_err(|e| crate::t!("{MANIFEST} can’t be read: {e}", "{MANIFEST}을 읽지 못했어요: {e}"))?;
+        let m: Self = serde_json::from_str(text).map_err(|e| crate::t!("{MANIFEST} can’t be read: {e}", "{MANIFEST}을(를) 읽지 못했어요: {e}"))?;
         m.check()?;
         Ok(m)
     }

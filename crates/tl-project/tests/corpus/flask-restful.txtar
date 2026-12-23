@@ -1,0 +1,55 @@
+Flask with resource classes: Flask-RESTful's `add_resource` on a blueprint and Flask-RESTX namespaces.
+-- requirements.txt --
+flask
+flask-restful
+flask-restx
+-- app.py --
+from flask import Flask
+
+from legacy import legacy_bp
+from stores import rest
+
+app = Flask(__name__)
+app.register_blueprint(legacy_bp, url_prefix="/v0")
+rest.init_app(app)
+-- legacy.py --
+from flask import Blueprint
+from flask_restful import Api, Resource
+
+legacy_bp = Blueprint("legacy", __name__)
+api = Api(legacy_bp)
+
+
+class Todo(Resource):
+    def get(self, todo_id):
+        """할 일 하나."""
+        return {}
+
+    def put(self, todo_id):
+        return {}
+
+
+api.add_resource(Todo, "/todos/<int:todo_id>", "/tasks/<int:todo_id>")
+-- stores.py --
+from flask_restx import Api, Namespace, Resource
+
+rest = Api(title="매장")
+ns = Namespace("stores", description="매장 (지점)")
+rest.add_namespace(ns, path="/shops")
+
+
+@ns.route("/<string:code>")
+class Store(Resource):
+    def get(self, code):
+        return {}
+
+    def delete(self, code):
+        return {}
+-- expect --
+frameworks Flask
+GET /v0/todos/{todo_id} | legacy.py | Todo
+PUT /v0/todos/{todo_id} | legacy.py | Todo
+GET /v0/tasks/{todo_id} | legacy.py | Todo
+PUT /v0/tasks/{todo_id} | legacy.py | Todo
+GET /shops/{code} | stores.py | Store
+DELETE /shops/{code} | stores.py | Store

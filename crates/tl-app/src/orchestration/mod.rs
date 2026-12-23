@@ -78,7 +78,7 @@ impl App {
         if self.depth(&lead)? >= MAX_WORKER_DEPTH {
             return Err(AppError::Rejected(t!(
                 "{parent} is already {MAX_WORKER_DEPTH} levels down. Start this worker from a feature higher up.",
-                "{parent}은 이미 {MAX_WORKER_DEPTH}단계 아래 워커예요. 더 위 기능에서 시작해 주세요."
+                "{parent}은(는) 이미 {MAX_WORKER_DEPTH}단계 아래 워커예요. 더 위 기능에서 시작해 주세요."
             )));
         }
         let mut after = req.after.clone();
@@ -111,7 +111,7 @@ impl App {
             return Err(AppError::Rejected(t!("Choose Claude Code or Codex for a read-only review.", "읽기 전용 리뷰는 Claude Code 또는 Codex를 골라 주세요.")));
         }
         if !driver.detect().installed {
-            return Err(AppError::Rejected(t!("{agent} isn’t installed on this Mac.", "이 Mac에 {agent}가 설치돼 있지 않아요.", agent = driver.label())));
+            return Err(AppError::Rejected(t!("{agent} isn’t installed on this Mac.", "이 Mac에 {agent}이(가) 설치돼 있지 않아요.", agent = driver.label())));
         }
         let from = if req.input_from.is_some() {
             None
