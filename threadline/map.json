@@ -1676,11 +1676,11 @@
               "name": "See what the build cost",
               "steps": [
                 "A sparse repository with three runs: Claude Code, a failed Codex run and a Codex retry",
-                "Build tab footer adds them up",
-                "Details list each run with its agent, time, tokens and cost",
+                "Build tab: one folded usage line adds them up",
+                "Details list each run with its agent, time, tokens and cost, and say why two have none",
                 "Dark mode"
               ],
-              "pass_when": "The footer shows 3 runs, 1 retry, the summed tokens and the $0.84 Claude Code reported, and says the two Codex runs have no cost and why; Details lists the runs newest first with the retry marked and Time only for the run that reported nothing",
+              "pass_when": "The folded line shows 3 runs, 1 retry, the summed tokens and the $0.84 Claude Code reported in one row; Details says why the two Codex runs have no cost and lists the runs newest first with nothing cut off",
               "watch_out": "The fake Codex doesn't name its model, so its tokens have no price; that is the case being tested",
               "command": "node apps/desktop/e2e/run.mjs changes"
             },
@@ -1697,16 +1697,30 @@
               "command": "node apps/desktop/e2e/run.mjs changes"
             },
             {
+              "name": "The build tab gives the stage to what was built",
+              "steps": [
+                "Open Build on a feature whose spec was only drafted",
+                "Approve and build 18 files",
+                "Scroll the tab",
+                "Press a file's row",
+                "Open Commit",
+                "Korean, Solarized dark"
+              ],
+              "pass_when": "Before a build there is one card and no usage line; after it the tab scrolls as one with the Next step card leaving the top, a file's row opens the diff at 70% or more of the stage with the next step as one line, and the commit message sits above the files",
+              "watch_out": "The spec-draft run sets last_run, so 'no run yet' is not the same as 'not built yet'",
+              "command": "node apps/desktop/e2e/run.mjs changes"
+            },
+            {
               "name": "Done when counts its top-level items everywhere",
               "steps": [
                 "A spec with nested done-when bullets, built",
                 "Progress: three items with their sub-bullets and evidence",
                 "Chat says the same count",
-                "Changes: the list folds to one line",
+                "Changes: the diff has the stage to itself",
                 "Checks → Mark as verified → Ship",
                 "Dark mode"
               ],
-              "pass_when": "Progress, chat, the folded line and Ship's gate all say 3 of 3, each item shows its own evidence, and the diff has the height",
+              "pass_when": "Progress, chat and Ship's gate all say 3 of 3, each item shows its own evidence, and on Changes the diff takes at least 70% of the stage",
               "watch_out": "Nested bullets are details of the item above them; they never get a checkbox of their own",
               "command": "node apps/desktop/e2e/run.mjs changes"
             },

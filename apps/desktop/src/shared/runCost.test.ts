@@ -14,6 +14,7 @@ describe("run cost", () => {
   it("writes small and large numbers compactly", () => {
     expect([tokens(950), tokens(1234), tokens(182_000), tokens(2_500_000)]).toEqual(["950", "1.2k", "182k", "2.50M"]);
     expect([money(0), money(0.004), money(1.836), money(240)]).toEqual(["$0", "<$0.01", "$1.84", "$240"]);
+    expect([money(1122.08), money(1122.08, true), money(240, true)]).toEqual(["$1,122", "$1,122.08", "$240.00"]);
     expect([spent(300), spent(4000), spent(724_000), spent(7_500_000)]).toEqual(["under 1s", "4s", "12m 4s", "2h 5m"]);
   });
 
