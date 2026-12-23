@@ -6,6 +6,7 @@ import {
   type RepoInfo,
 } from "@threadline/api-client";
 import { useState } from "react";
+import { defaultTracker } from "./tracker";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { TrackerRows } from "../../shared/connect/Trackers";
@@ -63,7 +64,7 @@ export function IssuePicker({ repo, from }: { repo: RepoInfo; from: string }) {
   });
   const connected = (trackers.data ?? []).filter((t) => t.connected);
   const [picked, setPicked] = useState<IssueSource | null>(null);
-  const source = picked ?? connected[0]?.source ?? null;
+  const source = picked ?? defaultTracker(connected);
   const [query, setQuery] = useState("");
   const [submitted, setSubmitted] = useState("");
   const issues = useQuery({
@@ -162,7 +163,7 @@ export function IssuePicker({ repo, from }: { repo: RepoInfo; from: string }) {
           ))}
         </ul>
       )}
-      {issues.isSuccess && issues.data.length === 0 && !submitted && source === "github" && (
+      {issues.isSuccess && issues.data.length === 0 && !submitted && source === "github" && connected.length === 1 && (
         <div className={styles.issueEmpty}>
           <p>{t("others")}</p>
           <div className={styles.trackers}>

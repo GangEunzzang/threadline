@@ -40,8 +40,8 @@ const text: Dict<
 
 const copy = { missing: ["missingTitle", "missingBody"], not_repo: ["notRepoTitle", "notRepoBody"], no_commits: ["noCommitsTitle", "noCommitsBody"] } as const;
 
-/** A sidebar repository that can't be read: what happened, then re-point it or let it go. Same card on every screen. */
-export function RepoUnavailable({ repo, state, size = "page" }: { repo: RepoInfo; state: Exclude<RepoState, "ready">; size?: "page" | "inline" }) {
+/** A sidebar repository that can't be read: what happened, then re-point it or let it go. The card on its own pages, one row in a list of repositories. */
+export function RepoUnavailable({ repo, state, size = "page" }: { repo: RepoInfo; state: Exclude<RepoState, "ready">; size?: "page" | "inline" | "row" }) {
   const t = useT(text);
   const replaceRepo = useRoute((s) => s.replaceRepo);
   const removeRepo = useRoute((s) => s.removeRepo);
@@ -60,6 +60,39 @@ export function RepoUnavailable({ repo, state, size = "page" }: { repo: RepoInfo
     },
   });
   const retry = () => void queries.invalidateQueries({ queryKey: ["repo-health", repo.path] });
+  if (size === "row") {
+    const why = state === "no_commits" ? t(body) : `${t(body)} ${t("kept")}`;
+    return (
+      <div className={styles.row} role="alert">
+        <span className={styles.rowIcon} data-tone={state === "no_commits" ? undefined : "bad"}>
+          <Icon name={state === "missing" ? "folderGone" : "alert"} size={14} />
+        </span>
+        <h3 className={styles.rowTitle} title={why}>
+          {t(title, { name: repo.name })}
+        </h3>
+        <span className={styles.rowPath}>
+          <Path value={repo.path} />
+        </span>
+        {locate.error && (
+          <span className={styles.rowError} title={locate.error.message}>
+            {locate.error.message}
+          </span>
+        )}
+        <span className={styles.rowActions}>
+          {state === "no_commits" ? (
+            <Button onClick={retry}>{t("retry")}</Button>
+          ) : (
+            <Button icon={<Icon name="folder" size={14} />} onClick={() => locate.mutate()} disabled={locate.isPending}>
+              {t("locate")}
+            </Button>
+          )}
+          <Button kind="ghost" onClick={() => removeRepo(repo.path)}>
+            {t("remove")}
+          </Button>
+        </span>
+      </div>
+    );
+  }
   return (
     <StateCard
       icon={state === "missing" ? "folderGone" : "alert"}
