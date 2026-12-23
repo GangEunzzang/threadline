@@ -6,6 +6,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Changed
 
+- The feature screen's panels (chat, composer, diff, commit, checks, ship, workers, attempts, linked repositories) cut long text through the one shared `truncate` rule instead of 61 local copies of it, so a flexible cell always has `min-width: 0` and ends in an ellipsis.
+
 - **Documents read like documents**: repository docs, wiki pages and Notion and Confluence pages now use one reading layout measured against Mintlify, Linear, GitHub, Notion, Stripe and Orca (docs/DESIGN.md → Reading). Lines are a comfortable length, headings sit close to their own text, Korean never breaks inside a word, and a doc's type and purpose moved out of the way of its title.
 - **On this page**: a doc with three or more headings lists them beside the text, marks the one being read and jumps to the one picked. In a narrow window it is a folded line above the doc.
 - Wide tables scroll inside themselves with a fade on the side that has more, columns of short values stay on one line, code blocks show their language and a copy button, and a block over 32 lines starts folded.

@@ -25,7 +25,7 @@
 .treeFile input { margin: 0; width: 13px; height: 13px; accent-color: var(--tl-ok); flex: none; }
 .nested { padding-left: 22px; }
 .treeOn { background: var(--tl-selected); }
-.treeName { flex: 1; min-width: 0; padding: 0; border: 0; background: none; text-align: left; font: inherit; color: var(--tl-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.treeName { composes: truncate from "../../shared/ui/ui.module.css"; flex: 1; padding: 0; border: 0; background: none; text-align: left; font: inherit; color: var(--tl-ink); cursor: pointer; }
 .treeName:focus-visible { outline: 2px solid var(--tl-accent); outline-offset: 1px; border-radius: var(--tl-radius-sm); }
 .treeViewed .treeName { color: var(--tl-muted); }
 .kind { font-family: var(--tl-mono); font-size: var(--tl-size-micro); flex: none; }
