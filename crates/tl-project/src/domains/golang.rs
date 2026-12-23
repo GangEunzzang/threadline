@@ -483,15 +483,78 @@ fn jobs_and_calls(rel: &str, text: &str, out: &mut Found) {
     }
 }
 
+/// `Prefix = "/api"` in a `const` or `var`, without the names two packages give different values.
+fn path_consts(files: &[(&str, &str)]) -> HashMap<String, String> {
+    let mut out: HashMap<String, String> = HashMap::new();
+    let mut clashing: Vec<String> = Vec::new();
+    for _ in 0..3 {
+        for line in files.iter().flat_map(|(_, text)| text.lines()).filter(|l| l.contains("\"/") && l.contains('=') && !l.contains(":=")) {
+            let line = line.trim().trim_start_matches("const ").trim_start_matches("var ");
+            let name = ident(line);
+            let Some((kind, value)) = line[name.len()..].split_once('=') else { continue };
+            if name.is_empty() || !["", "string"].contains(&kind.trim()) || value.starts_with('=') {
+                continue;
+            }
+            let value = joined(&with_values(value, &out));
+            let Some(path) = str_lit(&value).filter(|v| v.starts_with('/') && value.trim().ends_with('"')) else { continue };
+            match out.get(name) {
+                Some(old) if *old != path => clashing.push(name.to_string()),
+                _ => {
+                    out.insert(name.to_string(), path);
+                }
+            }
+        }
+    }
+    out.retain(|k, _| !clashing.contains(k));
+    out
+}
+
+/// A line with its path constants, `paths.Orders` or `prefix`, as the text they stand for.
+fn with_values(line: &str, consts: &HashMap<String, String>) -> String {
+    let mut out = String::new();
+    let mut rest = line;
+    while let Some(at) = rest.find(|c: char| c == '"' || c == '`' || c.is_alphabetic() || c == '_') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        if rest.starts_with(['"', '`']) {
+            let end = string_end(rest, 0).max(1);
+            out.push_str(&rest[..end]);
+            rest = &rest[end..];
+            continue;
+        }
+        let end = rest.find(|c: char| !is_ident(c) && c != '.').unwrap_or(rest.len());
+        let word = &rest[..end];
+        let whole = !out.ends_with('.') && !rest[end..].starts_with(['(', ':']) && word.matches('.').count() < 2;
+        match consts.get(last_ident(word)).filter(|_| whole) {
+            Some(v) => out.push_str(&format!("\"{v}\"")),
+            None => out.push_str(word),
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `"/api" + "/v1"` as one string.
+fn joined(line: &str) -> String {
+    let mut out = line.to_string();
+    while let Some(at) = out.find("\" + \"") {
+        out.replace_range(at..at + 5, "");
+    }
+    out
+}
+
 pub(crate) fn draft(src: &Sources, out: &mut Found) {
     let files: Vec<(&str, &str)> = src.of(&["go"]).filter(|(rel, _)| !super::is_test(rel)).collect();
     if files.is_empty() {
         return;
     }
+    let consts = path_consts(&files);
     let mut funcs = Vec::new();
     for (rel, text) in &files {
         if ROUTER_TYPES.iter().any(|t| text.contains(t)) || NEW_ROUTER.iter().any(|k| text.contains(k)) || text.contains("http.HandleFunc(") || text.contains("http.Handle(") {
-            parse(rel, text, &mut funcs);
+            let text = if consts.is_empty() { text.to_string() } else { text.lines().map(|l| joined(&with_values(l, &consts))).collect::<Vec<_>>().join("\n") };
+            parse(rel, &text, &mut funcs);
         }
     }
     let program = Program { funcs };

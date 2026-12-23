@@ -30,6 +30,7 @@ router = APIRouter(prefix="/wishlists")
 def list_wishlists() -> list:
     return []
 -- expect --
+# served by: fastapi . app.main:app
 frameworks FastAPI
 GET /carts/{cart_id} | app/carts.py | read_cart
 GET /wishlists | app/wishlists.py | list_wishlists

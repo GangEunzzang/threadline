@@ -46,6 +46,7 @@ class Store(Resource):
     def delete(self, code):
         return {}
 -- expect --
+# served by: flask . app:app
 frameworks Flask
 GET /v0/todos/{todo_id} | legacy.py | Todo
 PUT /v0/todos/{todo_id} | legacy.py | Todo

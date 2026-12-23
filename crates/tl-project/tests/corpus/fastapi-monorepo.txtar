@@ -172,6 +172,8 @@ class Client:
     @app.get("/generated-nonsense")
     def nope(self): ...
 -- expect --
+# served by: fastapi services/accounts accounts.main:app
+# served by: fastapi services/billing billing.main:app
 frameworks FastAPI, SQLAlchemy, SQLModel
 GET /accounts/users | services/accounts/accounts/routers/users.py | list_users | auth=
 PATCH /accounts/users/{user_id} | services/accounts/accounts/routers/users.py | rename_user | auth=
