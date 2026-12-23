@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type GitHost, type HostStatus, type RepoInfo } from "@threadline/api-client";
-import { Button } from "@threadline/ui";
+import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
 import { HOST_LABEL } from "../../shared/hosts";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { ConnectBlock, useConnections } from "../../shared/connect/Connect";
 import styles from "./Settings.module.css";
+import { SectionTitle } from "./SectionTitle";
 
 type Key =
   | "title" | "sub" | "pushesTo" | "mergeRequests" | "loading" | "failed" | "connected" | "notSetUp" | "thisRepo" | "unverified"
@@ -17,7 +18,7 @@ const text: Dict<Key> = {
   en: {
     title: "Git hosts",
     sub: "Pull requests, checks and comments",
-    pushesTo: "{repo} pushes to {host}.",
+    pushesTo: "This repository opens pull requests on {host}.",
     mergeRequests: "Pull requests show as merge requests there.",
     loading: "Checking hosts…",
     failed: "Couldn’t check the hosts.",
@@ -42,27 +43,27 @@ const text: Dict<Key> = {
   ko: {
     title: "Git 호스트",
     sub: "PR, 점검, 의견",
-    pushesTo: "{repo} → {host} 푸시",
-    mergeRequests: "PR은 머지 리퀘스트로 표시",
+    pushesTo: "이 저장소의 PR은 {host}에 열려요.",
+    mergeRequests: "PR은 머지 리퀘스트로 보여요.",
     loading: "호스트 확인 중…",
     failed: "호스트를 확인하지 못했어요.",
     connected: "연결됨",
     notSetUp: "설정 안 됨",
     thisRepo: "이 저장소",
-    unverified: "실제 서버에서 아직 확인 안 됨",
+    unverified: "이 호스트 연결은 아직 실제 서버에서 확인하지 못했어요.",
     save: "저장",
     checking: "확인하는 중…",
     keychain: "저장소가 아니라 macOS 키체인에 저장해요. Threadline이 바로 확인해요.",
-    cli: "GitHub CLI 로그인 사용. 바꾸려면 터미널에서 gh auth login 실행",
+    cli: "GitHub CLI 로그인을 써요. 계정을 바꾸려면 터미널에서 GitHub CLI로 다시 로그인해 주세요.",
     url: "서버",
     token: "액세스 토큰",
     email: "Atlassian 계정 이메일",
     organization: "조직",
     how_github: "",
-    how_gitlab: "gitlab.com 또는 자체 서버 · api 권한의 개인 액세스 토큰",
-    how_bitbucket: "Bitbucket Cloud · PR과 저장소 읽기·쓰기 권한의 Atlassian API 토큰",
-    how_azure: "Azure DevOps Services · 코드 읽기·쓰기 권한의 개인 액세스 토큰",
-    how_gitea: "자체 서버의 Gitea 또는 Forgejo · 저장소와 이슈 읽기·쓰기 권한의 액세스 토큰",
+    how_gitlab: "gitlab.com이나 자체 서버에서 api 권한의 개인 액세스 토큰을 만들어 주세요.",
+    how_bitbucket: "Bitbucket Cloud에서 PR과 저장소 읽기·쓰기 권한의 Atlassian API 토큰을 만들어 주세요.",
+    how_azure: "Azure DevOps Services에서 코드 읽기·쓰기 권한의 개인 액세스 토큰을 만들어 주세요.",
+    how_gitea: "자체 서버의 Gitea나 Forgejo에서 저장소와 이슈 읽기·쓰기 권한의 액세스 토큰을 만들어 주세요.",
   },
 };
 
@@ -89,7 +90,7 @@ export function GitHosts({ repo }: { repo: RepoInfo }) {
   };
   const meta = (h: HostStatus) => {
     const base = h.connected ? `${t("connected")} · ${h.detail}` : h.host === "github" && !h.detail.includes("gh auth login") ? h.detail : t("notSetUp");
-    return `${base}${!h.verified ? ` · ${t("unverified")}` : ""}`;
+    return base;
   };
   const pasteForm = (h: HostStatus) => (close: () => void) => (
     <form
@@ -99,7 +100,10 @@ export function GitHosts({ repo }: { repo: RepoInfo }) {
         connect.mutate({ host: h.host, fields: values }, { onSuccess: close });
       }}
     >
-      <p className={styles.help}>{t(`how_${h.host}`)}</p>
+      <p className={styles.help}>
+        {t(`how_${h.host}`)}
+        {!h.verified && ` ${t("unverified")}`}
+      </p>
       {h.fields.map((f) => (
         <label key={f.key} className={styles.field}>
           <span>{label(f.key)}</span>
@@ -125,10 +129,10 @@ export function GitHosts({ repo }: { repo: RepoInfo }) {
   );
   return (
     <section className={styles.section}>
-      <h2 className={styles.sectionTitle}>{t("title")}</h2>
+      <SectionTitle>{t("title")}</SectionTitle>
       {current && (
         <p className={styles.help}>
-          {t("pushesTo", { repo: repo.name, host: HOST_LABEL[current.host] })}
+          {t("pushesTo", { host: HOST_LABEL[current.host] })}
           {current.host === "gitlab" ? ` ${t("mergeRequests")}` : ""}
         </p>
       )}
@@ -141,7 +145,7 @@ export function GitHosts({ repo }: { repo: RepoInfo }) {
             <ConnectBlock
               key={h.host}
               connection={c}
-              mark={HOST_LABEL[h.host].slice(0, 2)}
+              mark={<Icon name="branch" size={14} />}
               title={
                 <>
                   {HOST_LABEL[h.host]}

@@ -342,7 +342,7 @@ export function WorkScreen() {
         <span className={styles.offerTitle}>{t("offerTitle")}</span>
         <span className={styles.offerBody}>{t("offerBody")}</span>
       </span>
-      <Button onClick={() => go({ name: "settings" })}>{t("offerAction")}</Button>
+      <Button onClick={() => go({ name: "settings", at: "repo-work" })}>{t("offerAction")}</Button>
       <Button kind="ghost" onClick={dismissOffer}>
         {t("offerLater")}
       </Button>

@@ -5,6 +5,15 @@ import { domainHit, filterCommands, hitTarget, linkRows, mergeResults, score, SE
 const cmd = (label: string): Command => ({ id: label, label, group: "Actions", run: () => undefined });
 
 describe("palette", () => {
+  it("keeps quiet commands out until something is typed", () => {
+    const list: Command[] = [
+      { id: "a", label: "Settings", group: "Go to", run: () => undefined },
+      { id: "b", label: "Settings: Notion", group: "Go to", quiet: true, run: () => undefined },
+    ];
+    expect(filterCommands(list, "").map((c) => c.id)).toEqual(["a"]);
+    expect(filterCommands(list, "notion").map((c) => c.id)).toEqual(["b"]);
+  });
+
   it("ranks prefix, then substring, then in-order letters", () => {
     expect(score("New feature", "new")).toBe(0);
     expect(score("Open design system", "design")).toBeGreaterThan(1);

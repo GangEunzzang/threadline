@@ -3,9 +3,11 @@ import { Button } from "@threadline/ui";
 import type { ReactNode } from "react";
 import { useT } from "../../shared/i18n";
 import { ago } from "../../shared/time";
+import { Path } from "../../shared/ui";
 import { noteLines, useUpdate, type UpdateChannel, type UpdateMode } from "../../shared/update";
 import { compareUrl, errorKeys, releaseUrl, updateText } from "../../shared/updateText";
 import styles from "./Settings.module.css";
+import { SectionTitle } from "./SectionTitle";
 
 function Link({ href, children }: { href: string; children: ReactNode }) {
   return (
@@ -45,7 +47,7 @@ export function UpdatesSection() {
           title: t("sourceTitle", { n: info.behind }),
           meta: (
             <>
-              {t("sourceNow", { sha: info.current ?? "—", path: source ?? "" })}
+              {t("sourceNow", { sha: info.current ?? "—" })}
               {info.current && (
                 <>
                   {" · "}
@@ -80,7 +82,8 @@ export function UpdatesSection() {
     if (fromSource) {
       return {
         title: checkedAt ? t("sourceUpToDate", { version: info?.current ?? version }) : t("current", { version }),
-        meta: <>{`${when} · ${source}`}</>,
+        meta: <>{when}</>,
+        path: source,
         action: checkButton,
       };
     }
@@ -103,12 +106,13 @@ export function UpdatesSection() {
 
   return (
     <section className={styles.section}>
-      <h2 className={styles.sectionTitle}>{t("updates")}</h2>
+      <SectionTitle>{t("updates")}</SectionTitle>
       <div className={styles.card}>
         <div className={styles.row} role="status">
           <span className={styles.rowText}>
             <span className={`${styles.rowTitle} ${"bad" in status && status.bad ? styles.rowBad : ""}`}>{status.title}</span>
             {"meta" in status && status.meta && <span className={styles.rowMetaWrap}>{status.meta}</span>}
+            {"path" in status && status.path && <Path value={status.path} />}
             {"notes" in status && status.notes && status.notes.length > 0 && (
               <ul className={styles.notes}>
                 {status.notes.map((line) => (

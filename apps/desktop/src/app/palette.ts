@@ -1,7 +1,8 @@
 import type { DomainHit, LinkFound, SearchHit, SessionHit } from "@threadline/api-client";
 
 export type Group = "Links" | "Features" | "Screens" | "Domains" | "Docs" | "Designs" | "Sessions" | "Go to" | "Actions";
-export type Command = { id: string; label: string; hint?: string; tag?: string; group: Group; run: () => void; rank?: number };
+/** `quiet` commands show only once something is typed: a page inside another page, such as one page of Settings. */
+export type Command = { id: string; label: string; hint?: string; tag?: string; group: Group; run: () => void; rank?: number; quiet?: boolean };
 
 /** Prefix beats substring beats in-order letters; lower is better, null is no match. */
 export function score(label: string, query: string): number | null {
@@ -17,7 +18,7 @@ export function score(label: string, query: string): number | null {
 }
 
 export function filterCommands(commands: Command[], query: string): Command[] {
-  if (!query.trim()) return commands;
+  if (!query.trim()) return commands.filter((c) => !c.quiet);
   return commands
     .map((c) => ({ c, s: score(`${c.label} ${c.hint ?? ""}`, query) }))
     .filter((x): x is { c: Command; s: number } => x.s !== null)

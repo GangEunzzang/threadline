@@ -1,7 +1,7 @@
 const row = (t, name) => t.page.getByRole("switch", { name: `Turn on ${name}` }).locator("..");
 
 async function openBots(t) {
-  await t.nav("Settings");
+  await t.nav("Settings", "Bots");
   const section = t.page.locator("section").filter({ has: t.page.getByRole("heading", { name: "Bots", exact: true }) });
   await t.tap(section.getByRole("button", { name: "Open", exact: true }));
   await t.see(t.page.getByRole("switch", { name: "Bots on" }));

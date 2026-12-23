@@ -10,6 +10,8 @@ import { ago } from "../../shared/time";
 import { AddAgentForm } from "./AddAgentForm";
 import styles from "./Agents.module.css";
 import settings from "./Settings.module.css";
+import { SectionTitle } from "./SectionTitle";
+import { Path } from "../../shared/ui";
 
 type Key =
   | "title" | "checked" | "checking" | "checkNow" | "loading" | "none" | "out" | "upToDate" | "unknown" | "update" | "updating" | "updated" | "updateFailed"
@@ -67,18 +69,14 @@ const text: Dict<Key> = {
     addAnother: "다른 에이전트 추가",
     customCommand: "직접 명령 입력…",
     install: "{label} 설치",
-    installHelp: "터미널에서 실행한 뒤 다시 확인",
+    installHelp: "터미널에서 실행한 뒤 다시 확인해 주세요.",
     docs: "문서",
     checkAgain: "다시 확인",
     notFound: "이 Mac에 {command} 없음",
-    help: "범용 드라이버로 어떤 CLI든 기능 폴더에서 실행. 출력은 대화로 표시되고 미리보기·변경 비교·리뷰는 그대로 사용",
+    help: "범용 드라이버는 어떤 CLI든 기능 폴더에서 실행해요. 출력은 대화에 보이고 미리보기, 변경 비교, 리뷰는 그대로 쓸 수 있어요.",
     output: "출력",
   },
 };
-
-function home(path: string | null): string {
-  return path ? path.replace(/^\/Users\/[^/]+/, "~") : "";
-}
 
 function UpdateState({ u, onUpdate, busy }: { u: AgentUpdate | undefined; onUpdate: () => void; busy: boolean }) {
   const t = useT(text);
@@ -88,7 +86,7 @@ function UpdateState({ u, onUpdate, busy }: { u: AgentUpdate | undefined; onUpda
       <span className={styles.updateCell}>
         <span className={styles.out}>{t("out", { version: u.latest ?? "" })}</span>
         {u.command && (
-          <Button kind="primary" onClick={onUpdate} disabled={busy} title={u.command}>
+          <Button onClick={onUpdate} disabled={busy} title={u.command}>
             {busy ? t("updating") : t("update")}
           </Button>
         )}
@@ -150,7 +148,10 @@ export function AgentClisSection({ repo }: { repo?: string }) {
           {a.label}
           {a.origin !== "native" && <Badge>{a.origin === "custom" ? t("custom") : t("generic")}</Badge>}
         </span>
-        <span className={settings.rowMeta}>{[a.version, home(a.path)].filter(Boolean).join(" · ")}</span>
+        <span className={styles.where}>
+          {a.version && <span className={settings.rowMeta}>{a.version}</span>}
+          {a.path && <Path value={a.path} />}
+        </span>
       </span>
       <UpdateState u={updates.data?.find((u) => u.agent === a.agent)} busy={update.isPending && update.variables === a.agent} onUpdate={() => update.mutate(a.agent)} />
       {a.spec && (
@@ -168,15 +169,18 @@ export function AgentClisSection({ repo }: { repo?: string }) {
 
   return (
     <section className={settings.section}>
-      <div className={settings.sectionHead}>
-        <h2 className={settings.sectionTitle}>{t("title")}</h2>
-        <span className={styles.headRight}>
-          <span className={settings.rowMeta}>{updates.isFetching || refresh.isPending ? t("checking") : checkedMs > 0 ? t("checked", { when: ago(checkedMs) }) : ""}</span>
-          <Button kind="ghost" onClick={() => refresh.mutate()} disabled={refresh.isPending || updates.isFetching}>
-            {t("checkNow")}
-          </Button>
-        </span>
-      </div>
+      <SectionTitle
+        aside={
+          <span className={styles.headRight}>
+            <span className={settings.rowMeta}>{updates.isFetching || refresh.isPending ? t("checking") : checkedMs > 0 ? t("checked", { when: ago(checkedMs) }) : ""}</span>
+            <Button onClick={() => refresh.mutate()} disabled={refresh.isPending || updates.isFetching}>
+              {t("checkNow")}
+            </Button>
+          </span>
+        }
+      >
+        {t("title")}
+      </SectionTitle>
       {error && <Notice onDismiss={() => (update.reset(), remove.reset(), recheck.reset())}>{error.message}</Notice>}
       {result && (
         <Notice tone={result.run.ok ? "info" : "error"} onDismiss={() => setResult(null)}>

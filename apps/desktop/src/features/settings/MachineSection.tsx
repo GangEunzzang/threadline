@@ -5,6 +5,7 @@ import { Notice } from "../../shared/Notice";
 import { MemorySection } from "./MemorySection";
 import { APP_LABELS, pickApp, useOpenApps, useOpenInPref } from "../../shared/openIn";
 import styles from "./Settings.module.css";
+import { SectionTitle } from "./SectionTitle";
 
 const SLEEP_CHOICES = [15, 30, 60, 0] as const;
 
@@ -14,7 +15,7 @@ const text: Dict<
   en: {
     title: "This Mac",
     login: "Start the background service at login",
-    loginMeta: "So automations run before you open Threadline. Adds a LaunchAgent; turning this off removes it.",
+    loginMeta: "So automations run before you open Threadline. Adds a login item; turning this off removes it.",
     awake: "Keep the Mac awake",
     awakeMeta: "So agents keep working when you step away. The screen can still turn off.",
     awakeNow: "Keeping the Mac awake now.",
@@ -27,7 +28,7 @@ const text: Dict<
     noEditors: "No editor or terminal app found. Folders open in Finder.",
     parallel: "Agents at once",
     parallelMeta: "Per repository. Worker features past this wait and start when an agent finishes.",
-    sleep: "Put idle agents to sleep",
+    sleep: "Hibernate agents and dev servers idle for",
     sleepMeta: "Agent terminals and previews idle this long stop to free memory. Opening one, or sending it a message, picks its session up again.",
     never: "Never",
     hour: "1 h",
@@ -36,7 +37,7 @@ const text: Dict<
   ko: {
     title: "이 Mac",
     login: "로그인 시 백그라운드 서비스 시작",
-    loginMeta: "Threadline을 열기 전에도 자동화 실행 · LaunchAgent 추가, 끄면 삭제",
+    loginMeta: "Threadline을 열기 전에도 자동화가 돌아요. 로그인 항목을 추가하고, 끄면 지워요.",
     awake: "잠자기 방지",
     awakeMeta: "자리를 비워도 에이전트가 계속 일해요. 화면은 꺼질 수 있어요.",
     awakeNow: "지금 잠자기를 막고 있어요.",
@@ -49,8 +50,8 @@ const text: Dict<
     noEditors: "편집기나 터미널 앱을 찾지 못했어요. 폴더는 Finder로 열어요.",
     parallel: "동시 작업 에이전트 수",
     parallelMeta: "저장소마다 적용돼요. 넘친 워커 기능은 기다렸다가 에이전트가 끝나면 시작해요.",
-    sleep: "쉬는 에이전트 재우기",
-    sleepMeta: "이만큼 쉰 에이전트 터미널과 미리보기를 멈춰 메모리를 비워요. 열거나 메시지를 보내면 세션을 이어서 다시 시작해요.",
+    sleep: "쉬는 에이전트와 개발 서버 절전",
+    sleepMeta: "이만큼 쉰 에이전트 터미널과 미리보기를 절전해 메모리를 비워요. 열거나 메시지를 보내면 세션을 이어서 다시 깨어나요.",
     never: "안 함",
     hour: "1시간",
     min: "{n}분",
@@ -71,7 +72,7 @@ export function MachineSection() {
 
   return (
     <section className={styles.section}>
-      <h2 className={styles.sectionTitle}>{t("title")}</h2>
+      <SectionTitle>{t("title")}</SectionTitle>
       {(machine.error || save.error) && <Notice onDismiss={() => save.reset()}>{(save.error ?? machine.error)?.message ?? ""}</Notice>}
       <div className={styles.card}>
         <div className={styles.row}>

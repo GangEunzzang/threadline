@@ -61,7 +61,7 @@ async function tidyNav(t, fixture) {
   });
   await t.step("The gear opens Settings, Agents, Shortcuts, Getting started and Repository setup", async () => {
     await t.nav("Settings");
-    await t.see(t.page.getByRole("heading", { name: "Appearance" }));
+    await t.see(t.page.getByRole("heading", { name: "General" }));
     await t.nav("Agents");
     await t.see(header.getByText("Agents", { exact: true }));
     await t.nav("Shortcuts");

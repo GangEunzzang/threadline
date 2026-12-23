@@ -1,10 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { call, type HubAgent, type HubChangeInput, type HubServer, type HubSkill, type RepoInfo, type ToolsHub } from "@threadline/api-client";
 import { Button, Icon, StateCard } from "@threadline/ui";
 import { useState } from "react";
 import { useT } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { ScreenHeader } from "../../shared/ScreenHeader";
+import { agentToolCounts, hubKey, useToolsHub } from "../../shared/agentToolCounts";
 import { Truncate } from "../../shared/ui";
 import { AddServerDialog, ChangeDialog } from "./ServerDialogs";
 import { ExportDialog, InstallSkillDialog } from "./SkillDialogs";
@@ -15,7 +16,7 @@ import styles from "./AgentTools.module.css";
 type Tab = "servers" | "skills";
 const UNDO_FRESH_MS = 15 * 60_000;
 
-export const hubKey = (repo: string) => ["tools-hub", repo];
+export { hubKey };
 
 function agentName(agents: HubAgent[], id: string) {
   return agents.find((a) => a.id === id)?.name ?? id;
@@ -66,16 +67,13 @@ function ServerMatrix({ hub, onCell }: { hub: ToolsHub; onCell: (s: HubServer, a
                 return (
                   <td key={a.id} className={styles.cell}>
                     {change ? (
-                      <button className={has ? styles.on : styles.off} aria-label={has ? t("has", { server: s.name, agent: a.name }) : t("hasNot", { server: s.name, agent: a.name })} title={has ? t("removeFrom", { agent: a.name }) : t("addTo", { agent: a.name })} onClick={() => onCell(s, a)}>
+                      <button className={has ? styles.on : styles.off} aria-pressed={has} aria-label={has ? t("has", { server: s.name, agent: a.name }) : t("hasNot", { server: s.name, agent: a.name })} title={has ? t("removeFrom", { agent: a.name }) : t("addTo", { agent: a.name })} onClick={() => onCell(s, a)}>
                         {has ? (
-                          <Icon name="check" size={14} />
+                          <Icon name="check" size={12} />
                         ) : (
-                          <>
-                            <span className={styles.dashMark}>–</span>
-                            <span className={styles.plusIcon}>
-                              <Icon name="plus" size={14} />
-                            </span>
-                          </>
+                          <span className={styles.plusIcon}>
+                            <Icon name="plus" size={12} />
+                          </span>
                         )}
                       </button>
                     ) : has ? (
@@ -137,7 +135,8 @@ export function AgentToolsScreen({ repo }: { repo: RepoInfo }) {
   const t = useT(text);
   const client = useQueryClient();
   const key = hubKey(repo.path);
-  const hub = useQuery({ queryKey: key, queryFn: () => call("tools_hub.get", { repo: repo.path }) });
+  const hub = useToolsHub(repo.path);
+  const counts = hub.data ? agentToolCounts(hub.data) : null;
   const [tab, setTab] = useState<Tab>("servers");
   const [adding, setAdding] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -180,7 +179,7 @@ export function AgentToolsScreen({ repo }: { repo: RepoInfo }) {
 
   return (
     <>
-      <ScreenHeader crumbs={[{ label: t("settings"), to: { name: "settings" } }, { label: t("title") }]} right={primary} />
+      <ScreenHeader crumbs={[{ label: t("settings"), to: { name: "settings", at: "agent-tools" } }, { label: t("title") }]} right={primary} />
       <div className={styles.page}>
         <p className={styles.intro}>{t("intro")}</p>
         <div className={styles.tabs}>
@@ -188,7 +187,7 @@ export function AgentToolsScreen({ repo }: { repo: RepoInfo }) {
           {(["servers", "skills"] as Tab[]).map((k) => (
             <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? styles.segOn : styles.seg} onClick={() => setTab(k)}>
               {t(k)}
-              {v && <span className={styles.count}>{k === "servers" ? v.servers.length : v.skills.length}</span>}
+              {counts && <span className={styles.count}>{counts[k]}</span>}
             </button>
           ))}
         </div>
@@ -235,8 +234,8 @@ export function AgentToolsScreen({ repo }: { repo: RepoInfo }) {
             </StateCard>
           ) : (
             <>
-              <ServerMatrix hub={v} onCell={onCell} />
               <p className={styles.help}>{t("matrixHelp")}</p>
+              <ServerMatrix hub={v} onCell={onCell} />
             </>
           )
         ) : (

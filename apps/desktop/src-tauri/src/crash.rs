@@ -5,6 +5,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const MAX_TEXT: usize = 64 * 1024;
+/// The daemon keeps the same number; a window that freezes often must not fill the folder.
+const KEEP: usize = 50;
 
 fn folder() -> PathBuf {
     crate::bridge::data_dir().join("logs").join("crashes")
@@ -35,7 +37,20 @@ fn write_at(dir: &Path, at_ms: i64, source: &str, kind: &str, message: &str, det
     std::fs::create_dir_all(dir).ok()?;
     let path = dir.join(format!("{at_ms}-{source}.json"));
     std::fs::write(&path, serde_json::to_string_pretty(&record).ok()?).ok()?;
+    prune(dir);
     Some(path)
+}
+
+fn stamp(path: &Path) -> i64 {
+    path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.split('-').next()).and_then(|n| n.parse().ok()).unwrap_or(0)
+}
+
+fn prune(dir: &Path) {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir).map(|it| it.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect()).unwrap_or_default();
+    files.sort_by_key(|p| std::cmp::Reverse(stamp(p)));
+    for old in files.into_iter().skip(KEEP) {
+        let _ = std::fs::remove_file(old);
+    }
 }
 
 pub fn write(source: &str, kind: &str, message: &str, details: &str) -> Option<PathBuf> {
@@ -111,11 +126,12 @@ impl Hangs {
 #[tauri::command]
 pub fn heartbeat(awake: bool, screen: String, first: bool, hangs: tauri::State<'_, Arc<Hangs>>, tray: tauri::State<'_, Arc<crate::tray::Tray>>) {
     tray.alive();
-    let action = hangs.dog.lock().ok().and_then(|mut d| d.beat(Instant::now(), awake));
-    hangs.apply(action, first);
+    // The beat that ends a freeze names the screen that was being drawn, so it is stored before the report is written.
     if let Ok(mut s) = hangs.screen.lock() {
         *s = screen;
     }
+    let action = hangs.dog.lock().ok().and_then(|mut d| d.beat(Instant::now(), awake));
+    hangs.apply(action, first);
 }
 
 /// Debug builds only: `THREADLINE_CRASH_TEST=shell-panic,app-error,app-freeze,app-loop` exercises every capture path for real.

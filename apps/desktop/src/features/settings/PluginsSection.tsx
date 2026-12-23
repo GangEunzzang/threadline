@@ -10,6 +10,7 @@ import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import styles from "./Agents.module.css";
 import settings from "./Settings.module.css";
+import { SectionTitle } from "./SectionTitle";
 
 type Key =
   | "title" | "loading" | "none" | "add" | "example" | "help" | "off" | "starting" | "running" | "failed" | "toggle" | "remove" | "log" | "hideLog" | "open" | "commands" | "pick";
@@ -121,7 +122,7 @@ export function PluginsSection() {
   const hasExample = (list.data ?? []).some((p) => p.manifest.id === "feature-pulse");
   return (
     <section className={settings.section}>
-      <h2 className={settings.sectionTitle}>{t("title")}</h2>
+      <SectionTitle>{t("title")}</SectionTitle>
       {(list.error || add.error || example.error) && <Notice onDismiss={() => (add.reset(), example.reset())}>{(list.error ?? add.error ?? example.error)?.message ?? ""}</Notice>}
       <div className={settings.card}>
         {list.isPending && <p className={settings.none}>{t("loading")}</p>}

@@ -1104,6 +1104,9 @@ pub enum Request {
     CrashList,
     #[serde(rename = "crash.delete")]
     CrashDelete { id: String },
+    /// Deletes every crash report kept on this Mac.
+    #[serde(rename = "crash.clear")]
+    CrashClear,
     /// Places a feature can run other than this Mac, and whether each can be used now.
     #[serde(rename = "cloud.providers")]
     CloudProviders { repo: String },

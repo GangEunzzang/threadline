@@ -49,7 +49,7 @@ export function PluginPanelScreen({ repo, id }: { repo: RepoInfo; id: string }) 
   const restart = useMutation({ mutationFn: () => call("plugins.enable", { id, enabled: true }), onSettled: () => void client.invalidateQueries({ queryKey: keys.plugins }) });
   const plugin = list.data?.find((p) => p.manifest.id === id);
   const panel = plugin?.panel;
-  const settings = <Button kind="ghost" onClick={() => go({ name: "settings" })}>{t("settings")}</Button>;
+  const settings = <Button kind="ghost" onClick={() => go({ name: "settings", at: "agent-tools" })}>{t("settings")}</Button>;
 
   return (
     <>
@@ -62,7 +62,7 @@ export function PluginPanelScreen({ repo, id }: { repo: RepoInfo; id: string }) 
           {plugin && !plugin.enabled && (
             <div className={styles.offState}>
               <p className={styles.textMuted}>{t("off")}</p>
-              <Button onClick={() => go({ name: "settings" })}>{t("turnOn")}</Button>
+              <Button onClick={() => go({ name: "settings", at: "agent-tools" })}>{t("turnOn")}</Button>
             </div>
           )}
           {plugin?.enabled && plugin.state === "failed" && (

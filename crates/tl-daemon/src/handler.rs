@@ -719,6 +719,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::PortsStop { repo, id, pid, port } => json(tl_app::resources::stop_port(&repos.apps(), std::process::id(), &repo, id.as_ref(), pid, port).map_err(e)?),
         Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
         Request::CrashDelete { id } => json(crate::crashes::delete(&repos.data_dir, &id)?),
+        Request::CrashClear => json(crate::crashes::clear(&repos.data_dir)?),
         Request::CloudProviders { repo } => json(repos.get(&repo)?.cloud_providers()),
         Request::CloudStart { repo, id, provider, idle_min } => json(repos.get(&repo)?.start_cloud(&id, &provider, idle_min).map_err(e)?),
         Request::CloudStop { repo, id } => json(repos.get(&repo)?.stop_cloud(&id).map_err(e)?),

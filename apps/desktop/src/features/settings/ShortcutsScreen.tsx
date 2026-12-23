@@ -219,7 +219,7 @@ export function ShortcutsScreen() {
 
   return (
     <>
-      <ScreenHeader crumbs={[{ label: t("settings"), to: { name: "settings" } }, { label: t("shortcuts") }]} />
+      <ScreenHeader crumbs={[{ label: t("settings"), to: { name: "settings", at: "general" } }, { label: t("shortcuts") }]} />
       <div className={styles.page}>
         <section className={styles.card}>
           <div className={styles.head}>

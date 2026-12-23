@@ -2,22 +2,40 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { call, type CrashPart, type CrashReport, type CrashSource, type Scrubbed } from "@threadline/api-client";
 import { Button } from "@threadline/ui";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
+import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { ago } from "../../shared/time";
+import { CappedList, Path } from "../../shared/ui";
+import { freezeOf, groupCrashes, type CrashGroup } from "./crashGroups";
+import { SectionTitle } from "./SectionTitle";
 import styles from "./Settings.module.css";
 
 const text: Dict<
-  | "title" | "help" | "none" | "loading" | "daemon" | "app" | "shell" | "contains" | "removed" | "nothingRemoved"
+  | "title" | "help" | "none" | "daemon" | "app" | "shell" | "contains" | "removed" | "nothingRemoved"
+  | "times" | "last" | "longest" | "froze" | "frozeFor" | "reloaded" | "clear" | "clearTitle" | "clearBody" | "clearLabel" | "each" | "count" | "countOne" | "where"
   | "message" | "trace" | "version" | "system" | "paths" | "repos" | "emails" | "tokens" | "pathsOne" | "reposOne" | "emailsOne" | "tokensOne" | "show" | "hide" | "send" | "sendTitle" | "remove" | "dnt" | "showLabel" | "panic" | "error" | "hang"
 > = {
   en: {
     title: "Crash reports",
-    help: "Kept on this Mac in {folder}. Nothing is sent unless you press Report, which opens a GitHub issue for you to review first.",
+    help: "Kept on this Mac only. Nothing is sent unless you press Report, which opens a GitHub issue for you to review first.",
+    where: "Folder",
+    times: "{n} times",
+    last: "last {when}",
+    longest: "longest {n} s",
+    froze: "The window stopped responding",
+    frozeFor: "The window stopped responding for {n} s",
+    reloaded: "The window stopped responding and was reloaded after {n} s",
+    clear: "Clear all",
+    clearTitle: "Delete all {n} reports?",
+    clearBody: "Every crash, error and freeze report kept on this Mac is deleted. Nothing was sent anywhere, and this can’t be undone.",
+    clearLabel: "Delete these {n} reports",
+    each: "Each time",
+    count: "{n} reports",
+    countOne: "1 report",
     none: "No crash reports.",
-    loading: "Loading…",
     daemon: "Background service",
     app: "Window",
     shell: "App",
@@ -49,9 +67,22 @@ const text: Dict<
   },
   ko: {
     title: "크래시 보고",
-    help: "이 Mac의 {folder}에만 남아요. 보고를 누르면 GitHub 이슈 작성 화면이 열리고, 직접 제출해야 보내져요.",
+    help: "이 Mac에만 남아요. 보고를 누르면 GitHub 이슈 작성 화면이 열리고, 직접 제출해야 보내져요.",
+    where: "폴더",
+    times: "{n}회",
+    last: "마지막 {when}",
+    longest: "가장 길게 {n}초",
+    froze: "창이 응답하지 않았어요",
+    frozeFor: "창이 {n}초 동안 응답하지 않았어요",
+    reloaded: "창이 응답하지 않아 {n}초 뒤 다시 불러왔어요",
+    clear: "모두 지우기",
+    clearTitle: "보고 {n}건을 모두 지울까요?",
+    clearBody: "이 Mac에 남아 있는 크래시, 오류, 멈춤 보고를 모두 지워요. 어디로도 보낸 적이 없고, 지우면 되돌릴 수 없어요.",
+    clearLabel: "이 보고 {n}건 지우기",
+    each: "발생할 때마다",
+    count: "보고 {n}건",
+    countOne: "보고 1건",
     none: "크래시 보고가 없어요.",
-    loading: "불러오는 중…",
     daemon: "백그라운드 서비스",
     app: "창",
     shell: "앱",
@@ -86,21 +117,35 @@ const text: Dict<
 const PART_KEY: Record<CrashPart, "message" | "trace" | "version" | "system"> = { message: "message", trace: "trace", version: "version", system: "system" };
 const SOURCE_KEY: Record<CrashSource, "daemon" | "app" | "shell"> = { daemon: "daemon", app: "app", shell: "shell" };
 
-function Row({ report, onDelete, deleting }: { report: CrashReport; onDelete: () => void; deleting: boolean }) {
+const SHOWN = 8;
+
+type Tx = ReturnType<typeof useT<keyof (typeof text)["en"]>>;
+
+/** A freeze reads in the interface language; any other report keeps the program's own message. */
+function summaryOf(report: CrashReport, t: Tx): string {
+  const freeze = report.kind === "hang" ? freezeOf(report.summary) : null;
+  if (!freeze) return `${t(report.kind)}: ${report.summary}`;
+  if (freeze.secs === null) return t("froze");
+  return t(freeze.reloaded ? "reloaded" : "frozeFor", { n: freeze.secs });
+}
+
+function Group({ group, onDelete, deleting }: { group: CrashGroup; onDelete: (ids: string[]) => void; deleting: boolean }) {
   const t = useT(text);
   const [open, setOpen] = useState(false);
+  const report = group.latest;
+  const many = group.reports.length > 1;
   const removed = (["paths", "repos", "emails", "tokens"] as (keyof Scrubbed)[]).filter((k) => report.removed[k] > 0).map((k) => t.plural(report.removed[k], `${k}One` as `${typeof k}One`, k));
+  const freeze = report.kind === "hang" && freezeOf(report.summary);
+  const title = many && freeze ? t("froze") : summaryOf(report, t);
+  const facts = [t(SOURCE_KEY[report.source]), many ? t("times", { n: group.reports.length }) : null, many ? t("last", { when: ago(report.at_ms) }) : ago(report.at_ms), many && group.longest !== null ? t("longest", { n: group.longest }) : null].filter(Boolean);
   return (
-    <div className={styles.block}>
+    <div className={styles.block} data-crash-group={group.key}>
       <div className={styles.row}>
         <span className={styles.rowText}>
-          <span className={styles.rowTitle} data-selectable>
-            {t(report.kind)}: {report.summary}
+          <span className={styles.rowTitle} title={title} data-selectable>
+            {title}
           </span>
-          <span className={styles.rowMeta}>
-            {t(SOURCE_KEY[report.source])} · {ago(report.at_ms)} · {t("contains", { parts: report.contains.map((p) => t(PART_KEY[p])).join(", ") })}
-          </span>
-          <span className={styles.rowMeta}>{removed.length > 0 ? t("removed", { parts: removed.join(", ") }) : t("nothingRemoved")}</span>
+          <span className={styles.rowMeta}>{facts.join(" · ")}</span>
         </span>
         <Button kind="ghost" aria-expanded={open} aria-label={t("showLabel")} onClick={() => setOpen(!open)}>
           {open ? t("hide") : t("show")}
@@ -110,40 +155,95 @@ function Row({ report, onDelete, deleting }: { report: CrashReport; onDelete: ()
             {t("send")}
           </Button>
         )}
-        <Button kind="ghost" disabled={deleting} onClick={onDelete}>
+        <Button kind="ghost" disabled={deleting} aria-label={many ? t("clearLabel", { n: group.reports.length }) : undefined} onClick={() => onDelete(group.reports.map((r) => r.id))}>
           {t("remove")}
         </Button>
       </div>
       {open && (
-        <pre className={styles.report} data-selectable>
-          {report.body}
-        </pre>
+        <div className={styles.crashOpen}>
+          <p className={styles.help}>{t("contains", { parts: report.contains.map((p) => t(PART_KEY[p])).join(", ") })}</p>
+          <p className={styles.help}>{removed.length > 0 ? t("removed", { parts: removed.join(", ") }) : t("nothingRemoved")}</p>
+          <pre className={styles.report} data-selectable>
+            {report.body}
+          </pre>
+          {many && (
+            <>
+              <p className={styles.subTitle}>{t("each")}</p>
+              <CappedList
+                items={group.reports}
+                limit={5}
+                step={20}
+                className={styles.crashTimes}
+                render={(r) => (
+                  <li key={r.id} className={styles.crashTime}>
+                    <span>{summaryOf(r, t)}</span>
+                    <span className={styles.rowMeta}>{ago(r.at_ms)}</span>
+                  </li>
+                )}
+              />
+            </>
+          )}
+        </div>
       )}
     </div>
   );
 }
 
+/** Settings → Diagnostics: crashes, errors and freezes kept on this Mac, the same report shown once with a count. */
 export function CrashReports() {
   const t = useT(text);
   const client = useQueryClient();
   const list = useQuery({ queryKey: keys.crashes, queryFn: () => call("crash.list") });
-  const remove = useMutation({ mutationFn: (id: string) => call("crash.delete", { id }), onSettled: () => void client.invalidateQueries({ queryKey: keys.crashes }) });
-  const reports = list.data?.reports ?? [];
+  const remove = useMutation({
+    mutationFn: async (ids: string[]) => {
+      for (const id of ids) await call("crash.delete", { id });
+    },
+    onSettled: () => void client.invalidateQueries({ queryKey: keys.crashes }),
+  });
+  const clear = useMutation({ mutationFn: () => call("crash.clear"), onSettled: () => void client.invalidateQueries({ queryKey: keys.crashes }) });
+  const [asking, setAsking] = useState(false);
+  const reports = list.data?.reports;
+  const groups = useMemo(() => groupCrashes(reports ?? []), [reports]);
+  const total = reports?.length ?? 0;
   return (
-    <>
-      <div className={styles.sectionHead}>
-        <h3 className={styles.subTitle}>{t("title")}</h3>
-      </div>
-      {list.data && <p className={styles.help}>{t("help", { folder: list.data.folder })}</p>}
-      {list.data && !list.data.can_send && <p className={styles.help}>{t("dnt")}</p>}
-      {(list.error || remove.error) && <Notice onDismiss={() => remove.reset()}>{(list.error ?? remove.error)?.message ?? ""}</Notice>}
+    <section className={styles.section} aria-label={t("title")}>
+      <SectionTitle
+        aside={
+          total > 0 && (
+            <span className={styles.inline}>
+              <span className={styles.rowMeta} role="status">
+                {t.plural(total, "countOne", "count")}
+              </span>
+              <Button disabled={clear.isPending} onClick={() => setAsking(true)}>
+                {t("clear")}
+              </Button>
+            </span>
+          )
+        }
+      >
+        {t("title")}
+      </SectionTitle>
+      {(list.error || remove.error || clear.error) && <Notice onDismiss={() => (remove.reset(), clear.reset())}>{(list.error ?? remove.error ?? clear.error)?.message ?? ""}</Notice>}
       <div className={styles.card}>
-        {list.isPending && <p className={styles.none}>{t("loading")}</p>}
-        {list.isSuccess && reports.length === 0 && <p className={styles.none}>{t("none")}</p>}
-        {reports.map((r) => (
-          <Row key={r.id} report={r} deleting={remove.isPending && remove.variables === r.id} onDelete={() => remove.mutate(r.id)} />
-        ))}
+        {list.isPending && <div className={styles.skeleton} aria-hidden />}
+        {list.isSuccess && total === 0 && <p className={styles.none}>{t("none")}</p>}
+        <CappedList items={groups} limit={SHOWN} as="div" label={t("title")} render={(g) => <Group key={g.key} group={g} deleting={remove.isPending} onDelete={(ids) => remove.mutate(ids)} />} />
       </div>
-    </>
+      <p className={styles.help}>
+        {t("help")}
+        {list.data && !list.data.can_send && ` ${t("dnt")}`}
+      </p>
+      {list.data && (
+        <p className={styles.where}>
+          <span>{t("where")}</span>
+          <Path value={list.data.folder} />
+        </p>
+      )}
+      {asking && (
+        <ConfirmDialog title={t("clearTitle", { n: total })} action={t("clear")} danger busy={clear.isPending} onConfirm={() => clear.mutate(undefined, { onSuccess: () => setAsking(false) })} onClose={() => setAsking(false)}>
+          {t("clearBody")}
+        </ConfirmDialog>
+      )}
+    </section>
   );
 }

@@ -27,13 +27,13 @@ export const env = ({ work }) => {
 
 async function hosts(t) {
   await t.open(t.fixture());
-  await t.nav("Settings");
+  await t.nav("Settings", "Phone and other computers");
   const h = t.page.getByRole("heading", { name: "Remote hosts", exact: true });
   await h.scrollIntoViewIfNeeded();
   await t.see(h);
 }
 
-const section = (t) => t.page.locator("section").filter({ has: t.page.getByRole("heading", { name: /^(Remote hosts|원격 호스트)$/ }) });
+const section = (t) => t.page.locator("section").filter({ has: t.page.getByRole("heading", { name: /^(Remote hosts|원격 호스트)$/ }) }).last();
 
 export default {
   "Hosts from ssh config are suggested": async (t) => {

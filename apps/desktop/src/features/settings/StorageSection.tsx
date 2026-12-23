@@ -4,6 +4,7 @@ import { CAP_CHOICES_MB, KEEP_VIDEO_CHOICES, size, used, useCleanStorage, useSet
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import styles from "./Settings.module.css";
+import { SectionTitle } from "./SectionTitle";
 
 const text: Dict<
   | "title" | "usage" | "usageLabel" | "countOne" | "count" | "videos" | "kept" | "none" | "clean" | "cleaning" | "freed" | "nothing" | "keep" | "keepMeta" | "keepOne" | "keepMany"
@@ -29,7 +30,7 @@ const text: Dict<
     cap: "Size limit",
     capMeta: "Over it, the oldest videos go first, then the oldest runs.",
     loading: "Loading…",
-    help: "For {name} only. Screenshots and steps stay when a video goes. Each screen’s newest pass and failure are never deleted.",
+    help: "For this repository only. Screenshots and steps stay when a video goes. Each screen’s newest pass and failure are never deleted.",
   },
   ko: {
     title: "실행 기록 저장 공간",
@@ -45,13 +46,13 @@ const text: Dict<
     freed: "{size} 정리됨",
     nothing: "정리할 것 없음",
     keep: "영상 보관",
-    keepMeta: "화면별 · 마지막 실패와 보관한 실행은 항상 유지",
+    keepMeta: "화면마다 적용돼요. 마지막 실패와 보관한 실행의 영상은 항상 남겨요.",
     keepOne: "최근 1회",
     keepMany: "최근 {n}회",
     cap: "용량 한도",
-    capMeta: "넘으면 오래된 영상부터, 그다음 오래된 실행 기록 삭제",
+    capMeta: "넘으면 오래된 영상부터, 그다음 오래된 실행 기록을 지워요.",
     loading: "불러오는 중…",
-    help: "{name}에만 적용 · 영상이 지워져도 스크린샷과 단계는 유지 · 화면별 마지막 통과와 실패는 삭제 안 함",
+    help: "이 저장소에만 적용돼요. 영상이 지워져도 스크린샷과 단계는 남고, 화면별 마지막 통과와 실패는 지우지 않아요.",
   },
 };
 
@@ -73,7 +74,7 @@ export function StorageSection({ repo }: { repo: RepoInfo }) {
   const result = clean.data ? (clean.data.freed ? t("freed", { size: size(clean.data.freed) }) : t("nothing")) : null;
   return (
     <section className={styles.section}>
-      <h2 className={styles.sectionTitle}>{t("title")}</h2>
+      <SectionTitle>{t("title")}</SectionTitle>
       {error && (
         <Notice
           onDismiss={() => {
@@ -125,7 +126,7 @@ export function StorageSection({ repo }: { repo: RepoInfo }) {
           </select>
         </div>
       </div>
-      <p className={styles.help}>{t("help", { name: repo.name })}</p>
+      <p className={styles.help}>{t("help")}</p>
     </section>
   );
 }

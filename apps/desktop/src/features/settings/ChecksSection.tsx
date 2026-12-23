@@ -6,13 +6,14 @@ import { Notice } from "../../shared/Notice";
 import { ago } from "../../shared/time";
 import styles from "./Settings.module.css";
 import { Toggle } from "./Toggle";
+import { SectionTitle } from "./SectionTitle";
 
 const text: Dict<
   | "title" | "help" | "watch" | "watchOn" | "watchOff" | "auto" | "autoOn" | "autoOff" | "method" | "methodMeta" | "m_squash" | "m_merge" | "m_rebase"
   | "state" | "watching" | "watchingOne" | "none" | "checked" | "never" | "again" | "checking" | "loadFailed" | "retry"
 > = {
   en: {
-    title: "Pull request checks · {name}",
+    title: "Pull request checks",
     help: "Threadline watches the remote CI of every open pull request you opened in this repository, also the ones opened outside Threadline. A failure comes with the failing step and the end of its log, ready to send to the session that can fix it; a pull request that becomes ready to merge is told the same way as a feature that needs you.",
     watch: "Watch the checks of my open pull requests",
     watchOn: "On. Read through the GitHub CLI, more often while checks run and rarely when nothing is open.",
@@ -37,14 +38,14 @@ const text: Dict<
     retry: "Try again",
   },
   ko: {
-    title: "PR 점검 · {name}",
+    title: "PR 점검",
     help: "이 저장소에서 내가 연 모든 열린 PR의 원격 CI를 지켜봐요. Threadline 밖에서 연 PR도요. 실패하면 실패한 단계와 로그 끝부분을 고칠 세션에 바로 보낼 수 있고, 병합할 수 있게 되면 내 차례인 기능처럼 알려 줘요.",
     watch: "내 열린 PR의 점검 지켜보기",
-    watchOn: "켜짐 · GitHub CLI로 읽고, 점검이 도는 동안은 자주, 열린 PR이 없으면 드물게 확인",
-    watchOff: "꺼짐 · 이 저장소에서는 아무것도 읽지 않음",
+    watchOn: "GitHub CLI로 읽어요. 점검이 도는 동안은 자주, 열린 PR이 없으면 드물게 확인해요.",
+    watchOff: "이 저장소에서는 아무것도 읽지 않아요.",
     auto: "점검 통과·리뷰 충족 시 병합",
-    autoOn: "켜짐 · 점검 통과, 필수 리뷰 완료, 충돌 없음, 초안 아님 조건이 맞으면 내 PR을 병합",
-    autoOff: "꺼짐 · 병합할 수 있게 되면 알려 주고 병합은 직접",
+    autoOn: "점검이 통과하고 필수 리뷰가 끝났으며 충돌이 없고 초안이 아니면 내 PR을 병합해요.",
+    autoOff: "병합할 수 있게 되면 알려 주고, 병합은 직접 해요.",
     method: "병합 방식",
     methodMeta: "이 저장소가 허용하는 방식만 보여요.",
     m_squash: "스쿼시 병합",
@@ -78,9 +79,7 @@ export function ChecksSection({ repo }: { repo: RepoInfo }) {
   const error = save.error ?? refresh.error;
   return (
     <section className={styles.section} aria-labelledby="checks-title">
-      <h2 id="checks-title" className={styles.sectionTitle}>
-        {t("title", { name: repo.name })}
-      </h2>
+      <SectionTitle id="checks-title">{t("title")}</SectionTitle>
       <p className={styles.help}>{t("help")}</p>
       {error && <Notice onDismiss={() => (save.reset(), refresh.reset())}>{error.message}</Notice>}
       {v?.settings.watch && v.problem && <CiProblemCard repo={repo} problem={v.problem} />}

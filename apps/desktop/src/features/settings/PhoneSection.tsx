@@ -9,6 +9,7 @@ import { ago } from "../../shared/time";
 import { Toggle } from "./Toggle";
 import styles from "./Phone.module.css";
 import base from "./Settings.module.css";
+import { SectionTitle } from "./SectionTitle";
 
 const text: Dict<
   | "title" | "companion" | "companionMeta" | "starting" | "address" | "addressMeta" | "pair" | "newCode" | "hide" | "trustTitle" | "trustMeta"
@@ -140,7 +141,7 @@ export function PhoneSection() {
   if (view.isError) {
     return (
       <section className={base.section}>
-        <h2 className={base.sectionTitle}>{t("title")}</h2>
+        <SectionTitle>{t("title")}</SectionTitle>
         <div className={base.card}>
           <div className={base.row}>
             <span className={`${base.rowTitle} ${base.rowBad}`}>{t("loadFailed")}</span>
@@ -160,7 +161,7 @@ export function PhoneSection() {
 
   return (
     <section className={base.section}>
-      <h2 className={base.sectionTitle}>{t("title")}</h2>
+      <SectionTitle>{t("title")}</SectionTitle>
       {error && (
         <Notice
           onDismiss={() => {

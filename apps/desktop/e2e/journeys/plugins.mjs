@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 async function section(t, name) {
   await t.open(t.fixture());
-  await t.nav("Settings");
+  await t.nav("Settings", name === "Plugins" ? "What agents can use" : name);
   const h = t.page.getByRole("heading", { name, exact: true }).first();
   await h.scrollIntoViewIfNeeded();
   await t.see(h);

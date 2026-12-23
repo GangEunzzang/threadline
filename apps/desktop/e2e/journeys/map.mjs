@@ -1432,7 +1432,7 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
       await t.until(async () => (await fixed.count()) === 0, { what: "the log to go" });
     });
     await t.step("Settings has the switch, on for this repository", async () => {
-      await t.nav("Settings");
+      await t.nav("Settings", "Folders and storage");
       const sw = t.page.getByRole("switch", { name: "Fix the Mac without asking" });
       await sw.scrollIntoViewIfNeeded();
       await t.see(sw);

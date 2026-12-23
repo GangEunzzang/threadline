@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type PingKind, type PingPrefs, type PingTarget, type PingView, type RepoInfo } from "@threadline/api-client";
-import { Badge, Button } from "@threadline/ui";
+import { Badge, Button, Icon } from "@threadline/ui";
 import { useEffect, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { muteKey, PAUSE_MS, pausedNow, useNotifyPrefs } from "../../shared/notifyPrefs";
@@ -10,6 +10,7 @@ import { ago, resetTime } from "../../shared/time";
 import { Toggle } from "./Toggle";
 import base from "./Settings.module.css";
 import styles from "./Notifications.module.css";
+import { SectionTitle } from "./SectionTitle";
 
 const text: Dict<
   | "title" | "notifyTitle" | "notifyMeta" | "sound" | "soundLabel" | "muted" | "unmute" | "muteHelp" | "closedTitle" | "closedMeta"
@@ -247,7 +248,7 @@ export function NotificationsSection({ repo }: { repo: RepoInfo }) {
 
   return (
     <section className={base.section}>
-      <h2 className={base.sectionTitle}>{t("title")}</h2>
+      <SectionTitle>{t("title")}</SectionTitle>
       {error && (
         <Notice
           onDismiss={() => {
@@ -284,7 +285,7 @@ export function NotificationsSection({ repo }: { repo: RepoInfo }) {
             <span className={base.rowMeta}>{t("closedMeta")}</span>
           </span>
           {p && (
-            <Button kind="ghost" onClick={() => test.mutate("mac")} disabled={test.isPending}>
+            <Button onClick={() => test.mutate("mac")} disabled={test.isPending}>
               {t("test")}
             </Button>
           )}
@@ -428,7 +429,7 @@ export function NotificationsSection({ repo }: { repo: RepoInfo }) {
           <div className={base.card}>
             <div className={base.row}>
               <span className={base.hostMark} aria-hidden>
-                D
+                <Icon name="comment" size={14} />
               </span>
               <span className={base.rowText}>
                 <span className={base.rowTitle}>{t("discord")}</span>
@@ -458,7 +459,7 @@ export function NotificationsSection({ repo }: { repo: RepoInfo }) {
             )}
             <div className={base.row}>
               <span className={base.hostMark} aria-hidden>
-                S
+                <Icon name="comment" size={14} />
               </span>
               <span className={base.rowText}>
                 <span className={base.rowTitle}>{t("slack")}</span>

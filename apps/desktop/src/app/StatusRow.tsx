@@ -166,7 +166,7 @@ export function StatusRow({ connection }: { connection: Connection }) {
             </p>
           )}
           {awake && (
-            <button className={styles.statusItem} onClick={open(() => go({ name: "settings" }))} title={t("awakeTitle")}>
+            <button className={styles.statusItem} onClick={open(() => go({ name: "settings", at: "mac" }))} title={t("awakeTitle")}>
               <Icon name="sun" size={12} />
               <span className={styles.statusItemText}>{t("awake")}</span>
             </button>

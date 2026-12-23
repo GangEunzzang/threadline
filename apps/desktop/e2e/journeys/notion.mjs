@@ -63,7 +63,7 @@ async function confirmPublish(t, name) {
 
 /** Settings → Notion: the workspace, the pages read and where docs are published. */
 async function openPane(t) {
-  await t.nav("Settings");
+  await t.nav("Settings", "Notion");
   const pane = t.page.getByRole("region", { name: "Notion", exact: true });
   await t.see(pane.getByRole("heading", { name: "Notion", exact: true }));
   await pane.scrollIntoViewIfNeeded();
@@ -295,7 +295,7 @@ async function firstConnect(t, fixture, shot) {
     await t.nav("문서");
     const ko = t.page.getByRole("region", { name: "Notion", exact: true });
     await t.see(ko.getByText("문서 24개"));
-    await t.nav("설정");
+    await t.nav("설정", "Notion");
     await row(t).scrollIntoViewIfNeeded();
     await t.see(row(t).getByText("문서 24개가 문서 화면에 있어요"));
     await t.see(row(t).getByRole("button", { name: "문서 열기" }));
@@ -396,7 +396,7 @@ export default {
     seed(notion);
     await t.step("Settings → Docs shows Notion, not connected", async () => {
       await t.open(t.fixture());
-      await t.nav("Settings");
+      await t.nav("Settings", "Notion");
       await row(t).scrollIntoViewIfNeeded();
       await t.see(row(t).getByText("Not connected"));
       await shots(t, "settings-off");
@@ -443,12 +443,12 @@ export default {
     await t.step("In Korean and dark", async () => {
       await t.lang("ko");
       await t.theme("dark");
-      await t.nav("설정");
+      await t.nav("설정", "Notion");
       await row(t).scrollIntoViewIfNeeded();
       await t.see("Acme · Threadline docs · 통합 토큰");
       await t.lang("en");
       await t.theme("light");
-      await t.nav("Settings");
+      await t.nav("Settings", "Notion");
     });
     await t.step("Disconnect removes it", async () => {
       await row(t).scrollIntoViewIfNeeded();
@@ -683,7 +683,7 @@ export default {
     seed(notion);
     await t.step("The sign-in asks for your own public integration, and says why", async () => {
       await t.open(t.fixture());
-      await t.nav("Settings");
+      await t.nav("Settings", "Notion");
       await row(t).scrollIntoViewIfNeeded();
       await connectWith(t, "Sign in in the browser");
       await t.see(/Notion’s sign-in needs a client secret, so Threadline ships none/);
@@ -857,7 +857,7 @@ export default {
       await t.nav("Docs");
       await t.tap(t.page.getByRole("button", { name: /^Checkout/ }).first());
       await t.see("In Notion");
-      await t.see(/Published now\. The page there matches this doc\./);
+      await t.see(/Published just now\. The page there matches this doc\./);
       await shots(t, "publish-doc");
     });
   },
@@ -929,7 +929,7 @@ export default {
       await t.see(t.page.locator('tr[data-path="docs/checkout.md"]').getByText("Update"));
       await confirmPublish(t, "Publish 1 page");
       if (notion.text(page.page).join("\n").includes("A teammate rewrote this")) throw new Error("the page wasn't brought back to the doc");
-      await t.see(/Published now\. The page there matches this doc\./);
+      await t.see(/Published just now\. The page there matches this doc\./);
     });
     await t.step("Code the page points at changes: the page is flagged like a local doc, with Draft update", async () => {
       const big = Array.from({ length: 40 }, (_, i) => `export const step${i} = ${i};`).join("\n");

@@ -5,16 +5,17 @@ import type { ReactNode } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import styles from "./Settings.module.css";
+import { SectionTitle } from "./SectionTitle";
+import { Path } from "../../shared/ui";
 
-const text: Dict<"title" | "help" | "on" | "turnOn" | "remove" | "notFound" | "at" | "missing" | "loadFailed" | "retry" | "untrusted" | "outdated" | "update" | "why"> = {
+const text: Dict<"title" | "help" | "on" | "turnOn" | "remove" | "notFound" | "missing" | "loadFailed" | "retry" | "untrusted" | "outdated" | "update" | "why"> = {
   en: {
     title: "Agent hooks",
-    help: "When you run Claude Code or Codex yourself in one of Threadline’s terminals, a small hook tells Threadline whether it’s working, waiting for you or done, so the tab, All work and notifications show it. Outside Threadline’s terminals it only reports for repositories where collecting work done outside Threadline is on (below), and other tools’ hooks stay as they are.",
+    help: "When you run Claude Code or Codex yourself in one of Threadline’s terminals, a small hook tells Threadline whether it’s working, waiting for you or done, so the tab, All work and notifications show it. Outside Threadline’s terminals it only reports for repositories where collecting work done outside Threadline is on (Settings → Work in this repository), and other tools’ hooks stay as they are.",
     on: "On",
     turnOn: "Turn on",
     remove: "Remove",
     notFound: "Not on this Mac",
-    at: "Hooks in {path}",
     missing: "This copy of Threadline has no command-line tool for the hooks to call. Build it with cargo build -p tl-cli, or use a released app.",
     loadFailed: "Couldn’t check the agents’ hooks.",
     retry: "Try again",
@@ -25,12 +26,11 @@ const text: Dict<"title" | "help" | "on" | "turnOn" | "remove" | "notFound" | "a
   },
   ko: {
     title: "에이전트 훅",
-    help: "Threadline 터미널에서 Claude Code나 Codex를 직접 실행하면 작은 훅이 작업 중·나를 기다림·완료를 알려 줘요. 탭, 전체 작업, 알림에 보여요. Threadline 터미널 밖에서는 ‘밖에서 한 작업 모으기’를 켠 저장소에서만 보고하고(아래), 다른 도구의 훅은 그대로 둬요.",
+    help: "Threadline 터미널에서 Claude Code나 Codex를 직접 실행하면 작은 훅이 작업 중·나를 기다림·완료를 알려 줘요. 탭, 전체 작업, 알림에 보여요. Threadline 터미널 밖에서는 ‘밖에서 한 작업 모으기’를 켠 저장소에서만 보고하고(설정 → 이 저장소의 작업), 다른 도구의 훅은 그대로 둬요.",
     on: "켜짐",
     turnOn: "켜기",
     remove: "빼기",
     notFound: "이 Mac에 없음",
-    at: "{path}의 훅",
     missing: "이 Threadline에는 훅이 부를 명령줄 도구가 없어요. cargo build -p tl-cli로 만들거나 배포된 앱을 써 주세요.",
     loadFailed: "에이전트 훅을 확인하지 못했어요.",
     retry: "다시 시도",
@@ -53,9 +53,7 @@ export function AgentHooksSection() {
   const error = set.error ?? consent.error ?? trust.error;
   return (
     <section className={styles.section} aria-labelledby="agent-hooks-title">
-      <h2 id="agent-hooks-title" className={styles.sectionTitle}>
-        {t("title")}
-      </h2>
+      <SectionTitle id="agent-hooks-title">{t("title")}</SectionTitle>
       <p className={styles.help}>{t("help")}</p>
       {error && <Notice onDismiss={() => (set.reset(), consent.reset(), trust.reset())}>{error.message}</Notice>}
       {v && !v.ready && <Notice>{t("missing")}</Notice>}
@@ -95,16 +93,14 @@ function Row({ hook, ready, busy, trust, onChange }: { hook: AgentHook; ready: b
         ) : !hook.found && !hook.installed ? (
           <span className={styles.rowMeta}>{t("notFound")}</span>
         ) : (
-          <span className={styles.rowMeta} title={hook.config}>
-            {t("at", { path: hook.config })}
-          </span>
+          <Path value={hook.config} />
         )}
         {hook.untrusted && !hook.error && <span className={`${styles.rowMetaWrap} ${styles.rowBad}`}>{t("untrusted")}</span>}
         {hook.outdated && !hook.error && <span className={styles.rowMetaWrap}>{t("outdated")}</span>}
       </span>
       {hook.untrusted && !hook.error && trust}
       {hook.outdated && !hook.error && (
-        <Button kind="primary" disabled={busy || !ready} onClick={() => onChange(true)}>
+        <Button disabled={busy || !ready} onClick={() => onChange(true)}>
           {t("update")}
         </Button>
       )}
@@ -114,7 +110,7 @@ function Row({ hook, ready, busy, trust, onChange }: { hook: AgentHook; ready: b
         </Button>
       ) : (
         hook.found && (
-          <Button kind="primary" disabled={busy || !ready || !!hook.error} onClick={() => onChange(true)}>
+          <Button disabled={busy || !ready || !!hook.error} onClick={() => onChange(true)}>
             {t("turnOn")}
           </Button>
         )

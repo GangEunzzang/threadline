@@ -37,7 +37,7 @@ export function BotsScreen({ repo }: { repo: RepoInfo }) {
   const set = (next: BotSettings) => save.mutate(next);
   const header = (
     <ScreenHeader
-      crumbs={[{ label: t("settings"), to: { name: "settings" } }, { label: t("bots") }]}
+      crumbs={[{ label: t("settings"), to: { name: "settings", at: "bots" } }, { label: t("bots") }]}
       right={
         settings && (
           <label className={styles.inline}>
@@ -130,7 +130,7 @@ export function BotsScreen({ repo }: { repo: RepoInfo }) {
               </span>
               <span className={styles.inline}>
                 {machine.data && t("atOnce", { n: machine.data.prefs.parallel_agents })}
-                <Button kind="ghost" onClick={() => go({ name: "settings" })}>
+                <Button kind="ghost" onClick={() => go({ name: "settings", at: "mac" })}>
                   {t("change")}
                 </Button>
               </span>
