@@ -146,7 +146,7 @@ pub fn normalize_code(input: &str) -> String {
 }
 
 pub fn show_code(code: &str) -> String {
-    if code.len() == 8 { format!("{}-{}", &code[..4], &code[4..]) } else { code.to_string() }
+    if code.len() == 8 && code.is_ascii() { format!("{}-{}", &code[..4], &code[4..]) } else { code.to_string() }
 }
 
 /// A name for a newly paired phone, from its browser.
@@ -211,6 +211,14 @@ pub fn automation_say(outcome: &RunOutcome) -> Option<Say> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_code_that_is_not_plain_letters_is_shown_as_it_is() {
+        assert_eq!(show_code("ABCD2345"), "ABCD-2345");
+        for odd in ["가가ab", "😀😀", "e\u{301}e\u{301}ab", "ab가cde"] {
+            assert_eq!(show_code(odd), odd);
+        }
+    }
     use crate::{FeatureId, RunId};
 
     #[test]

@@ -403,7 +403,7 @@ fn decorated(text: &str, at: usize, decorator: &str, line: u32, consts: &HashMap
                 let tail = &text[close..];
                 let colon = tail.find(":\n").or_else(|| tail.find(':')).unwrap_or(0);
                 returns = tail[..colon].trim().strip_prefix("->").and_then(|r| model(r.trim())).map(|_| tail[..colon].trim().trim_start_matches("->").trim().to_string());
-                summary = summary.or_else(|| doc_line(&tail[(colon + 1).min(tail.len())..]));
+                summary = summary.or_else(|| doc_line(&tail[tail.ceil_char_boundary(colon + 1)..]));
             }
         }
         break;

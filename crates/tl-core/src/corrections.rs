@@ -214,7 +214,7 @@ fn best_line<'a>(gists: impl Iterator<Item = &'a str>) -> String {
 
 fn hash(text: &str) -> String {
     let h = crate::doc_index::text_hash(text);
-    format!("c{}", &h[..10.min(h.len())])
+    format!("c{}", &h[..h.floor_char_boundary(10)])
 }
 
 /// Corrections said more than once about the same thing, most repeated first.

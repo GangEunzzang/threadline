@@ -5,7 +5,7 @@
 
 use super::journeys::Index;
 use super::routes::{is_test, rel};
-use crate::domains::text::{balanced, is_ident, last_ident, line_at, line_starts, name_before, prop, split_top, str_lit, without_comments, words};
+use crate::domains::text::{balanced, clip, is_ident, last_ident, line_at, line_starts, name_before, prop, split_top, str_lit, without_comments, words};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::Path;
@@ -467,7 +467,7 @@ fn calls_in(text: &str, values: &Values, instances: &Instances, default_base: Op
     for (at, _) in text.match_indices("localVarPath = ") {
         let rest = &text[at + "localVarPath = ".len()..];
         let value = rest.split(".replace(").next().unwrap_or(rest).lines().next().unwrap_or_default();
-        let window = &rest[..rest.len().min(800)];
+        let window = clip(rest, 800);
         let method = window.find("method: ").and_then(|i| str_lit(&window[i + 8..])).and_then(|m| verb(&m)).unwrap_or("ANY");
         if let Some(url) = url_of(value.trim_end_matches(';'), values, false) {
             out.push(Raw { method, url: with_base(url, fallback), at, hooks: Vec::new() });
@@ -767,7 +767,7 @@ impl Graph<'_> {
                 }
                 if let Some(m) = &member {
                     used_at.retain(|at| {
-                        let around = &text[*at..text.len().min(*at + 200)];
+                        let around = text.get(*at..).map_or("", |rest| clip(rest, 200));
                         words(around, m).next().is_some()
                     });
                 }
@@ -1092,6 +1092,23 @@ mod tests {
         assert_eq!(screens_of(&scan, "/customers"), vec!["customers"], "through a namespace import");
         assert_eq!(screens_of(&scan, "/reports/overdue"), vec!["invoice"], "by the member of the object that is called");
         assert!(screens_of(&scan, "/reports/revenue").is_empty(), "another member of the same object");
+    }
+
+    #[test]
+    fn text_in_any_script_after_a_use_never_splits_a_character() {
+        // The use of a member is read with the 200 bytes after it; every alignment of 2, 3 and 4 byte characters crosses that edge.
+        for pad in 150..215 {
+            let label = format!("{}{}", "x".repeat(pad), "환불 요청을 보내요 😀 cafe\u{301} ñ ".repeat(6));
+            let page = format!("import {{ reports }} from '../api';\nexport default function Invoice() {{\n  reports.overdue();\n  return <p title=\"{label}\">{label}</p>;\n}}\n");
+            let scan = scan_of(&[("src/api/http.ts", "import axios from 'axios';\nexport const http = axios.create({ baseURL: '/api' });\n"), ("src/api/invoices.ts", API), ("src/api/index.ts", "export * from './invoices';\n"), ("src/pages/Invoice.tsx", &page)], &[], &[("invoice", "src/pages/Invoice.tsx")]);
+            assert_eq!(screens_of(&scan, "/reports/overdue"), vec!["invoice"], "padded by {pad}");
+        }
+        // A generated client's `localVarPath` is read with the 800 bytes after it.
+        for pad in 760..800 {
+            let client = format!("const localVarPath = '/orders';\nconst apiNote = \"{}{}\";\n", "x".repeat(pad), "주문을 환불해요 😀 e\u{301} ".repeat(4));
+            let scan = scan_of(&[("src/gen/api.ts", &client)], &[], &[]);
+            assert_eq!(rows(&scan), vec![row("ANY", "/orders")], "padded by {pad}");
+        }
     }
 
     #[test]
