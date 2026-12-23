@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { LinePart } from "../../shared/highlight";
 import { useT, type Dict } from "../../shared/i18n";
 import { useCommandHandlers } from "../../shared/keymap";
-import { relativeTime } from "../../shared/time";
+import { ago } from "../../shared/time";
 import { agentLabel } from "./timeline";
 import { useAgentNotes, useFileKinds, useFilesSince, useMarkReviewed, useReviewPoint } from "./api";
 import { ImageDiff } from "./ImageDiff";
@@ -456,7 +456,7 @@ export function ReviewPanel({ repo, feature, wide, onWide }: Props) {
             role="radio"
             aria-checked={sinceMode}
             disabled={!point.data}
-            title={point.data ? t("sinceTitle", { time: relativeTime(point.data.at_ms) }) : t("sinceNone")}
+            title={point.data ? t("sinceTitle", { time: ago(point.data.at_ms) }) : t("sinceNone")}
             className={sinceMode ? styles.segOn : styles.seg}
             onClick={() => setSinceMode(true)}
           >

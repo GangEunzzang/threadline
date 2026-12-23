@@ -3,7 +3,7 @@ import type { NotionView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../i18n";
-import { relativeTime } from "../time";
+import { ago } from "../time";
 import { NotionDiffDialog } from "./NotionDiffDialog";
 import { PublishPreview } from "./PublishPreview";
 import styles from "./Notion.module.css";
@@ -61,7 +61,7 @@ export function NotionDocCard({ repo, view, path }: { repo: string; view: Notion
   const state = doc?.state ?? pub?.state;
   if (!state) return null;
   const url = doc?.url ?? pub?.url ?? "";
-  const when = relativeTime(doc?.synced_ms ?? pub?.published_ms ?? 0);
+  const when = ago(doc?.synced_ms ?? pub?.published_ms ?? 0);
   const [title, body] =
     state === "changed_in_notion"
       ? [t("theirsTitle"), t("theirsBody")]

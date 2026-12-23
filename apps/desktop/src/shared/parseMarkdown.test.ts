@@ -39,3 +39,36 @@ describe("markdown", () => {
     expect(list.depths).toEqual([0, 1, 2, 0]);
   });
 });
+
+describe("markdown lists and emphasis", () => {
+  it("reads emphasis around parentheses instead of printing the asterisks", () => {
+    expect(parseInline("Option A *(recommended)* or _later_")).toEqual([
+      { kind: "text", text: "Option A " },
+      { kind: "em", text: "(recommended)" },
+      { kind: "text", text: " or " },
+      { kind: "em", text: "later" },
+    ]);
+    expect(parseInline("snake_case_name and 2 * 3 * 4")).toEqual([{ kind: "text", text: "snake_case_name and 2 * 3 * 4" }]);
+  });
+
+  it("numbers an ordered list past its nested bullets", () => {
+    const list = parseMarkdown("1. one\n   - inner a\n   - inner b\n   - inner c\n2. two\n3. three")[0];
+    if (list?.kind !== "ol") throw new Error("not a list");
+    expect(list.marks).toEqual([1, null, null, null, 2, 3]);
+  });
+
+  it("keeps the number a list was written with after a break", () => {
+    const blocks = parseMarkdown("1. one\n\nSome text.\n\n2. two\n3. three");
+    const second = blocks[2];
+    if (second?.kind !== "ol") throw new Error("not a list");
+    expect(second.marks).toEqual([2, 3]);
+  });
+
+  it("turns task boxes into ticks and joins a wrapped item", () => {
+    const list = parseMarkdown("- [ ] not yet\n- [x] done\n  and more\n- plain")[0];
+    if (list?.kind !== "ul") throw new Error("not a list");
+    expect(list.tasks).toEqual([false, true, null]);
+    expect(list.items[1]?.[0]?.text).toBe("done and more");
+    expect(list.items[0]?.[0]?.text).toBe("not yet");
+  });
+});
