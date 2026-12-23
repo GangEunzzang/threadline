@@ -8,9 +8,10 @@ import { keys } from "../../shared/queryKeys";
 import { gapSummary, gapText, money, spent, tokens, total } from "../../shared/runCost";
 import styles from "./RunCost.module.css";
 
-const text: Dict<"usage" | "runsOne" | "runs" | "retryOne" | "retries" | "inOut" | "estimated" | "reported" | "details" | "hide" | "run" | "retry" | "running" | "noTokens" | "noCost" | "loading" | "allRuns" | "fewerRuns"> = {
+const text: Dict<"usage" | "whole" | "runsOne" | "runs" | "retryOne" | "retries" | "inOut" | "estimated" | "reported" | "details" | "hide" | "run" | "retry" | "running" | "noTokens" | "noCost" | "loading" | "allRuns" | "fewerRuns"> = {
   en: {
     usage: "Usage",
+    whole: "Every run of this feature: spec, design, build and checks",
     runsOne: "1 run",
     runs: "{n} runs",
     retryOne: "1 retry",
@@ -31,6 +32,7 @@ const text: Dict<"usage" | "runsOne" | "runs" | "retryOne" | "retries" | "inOut"
   },
   ko: {
     usage: "사용량",
+    whole: "스펙, 디자인, 빌드, 점검까지 이 기능의 모든 실행을 합친 값이에요",
     runsOne: "실행 1건",
     runs: "실행 {n}건",
     retryOne: "재시도 1건",
@@ -73,13 +75,13 @@ function RunLine({ r, n }: { r: RunRecord; n: number }) {
       </span>
       <span className={styles.runTime}>{r.ok === null ? t("running") : spent(r.duration_ms ?? 0)}</span>
       <span className={styles.runCost} title={r.cost_usd != null ? t(r.cost_source === "table" ? "estimated" : "reported") : (why ?? t("noCost"))}>
-        {r.cost_usd != null ? `${r.cost_source === "table" ? "~" : ""}${money(r.cost_usd)}` : <span aria-label={t("noCost")}>—</span>}
+        {r.cost_usd != null ? `${r.cost_source === "table" ? "~" : ""}${money(r.cost_usd, true)}` : <span aria-label={t("noCost")}>—</span>}
       </span>
     </li>
   );
 }
 
-/** Runs, time, tokens and cost of the feature so far, under the Build tab. */
+/** Runs, time, tokens and cost of the whole feature so far: one line under the Build tab that opens into the runs. */
 export function RunCostFooter({ repo, feature }: { repo: string; feature: FeatureView }) {
   const t = useT(text);
   const runs = useFeatureRuns(repo, feature.id);
@@ -95,7 +97,10 @@ export function RunCostFooter({ repo, feature }: { repo: string; feature: Featur
   return (
     <footer className={styles.footer} aria-label={t("usage")}>
       <div className={styles.line}>
-        <Icon name="clock" size={12} />
+        <span className={styles.label} title={t("whole")}>
+          <Icon name="clock" size={12} />
+          {t("usage")}
+        </span>
         <span className={styles.meta}>
           <span>{t.plural(sum.runs, "runsOne", "runs")}</span>
           {sum.retries > 0 && <span>{t.plural(sum.retries, "retryOne", "retries")}</span>}
@@ -113,7 +118,7 @@ export function RunCostFooter({ repo, feature }: { repo: string; feature: Featur
           <Icon name={open ? "up" : "down"} size={12} />
         </button>
       </div>
-      {why && (
+      {open && why && (
         <p className={styles.why}>
           <Icon name="info" size={12} />
           {why}

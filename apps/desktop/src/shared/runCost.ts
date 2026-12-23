@@ -41,10 +41,12 @@ export function tokens(n: number): string {
   return `${(n / 1_000_000).toFixed(n < 10_000_000 ? 2 : 1)}M`;
 }
 
-export function money(usd: number): string {
+/** `exact` keeps the cents on any amount, for a table cell; a summary rounds from $100 up. Thousands are grouped either way. */
+export function money(usd: number, exact = false): string {
   if (usd === 0) return "$0";
   if (usd < 0.01) return "<$0.01";
-  return `$${usd.toFixed(usd < 100 ? 2 : 0)}`;
+  const digits = exact || usd < 100 ? 2 : 0;
+  return `$${usd.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }
 
 const text: Dict<"under" | "h" | "m" | "s" | "running" | "no_tokens" | "ended" | "no_price" | "no_model" | "someUnpriced"> = {
