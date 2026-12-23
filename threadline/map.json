@@ -141,6 +141,7 @@
               "name": "Change the checks command later",
               "steps": [
                 "Sidebar gear → Repository setup",
+                "It opens beside the sidebar with labelled fields",
                 "Change the checks command",
                 "Close",
                 "Open it again in dark and in Korean"
@@ -283,12 +284,13 @@
               "steps": [
                 "Two repositories and a gone one; move one folder away",
                 "Sidebar and All work",
-                "Features, Designs, Map, Docs and Releases of the moved one",
+                "Open the moved one: its pages leave the sidebar",
+                "Settings, then back to the other repository",
                 "Korean, dark",
                 "Locate folder…",
                 "Remove from sidebar"
               ],
-              "pass_when": "The sidebar says Folder not found, every screen shows one card (no banners, no skeletons), Locate folder… re-points it and lists its feature, and Remove from sidebar drops the other",
+              "pass_when": "The sidebar says Folder not found and hides the repository's pages, the screen shows one card (no banners, no skeletons), switching back from Settings lands on Features, Locate folder… re-points it and lists its feature, and Remove from sidebar drops the other",
               "watch_out": "The daemon keeps an opened repository in memory, so health comes from repo.check, not from a failing features.list",
               "command": "node apps/desktop/e2e/run.mjs work"
             },

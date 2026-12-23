@@ -423,16 +423,25 @@ export default {
       if ((await gone().count()) !== 1) throw new Error(`the card shows ${await gone().count()} times`);
       if (await main(t).getByText(/Couldn’t load|isn’t inside a git repository/).count()) throw new Error("a raw error still shows");
     });
-    await t.step("Every screen of it ends in the same card: no banners, no endless skeletons", async () => {
-      await t.tap(t.page.locator("aside").getByRole("button", { name: new RegExp(`^${name}`) }));
-      for (const page of ["Features", "Designs", "Map", "Docs", "Releases"]) {
-        await t.nav(page);
-        await t.see(gone(), 10_000);
-        await t.page.waitForTimeout(1500);
-        const alerts = await main(t).getByRole("alert").count();
-        const skeletons = await main(t).locator('[class*="skeleton" i]').count();
-        if (alerts !== 1 || skeletons) throw new Error(`${page}: ${alerts} alerts and ${skeletons} skeletons`);
-      }
+    await t.step("Its pages leave the sidebar: one card, nothing else to open", async () => {
+      const side = t.page.locator("aside");
+      await t.tap(side.getByRole("button", { name: new RegExp(`^${name}`) }));
+      await t.see(gone(), 10_000);
+      await t.until(async () => (await side.getByRole("button", { name: "Features", exact: true }).count()) === 0, { what: "the repository's pages to leave the sidebar" });
+      for (const page of ["Designs", "Map", "Docs", "Releases", "Sessions"]) if (await side.getByRole("button", { name: page, exact: true }).count()) throw new Error(`${page} is still in the sidebar`);
+      const alerts = await main(t).getByRole("alert").count();
+      const skeletons = await main(t).locator('[class*="skeleton" i]').count();
+      if (alerts !== 1 || skeletons) throw new Error(`${alerts} alerts and ${skeletons} skeletons`);
+      await t.see(main(t).getByText(/come back when you locate the folder/));
+    });
+    await t.step("Back on a repository from Settings lands on its own page", async () => {
+      const side = t.page.locator("aside");
+      await t.nav("Settings");
+      await t.tap(side.getByRole("button", { name: /^shop-/ }));
+      await t.see(side.getByRole("button", { name: "Features", exact: true }));
+      await t.until(async () => (await side.getByRole("button", { name: "Features", exact: true }).getAttribute("aria-current")) === "page", { what: "Features to be the current page" });
+      await t.tap(side.getByRole("button", { name: new RegExp(`^${name}`) }));
+      await t.see(gone(), 10_000);
     });
     await t.step("In Korean and dark", async () => {
       await t.theme("dark");

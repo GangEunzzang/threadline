@@ -356,7 +356,7 @@ export default {
       if (await panel.getByRole("button", { name: "Install hooks" }).count()) throw new Error("hooks are offered before any rule is enforced");
     });
     await t.step("Context for agents is off until asked", async () => {
-      const sw = t.page.getByRole("switch", { name: "Give agents this context when a session starts" });
+      const sw = t.page.getByRole("switch", { name: "Hand it over when a session starts" });
       if ((await sw.getAttribute("aria-checked")) !== "false") throw new Error("the session-start pointer is on by default");
     });
     await t.step("Dark mode", async () => {
