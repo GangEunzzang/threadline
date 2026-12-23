@@ -6,6 +6,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Changed
 
+- The feature screen marks what Threadline did not write: agent replies, plans, build steps, questions, evidence, caught decisions and your own messages carry `data-quoted`, and the spec's own text (the document, done-when items) carries `data-doc`, so the layout guard's `english` rule can tell stored text from the app's own copy.
+
 - **Docs numbers agree** (Docs): the health view scores the same documents the strip counts and says so ("143 docs are scored: of 122 in the repository and 29 from Notion or Confluence, …"), and each part of the score counts over the scored docs, where "122 docs" used to sit beside "143 scored docs". The strip is one muted line ("122 docs · Notion 29"), an area's dot sits beside its score, each missing piece has its own action (**Draft overview**, **Draft reference**, **Draft how-to**) instead of the same button twice, **Last changed** is left out when nobody knows, and the Folders tab shows a folder that holds one doc as that doc.
 - **Shortcuts are grouped by where they apply**: the 93 rows of one table are now a block per place (Anywhere, Feature, Composer, Design editor …) with the place as the block's head instead of a column on every row; search keeps only the blocks with a match.
 - **One left edge on every list page**: pages that scroll and pages that don't used to start 5px apart, because only the scrolling ones lost 10px to the scrollbar. Every list and Settings scroller now keeps its (transparent) scrollbar track.

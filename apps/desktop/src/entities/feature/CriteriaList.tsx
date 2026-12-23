@@ -53,7 +53,9 @@ export function CriteriaList({ feature, expects, fold, limit }: { feature: Featu
                 {item.status === "done" ? <Icon name="check" size={11} /> : item.status === "partial" ? "½" : null}
               </span>
               <span className={styles.text}>
-                <InlineMarkdown text={item.text} />
+                <span data-doc>
+                  <InlineMarkdown text={item.text} />
+                </span>
                 {item.details.length > 0 && (
                   <span className={styles.details}>
                     {item.details.map((d, i) => (
