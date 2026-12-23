@@ -1,4 +1,7 @@
-import type { RuleFile, RuleFinding, RulesView, UserTools } from "@threadline/api-client";
+import type { ConsentAsk, RuleFile, RuleFinding, RulesView, UserTools } from "@threadline/api-client";
+import { inRepo } from "../../../shared/ruleCounts";
+
+export { inRepo, rulesWaiting } from "../../../shared/ruleCounts";
 
 export type GroupKey = "global" | "team" | "personal" | "skills" | "agents" | "commands";
 export type Group = { key: GroupKey; files: RuleFile[]; linked: RuleFile[] };
@@ -45,11 +48,6 @@ export function needsStarter(view: RulesView): boolean {
   return !view.files.some((f) => f.place === "repo" && f.kind === "instructions");
 }
 
-/** A finding can be settled in a feature only when one of its files is in the repository. */
-export function inRepo(f: RuleFinding): boolean {
-  return f.files.some((p) => !p.startsWith("~") && !p.startsWith("/"));
-}
-
 /** Lines of a conflict or a repeat come in pairs: one from each file. */
 export function pairs(f: RuleFinding): [RuleFinding["lines"][number], RuleFinding["lines"][number]][] {
   const out: [RuleFinding["lines"][number], RuleFinding["lines"][number]][] = [];
@@ -64,4 +62,28 @@ export function fileName(path: string): string {
   const parts = path.split("/");
   const name = parts[parts.length - 1] ?? path;
   return /^skill\.md$/i.test(name) && parts.length > 1 ? `${parts[parts.length - 2]}/${name}` : name;
+}
+
+/** The person's own agent setup on this Mac: it applies in every repository and is no part of this one. */
+export const isOwnSetup = (f: RuleFile) => f.layer === "global";
+
+export type Sides = { repo: Group[]; own: Group[]; repoFiles: number; ownFiles: number; repoFindings: RuleFinding[]; ownFindings: RuleFinding[] };
+
+/** The repository's rules apart from the person's own setup, each side in its groups, and the findings each side can act on. */
+export function sides(view: RulesView): Sides {
+  const repo = view.files.filter((f) => !isOwnSetup(f));
+  const own = view.files.filter(isOwnSetup);
+  return { repo: groups(repo), own: groups(own), repoFiles: repo.length, ownFiles: own.length, repoFindings: view.findings.filter(inRepo), ownFindings: view.findings.filter((f) => !inRepo(f)) };
+}
+
+/** The grouped consent: how many folders outside the repository wait for an answer and how many documents in them are pointed to. */
+export function consentOf(asks: ConsentAsk[]): { folders: string[]; files: number } | null {
+  if (asks.length === 0) return null;
+  const files = new Set(asks.flatMap((a) => a.pointers.map((p) => p.text)));
+  return { folders: asks.map((a) => a.folder), files: files.size };
+}
+
+/** "Skills 118 · Subagents 34": what a side holds, by group, for its one-line summary. */
+export function tally(list: Group[]): { key: GroupKey; n: number }[] {
+  return list.map((g) => ({ key: g.key, n: g.files.length + g.linked.length })).filter((x) => x.n > 0);
 }
