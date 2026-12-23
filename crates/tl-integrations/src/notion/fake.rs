@@ -131,7 +131,7 @@ impl World {
         }
     }
 
-    fn insert(&mut self, parent: &str, block: &Value, after: Option<&str>, depth: u32) -> Result<String, String> {
+    pub fn insert(&mut self, parent: &str, block: &Value, after: Option<&str>, depth: u32) -> Result<String, String> {
         if depth > 2 {
             return Err("children nested more than two levels deep in one request".into());
         }
