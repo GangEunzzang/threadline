@@ -1,0 +1,129 @@
+Go with four routers in one workspace: echo with handler structs, gorilla subrouters with methods given first and last,
+fiber groups, and net/http with method patterns, plus GORM and raw strings.
+-- go.work --
+use ( ./echo ./mux ./fiber ./plain )
+-- echo/go.mod --
+module example.com/echo
+
+require github.com/labstack/echo/v4 v4.12.0
+-- echo/main.go --
+package main
+
+import (
+	"example.com/echo/internal/note"
+	"github.com/labstack/echo/v4"
+)
+
+func main() {
+	e := echo.New()
+	e.GET("/ping", func(c echo.Context) error { return c.String(200, "퐁 (pong)") })
+	api := e.Group("/api")
+	note.New().Register(api.Group("/notes", RequireUser))
+	// e.GET("/ghost", ghost)
+	e.Logger.Fatal(e.Start(":1323"))
+}
+-- echo/internal/note/handler.go --
+package note
+
+import "github.com/labstack/echo/v4"
+
+type Handler struct{}
+
+func New() *Handler { return &Handler{} }
+
+// Register 는 경로를 붙입니다. 예: g.GET("/old", h.old)
+func (h *Handler) Register(g *echo.Group) {
+	g.GET("", h.list)
+	g.PUT("/:id", h.replace, RequireOwner)
+}
+-- echo/internal/note/model.go --
+package note
+
+import "gorm.io/gorm"
+
+type Note struct {
+	gorm.Model
+	Title  string `gorm:"size:200;comment:제목"`
+	Author *Author
+	AuthorID uint
+}
+
+type Author struct {
+	gorm.Model
+	Notes []Note
+}
+
+func (Author) TableName() string { return "note_authors" }
+-- mux/go.mod --
+module example.com/mux
+
+require github.com/gorilla/mux v1.8.1
+-- mux/main.go --
+package main
+
+import (
+	"net/http"
+
+	"github.com/gorilla/mux"
+)
+
+func main() {
+	r := mux.NewRouter()
+	files := r.PathPrefix("/files").Subrouter()
+	files.HandleFunc("/{name:[a-z가-힣]+}", readFile).Methods(http.MethodGet)
+	files.Methods("DELETE").Path("/{name}").HandlerFunc(removeFile)
+	r.Handle("/upload", requireAuth(http.HandlerFunc(upload))).Methods("POST")
+	http.ListenAndServe(":8080", r)
+}
+-- fiber/go.mod --
+module example.com/fiber
+
+require github.com/gofiber/fiber/v2 v2.52.0
+-- fiber/main.go --
+package main
+
+import "github.com/gofiber/fiber/v2"
+
+func main() {
+	app := fiber.New()
+	v1 := app.Group("/v1", logger)
+	shops := v1.Group("/shops")
+	shops.Get("/", listShops)
+	shops.Post("/:shopID/open", requireStaff, openShop)
+	app.Listen(":3000")
+}
+-- plain/go.mod --
+module example.com/plain
+-- plain/main.go --
+package main
+
+import "net/http"
+
+const help = `
+mux.HandleFunc("GET /in-a-string", x)
+`
+
+func main() {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /games/{id}", readGame)
+	mux.Handle("POST /games", http.HandlerFunc(createGame))
+	mux.HandleFunc("/", home)
+	resp, err := http.Get("https://api.scores.example.com/v1/today")
+	_, _ = resp, err
+}
+-- expect --
+frameworks Echo, Fiber, GORM, gorilla/mux, net/http
+GET /ping | echo/main.go |
+GET /api/notes | echo/internal/note/handler.go | h.list | auth=RequireUser
+PUT /api/notes/:id | echo/internal/note/handler.go | h.replace | auth=RequireUser, RequireOwner
+GET /files/{name} | mux/main.go | readFile
+DELETE /files/{name} | mux/main.go | removeFile
+POST /upload | mux/main.go | upload | auth=requireAuth
+GET /v1/shops/ | fiber/main.go | listShops
+POST /v1/shops/:shopID/open | fiber/main.go | openShop | auth=requireStaff
+GET /games/{id} | plain/main.go | readGame
+POST /games | plain/main.go | createGame
+ANY / | plain/main.go | home
+table notes | Note | echo/internal/note/model.go | Author
+table note_authors | Author | echo/internal/note/model.go | Note
+call http net/http | api.scores.example.com | plain/main.go

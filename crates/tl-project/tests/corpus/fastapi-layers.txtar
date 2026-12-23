@@ -1,0 +1,267 @@
+FastAPI, one service: an app factory, routers nested three deep, a prefix kept in settings, aliased and dotted imports,
+a router mounted twice, routes with two decorators, a sub-application, and Korean everywhere people write it.
+-- pyproject.toml --
+[project]
+name = "shop-api"
+dependencies = ["fastapi", "sqlalchemy", "pydantic-settings"]
+-- shop/__init__.py --
+-- shop/core/__init__.py --
+-- shop/core/settings.py --
+class Settings:
+    # 모든 API 앞에 붙는 경로 ("/api/v0"은 예전 값)
+    API_PREFIX: str = "/api/v1"
+    DEBUG: bool = True
+
+
+settings = Settings()
+-- shop/core/auth.py --
+from typing import Annotated
+
+from fastapi import Depends, Header
+
+
+class User:
+    name = "강"
+
+
+def get_current_user(authorization: str = Header("")) -> User:
+    return User()
+
+
+def require_admin(user: User = Depends(get_current_user)) -> User:
+    return user
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
+-- shop/api/__init__.py --
+from fastapi import APIRouter, Depends
+
+from shop.core.auth import require_admin
+
+from . import health
+from .admin import router as admin_router
+from .orders.router import orders as orders_router
+from .products import (
+    catalog,  # 상품 (공개)
+    reviews as review_routes,
+)
+
+api = APIRouter()
+api.include_router(orders_router)
+api.include_router(
+    catalog.router,
+    prefix="/products",
+    tags=["products"],
+)
+api.include_router(
+    review_routes.router,
+    # 리뷰는 상품 아래에 (예: /products/3/reviews)
+    prefix="/products/{product_id}/reviews",
+    tags=["reviews"],
+)
+api.include_router(admin_router, prefix="/admin", dependencies=[Depends(require_admin)])
+api.include_router(health.router)
+-- shop/api/health.py --
+"""상태 확인.
+
+예전에는 이렇게 썼어요:
+
+@router.get("/health/legacy")
+def legacy(): ...
+"""
+from fastapi import APIRouter
+
+router = APIRouter(tags=["ops"])
+
+
+@router.get("/healthz", include_in_schema=False)
+@router.get("/health")
+def health() -> dict:
+    """서비스가 살아 있는지 (DB 제외) 알려 줍니다."""
+    return {"ok": True}
+
+
+# @router.get("/health/deep")
+# def deep(): ...
+-- shop/api/admin/__init__.py --
+from fastapi import APIRouter
+
+from . import coupons, refunds
+
+router = APIRouter()
+router.include_router(coupons.router, prefix="/coupons")
+router.include_router(refunds.router)
+-- shop/api/admin/coupons.py --
+from fastapi import APIRouter
+from pydantic import BaseModel
+
+router = APIRouter()
+
+
+class CouponIn(BaseModel):
+    code: str
+
+
+class CouponOut(CouponIn):
+    id: int
+
+
+@router.api_route("", methods=["GET", "HEAD"])
+def list_coupons() -> list[CouponOut]:
+    return []
+
+
+@router.post(
+    "",
+    response_model=CouponOut,
+    status_code=201,
+    summary="쿠폰 만들기 (관리자)",
+    description='이미 있는 코드면 409. "중복 확인"은 /coupons/check 를 쓰세요.',
+)
+def create_coupon(payload: CouponIn):
+    return {"id": 1, "code": payload.code}
+
+
+@router.delete("/{coupon_id}")
+def delete_coupon(coupon_id: int) -> None: ...
+-- shop/api/admin/refunds.py --
+from fastapi import APIRouter
+
+router = APIRouter(prefix="/refunds")
+
+
+@router.put("/{refund_id}/approve")
+async def approve(
+    refund_id: int,
+    reason: str = "고객 요청 (단순 변심)",
+) -> dict:
+    return {}
+-- shop/api/orders/__init__.py --
+-- shop/api/orders/router.py --
+from fastapi import APIRouter, Depends, WebSocket
+
+from shop.core.auth import CurrentUser, get_current_user
+
+from .schemas import OrderIn, OrderOut
+
+orders = APIRouter(prefix="/orders", tags=["주문"])
+
+
+@orders.get("/")
+async def list_orders(user: CurrentUser, page: int = 1) -> list[OrderOut]:
+    """내 주문 목록."""
+    return []
+
+
+@orders.post("/", response_model=OrderOut)
+async def create_order(payload: OrderIn, user=Depends(get_current_user)):
+    return {"id": 1, "memo": payload.memo}
+
+
+@orders.get("/{order_id:int}")
+async def read_order(order_id: int, user: CurrentUser) -> OrderOut:
+    return OrderOut(id=order_id, memo="")
+
+
+@orders.websocket("/ws")
+async def watch_orders(socket: WebSocket):
+    await socket.accept()
+-- shop/api/orders/schemas.py --
+from pydantic import BaseModel
+
+
+class OrderIn(BaseModel):
+    memo: str = ""
+
+
+class OrderOut(OrderIn):
+    id: int
+-- shop/api/products/__init__.py --
+-- shop/api/products/catalog.py --
+import fastapi
+
+router = fastapi.APIRouter()
+
+
+def search_products(q: str = "") -> list[dict]:
+    """상품 검색."""
+    return []
+
+
+router.add_api_route("/search", search_products, methods=["GET"])
+
+
+@router.get(path="/{product_id}")
+def read_product(product_id: int) -> dict:
+    return {}
+-- shop/api/products/reviews.py --
+from fastapi import APIRouter
+
+router = APIRouter()
+
+
+@router.get("")
+def list_reviews(product_id: int) -> list[dict]:
+    return []
+-- shop/api/unused.py --
+"""아무 데도 붙이지 않은 라우터: 앱은 이 경로를 모릅니다."""
+from fastapi import APIRouter
+
+router = APIRouter(prefix="/unused")
+
+
+@router.get("/ghost")
+def ghost() -> dict:
+    return {}
+-- shop/internal.py --
+from fastapi import FastAPI
+
+internal_app = FastAPI(title="내부용")
+
+
+@internal_app.get("/metrics")
+def metrics() -> str:
+    return ""
+-- shop/main.py --
+from fastapi import FastAPI
+
+import shop.api.health as health_api
+from shop.api import api as api_router
+from shop.core.settings import settings
+from shop.internal import internal_app
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title="상점 API (운영)")
+    app.include_router(api_router, prefix=settings.API_PREFIX)
+    app.include_router(health_api.router)  # 로드밸런서용
+    app.mount("/internal", internal_app)
+
+    @app.get("/")
+    def root() -> dict:
+        return {"docs": "/docs"}
+
+    return app
+
+
+app = create_app()
+-- expect --
+frameworks FastAPI
+GET /api/v1/orders/ | shop/api/orders/router.py | list_orders | auth=CurrentUser | res=list[OrderOut]
+POST /api/v1/orders/ | shop/api/orders/router.py | create_order | auth=get_current_user | req=OrderIn | res=OrderOut
+GET /api/v1/orders/{order_id} | shop/api/orders/router.py | read_order | auth=CurrentUser | res=OrderOut
+WS /api/v1/orders/ws | shop/api/orders/router.py | watch_orders | auth=
+GET /api/v1/products/search | shop/api/products/catalog.py | search_products | auth=
+GET /api/v1/products/{product_id} | shop/api/products/catalog.py | read_product | auth=
+GET /api/v1/products/{product_id}/reviews | shop/api/products/reviews.py | list_reviews | auth=
+GET /api/v1/admin/coupons | shop/api/admin/coupons.py | list_coupons | auth=require_admin | res=list[CouponOut]
+HEAD /api/v1/admin/coupons | shop/api/admin/coupons.py | list_coupons | auth=require_admin
+POST /api/v1/admin/coupons | shop/api/admin/coupons.py | create_coupon | auth=require_admin | req=CouponIn | res=CouponOut
+DELETE /api/v1/admin/coupons/{coupon_id} | shop/api/admin/coupons.py | delete_coupon | auth=require_admin
+PUT /api/v1/admin/refunds/{refund_id}/approve | shop/api/admin/refunds.py | approve | auth=require_admin
+GET /api/v1/health | shop/api/health.py | health | auth=
+GET /api/v1/healthz | shop/api/health.py | health | auth=
+GET /health | shop/api/health.py | health | auth=
+GET /healthz | shop/api/health.py | health | auth=
+GET /internal/metrics | shop/internal.py | metrics | auth=
+GET / | shop/main.py | root | auth=

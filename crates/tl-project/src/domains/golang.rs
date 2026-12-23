@@ -37,8 +37,8 @@ struct Route {
 struct Call {
     qualifier: Option<String>,
     callee: String,
-    /// Each argument as (router variable, prefix added inline), when it is one.
-    args: Vec<Option<(String, String)>>,
+    /// Each argument as (router variable, prefix and guards added inline), when it is one.
+    args: Vec<Option<(String, String, Vec<String>)>>,
 }
 
 #[derive(Default)]
@@ -79,12 +79,18 @@ fn depth_change(line: &str) -> i32 {
 
 /// A router expression as (variable, prefix): `v1`, `api.Group("/users")`, `r.PathPrefix("/x").Subrouter()`.
 fn router_expr(expr: &str) -> Option<(String, String)> {
+    guarded_router(expr).map(|(base, prefix, _)| (base, prefix))
+}
+
+/// The same with what guards the groups made on the way: `api.Group("/notes", RequireUser)`.
+fn guarded_router(expr: &str) -> Option<(String, String, Vec<String>)> {
     let expr = expr.trim().trim_start_matches('&');
     let base = ident(expr);
     if base.is_empty() {
         return None;
     }
     let mut prefix = String::new();
+    let mut auth = Vec::new();
     let mut rest = &expr[base.len()..];
     while let Some(call) = rest.strip_prefix('.') {
         let name = ident(call);
@@ -94,13 +100,17 @@ fn router_expr(expr: &str) -> Option<(String, String)> {
         }
         let (inner, end) = balanced(call, open)?;
         match name {
-            "Group" | "PathPrefix" | "Route" => prefix.push_str(&split_top(inner, b',').first().and_then(|a| str_lit(a)).unwrap_or_default()),
+            "Group" | "PathPrefix" | "Route" => {
+                let args = split_top(inner, b',');
+                prefix.push_str(&args.first().and_then(|a| str_lit(a)).unwrap_or_default());
+                auth.extend(guard_names(args.get(1..).unwrap_or_default()));
+            }
             "Subrouter" | "With" | "Use" => {}
             _ => return None,
         }
         rest = &call[end..];
     }
-    rest.trim().is_empty().then(|| (base.to_string(), prefix))
+    rest.trim().is_empty().then(|| (base.to_string(), prefix, auth))
 }
 
 fn handler_name(arg: &str) -> String {
@@ -110,12 +120,57 @@ fn handler_name(arg: &str) -> String {
     if head == "func" || !head.chars().all(|c| is_ident(c) || c == '.') { String::new() } else { head.to_string() }
 }
 
+/// The handler inside what wraps it, and the guards among the wrappers: `requireAuth(http.HandlerFunc(upload))`.
+fn unwrapped(arg: &str) -> (String, Vec<String>) {
+    let (mut at, mut auth) = (arg.trim(), Vec::new());
+    for _ in 0..6 {
+        let Some(open) = at.find('(').filter(|_| at.ends_with(')') && !at.starts_with("func")) else { break };
+        let Some((inner, _)) = balanced(at, open).filter(|(inner, end)| *end == at.len() && !inner.trim().is_empty()) else { break };
+        let wrapper = at[..open].trim();
+        if guards(last_ident(wrapper)) {
+            auth.push(wrapper.to_string());
+        } else if wrapper != "http.HandlerFunc" {
+            break;
+        }
+        let Some(next) = split_top(inner, b',').into_iter().next_back() else { break };
+        at = next;
+    }
+    (handler_name(at), auth)
+}
+
+/// `"GET"`, `http.MethodGet` and lists of them.
+fn methods_in(args: &str) -> Vec<String> {
+    split_top(args, b',').iter().filter_map(|a| str_lit(a).or_else(|| a.trim().strip_prefix("http.Method").map(str::to_uppercase))).filter(|m| !m.is_empty()).collect()
+}
+
+/// gorilla/mux with the path given in the chain, in any order: `r.Methods("GET").Path("/x").HandlerFunc(h)`.
+fn chained_route(t: &str) -> Option<(String, String, Vec<String>, String, Vec<String>)> {
+    let var = ident(t);
+    let mut rest = &t[var.len()..];
+    let (mut path, mut methods, mut handler) = (None, Vec::new(), None);
+    while let Some(call) = rest.strip_prefix('.') {
+        let name = ident(call);
+        let (inner, end) = balanced(call, name.len())?;
+        match name {
+            "Path" => path = split_top(inner, b',').first().and_then(|a| str_lit(a)),
+            "Methods" => methods = methods_in(inner),
+            "HandlerFunc" | "Handler" => handler = Some(unwrapped(inner)),
+            _ => {}
+        }
+        rest = &call[end..];
+    }
+    let (handler, auth) = handler?;
+    Some((var.to_string(), path?, if methods.is_empty() { vec!["ANY".to_string()] } else { methods }, handler, auth))
+}
+
 fn guard_names(args: &[&str]) -> Vec<String> {
     args.iter().map(|a| handler_name(a)).filter(|n| !n.is_empty() && guards(last_ident(n))).collect()
 }
 
 fn parse(rel: &str, text: &str, out: &mut Vec<Func>) {
     let lines: Vec<&str> = text.lines().collect();
+    // Echo takes the handler first and its middleware after it; the others take the handler last.
+    let handler_first = text.contains("labstack/echo");
     let mut n = 0;
     while n < lines.len() {
         let line = lines[n];
@@ -181,6 +236,13 @@ fn parse(rel: &str, text: &str, out: &mut Vec<Func>) {
                     }
                 }
             }
+            if let Some((var, path, methods, handler, auth)) = chained_route(t) {
+                let var = resolve(&var, &scopes);
+                if f.vars.contains_key(&var) {
+                    f.routes.extend(methods.into_iter().map(|method| Route { var: var.clone(), method, path: path.clone(), handler: handler.clone(), auth: auth.clone(), line: at }));
+                    continue;
+                }
+            }
             for (i, _) in t.match_indices('(') {
                 let head = &t[..i];
                 let Some((target, method)) = head.rsplit_once('.') else {
@@ -190,6 +252,11 @@ fn parse(rel: &str, text: &str, out: &mut Vec<Func>) {
                     }
                     continue;
                 };
+                // `note.New().Register(api)`: a method of what the call before it made.
+                if target.ends_with(')') && method.chars().all(is_ident) && !f.vars.contains_key(&resolve(ident(target), &scopes)) {
+                    record_call(t, i, Some(ident(target)), method, &mut f, &scopes);
+                    continue;
+                }
                 let base = last_ident(target);
                 if base.is_empty() || !method.chars().all(is_ident) {
                     continue;
@@ -248,11 +315,12 @@ fn parse(rel: &str, text: &str, out: &mut Vec<Func>) {
                         }
                         if verb.is_empty() {
                             let after = &t[i..];
-                            verb = after.find(".Methods(").map(|m| strings(&after[m..]).join(",")).filter(|m| !m.is_empty()).unwrap_or_else(|| "ANY".to_string());
+                            verb = after.find(".Methods(").and_then(|m| balanced(after, m + 8)).map(|(inner, _)| methods_in(inner).join(",")).filter(|m| !m.is_empty()).unwrap_or_else(|| "ANY".to_string());
                         }
                         let rest = &args[(path_at + 1).min(args.len())..];
-                        let handler = rest.last().map(|a| handler_name(a)).unwrap_or_default();
-                        let auth = guard_names(&rest[..rest.len().saturating_sub(1)]);
+                        let (last, others) = if handler_first { (rest.first(), rest.get(1..).unwrap_or_default()) } else { (rest.last(), &rest[..rest.len().saturating_sub(1)]) };
+                        let (handler, wrapped) = last.map(|a| unwrapped(a)).unwrap_or_default();
+                        let auth = [guard_names(others), wrapped].concat();
                         for v in verb.split(',') {
                             f.routes.push(Route { var: var.clone(), method: v.to_string(), path: format!("{inline}{path}"), handler: handler.clone(), auth: auth.clone(), line: at });
                         }
@@ -269,7 +337,7 @@ fn parse(rel: &str, text: &str, out: &mut Vec<Func>) {
 fn record_call(t: &str, open: usize, qualifier: Option<&str>, callee: &str, f: &mut Func, scopes: &[(i32, String, String)]) {
     let Some((inner, _)) = balanced(t, open) else { return };
     let resolve = |name: &str| scopes.iter().rev().find(|(_, var, _)| var == name).map(|(_, _, s)| s.clone()).unwrap_or_else(|| name.to_string());
-    let args: Vec<Option<(String, String)>> = split_top(inner, b',').iter().map(|a| router_expr(a).map(|(b, p)| (resolve(&b), p)).filter(|(b, _)| f.vars.contains_key(b))).collect();
+    let args: Vec<Option<(String, String, Vec<String>)>> = split_top(inner, b',').iter().map(|a| guarded_router(a).map(|(b, p, g)| (resolve(&b), p, g)).filter(|(b, _, _)| f.vars.contains_key(b))).collect();
     if args.iter().any(Option::is_some) {
         f.calls.push(Call { qualifier: qualifier.map(String::from), callee: callee.to_string(), args });
     }
@@ -313,12 +381,12 @@ impl Program {
                 let mut out: Vec<(String, Vec<String>)> = Vec::new();
                 for (g, caller) in self.funcs.iter().enumerate() {
                     for call in &caller.calls {
-                        let Some(Some((arg, extra))) = call.args.get(*i) else { continue };
+                        let Some(Some((arg, extra, guarded))) = call.args.get(*i) else { continue };
                         if !self.callees(g, call).contains(&f) {
                             continue;
                         }
                         for (p, a) in self.prefixes(g, arg, depth + 1) {
-                            let found = (format!("{p}{extra}"), a);
+                            let found = (format!("{p}{extra}"), [a, guarded.clone()].concat());
                             if !out.contains(&found) && out.len() < 6 {
                                 out.push(found);
                             }
