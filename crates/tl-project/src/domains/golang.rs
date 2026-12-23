@@ -144,7 +144,7 @@ fn methods_in(args: &str) -> Vec<String> {
 }
 
 /// gorilla/mux with the path given in the chain, in any order: `r.Methods("GET").Path("/x").HandlerFunc(h)`.
-fn chained_route(t: &str) -> Option<(String, String, Vec<String>, String, Vec<String>)> {
+fn chained_route(t: &str, line: u32) -> Option<Vec<Route>> {
     let var = ident(t);
     let mut rest = &t[var.len()..];
     let (mut path, mut methods, mut handler) = (None, Vec::new(), None);
@@ -160,7 +160,9 @@ fn chained_route(t: &str) -> Option<(String, String, Vec<String>, String, Vec<St
         rest = &call[end..];
     }
     let (handler, auth) = handler?;
-    Some((var.to_string(), path?, if methods.is_empty() { vec!["ANY".to_string()] } else { methods }, handler, auth))
+    let path = path?;
+    let methods = if methods.is_empty() { vec!["ANY".to_string()] } else { methods };
+    Some(methods.into_iter().map(|method| Route { var: var.to_string(), method, path: path.clone(), handler: handler.clone(), auth: auth.clone(), line }).collect())
 }
 
 fn guard_names(args: &[&str]) -> Vec<String> {
@@ -236,10 +238,10 @@ fn parse(rel: &str, text: &str, out: &mut Vec<Func>) {
                     }
                 }
             }
-            if let Some((var, path, methods, handler, auth)) = chained_route(t) {
-                let var = resolve(&var, &scopes);
+            if let Some(routes) = chained_route(t, at) {
+                let var = resolve(ident(t), &scopes);
                 if f.vars.contains_key(&var) {
-                    f.routes.extend(methods.into_iter().map(|method| Route { var: var.clone(), method, path: path.clone(), handler: handler.clone(), auth: auth.clone(), line: at }));
+                    f.routes.extend(routes.into_iter().map(|r| Route { var: var.clone(), ..r }));
                     continue;
                 }
             }
