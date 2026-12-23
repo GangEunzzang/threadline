@@ -1,7 +1,7 @@
 import type { DocEntry, DocKind, FeatureView, GeneratedPage, MapView, Purpose } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { CappedList, Truncate } from "../../shared/ui";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { KINDS, mapScreens } from "../../entities/ia";
 import { useLang, useT, type Dict } from "../../shared/i18n";
 import { areaLabel } from "../../shared/areaLabel";
@@ -13,7 +13,7 @@ import { usePurposeLabel } from "./purposes";
 import styles from "./Docs.module.css";
 
 const text: Dict<
-  | "generated" | "generatedFrom" | "generatedHelp" | "regenerate" | "regenerating" | "items_api" | "items_database" | "items_environment" | "items_cli" | "purpose" | "changePurpose" | "noPurpose" | "purposeWhy" | "about" | "type" | "unsorted" | "pickType" | "area" | "none" | "screens" | "noScreens" | "linkScreen" | "features" | "refs" | "changed" | "changeType" | "status" | "obsolete"
+  | "generated" | "generatedFrom" | "generatedHelp" | "regenerate" | "regenerating" | "items_api" | "items_database" | "items_environment" | "items_cli" | "purpose" | "changePurpose" | "noPurpose" | "purposeWhy" | "about" | "type" | "unsorted" | "pickType" | "area" | "screens" | "noScreens" | "linkScreen" | "features" | "refs" | "changed" | "changeType" | "status" | "obsolete"
 > = {
   en: {
     about: "About this doc",
@@ -34,7 +34,6 @@ const text: Dict<
     unsorted: "Unsorted",
     pickType: "Pick a type",
     area: "Area",
-    none: "None",
     screens: "Screens",
     noScreens: "Not linked to a screen",
     linkScreen: "Link a screen",
@@ -64,7 +63,6 @@ const text: Dict<
     unsorted: "미분류",
     pickType: "종류 고르기",
     area: "영역",
-    none: "없음",
     screens: "화면",
     noScreens: "연결된 화면 없음",
     linkScreen: "화면 연결",
@@ -77,8 +75,28 @@ const text: Dict<
   },
 };
 
+const MENU_GAP = 4;
+
+/** Places a menu against its button, above it when there is no room below: the rail's properties scroll in their own box and would cut it. */
+function usePlaced(open: boolean, button: { current: HTMLElement | null }) {
+  const menu = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = menu.current;
+    const at = button.current?.getBoundingClientRect();
+    if (!open || !el || !at) return;
+    const own = el.getBoundingClientRect();
+    const below = at.bottom + MENU_GAP + own.height <= window.innerHeight - MENU_GAP;
+    const top = below ? at.bottom + MENU_GAP : Math.max(MENU_GAP, at.top - MENU_GAP - own.height);
+    const left = Math.max(MENU_GAP, Math.min(at.right - own.width, window.innerWidth - own.width - MENU_GAP));
+    el.style.setProperty("--menu-x", `${left - own.left}px`);
+    el.style.setProperty("--menu-y", `${top - own.top}px`);
+  }, [open, button]);
+  return menu;
+}
+
 function Menu({ label, current, items, onPick, disabled, hint }: { label: string; current: string; items: { key: string; label: string; group?: string; hint?: string }[]; onPick: (key: string) => void; disabled?: boolean; hint?: string }) {
   const { open, setOpen, root, button } = usePopover<HTMLDivElement>();
+  const menu = usePlaced(open, button);
   return (
     <div className={styles.menuRoot} ref={root}>
       <button ref={button} className={styles.propButton} disabled={disabled} aria-haspopup="menu" aria-expanded={open} aria-label={label} title={hint} onClick={() => setOpen(!open)}>
@@ -86,7 +104,7 @@ function Menu({ label, current, items, onPick, disabled, hint }: { label: string
         <Icon name="down" size={12} />
       </button>
       {open && (
-        <div className={styles.propMenu} role="menu" aria-label={label}>
+        <div ref={menu} className={styles.propMenu} role="menu" aria-label={label}>
           {items.map((i, n) => (
             <div key={i.key} role="presentation">
               {i.group && i.group !== items[n - 1]?.group && <span className={styles.propMenuGroup}>{i.group}</span>}
@@ -186,10 +204,18 @@ export function DocInfo({ doc, outline, map, features, busy, onFile, onScreen, o
           <span className={styles.propValue}>{t("obsolete")}</span>
         </div>
       )}
-      <div className={styles.prop}>
-        <span className={styles.propLabel}>{t("area")}</span>
-        <span className={doc.areas.length ? styles.propValue : styles.propNone}>{doc.areas.length ? doc.areas.map((a) => areaLabel(a, lang)).join(", ") : t("none")}</span>
-      </div>
+      {doc.areas.length > 0 && (
+        <div className={styles.prop}>
+          <span className={styles.propLabel}>{t("area")}</span>
+          <span className={styles.propValue}>{doc.areas.map((a) => areaLabel(a, lang)).join(", ")}</span>
+        </div>
+      )}
+      {doc.changed_ms ? (
+        <div className={styles.prop}>
+          <span className={styles.propLabel}>{t("changed")}</span>
+          <span className={styles.propValue} title={absoluteDate(doc.changed_ms, { time: true })}>{ago(doc.changed_ms)}</span>
+        </div>
+      ) : null}
       {(screens.length > 0 || linked.length > 0) && (
       <div className={styles.propBlock}>
         <span className={styles.propLabel}>{t("screens")}</span>
@@ -241,12 +267,6 @@ export function DocInfo({ doc, outline, map, features, busy, onFile, onScreen, o
           />
         </div>
       )}
-      {doc.changed_ms ? (
-        <div className={styles.prop}>
-          <span className={styles.propLabel}>{t("changed")}</span>
-          <span className={styles.propValue} title={absoluteDate(doc.changed_ms, { time: true })}>{ago(doc.changed_ms)}</span>
-        </div>
-      ) : null}
       {footer}
       </div>
       </div>

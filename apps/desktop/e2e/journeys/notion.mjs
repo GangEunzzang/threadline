@@ -203,6 +203,9 @@ async function firstConnect(t, fixture, shot) {
     await t.tap(more);
     await t.see(t.page.getByRole("menuitem", { name: "Notion · nothing read yet" }));
     await t.page.keyboard.press("Escape");
+    const box = await card.boundingBox();
+    const main = await t.page.locator("main").boundingBox();
+    if (box.height > 48 || box.width < main.width - 24) throw new Error(`the line about Notion is ${Math.round(box.width)} by ${Math.round(box.height)}px beside docs`);
     await shots(t, `${shot}-docs-card`);
     await t.tap(card.getByRole("button", { name: "Choose what to read" }));
     await t.see(chooser(t).getByRole("button", { name: "Read 25 pages" }), 20_000);
@@ -249,6 +252,22 @@ async function firstConnect(t, fixture, shot) {
     if (await tree.getByRole("button", { name: "Onboarding", exact: true }).count()) throw new Error("the section didn't fold");
     await t.tap(strip.getByRole("button", { name: "Notion 24" }));
     await t.see(tree.getByRole("button", { name: "Onboarding", exact: true }));
+  });
+  await t.step("The section's head stays put and takes a click while the list is scrolled under it", async () => {
+    const size = t.page.viewportSize();
+    await t.page.setViewportSize({ width: size.width, height: 420 });
+    const head = tree.getByRole("button", { name: "Collapse Notion · Acme" });
+    const before = (await head.boundingBox()).y;
+    await tree.getByRole("button", { name: "Meeting notes", exact: true }).hover();
+    await t.page.mouse.wheel(0, 120);
+    await t.until(async () => (await tree.evaluate((el) => el.parentElement.scrollTop)) > 60, { what: "the docs list scrolled" });
+    const after = (await head.boundingBox()).y;
+    if (Math.abs(after - before) > 2) throw new Error(`the Notion head moved ${Math.round(before - after)}px with the list`);
+    await t.tap(head);
+    if (await tree.getByRole("button", { name: "Onboarding", exact: true }).count()) throw new Error("a click on the head while scrolled didn't fold the section");
+    await t.tap(tree.getByRole("button", { name: "Expand Notion · Acme" }));
+    await t.see(tree.getByRole("button", { name: "Onboarding", exact: true }));
+    await t.page.setViewportSize(size);
   });
   await t.step("In the wiki, sub-pages open here; a page that wasn’t read says so and opens in Notion", async () => {
     await t.tap(tree.getByRole("button", { name: "Product wiki", exact: true }));
@@ -550,6 +569,11 @@ export default {
       await t.rpc("notion.sources", { repo: t.repo, sources: [] });
       await reopen();
       const card = t.page.getByRole("region", { name: "Notion is connected · 5 pages and 2 databases shared" });
+      await t.tap(card.getByRole("button", { name: "Dismiss" }));
+      await reopen();
+      if (await card.count()) throw new Error("the line about Notion is back after it was dismissed");
+      await t.page.evaluate(() => localStorage.removeItem("threadline.notion.start.dismissed"));
+      await t.page.reload();
       notion.limit(1000, 30);
       await t.tap(card.getByRole("button", { name: "Choose what to read" }));
       await t.see(chooser(t).getByRole("alert").filter({ hasText: "Notion asked to slow down. Try again in 30 seconds." }));

@@ -446,15 +446,51 @@ fn mermaid_name(s: &str) -> String {
     s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' }).collect()
 }
 
-fn render_db(scan: &ReferenceScan) -> Option<String> {
-    if scan.tables.is_empty() {
-        return None;
+/// A table's name as people say it: SQL Server marks a temporary table with a leading `#`, which is not part of what it is called.
+fn table_name(name: &str) -> &str {
+    let shown = name.trim_start_matches('#');
+    if shown.is_empty() { name } else { shown }
+}
+
+fn is_temporary(name: &str) -> bool {
+    name.starts_with('#') && table_name(name) != name
+}
+
+/// The folder a model lives in: the unit a long database reference is split by, like the API's groups.
+fn table_group(t: &DbTable) -> String {
+    let dirs: Vec<&str> = t.file.rsplit_once('/').map(|(d, _)| d).unwrap_or("").split('/').filter(|s| !s.is_empty()).collect();
+    dirs.get(1).or(dirs.first()).copied().unwrap_or("root").to_string()
+}
+
+/// Where a table's section is, for a link written on the page `from` (None: everything is on one page).
+struct TablePlaces<'a> {
+    /// Display name → the part it is on (its slug), for tables that have a section.
+    at: std::collections::HashMap<&'a str, Option<&'a str>>,
+}
+
+impl TablePlaces<'_> {
+    /// A link to a table's section, or its name as code when it has none.
+    fn link(&self, reference: &str, from: Option<&str>, index: bool) -> String {
+        let table = table_name(reference.split('.').next().unwrap_or(reference));
+        let anchor = anchor_of(table);
+        match self.at.get(table) {
+            Some(None) => format!("[{reference}](#{anchor})"),
+            Some(Some(part)) if Some(*part) == from => format!("[{reference}](#{anchor})"),
+            Some(Some(part)) if index => format!("[{reference}]({}/{part}.md#{anchor})", "database"),
+            Some(Some(part)) => format!("[{reference}]({part}.md#{anchor})"),
+            None => cell_code(reference),
+        }
     }
-    let mut out = t!("{} tables, read from {}.\n\n", "테이블 {}개. {}에서 읽었어요.\n\n", num(scan.tables.len()), scan.db_source);
-    let shown: Vec<&DbTable> = scan.tables.iter().take(24).collect();
-    out.push_str("```mermaid\nerDiagram\n");
+}
+
+fn er_diagram(tables: &[&DbTable]) -> String {
+    let shown: Vec<&&DbTable> = tables.iter().filter(|t| !t.columns.is_empty()).take(24).collect();
+    if shown.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("```mermaid\nerDiagram\n");
     for t in &shown {
-        out.push_str(&format!("  {} {{\n", mermaid_name(&t.name)));
+        out.push_str(&format!("  {} {{\n", mermaid_name(table_name(&t.name))));
         for c in t.columns.iter().take(12) {
             let key = if c.primary { " PK" } else if c.references.is_some() { " FK" } else { "" };
             let kind = mermaid_name(c.kind.split(['(', '[', '<']).next().unwrap_or("")).to_ascii_lowercase();
@@ -466,40 +502,115 @@ fn render_db(scan: &ReferenceScan) -> Option<String> {
     for t in &shown {
         for c in &t.columns {
             if let Some(r) = &c.references {
-                let to = r.split('.').next().unwrap_or(r);
-                if shown.iter().any(|x| x.name == to) {
-                    out.push_str(&format!("  {} }}o--|| {} : \"{}\"\n", mermaid_name(&t.name), mermaid_name(to), c.name));
+                let to = table_name(r.split('.').next().unwrap_or(r));
+                if shown.iter().any(|x| table_name(&x.name) == to) {
+                    out.push_str(&format!("  {} }}o--|| {} : \"{}\"\n", mermaid_name(table_name(&t.name)), mermaid_name(to), c.name));
                 }
             }
         }
     }
     out.push_str("```\n");
-    let yes = t!("yes", "예");
-    for t in &scan.tables {
-        out.push_str(&format!("\n## {}\n\n", t.name));
-        if !t.entity.is_empty() && t.entity != t.name {
-            out.push_str(&t!("Mapped by `{}` in `{}:{}`.\n\n", "`{}` 모델. `{}:{}`.\n\n", t.entity, t.file, t.line));
-        } else {
-            out.push_str(&t!("Defined in `{}:{}`.\n\n", "`{}:{}`에 정의.\n\n", t.file, t.line));
+    out
+}
+
+/// What is known about a column beyond its type, as short tags; nothing for a plain column.
+fn column_facts(c: &Column, places: &TablePlaces, from: Option<&str>) -> String {
+    let mut facts: Vec<String> = Vec::new();
+    if c.primary {
+        facts.push("`PK`".into());
+    }
+    if c.unique {
+        facts.push(t!("`unique`", "`유일`"));
+    }
+    if let Some(r) = &c.references {
+        facts.push(format!("`FK` → {}", places.link(r, from, false)));
+    }
+    if c.nullable {
+        facts.push(t!("`nullable`", "`널 허용`"));
+    }
+    if let Some(d) = c.default.as_deref().filter(|d| !d.trim().is_empty()) {
+        facts.push(t!("default {}", "기본값 {}", cell_code(d)));
+    }
+    facts.join(" · ")
+}
+
+/// The sections of these tables, then the ones whose columns could not be read as one folded list.
+fn tables_text(tables: &[&DbTable], places: &TablePlaces, from: Option<&str>) -> String {
+    let mut out = String::new();
+    let where_of = |t: &DbTable| {
+        let mut line = if !t.entity.is_empty() && t.entity != t.name { t!("`{}` model · `{}:{}`", "`{}` 모델 · `{}:{}`", t.entity, t.file, t.line) } else { format!("`{}:{}`", t.file, t.line) };
+        if is_temporary(&t.name) {
+            line.push_str(&t!(" · `temporary`", " · `임시 테이블`"));
         }
-        if t.columns.is_empty() {
-            out.push_str(&t!("Its columns aren't declared where this could read them.\n", "컬럼이 읽을 수 있는 곳에 선언되어 있지 않아요.\n"));
-            continue;
-        }
-        out.push_str(&t!("| Column | Type | Null | Key | Default | References |\n|---|---|---|---|---|---|\n", "| 컬럼 | 타입 | 널 | 키 | 기본값 | 참조 |\n|---|---|---|---|---|---|\n"));
+        line
+    };
+    for t in tables.iter().filter(|t| !t.columns.is_empty()) {
+        out.push_str(&format!("\n## {}\n\n{}\n\n", table_name(&t.name), where_of(t)));
+        out.push_str(&t!("| Column | Type | Attributes |\n|---|---|---|\n", "| 컬럼 | 타입 | 속성 |\n|---|---|---|\n"));
         for c in &t.columns {
-            let key = [c.primary.then_some("PK"), c.unique.then_some("unique"), c.references.as_ref().map(|_| "FK")].into_iter().flatten().collect::<Vec<_>>().join(", ");
-            out.push_str(&format!(
-                "| {} | {} | {} | {key} | {} | {} |\n",
-                cell_code(&c.name),
-                cell_code(&c.kind),
-                if c.nullable { yes.as_str() } else { "" },
-                c.default.as_deref().map(cell_code).unwrap_or_default(),
-                c.references.as_deref().map(|r| format!("[{r}](#{})", anchor_of(r.split('.').next().unwrap_or(r)))).unwrap_or_default()
-            ));
+            out.push_str(&format!("| {} | {} | {} |\n", cell_code(&c.name), cell_code(&c.kind), column_facts(c, places, from)));
         }
     }
-    Some(out)
+    let bare: Vec<&&DbTable> = tables.iter().filter(|t| t.columns.is_empty()).collect();
+    if !bare.is_empty() {
+        out.push_str(&t!(
+            "\n<details>\n<summary>{} without readable columns</summary>\n\nTheir columns aren't declared where this could read them.\n\n",
+            "\n<details>\n<summary>컬럼을 읽지 못한 {}</summary>\n\n컬럼이 읽을 수 있는 곳에 선언되어 있지 않아요.\n\n",
+            if crate::i18n::korean() { format!("테이블 {}개", num(bare.len())) } else if bare.len() == 1 { "1 table".to_string() } else { format!("{} tables", num(bare.len())) }
+        ));
+        for t in bare {
+            out.push_str(&format!("- {} · {}\n", code(table_name(&t.name)), where_of(t)));
+        }
+        out.push_str("\n</details>\n");
+    }
+    out
+}
+
+fn render_db(scan: &ReferenceScan) -> Option<(String, Vec<Part>)> {
+    if scan.tables.is_empty() {
+        return None;
+    }
+    let mut out = t!("{} tables, read from {}.\n\n", "테이블 {}개. {}에서 읽었어요.\n\n", num(scan.tables.len()), scan.db_source);
+    let mut groups: Vec<(String, Vec<&DbTable>)> = Vec::new();
+    for t in &scan.tables {
+        let name = table_group(t);
+        match groups.iter_mut().find(|(g, _)| *g == name) {
+            Some((_, list)) => list.push(t),
+            None => groups.push((name, vec![t])),
+        }
+    }
+    for (_, list) in &mut groups {
+        list.sort_by_key(|t| table_name(&t.name).to_lowercase());
+    }
+    if scan.tables.len() > SPLIT_FROM && groups.len() > 1 {
+        groups.sort_by_key(|(g, _)| g.to_lowercase());
+        let mut taken = std::collections::HashSet::new();
+        let slugs: Vec<String> = groups.iter().map(|(g, _)| part_slug(g, &mut taken)).collect();
+        let places = TablePlaces { at: groups.iter().zip(&slugs).flat_map(|((_, list), slug)| list.iter().filter(|t| !t.columns.is_empty()).map(move |t| (table_name(&t.name), Some(slug.as_str())))).collect() };
+        let mut parts = Vec::new();
+        out.push_str(&t!("| Group | Tables |\n|---|---|\n", "| 묶음 | 테이블 |\n|---|---|\n"));
+        for ((group, list), slug) in groups.iter().zip(&slugs) {
+            let mut body = t!("{} tables in {}. [All groups](../database.md)\n\n", "{1} 묶음의 테이블 {0}개. [모든 묶음](../database.md)\n\n", num(list.len()), cell(group));
+            body.push_str(&er_diagram(list));
+            body.push_str(&tables_text(list, &places, Some(slug)));
+            out.push_str(&format!("| [{}](database/{slug}.md) | {} |\n", cell(group), num(list.len())));
+            parts.push(Part { path: format!("{}/{slug}.md", RefPage::Database.parts_dir()), title: t!("Database · {group}", "데이터베이스 · {group}"), body });
+        }
+        let mut all: Vec<(&str, &str, bool)> = groups.iter().zip(&slugs).flat_map(|((_, list), slug)| list.iter().map(move |t| (table_name(&t.name), slug.as_str(), !t.columns.is_empty()))).collect();
+        all.sort_by_key(|(name, _, _)| name.to_lowercase());
+        out.push_str(&t!("\n<details>\n<summary>All {} tables by name</summary>\n\n", "\n<details>\n<summary>이름순으로 본 테이블 {}개</summary>\n\n", num(all.len())));
+        for (name, slug, has) in all {
+            out.push_str(&if has { format!("- [{name}](database/{slug}.md#{})\n", anchor_of(name)) } else { format!("- [{name}](database/{slug}.md)\n") });
+        }
+        out.push_str("\n</details>\n");
+        return Some((out, parts));
+    }
+    let places = TablePlaces { at: scan.tables.iter().filter(|t| !t.columns.is_empty()).map(|t| (table_name(&t.name), None)).collect() };
+    let mut all: Vec<&DbTable> = scan.tables.iter().collect();
+    all.sort_by_key(|t| table_name(&t.name).to_lowercase());
+    out.push_str(&er_diagram(&all));
+    out.push_str(&tables_text(&all, &places, None));
+    Some((out, Vec::new()))
 }
 
 fn render_env(scan: &ReferenceScan) -> Option<String> {
@@ -569,7 +680,7 @@ pub fn render(scan: &ReferenceScan) -> Vec<Rendered> {
     for page in RefPage::ALL {
         let (body, source) = match page {
             RefPage::Api => (render_api(scan), scan.api_source.clone()),
-            RefPage::Database => (render_db(scan).map(|b| (b, Vec::new())), scan.db_source.clone()),
+            RefPage::Database => (render_db(scan), scan.db_source.clone()),
             RefPage::Environment => (render_env(scan).map(|b| (b, Vec::new())), t!("settings and config", "설정과 구성")),
             RefPage::Cli => (render_cli(scan).map(|b| (b, Vec::new())), scan.cli_source.clone()),
         };
@@ -667,7 +778,7 @@ mod tests {
         assert!(api.contains("[/files/{file_id}](#post-filesfile_id)") && api.contains("[/files/file_id](#post-filesfile_id-1)"), "{api}");
         assert_eq!(crate::doc_anchor::github_ids(api).iter().filter(|id| id.starts_with("post-filesfile_id")).count(), 2);
         assert_eq!(api.matches("```sh").count(), 2, "a socket has no curl example: {api}");
-        assert!(pages[1].body.contains("## audit_log") && pages[1].body.contains("columns aren't declared"), "{}", pages[1].body);
+        assert!(pages[1].body.contains("<summary>1 table without readable columns</summary>") && pages[1].body.contains("- `audit_log` · `app/legacy.py:1`") && !pages[1].body.contains("## audit_log"), "{}", pages[1].body);
     }
 
     #[test]
@@ -683,7 +794,7 @@ mod tests {
         assert!(api.contains("### OrderIn"));
         let db = &pages[1].body;
         assert!(db.contains("erDiagram") && db.contains("orders }o--|| customers : \"customer_id\""), "{db}");
-        assert!(db.contains("| `customer_id` | `Integer` |  | FK |  | [customers.id](#customers) |"), "{db}");
+        assert!(db.contains("| `customer_id` | `Integer` | `FK` → [customers.id](#customers) |") && db.contains("| `id` | `Integer` | `PK` |"), "{db}");
         assert!(pages[2].body.contains("| `DATABASE_URL` | `str` |  | yes | `.env.example` | `app/db.py` |"));
     }
 
@@ -703,6 +814,40 @@ mod tests {
         let text = merge_part(None, part, &api.source).expect("new part");
         assert!(text.starts_with("---\ntitle: API · Group 0\ngenerated: threadline\n") && is_generated(&text));
         assert!(api.body.len() < 2_000, "the index stays short: {}", api.body.len());
+    }
+
+    #[test]
+    fn a_long_database_is_an_index_with_a_page_per_folder() {
+        let mut scan = scan();
+        let column = |name: &str, kind: &str| Column { name: name.into(), kind: kind.into(), ..Column::default() };
+        scan.tables = (0..SPLIT_FROM + 60)
+            .map(|i| DbTable {
+                name: format!("table_{i}"),
+                entity: format!("Table{i}"),
+                columns: vec![Column { primary: true, ..column("id", "Integer") }, Column { nullable: true, default: Some("'open'".into()), ..column("state", "String(20)") }, Column { references: Some(format!("table_{}.id", (i + 1) % 6)), unique: true, ..column("next_id", "Integer") }],
+                file: format!("app/area_{}/models/table_{i}.py", i % 6),
+                line: 3,
+            })
+            .collect();
+        scan.tables.push(DbTable { name: "#staging_rows".into(), entity: "StagingRows".into(), columns: Vec::new(), file: "app/area_0/repository/staging.py".into(), line: 9 });
+        scan.tables.push(DbTable { name: "#scratch".into(), entity: String::new(), columns: vec![column("id", "int")], file: "app/area_1/repository/scratch.py".into(), line: 2 });
+        let db = render(&scan).into_iter().find(|r| r.page == RefPage::Database).expect("database");
+        assert_eq!(db.parts.len(), 6);
+        assert!(db.body.contains("| [area_0](database/area-0.md) | 36 |\n"), "{}", db.body);
+        assert!(!db.body.contains("\n## ") && !db.body.contains("erDiagram"), "the index holds no table: {}", db.body);
+        assert!(db.body.contains("- [table_7](database/area-1.md#table_7)") && db.body.contains("- [staging_rows](database/area-0.md)\n") && db.body.contains("<summary>All 212 tables by name</summary>"), "every table is one link away: {}", db.body);
+        let part = &db.parts[0];
+        assert_eq!(part.path, "threadline/reference/database/area-0.md");
+        assert!(is_part_path(&part.path) && part.body.contains("[All groups](../database.md)") && part.body.contains("erDiagram"), "{}", part.body);
+        assert!(part.body.contains("\n## table_0\n\n`Table0` model · `app/area_0/models/table_0.py:3`\n\n| Column | Type | Attributes |\n|---|---|---|\n| `id` | `Integer` | `PK` |\n| `state` | `String(20)` | `nullable` · default `'open'` |\n| `next_id` | `Integer` | `unique` · `FK` → [table_1.id](area-1.md#table_1) |\n"), "{}", part.body);
+        assert!(part.body.ends_with("<details>\n<summary>1 table without readable columns</summary>\n\nTheir columns aren't declared where this could read them.\n\n- `staging_rows` · `StagingRows` model · `app/area_0/repository/staging.py:9` · `temporary`\n\n</details>\n"), "{}", part.body);
+        let other = &db.parts[1].body;
+        assert!(other.contains("\n## scratch\n\n`app/area_1/repository/scratch.py:2` · `temporary`\n") && !other.contains("#scratch"), "{other}");
+        assert!(db.parts[5].body.contains("`FK` → [table_0.id](area-0.md#table_0)") && db.parts[0].body.contains("| `next_id` | `Integer` | `unique` · `FK` → [table_1.id](area-1.md#table_1) |"));
+        let text = merge_part(None, part, &db.source).expect("new part");
+        assert!(text.starts_with("---\ntitle: Database · area_0\ngenerated: threadline\n"));
+        let korean = crate::i18n::in_language(true, || render(&scan)).into_iter().find(|r| r.page == RefPage::Database).expect("database");
+        assert!(korean.parts[0].body.contains("| 컬럼 | 타입 | 속성 |") && korean.parts[0].body.contains("`널 허용` · 기본값 `'open'`") && korean.parts[0].body.contains("<summary>컬럼을 읽지 못한 테이블 1개</summary>") && korean.parts[0].body.contains("`임시 테이블`"), "{}", korean.parts[0].body);
     }
 
     #[test]
