@@ -77,7 +77,7 @@ const text: Dict<
     closeTab: "탭 닫기",
     shell: "셸",
     chat: "{agent} · 이 대화",
-    emptyTitle: "열린 터미널 없음",
+    emptyTitle: "열린 터미널이 없어요",
     empty: "셸과 에이전트를 이 기능 폴더에서 실행해요. 창을 닫아도 계속 돌아가요.",
     newShell: "새 터미널",
     loading: "불러오는 중…",

@@ -25,8 +25,8 @@ export const detailText: Dict<Key> = {
     retest: "Test the updated result", startedFrom: "Started from {worker}’s saved result",
   },
   ko: {
-    close: "상세 닫기", open: "워커 열기", task: "할 일", files: "바뀐 파일", noFiles: "아직 변경 없음",
-    activity: "활동", noActivity: "이번 실행의 도구 호출 없음", loading: "상세 불러오는 중…",
+    close: "상세 닫기", open: "워커 열기", task: "할 일", files: "바뀐 파일", noFiles: "아직 변경이 없어요.",
+    activity: "활동", noActivity: "이번 실행에는 도구 호출이 없어요.", loading: "상세 불러오는 중…",
     run: "화면 점검 실행", rerun: "다시 실행", send: "{worker}에 돌려보내기", sent: "{worker}에 돌려보냄",
     failure: "{name} 점검 실패", passedOf: "{total}단계 중 {n} 통과", output: "점검 출력", checkFailed: "{command} 실패",
     verb_read: "읽음", verb_edit: "수정", verb_run: "실행", verb_search: "검색",
