@@ -33,10 +33,15 @@
 .tableWrap { margin: 0 0 16px; }
 .doc td, .doc th { overflow-wrap: normal; }
 .doc .col_tight { white-space: nowrap; }
-.doc th.col_medium { min-width: 7em; }
-.doc th.col_roomy { min-width: 14em; }
+.doc td code { white-space: nowrap; }
+.doc td:not(.col_tight) .parts { white-space: normal; }
+.doc td .part { white-space: nowrap; }
+.doc .col_name { min-width: 8em; }
+.doc th.col_narrow { min-width: 7em; }
+.doc th.col_medium { min-width: 10em; }
+.doc th.col_roomy { min-width: 13em; }
 .doc td { min-width: 3em; }
-.doc td:has(> code:only-child), .doc td:has(> .method), .doc td .method { white-space: nowrap; }
+.doc td:has(> .method), .doc td .method { white-space: nowrap; }
 .routeCode { display: inline-flex; align-items: center; gap: var(--tl-space-3); white-space: nowrap; vertical-align: middle; }
 .doc table { width: 100%; border-collapse: collapse; font-size: var(--tl-size-body); line-height: 1.55; font-variant-numeric: tabular-nums; }
 .doc th, .doc td { border: 1px solid var(--tl-line); padding: 6px 10px; text-align: left; vertical-align: top; }
@@ -151,6 +156,9 @@
 .page blockquote { margin: 0 0 16px; }
 .page hr { margin: 28px 0; }
 .page .toggle, .page .calloutBox, .page .diagram, .page .drawing { margin-bottom: 16px; }
+/* A table wider than the text takes the free room beside it, up to the rail, before it scrolls. */
+.page { --doc-free: max(0px, min(1080px, 100cqw) - 986px); }
+.page > [data-scroll-x], .page .piece > [data-scroll-x] { width: fit-content; min-width: 100%; max-width: calc(100% + var(--doc-free)); }
 .tableWrap:has(+ .tableMore) { margin-bottom: 0; }
 .long .tableMore { margin-bottom: 16px; }
 .page table { font-size: var(--tl-size-doc); line-height: 21px; }
