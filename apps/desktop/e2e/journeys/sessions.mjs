@@ -58,11 +58,11 @@ async function twoTurns(t) {
 }
 
 /** The session file a run of a feature leaves: each run forks the chat, so the file repeats everything before it. */
-function seedRun(t, id, turns) {
+function seedRun(t, id, turns, agoMs = 600_000) {
   const cwd = realpathSync(t.repo);
   const dir = join(t.home, ".claude", "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"));
   mkdirSync(dir, { recursive: true });
-  const at = (s) => new Date(Date.now() - 600_000 + s * 1000).toISOString();
+  const at = (s) => new Date(Date.now() - agoMs + s * 1000).toISOString();
   const lines = turns.map((turn, i) =>
     turn.user
       ? { type: "user", cwd, entrypoint: "sdk-cli", gitBranch: "main", sessionId: id, timestamp: at(i * 10), message: { role: "user", content: turn.user } }
@@ -119,7 +119,7 @@ export default {
       await t.open(repo);
       seedClaudeSession(t, t.repo);
       await t.nav("Sessions");
-      await t.see("Session history");
+      await t.see(t.page.getByRole("heading", { name: "Sessions", exact: true }));
       await t.see("Cart total and quantity");
     });
     await t.step("Search every message", async () => {
@@ -194,6 +194,70 @@ export default {
       await t.theme("dark");
       await t.tap(t.page.getByRole("button", { name: "다른 앱의 대화 제목 짓기" }));
       await t.see(t.page.getByRole("button", { name: "도구가 보낸 지시" }));
+    });
+  },
+  "What Threadline sent is never my bubble": async (t) => {
+    const note = "\n\n(Write your replies to me in Korean. Keep code, identifiers, file names, commit messages and any JSON blocks in English.)";
+    const build = `You are building FEAT-9: Retry failed exports.\n\nApproved spec:\nRetry failed exports\n\nWork directly in this folder.\n\nMy message:\nStart with the retry table\n\n(When you finish, end your reply with a criteria block with exactly one entry for each of these 1 "Done when" items:\n- [dw-1] Exports retry\n)${note}`;
+    await t.step("Sessions Threadline opened, many a person opened, and four that start the same", async () => {
+      await t.open(t.fixture());
+      seedRun(t, "built-1", [{ user: build }, { agent: "The table is in." }, { user: `Show the count in the list${note}` }, { agent: "The list shows it." }], 300_000);
+      seedRun(t, "draft-1", [{ user: "Draft the spec for FEAT-9: Retry failed exports. Read the code it touches so the spec is concrete. Do not change any files.\n\nThe request:\nRetry failed exports" }, { agent: "Drafted." }], 900_000);
+      seedRun(t, "docs-1", [{ user: 'Bring the doc docs/guide.md ("Guide") up to date with the code. These files it points at changed after the doc was last edited:\n- src/cart.js' }, { agent: "Nothing to change." }], 350_000);
+      for (let i = 0; i < 4; i++) seedRun(t, `same-${i}`, [{ user: "Is the export safe to run twice?" }, { agent: "Yes." }], 400_000);
+      for (let i = 0; i < 110; i++) seedRun(t, `many-${i}`, [{ user: `Check rounding rule ${i + 1} of the settlement report` }, { agent: "Checked." }]);
+      await t.nav("Sessions");
+      await t.see(t.page.getByRole("heading", { name: "Sessions", exact: true }));
+    });
+    const list = t.page.getByRole("table", { name: "Sessions" });
+    await t.step("The list is cut at 50 and no prompt of Threadline's names a row", async () => {
+      await t.see(t.page.getByRole("button", { name: "Show 50 more" }));
+      const rows = await list.getByRole("row").count();
+      if (rows !== 51) throw new Error(`${rows - 1} rows are mounted of 111`);
+      const text = await list.innerText();
+      for (const leaked of ["You are building", "Draft the spec for", "Bring the doc"]) if (text.includes(leaked)) throw new Error(`the list shows “${leaked}”`);
+    });
+    await t.step("Four sessions that start the same are one line that opens", async () => {
+      const same = list.getByRole("button", { name: /Is the export safe to run twice\?/ });
+      await t.see(list.getByText("4 sessions", { exact: true }));
+      if ((await same.count()) !== 1) throw new Error("the same opening shows on more than one line");
+      await t.tap(same);
+      if ((await list.getByRole("button", { name: /^Started / }).count()) !== 4) throw new Error("the four sessions are not listed under their line");
+      await t.tap(same);
+    });
+    await t.step("Runs whose feature is gone sit behind System runs, named in words", async () => {
+      await t.tap(t.page.getByRole("button", { name: /^System runs\s*3$/ }));
+      await t.see(list.getByRole("button", { name: "Drafting docs" }));
+      await t.see(list.getByText("2 sessions", { exact: true }));
+    });
+    await t.step("My words are my bubble and what Threadline added is a folded line", async () => {
+      await t.tap(list.getByRole("button", { name: /A step of a feature that is no longer here/ }));
+      await t.tap(list.getByRole("button", { name: /^Started / }).first());
+      const panel = t.page.getByRole("complementary", { name: "A step of a feature that is no longer here" });
+      await t.see(panel.getByText("Start with the retry table", { exact: true }));
+      await t.see(panel.getByText("Show the count in the list", { exact: true }));
+      if ((await panel.getByRole("button", { name: "Instructions Threadline sent with it" }).count()) !== 2) throw new Error("each wrapped message should carry one folded line");
+      const shown = await panel.innerText();
+      for (const leaked of ["You are building", "Approved spec", "criteria block", "Write your replies"]) if (shown.includes(leaked)) throw new Error(`“${leaked}” shows before the line is opened`);
+      await t.tap(panel.getByRole("button", { name: "Instructions Threadline sent with it" }).first());
+      await t.see(panel.getByText(/You are building FEAT-9/));
+    });
+    const openDraft = async () => {
+      const rows = t.page.getByRole("table", { name: "세션" });
+      const group = rows.getByRole("button", { name: /지금은 없는 기능의 작업/ });
+      if ((await group.getAttribute("aria-expanded")) !== "true") await t.tap(group);
+      await t.tap(rows.getByRole("button", { name: / 시작/ }).last());
+      return t.page.getByRole("complementary", { name: "지금은 없는 기능의 작업" });
+    };
+    await t.step("A prompt with none of my words is only the line, in Korean too", async () => {
+      await t.lang("ko");
+      const panel = await openDraft();
+      await t.see(panel.getByRole("button", { name: "에이전트에게 스펙 초안을 요청했어요" }));
+      if ((await panel.innerText()).includes("Draft the spec for")) throw new Error("the spec-draft prompt shows as a message");
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.see((await openDraft()).getByRole("button", { name: "에이전트에게 스펙 초안을 요청했어요" }));
     });
   },
   "Search every session": async (t) => {

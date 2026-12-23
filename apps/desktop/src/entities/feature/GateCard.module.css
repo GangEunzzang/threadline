@@ -4,7 +4,7 @@
 .head { display: flex; align-items: center; gap: var(--tl-space-3); min-width: 0; }
 .icon { display: inline-flex; flex: none; color: var(--tl-you); }
 .kicker { flex: none; color: var(--tl-sub); font-size: var(--tl-size-meta); font-weight: var(--tl-weight-medium); }
-.who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tl-muted); font-size: var(--tl-size-meta); }
+.who { composes: truncate from "../../shared/ui/ui.module.css"; color: var(--tl-muted); font-size: var(--tl-size-meta); }
 .who::before { content: "·"; margin-right: var(--tl-space-3); }
 .question { margin: 0; color: var(--tl-ink); font-size: var(--tl-size-body); font-weight: var(--tl-weight-medium); line-height: 1.5; overflow-wrap: anywhere; }
 .options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tl-space-3); }

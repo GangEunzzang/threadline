@@ -167,7 +167,10 @@ impl Reading {
                 self.first = Some(text.clone());
             }
         }
-        self.turns.push(SessionTurn { role, text: clip(&text, MAX_TEXT) });
+        // Read before the cut: what Threadline wrapped around a message can be longer than the part that is kept.
+        let mut turn = SessionTurn::new(role, text);
+        turn.text = clip(&turn.text, MAX_TEXT);
+        self.turns.push(turn);
     }
 
     fn finish(self, agent: &str, path: &Path, query: &str) -> Option<Transcript> {

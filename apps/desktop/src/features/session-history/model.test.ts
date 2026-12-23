@@ -1,6 +1,6 @@
 import type { SessionRow } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { filterRows, filtered, folderOf, modelLabel, NO_FILTERS, placeOf, replyParts, searchParams, turnAt } from "./model";
+import { filterRows, filtered, folderOf, groupSame, modelLabel, NO_FILTERS, PAGE, placeOf, replyParts, searchParams, turnAt } from "./model";
 
 const row = (agent: string, origin: string, cwd: string, feature: string | null = null): SessionRow => ({
   summary: { agent, id: `${agent}-${origin}`, title: "t", cwd, origin, branch: null, model: null, messages: 2, started_ms: 0, updated_ms: 0, system: null },
@@ -19,6 +19,15 @@ describe("session history", () => {
     expect(placeOf(row("codex", "something", "/r"))).toBe("other");
     expect(placeOf(row("codex", "codex_sdk_ts", "/r"))).toBe("script");
     expect(placeOf(row("codex", "orca_desktop", "/r"))).toBe("orca");
+  });
+
+  it("lists sessions that start the same as one line, where the newest was", () => {
+    const named = (id: string, title: string, more: Partial<SessionRow["summary"]> = {}, feature: string | null = null): SessionRow => ({ ...row("claude_code", "cli", "/r", feature), summary: { ...row("claude_code", "cli", "/r").summary, id, title, ...more } });
+    const rows = [named("a", "Is it safe?"), named("b", "Round the totals"), named("c", "Is it safe?"), named("d", "Is it safe?", { agent: "codex" }), named("e", ""), named("f", ""), named("g", "Is it safe?", {}, "FEAT-1"), named("h", "x", { system: "feature_step" }), named("i", "y", { system: "feature_step" })];
+    const groups = groupSame(rows);
+    expect(groups.map((g) => g.rows.map((r) => r.summary.id).join("+"))).toEqual(["a+c", "b", "d", "e", "f", "g", "h+i"]);
+    expect(groups[0]?.key).toBe("claude_code:a");
+    expect(groupSame(Array.from({ length: 120 }, (_, i) => named(`n${i}`, `Rule ${i}`))).length).toBeGreaterThan(PAGE);
   });
 
   it("keeps a tool's own runs out of the list until they are asked for", () => {
