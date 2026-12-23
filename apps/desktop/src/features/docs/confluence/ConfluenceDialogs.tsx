@@ -7,7 +7,7 @@ import { Notice } from "../../../shared/Notice";
 import { sideBySide } from "../../../shared/notion/diff";
 import { Side } from "../../../shared/notion/NotionDiffDialog";
 import styles from "../../../shared/notion/Notion.module.css";
-import { relativeTime } from "../../../shared/time";
+import { ago } from "../../../shared/time";
 import { parseMarkdown } from "../editor/markdown";
 import { toAdf } from "./adfDoc";
 
@@ -81,7 +81,7 @@ export function ConflictDialog({ conflict, busy, error, onKeep, onTake, onClose 
         <h2 id={id} className={styles.dialogTitle}>
           {t("conflictTitle", { title: conflict.title })}
         </h2>
-        <p className={styles.help}>{t("conflictHelp", { n: conflict.version, name: conflict.editor || t("conflictBy"), when: Number.isFinite(when) ? relativeTime(when) : "" })}</p>
+        <p className={styles.help}>{t("conflictHelp", { n: conflict.version, name: conflict.editor || t("conflictBy"), when: Number.isFinite(when) ? ago(when) : "" })}</p>
       </div>
       <div className={styles.dialogBody}>
         {error && <Notice>{error}</Notice>}

@@ -11,7 +11,20 @@ const text: Dict<"breadcrumb"> = {
 
 type Crumb = { label: string; to?: View };
 
-export function ScreenHeader({ crumbs, right }: { crumbs: Crumb[]; right?: ReactNode }) {
+type Props = {
+  crumbs: Crumb[];
+  /** Ghost tools, chips and segmented controls, left to right. */
+  tools?: ReactNode;
+  /** The screen's one primary button. */
+  primary?: ReactNode;
+  /** The ⋯ overflow menu. Always last. */
+  more?: ReactNode;
+  /** Older screens pass everything here; new code uses `tools`, `primary` and `more`. */
+  right?: ReactNode;
+};
+
+/** Every screen's 44px header: crumbs, then tools, the one primary, and ⋯ last. */
+export function ScreenHeader({ crumbs, tools, primary, more, right }: Props) {
   const go = useRoute((s) => s.go);
   const t = useT(text);
   return (
@@ -25,13 +38,18 @@ export function ScreenHeader({ crumbs, right }: { crumbs: Crumb[]; right?: React
                 {c.label}
               </button>
             ) : (
-              <span className={styles.crumbCurrent}>{c.label}</span>
+              <span className={styles.crumbCurrent} title={c.label}>
+                {c.label}
+              </span>
             )}
           </Fragment>
         ))}
       </nav>
       <span className={styles.grow} data-tauri-drag-region />
       {right}
+      {tools}
+      {primary}
+      {more}
     </header>
   );
 }

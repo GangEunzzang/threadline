@@ -2,7 +2,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { Button } from "@threadline/ui";
 import type { ReactNode } from "react";
 import { useT } from "../../shared/i18n";
-import { relativeTime } from "../../shared/time";
+import { ago } from "../../shared/time";
 import { noteLines, useUpdate, type UpdateChannel, type UpdateMode } from "../../shared/update";
 import { compareUrl, errorKeys, releaseUrl, updateText } from "../../shared/updateText";
 import styles from "./Settings.module.css";
@@ -76,7 +76,7 @@ export function UpdatesSection() {
         {phase === "checking" ? t("checking") : t("checkNow")}
       </Button>
     );
-    const when = checkedAt ? t("checked", { when: relativeTime(checkedAt) }) : t("neverChecked");
+    const when = checkedAt ? t("checked", { when: ago(checkedAt) }) : t("neverChecked");
     if (fromSource) {
       return {
         title: checkedAt ? t("sourceUpToDate", { version: info?.current ?? version }) : t("current", { version }),

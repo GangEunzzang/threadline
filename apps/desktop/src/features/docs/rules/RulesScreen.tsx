@@ -7,6 +7,7 @@ import { useMachine } from "../../../shared/machine";
 import { Notice } from "../../../shared/Notice";
 import { useRoute } from "../../../shared/route";
 import { ScreenHeader } from "../../../shared/ScreenHeader";
+import { Page } from "../../../shared/ui";
 import { ago, relativeTime } from "../../../shared/time";
 import { DocMarkdown, type DocContext } from "../DocMarkdown";
 import { docBody, withTitle } from "../model";
@@ -375,7 +376,7 @@ function Overview({ repo, view, actions, enforce, enforceActions, onEdit, onEnfo
   );
   if (empty) {
     return (
-      <div className={styles.page}>
+      <Page>
         {banners}
         <Starter view={view} page primary actions={actions} />
         {enforce && corrections.length > 0 && (
@@ -386,11 +387,11 @@ function Overview({ repo, view, actions, enforce, enforceActions, onEdit, onEnfo
           </div>
         )}
         <ContextSetting repo={repo.path} actions={actions} />
-      </div>
+      </Page>
     );
   }
   return (
-    <div className={styles.page}>
+    <Page>
       {banners}
       {(view.asks.length > 0 || view.findings.length > 0 || corrections.length > 0) && (
         <div className={styles.cards}>
@@ -418,7 +419,7 @@ function Overview({ repo, view, actions, enforce, enforceActions, onEdit, onEnfo
       {enforce && <EnforcedPanel view={enforce} actions={enforceActions} onEdit={onEdit} />}
       <Outside view={view} actions={actions} />
       <ContextSetting repo={repo.path} actions={actions} />
-    </div>
+    </Page>
   );
 }
 
@@ -620,11 +621,11 @@ export function RulesScreen({ repo, file }: { repo: RepoInfo; file?: string }) {
     return (
       <>
         {header}
-        <div className={styles.page}>
+        <Page>
           <StateCard icon="alert" tone="bad" title={t("loadFailed")} role="alert" actions={<Button onClick={() => void rules.refetch()}>{t("retry")}</Button>}>
             {rules.error.message}
           </StateCard>
-        </div>
+        </Page>
       </>
     );
   }
@@ -632,10 +633,12 @@ export function RulesScreen({ repo, file }: { repo: RepoInfo; file?: string }) {
     return (
       <>
         {header}
-        <div className={styles.page} aria-busy="true" aria-label={t("loading")}>
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <span key={i} className={styles.skeletonRow} />
-          ))}
+        <div aria-busy="true" aria-label={t("loading")}>
+          <Page>
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <span key={i} className={styles.skeletonRow} />
+            ))}
+          </Page>
         </div>
       </>
     );
@@ -647,11 +650,11 @@ export function RulesScreen({ repo, file }: { repo: RepoInfo; file?: string }) {
         {file && current ? (
           <Detail repo={repo} view={view} file={current} actions={actions} enforce={enforce.data} onEnforce={(rule) => enforceRule(rule, current.path)} onOpen={open} />
         ) : file ? (
-          <div className={styles.page}>
+          <Page>
             <StateCard icon="docs" title={t("notRead")} actions={<Button onClick={() => go({ name: "rules" })}>{t("back")}</Button>}>
               {t("gone")}
             </StateCard>
-          </div>
+          </Page>
         ) : (
           <Overview repo={repo} view={view} actions={actions} enforce={enforce.data} enforceActions={enforceActions} onEdit={setEditing} onEnforce={enforceRule} onOpen={open} />
         )}

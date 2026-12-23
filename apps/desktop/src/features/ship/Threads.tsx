@@ -4,7 +4,7 @@ import { useState } from "react";
 import { HOST_LABEL } from "../../shared/hosts";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
-import { relativeTime } from "../../shared/time";
+import { ago } from "../../shared/time";
 import { useDraftReply, usePrThreads, useThreadAction, useThreadToAgent } from "./api";
 import { isLong, readable } from "./commentText";
 import { Markdown } from "../../shared/Markdown";
@@ -119,7 +119,7 @@ function Comment({ c, host, reactions, act }: { c: ThreadComment; host: string; 
       </span>
       <div className={styles.commentMain}>
         <span className={styles.commentHead}>
-          <b>{c.author}</b> <span className={styles.muted}>{t("on", { host, ago: c.at_ms ? relativeTime(c.at_ms) : "" })}</span>
+          <b>{c.author}</b> <span className={styles.muted}>{t("on", { host, ago: c.at_ms ? ago(c.at_ms) : "" })}</span>
         </span>
         <div className={long && !more ? styles.commentFolded : styles.commentBody}>
           <Markdown text={body} />

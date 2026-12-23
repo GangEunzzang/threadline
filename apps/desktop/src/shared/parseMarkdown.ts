@@ -1,21 +1,25 @@
-export type Inline = { kind: "text" | "strong" | "code"; text: string };
+export type Inline = { kind: "text" | "strong" | "em" | "del" | "code"; text: string };
 export type MdBlock =
   | { kind: "p"; inline: Inline[] }
   | { kind: "h"; inline: Inline[] }
-  | { kind: "ul" | "ol"; items: Inline[][]; depths: number[] }
+  | { kind: "ul" | "ol"; items: Inline[][]; depths: number[]; /** The number an ordered item shows; null for a bullet. */ marks: (number | null)[]; /** A task box: ticked, empty, or not a task. */ tasks: (boolean | null)[] }
   | { kind: "table"; head: Inline[][]; rows: Inline[][][] }
   | { kind: "code"; text: string }
   | { kind: "hr" };
 
+const INLINE = /(`[^`]+`|\*\*[^*]+\*\*|~~[^~]+~~|(?<![\w*])\*(?![\s*])[^*\n]*[^\s*]\*(?![\w*])|(?<![\w_])_(?![\s_])[^_\n]*[^\s_]_(?![\w_]))/g;
+
 export function parseInline(text: string): Inline[] {
   const out: Inline[] = [];
-  const re = /(`[^`]+`|\*\*[^*]+\*\*)/g;
   let last = 0;
-  for (const m of text.matchAll(re)) {
+  for (const m of text.matchAll(INLINE)) {
     const i = m.index ?? 0;
     if (i > last) out.push({ kind: "text", text: text.slice(last, i) });
     const token = m[0];
-    out.push(token.startsWith("`") ? { kind: "code", text: token.slice(1, -1) } : { kind: "strong", text: token.slice(2, -2) });
+    if (token.startsWith("`")) out.push({ kind: "code", text: token.slice(1, -1) });
+    else if (token.startsWith("**")) out.push({ kind: "strong", text: token.slice(2, -2) });
+    else if (token.startsWith("~~")) out.push({ kind: "del", text: token.slice(2, -2) });
+    else out.push({ kind: "em", text: token.slice(1, -1) });
     last = i + token.length;
   }
   if (last < text.length) out.push({ kind: "text", text: text.slice(last) });
@@ -23,6 +27,7 @@ export function parseInline(text: string): Inline[] {
 }
 
 const BULLET = /^([-*+]|\d+\.)\s+/;
+const TASK = /^\[([ xX])\]\s+/;
 const DIVIDER = /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/;
 
 function cells(line: string): string[] {
@@ -67,19 +72,41 @@ export function parseMarkdown(src: string): MdBlock[] {
     } else if (BULLET.test(trimmed)) {
       flush();
       const ordered = /^\d+\./.test(trimmed);
-      const items: Inline[][] = [];
+      const raw: string[] = [];
       const depths: number[] = [];
+      const marks: (number | null)[] = [];
+      const tasks: (boolean | null)[] = [];
       const levels: number[] = [];
-      while (i < lines.length && BULLET.test((lines[i] ?? "").trim())) {
-        const indent = indentOf(lines[i] ?? "");
+      const counters: number[] = [];
+      for (; i < lines.length; i++) {
+        const row = lines[i] ?? "";
+        const text = row.trim();
+        if (!BULLET.test(text)) {
+          // An indented line under an item is the rest of that item, not a new paragraph.
+          if (text && raw.length > 0 && indentOf(row) > (levels[levels.length - 1] ?? 0) && !text.startsWith("```")) {
+            raw[raw.length - 1] += ` ${text}`;
+            continue;
+          }
+          break;
+        }
+        const indent = indentOf(row);
         while (levels.length > 0 && indent < (levels[levels.length - 1] ?? 0)) levels.pop();
         if (levels.length === 0 || indent > (levels[levels.length - 1] ?? 0)) levels.push(indent);
-        items.push(parseInline((lines[i] ?? "").trim().replace(BULLET, "")));
-        depths.push(Math.min(levels.length - 1, 3));
-        i++;
+        const depth = Math.min(levels.length - 1, 3);
+        counters.length = depth + 1;
+        const number = /^(\d+)\./.exec(text);
+        if (number) {
+          counters[depth] = counters[depth] === undefined ? Number(number[1]) : (counters[depth] ?? 0) + 1;
+          marks.push(counters[depth] ?? 1);
+        } else marks.push(null);
+        const body = text.replace(BULLET, "");
+        const task = TASK.exec(body);
+        tasks.push(task ? task[1] !== " " : null);
+        raw.push(task ? body.slice(task[0].length) : body);
+        depths.push(depth);
       }
       i--;
-      blocks.push({ kind: ordered ? "ol" : "ul", items, depths });
+      blocks.push({ kind: ordered ? "ol" : "ul", items: raw.map(parseInline), depths, marks, tasks });
     } else if (!trimmed) {
       flush();
     } else {

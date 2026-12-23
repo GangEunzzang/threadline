@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useT, type Dict } from "../i18n";
 import { Notice } from "../Notice";
 import styles from "../notion/Notion.module.css";
-import { relativeTime } from "../time";
+import { ago } from "../time";
 import { useConfluence, useConfluenceActions, useConfluenceFind } from "./api";
 import { ConfluenceConnect } from "./ConfluenceConnect";
 
@@ -301,7 +301,7 @@ function Sources({ repo, view }: { repo: string; view: ConfluenceView }) {
       </div>
       {view.sources.length > 0 && (
         <p className={styles.help} role="status">
-          {t.plural(view.docs.length, "totalOne", "total")} · {view.syncing ? t("syncing") : view.synced_ms ? t("synced", { when: relativeTime(view.synced_ms) }) : t("never")} · {t("here")}
+          {t.plural(view.docs.length, "totalOne", "total")} · {view.syncing ? t("syncing") : view.synced_ms ? t("synced", { when: ago(view.synced_ms) }) : t("never")} · {t("here")}
         </p>
       )}
       {picking && <Picker taken={view.sources.map((s) => s.id)} onClose={() => setPicking(false)} onPick={(places) => actions.sources.mutate([...view.sources, ...places])} />}

@@ -8,6 +8,7 @@ import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRecordOnMac } from "../../shared/recordPlace";
 import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
+import { PageTitle } from "../../shared/ui";
 import { resetTime } from "../../shared/time";
 import { useAutomationAction, useAutomations } from "./api";
 import styles from "./Automations.module.css";
@@ -136,12 +137,7 @@ export function AutomationsScreen({ repo }: { repo: RepoInfo }) {
       />
       <div className={styles.split}>
         <div className={styles.list}>
-          <header className={styles.intro}>
-            <h1 className={styles.title}>{t("automations")}</h1>
-            <p className={styles.lede}>
-              {t("lede")} {t(onMac ? "onMac" : "shared")}
-            </p>
-          </header>
+          <PageTitle title={t("automations")} sub={`${t("lede")} ${t(onMac ? "onMac" : "shared")}`} />
           {list.error && <Notice>{t("loadFailed", { error: list.error.message })}</Notice>}
           {list.isLoading && (
             <div className={styles.skeleton} aria-hidden>

@@ -1,0 +1,31 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { useLang } from "./i18n";
+import { classifyPrompt, firstOwnMessage, isSystemPrompt } from "./systemPrompt";
+
+afterEach(() => useLang.setState({ lang: "en" }));
+
+describe("classifyPrompt", () => {
+  it("knows the messages Threadline sends for the person", () => {
+    expect(classifyPrompt("Draft the spec from my request.")?.kind).toBe("spec_draft");
+    expect(classifyPrompt("Review the spec and ask about anything unclear.")?.kind).toBe("spec_review");
+    expect(classifyPrompt('Check the work against each "Done when" item.')?.kind).toBe("verify");
+    expect(classifyPrompt("Name this chat from the user's first request.")?.kind).toBe("chat_title");
+  });
+
+  it("reads the command out of a fix request built by fixPrompt", () => {
+    const p = classifyPrompt("The checks failed when I ran `pnpm test`. Fix the failures, then run the command yourself to confirm it passes.\n\nOutput:\n```\n1 failed\n```");
+    expect(p?.kind).toBe("fix_checks");
+    expect(p?.detail).toBe("pnpm test");
+  });
+
+  it("says it in the app's language", () => {
+    useLang.setState({ lang: "ko" });
+    expect(classifyPrompt("Draft the spec from my request.")?.label).toBe("에이전트에게 스펙 초안을 요청했어요");
+  });
+
+  it("leaves what a person typed alone", () => {
+    expect(classifyPrompt("Draft the spec from my request, but keep it short")).toBeNull();
+    expect(isSystemPrompt("Bulk export of orders")).toBe(false);
+    expect(firstOwnMessage(["Name this chat from the user's first request.", " ", "Bulk export of orders"])).toBe("Bulk export of orders");
+  });
+});

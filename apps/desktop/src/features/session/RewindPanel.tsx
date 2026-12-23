@@ -9,6 +9,7 @@ import { useT, type Dict } from "../../shared/i18n";
 import { useRewind, useRewindPreview } from "./api";
 import { useSessionPanel, type RewindMode } from "./panel";
 import styles from "./Session.module.css";
+import { clock } from "../../shared/time";
 
 const text: Dict<
   | "kicker_chat" | "kicker_both" | "kicker_files" | "title_chat" | "title_both" | "title_files" | "chatBack" | "filesBack" | "keepFiles" | "keepChat"
@@ -79,9 +80,6 @@ const text: Dict<
 
 const KIND: Record<SnapshotChangeKind, "changed" | "added" | "deleted"> = { changed: "changed", added: "added", deleted: "deleted" };
 
-function clock(ms: number): string {
-  return new Date(ms).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-}
 
 export function Forks({ repo, feature }: { repo: string; feature: FeatureView }) {
   const t = useT(text);

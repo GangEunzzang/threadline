@@ -2,11 +2,12 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import type { Decision, DecisionDraft, DecisionsView, FeatureId, RepoInfo } from "@threadline/api-client";
 import { Badge, Button, Icon, StateCard } from "@threadline/ui";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { useLang, useT } from "../../shared/i18n";
+import { useT } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
-import { ago } from "../../shared/time";
+import { Page, Segmented } from "../../shared/ui";
+import { monthLabel, ago } from "../../shared/time";
 import { useDecisionActions, useDecisions } from "./api";
 import styles from "./Decisions.module.css";
 import { areasOf, byMonth, counts, filter, FILTERS, saysTheSame, sourceRoute, tone, type StatusFilter } from "./model";
@@ -14,10 +15,10 @@ import { text } from "./text";
 
 type Actions = ReturnType<typeof useDecisionActions>;
 
-function monthLabel(month: string, undated: string, lang: string): string {
+function monthOf(month: string, undated: string): string {
   if (!month) return undated;
   const [y, m] = month.split("-").map(Number);
-  return new Date(y ?? 1970, (m ?? 1) - 1, 1).toLocaleDateString(lang, { year: "numeric", month: "long" });
+  return monthLabel(y ?? 1970, m ?? 1);
 }
 
 function From({ draft }: { draft: DecisionDraft }) {
@@ -230,7 +231,6 @@ function Row({ d, all, open, onToggle, onJump, view, actions }: { d: Decision; a
 
 function Timeline({ view, actions }: { view: DecisionsView; actions: Actions }) {
   const t = useT(text);
-  const lang = useLang((s) => s.lang);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [area, setArea] = useState("");
@@ -251,14 +251,7 @@ function Timeline({ view, actions }: { view: DecisionsView; actions: Actions }) 
           <Icon name="search" size={14} />
           <input aria-label={t("search")} placeholder={t("search")} value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
-        <span className={styles.segment} role="tablist" aria-label={t("statusFilter")}>
-          {FILTERS.map((f) => (
-            <button key={f} role="tab" aria-selected={status === f} className={status === f ? styles.segOn : styles.seg} onClick={() => setStatus(f)}>
-              {t(f)}
-              <span className={styles.segCount}>{n[f]}</span>
-            </button>
-          ))}
-        </span>
+        <Segmented label={t("statusFilter")} value={status} onChange={setStatus} options={FILTERS.map((f) => ({ value: f, label: t(f), count: n[f] }))} />
         <select aria-label={t("fieldArea")} className={styles.select} value={area} onChange={(e) => setArea(e.target.value)}>
           <option value="">{t("allAreas")}</option>
           {areasOf(view).map((a) => (
@@ -278,7 +271,7 @@ function Timeline({ view, actions }: { view: DecisionsView; actions: Actions }) 
       ) : (
         byMonth(shown).map((g) => (
           <div key={g.month} className={styles.month}>
-            <h3 className={styles.monthTitle}>{monthLabel(g.month, t("undated"), lang)}</h3>
+            <h3 className={styles.monthTitle}>{monthOf(g.month, t("undated"))}</h3>
             <ul className={styles.items}>
               {g.items.map((d) => (
                 <Row key={d.path} d={d} all={view.decisions} open={open === d.path} onToggle={() => setOpen(open === d.path ? null : d.path)} onJump={jump} view={view} actions={actions} />
@@ -301,11 +294,11 @@ export function DecisionsScreen({ repo, id }: { repo: RepoInfo; id?: string }) {
     return (
       <>
         {header}
-        <div className={styles.page}>
+        <Page>
           <StateCard icon="alert" tone="bad" size="page" title={t("loadFailed")} role="alert" actions={<Button onClick={() => void q.refetch()}>{t("retry")}</Button>}>
             {q.error.message}
           </StateCard>
-        </div>
+        </Page>
       </>
     );
   }
@@ -313,10 +306,12 @@ export function DecisionsScreen({ repo, id }: { repo: RepoInfo; id?: string }) {
     return (
       <>
         {header}
-        <div className={styles.page} aria-busy="true" aria-label={t("loading")}>
-          {[0, 1, 2, 3, 4].map((i) => (
-            <span key={i} className={styles.skeleton} />
-          ))}
+        <div aria-busy="true" aria-label={t("loading")}>
+          <Page>
+            {[0, 1, 2, 3, 4].map((i) => (
+              <span key={i} className={styles.skeleton} />
+            ))}
+          </Page>
         </div>
       </>
     );
@@ -328,13 +323,13 @@ export function DecisionsScreen({ repo, id }: { repo: RepoInfo; id?: string }) {
       {header}
       <div className={styles.body}>
         {empty ? (
-          <div className={styles.page}>
+          <Page>
             <StateCard icon="decision" size="inline" title={t("emptyTitle")}>
               {t("emptyHelp")}
             </StateCard>
-          </div>
+          </Page>
         ) : (
-          <div className={styles.page}>
+          <Page>
             {error && <Notice onDismiss={() => [actions.accept, actions.dismiss, actions.status].forEach((m) => m.reset())}>{error.message}</Notice>}
             {view.proposals.length > 0 && (
               <section className={styles.proposals} aria-label={t("caught")}>
@@ -351,7 +346,7 @@ export function DecisionsScreen({ repo, id }: { repo: RepoInfo; id?: string }) {
               </section>
             )}
             {view.decisions.length > 0 && <Timeline view={view} actions={actions} />}
-          </div>
+          </Page>
         )}
       </div>
     </>
