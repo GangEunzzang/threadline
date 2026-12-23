@@ -75,7 +75,7 @@ export function MergeControls({ repo, feature, status }: { repo: string; feature
       {status.draft ? (
         <div className={styles.mergeRow}>
           <span className={styles.help}>{t("draft", { host })}</span>
-          <Button kind="primary" disabled={busy || block === "stale"} onClick={() => action.mutate({ kind: "ready" })}>
+          <Button disabled={busy || block === "stale"} onClick={() => action.mutate({ kind: "ready" })}>
             {busy ? t("working") : t("ready")}
           </Button>
         </div>
@@ -111,7 +111,7 @@ export function MergeControls({ repo, feature, status }: { repo: string; feature
                 {busy && action.variables?.kind === "merge" && action.variables.auto ? t("working") : t("auto")}
               </Button>
             )}
-            <Button kind="primary" disabled={busy || !!block} onClick={() => setConfirming(true)}>
+            <Button disabled={busy || !!block} onClick={() => setConfirming(true)}>
               {t("mergeNow")}
             </Button>
           </span>

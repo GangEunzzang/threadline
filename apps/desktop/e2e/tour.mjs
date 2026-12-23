@@ -68,7 +68,10 @@ try {
         ([repo, stop, theme]) => {
           localStorage.setItem("threadline.theme", theme);
           localStorage.setItem(`threadline.view.${repo}`, JSON.stringify(stop.view));
-          if (stop.tab) localStorage.setItem(`threadline.tab.${repo}.${stop.view.id}`, stop.tab);
+          if (stop.tab) {
+            localStorage.setItem(`threadline.tab.${repo}.${stop.view.id}`, stop.tab);
+            localStorage.setItem(`threadline.tabNeed.${repo}.${stop.view.id}`, "*");
+          }
         },
         [t.repo, stop, theme],
       );

@@ -1,5 +1,5 @@
 import type { Delivery, DropReason, FeatureId, LogLine, Mail, RepoInfo, WorkerView, WorkersView, WorkState } from "@threadline/api-client";
-import { Button, Icon } from "@threadline/ui";
+import { Button, Icon, StateCard } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { isSendKey } from "../../shared/isSendKey";
@@ -18,7 +18,7 @@ import styles from "./Workers.module.css";
 
 type Key =
   | "addWorker" | "tryMany" | "features" | "workers" | "stopAll" | "summaryOne" | "summaryMany" | "working" | "asking" | "lead" | "answer" | "answerTo" | "placeholder"
-  | "send" | "filesOne" | "filesMany" | "log" | "logEmpty" | "emptyTitle" | "emptyBody" | "loading" | "open" | "copy" | "copied" | "after" | "slot" | "whyFailed" | "whyGone" | "whyStopped" | "whyStart"
+  | "send" | "filesOne" | "filesMany" | "log" | "logEmpty" | "emptyTitle" | "emptyBody" | "loading" | "open" | "after" | "slot" | "whyFailed" | "whyGone" | "whyStopped" | "whyStart"
   | "details" | "from" | "checking" | "checkFailed" | "screenPassed" | "viewFailure" | "failure" | "earlier" | "live"
   | "decide" | "deciding" | "messages" | "messagesEmpty" | "you" | "to" | "message" | "messageTo" | "messagePlaceholder" | "sendHint"
   | "kind_ask" | "kind_report" | "kind_reply" | "kind_send" | "d_live" | "d_queued" | "d_started" | "d_answered" | "d_held"
@@ -45,11 +45,9 @@ const text: Dict<Key> = {
     log: "Recent activity",
     logEmpty: "Nothing yet. Workers starting, asking and finishing show up here.",
     emptyTitle: "No workers yet",
-    emptyBody: "The agent in this feature can hand parts of its work to worker features, each in its own folder. Ask it in the chat, or run this in a terminal:",
+    emptyBody: "The agent in this feature can hand parts of its work to workers, each in its own folder. Add one above, or ask the agent in the chat.",
     loading: "Loading workers…",
     open: "Open {id}",
-    copy: "Copy",
-    copied: "Copied",
     log_started: "{who} started: {text}",
     log_asked: "{who} asked: {text}",
     log_answered: "{who} was told: {text}",
@@ -77,7 +75,7 @@ const text: Dict<Key> = {
     decide: "Decide for {name}",
     deciding: "{n} waiting on your decision",
     messages: "Messages",
-    messagesEmpty: "Nothing yet. Questions, progress and replies between the lead and its workers show up here; agents use threadline orchestration ask, report and send.",
+    messagesEmpty: "Nothing yet. Questions, progress and replies between the lead and its workers show up here.",
     you: "You",
     to: "to {name}",
     message: "Message",
@@ -112,13 +110,11 @@ const text: Dict<Key> = {
     filesOne: "파일 {n}개 · +{added} −{removed}",
     filesMany: "파일 {n}개 · +{added} −{removed}",
     log: "최근 활동",
-    logEmpty: "아직 기록 없음. 워커가 시작하고, 묻고, 끝내면 여기 남아요.",
+    logEmpty: "아직 없어요. 워커가 시작하고, 묻고, 끝내면 여기에 쌓여요.",
     emptyTitle: "아직 워커 없음",
-    emptyBody: "이 기능의 에이전트가 일을 나눠 워커 기능에 맡길 수 있어요. 워커마다 자기 폴더에서 일해요. 채팅으로 부탁하거나 터미널에서 실행해요:",
+    emptyBody: "이 기능의 에이전트가 일을 나눠 워커에게 맡길 수 있어요. 워커는 각자 자기 폴더에서 일해요. 위에서 워커를 추가하거나 채팅으로 부탁해 보세요.",
     loading: "워커 불러오는 중…",
     open: "{id} 열기",
-    copy: "복사",
-    copied: "복사됨",
     log_started: "{who} 시작: {text}",
     log_asked: "{who} 질문: {text}",
     log_answered: "{who}에 답: {text}",
@@ -146,7 +142,7 @@ const text: Dict<Key> = {
     decide: "{name} 결정하기",
     deciding: "결정 대기 {n}",
     messages: "메시지",
-    messagesEmpty: "아직 없음. 리드와 워커가 주고받는 질문·진행·답이 여기 남아요. 에이전트는 threadline orchestration ask, report, send를 써요.",
+    messagesEmpty: "아직 없어요. 리드와 워커가 주고받는 질문, 진행 상황, 답이 여기에 쌓여요.",
     you: "나",
     to: "→ {name}",
     message: "메시지",
@@ -459,26 +455,12 @@ function Messages({ repo, view }: { repo: string; view: WorkersView }) {
   );
 }
 
-function Empty({ view }: { view: WorkersView }) {
+function Empty() {
   const t = useT(text);
-  const [copied, setCopied] = useState(false);
-  const command = `threadline feature new "API" --parent ${view.lead.id} --agent codex --prompt "Add the endpoint and its tests"`;
   return (
-    <section className={styles.empty}>
-      <h2 className={styles.emptyTitle}>{t("emptyTitle")}</h2>
-      <p className={styles.emptyBody}>{t("emptyBody")}</p>
-      <div className={styles.command}>
-        <code className={styles.code}>{command}</code>
-        <Button
-          kind="ghost"
-          onClick={() => {
-            void navigator.clipboard?.writeText(command).then(() => setCopied(true));
-          }}
-        >
-          {copied ? t("copied") : t("copy")}
-        </Button>
-      </div>
-    </section>
+    <StateCard size="inline" icon="agents" title={t("emptyTitle")}>
+      {t("emptyBody")}
+    </StateCard>
   );
 }
 
@@ -540,9 +522,11 @@ export function WorkersScreen({ repo, id, embedded = false }: { repo: RepoInfo; 
         {view && (
           <>
             <div className={styles.top}>
-              <h1 className={styles.title}>
-                {view.lead.id} · {view.lead.title}
-              </h1>
+              {!embedded && (
+                <h1 className={styles.title}>
+                  {view.lead.id} · {view.lead.title}
+                </h1>
+              )}
               <span className={styles.summary}>
                 {t.plural(view.workers.length, "summaryOne", "summaryMany", { n: view.workers.length })}
                 {n && n.working > 0 && ` · ${t("working", { n: n.working })}`}
@@ -590,7 +574,7 @@ export function WorkersScreen({ repo, id, embedded = false }: { repo: RepoInfo; 
                 ))}
               </ol>
             ) : (
-              <Empty view={view} />
+              <Empty />
             )}
             <Messages repo={repo.path} view={view} />
             <Log view={view} />

@@ -1,5 +1,6 @@
 .box { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); }
-.head { display: flex; justify-content: space-between; align-items: baseline; }
+.head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--tl-space-5); }
+.count { flex: none; }
 .title { font-size: var(--tl-size-body); font-weight: var(--tl-weight-strong); letter-spacing: -0.025em; }
 .count { font-size: var(--tl-size-meta); color: var(--tl-muted); }
 .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -8,15 +9,16 @@
 .done { background: var(--tl-ok); color: var(--tl-accent-ink); }
 .partial { background: var(--tl-you-soft); color: var(--tl-you); }
 .todo { border: 1.5px solid var(--tl-you); }
-.none { border: 1.5px solid var(--tl-line-strong); }
+.none::after { content: ""; width: 6px; height: 1.5px; border-radius: 1px; background: var(--tl-line-strong); }
 .text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.note { font-size: var(--tl-size-meta); color: var(--tl-muted); }
+.note { display: block; font-size: var(--tl-size-meta); color: var(--tl-muted); }
+.text { overflow-wrap: anywhere; }
 .details { display: flex; flex-direction: column; color: var(--tl-sub); }
-.detail { padding-left: 12px; position: relative; }
+.detail { display: block; padding-left: 12px; position: relative; }
 .detail::before { content: ""; position: absolute; left: 2px; top: 0.75em; width: 4px; height: 1px; background: var(--tl-line-strong); }
 .note { margin-top: 2px; }
 .fold { padding: 4px 6px; gap: 0; box-shadow: inset 0 0 0 1px var(--tl-line); background: none; }
-.fold .list { padding: 6px 8px 8px; max-height: 240px; overflow-y: auto; }
+.fold .list { padding: 6px 8px 8px; }
 .toggle { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 6px; border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-ink); text-align: left; }
 .toggle:hover { background: var(--tl-hover); }
 .toggle:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: -2px; }

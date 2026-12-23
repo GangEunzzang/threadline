@@ -256,10 +256,20 @@ pub fn criteria_reminder(feature: &FeatureView) -> String {
         return String::new();
     }
     format!(
-        "\n\n(When you finish, end your reply with a criteria block with exactly one entry for each of these {n} \"Done when\" items, and none for the lines nested under them:\n{items}\n{CRITERIA_FORMAT})",
+        "\n\n(When you finish, end your reply with a criteria block with exactly one entry for each of these {n} \"Done when\" items, and none for the lines nested under them:\n{items}\n{CRITERIA_FORMAT}{language})",
         n = feature.done_when.total,
         items = criteria_items(feature),
+        language = reader_language(tl_core::i18n::korean()),
     )
+}
+
+/// What the person reads comes back in the app's language. Section names and block keys stay as Threadline parses them.
+fn reader_language(korean: bool) -> &'static str {
+    if korean {
+        "\nWrite what the person reads (sentences, notes, questions, answer options, decisions) in Korean. Keep code, paths, `## ` section names and the keys of each block exactly as given."
+    } else {
+        ""
+    }
 }
 
 pub fn review(feature: &FeatureView) -> String {
@@ -270,7 +280,8 @@ pub fn review(feature: &FeatureView) -> String {
          Ask at most 5 questions. Each has 2 to 4 short answers to pick from, with the one you'd recommend first.\n\
          Reply with one or two sentences, then end with:\n\
          ```questions\n[{{\"id\": \"q1\", \"question\": \"...\", \"options\": [\"...\", \"...\"]}}]\n```\n\
-         If nothing is unclear, return an empty list.",
+         If nothing is unclear, return an empty list.{language}",
+        language = reader_language(tl_core::i18n::korean()),
         id = feature.id,
         title = feature.title,
         spec = feature.spec.trim(),
@@ -295,7 +306,8 @@ pub fn draft(feature: &FeatureView, map: &tl_core::map::FeatureMap) -> String {
          ## Journeys (one line each: name: steps; what passes), ## Risks.\n\
          Reply with one sentence, then the spec in a block:\n```spec\n<the spec in Markdown>\n```\n\
          then the decisions only the person can make, at most 5, each with 2 to 4 short answers, the one you'd recommend first:\n\
-         ```questions\n[{{\"id\": \"q1\", \"question\": \"...\", \"options\": [\"...\", \"...\"]}}]\n```",
+         ```questions\n[{{\"id\": \"q1\", \"question\": \"...\", \"options\": [\"...\", \"...\"]}}]\n```{language}",
+        language = reader_language(tl_core::i18n::korean()),
         id = feature.id,
         title = feature.title,
         request = feature.spec.trim(),
@@ -309,7 +321,8 @@ pub fn ask(feature: &FeatureView, question: &str) -> String {
          My question:\n{question}\n\n\
          Answer in a few short sentences. If the answer means the spec should change, end with at most 3 lines to add:\n\
          ```suggestions\n[{{\"kind\": \"criterion\" | \"decision\", \"text\": \"<one line, as it should read in the spec>\"}}]\n```\n\
-         \"criterion\" is a new \"Done when\" item; \"decision\" is a choice the spec should record. Leave the block out when the spec needs no change.",
+         \"criterion\" is a new \"Done when\" item; \"decision\" is a choice the spec should record. Leave the block out when the spec needs no change.{language}",
+        language = reader_language(tl_core::i18n::korean()),
         id = feature.id,
         title = feature.title,
         spec = feature.spec.trim(),
@@ -321,7 +334,8 @@ pub fn verify(feature: &FeatureView) -> String {
     format!(
         "Check whether the work on this branch meets each \"Done when\" item of {id}: {title}. Read the code, and run the tests or the app if that helps. Do not change any files.\n\n\
          Done when ({n} items; indented lines explain the item above them):\n{items}\n\n\
-         Reply with a short summary, then end with one entry per item:\n{CRITERIA_FORMAT}",
+         Reply with a short summary, then end with one entry per item:\n{CRITERIA_FORMAT}{language}",
+        language = reader_language(tl_core::i18n::korean()),
         n = feature.done_when.total,
         id = feature.id,
         title = feature.title,
@@ -397,6 +411,13 @@ pub fn handoff(feature: &FeatureView, events: &[tl_core::Event]) -> String {
 #[cfg(test)]
 mod tests {
     use super::{from_image, handoff, set_lines, DrawnWith};
+
+    #[test]
+    fn korean_readers_get_korean_notes_and_the_formats_stay() {
+        assert_eq!(super::reader_language(false), "");
+        let ko = super::reader_language(true);
+        assert!(ko.contains("in Korean") && ko.contains("section names"), "{ko}");
+    }
 
     #[test]
     fn prompts_list_done_when_items_with_their_ids_and_details() {

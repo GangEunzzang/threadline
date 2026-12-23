@@ -13,7 +13,7 @@ const text: Dict<"trust" | "trusting"> = {
  * Codex runs a hook only once its trust is on record, and asks about it only in its full-screen terminal. The button has
  * Codex record Threadline's own hooks as trusted; nothing is trusted before the person presses it.
  */
-export function useHookTrust() {
+export function useHookTrust(kind: "primary" | "secondary" = "primary") {
   const t = useT(text);
   const client = useQueryClient();
   const trust = useMutation({
@@ -24,7 +24,7 @@ export function useHookTrust() {
     },
   });
   const button = (
-    <Button kind="primary" disabled={trust.isPending} onClick={() => trust.mutate()}>
+    <Button kind={kind} disabled={trust.isPending} onClick={() => trust.mutate()}>
       {t(trust.isPending ? "trusting" : "trust")}
     </Button>
   );

@@ -1,10 +1,10 @@
-import type { Detection, FeatureView, SpecSuggestion } from "@threadline/api-client";
+import type { Detection, FeatureView, FileChange, SpecSuggestion } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { hasSpecDraft } from "../../shared/agentText";
-import { fileLabels } from "../../shared/fileLabels";
 import { Markdown } from "../../shared/Markdown";
 import { Notice } from "../../shared/Notice";
+import { CappedList, Truncate } from "../../shared/ui";
 import { duration, resetTime } from "../../shared/time";
 import { useLang, useT, type Dict } from "../../shared/i18n";
 import { useAllowCommands } from "../../shared/useAllowCommands";
@@ -15,7 +15,7 @@ import { Refused, type ToolLink } from "./Refused";
 import styles from "./Chat.module.css";
 import { Composer } from "./Composer";
 import { FindBar } from "./FindBar";
-import { agentLabel, buildTimeline, latestTasks, saysLimitHit, saysSignedOut, tokenCount, type AgentItem, type Item, type PlanItem } from "./timeline";
+import { agentLabel, buildTimeline, latestTasks, saysLimitHit, saysSignedOut, tokenCount, toolLabel, type AgentItem, type Item, type PlanItem } from "./timeline";
 import { CompactCard, FeatureLink, ReplyActions, RewoundRow, UserRow } from "./ChatRows";
 import { HelpersChip, HelpersStrip } from "./Helpers";
 import { ComputerAskCard, ComputerCard } from "./Computer";
@@ -24,7 +24,7 @@ import { SignInButton } from "../../entities/account";
 const text: Dict<
   | "workedThrough" | "planLabel" | "planTitle" | "planEnded" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn" | "tokens" | "stopped"
   | "attachTitle" | "suggested" | "criterion" | "decision" | "addToSpec" | "added" | "dropHint" | "loading" | "jump"
-  | "pausedUntil" | "dontResume" | "dontResumeTitle" | "handoffNote" | "editsNote" | "editsNoteOne" | "specDrafted" | "openSpec"
+  | "filesOne" | "files" | "times" | "earlierOne" | "earlier" | "pausedUntil" | "dontResume" | "dontResumeTitle" | "handoffNote" | "editsNote" | "editsNoteOne" | "specDrafted" | "openSpec"
 > = {
   en: {
     workedThrough: "Worked through {n} steps",
@@ -48,6 +48,11 @@ const text: Dict<
     dropHint: "Drop files to attach them to your message",
     loading: "Loading the thread…",
     jump: "Jump to latest",
+    filesOne: "{n} file changed",
+    files: "{n} files changed",
+    times: "{n} times",
+    earlierOne: "Show {n} earlier message",
+    earlier: "Show {n} earlier messages",
     pausedUntil: "Goes on at {time}",
     handoffNote: "Handoff note",
     editsNote: "{n} hand edits to design {option}",
@@ -79,6 +84,11 @@ const text: Dict<
     dropHint: "파일을 놓으면 메시지에 첨부돼요",
     loading: "대화를 불러오는 중…",
     jump: "최신으로 이동",
+    filesOne: "파일 {n}개 변경",
+    files: "파일 {n}개 변경",
+    times: "{n}번",
+    earlierOne: "이전 메시지 {n}개 보기",
+    earlier: "이전 메시지 {n}개 보기",
     pausedUntil: "{time}에 자동 재개",
     handoffNote: "인계 메모",
     editsNote: "시안 {option} 직접 수정 {n}개",
@@ -90,28 +100,89 @@ const text: Dict<
   },
 };
 
-function Steps({ steps }: { steps: { tool: string; target: string }[] }) {
+type Step = { tool: string; target: string };
+
+/** One tool call: what ran and on what, on one line with the whole command on hover. */
+function StepRow({ step }: { step: Step }) {
+  return (
+    <span className={styles.stepRow} title={step.target || undefined}>
+      <span className={styles.stepTool}>{toolLabel(step.tool)}</span>{" "}
+      {step.target && <span className={styles.stepTarget}>{step.target}</span>}
+    </span>
+  );
+}
+
+function Steps({ steps }: { steps: Step[] }) {
   const t = useT(text);
   const [open, setOpen] = useState(false);
+  const only = steps.length === 1 ? steps[0] : undefined;
+  if (only)
+    return (
+      <div className={styles.steps}>
+        <div className={styles.stepOne}>
+          <StepRow step={only} />
+        </div>
+      </div>
+    );
   return (
     <div className={styles.steps}>
       <button className={styles.stepsToggle} aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className={styles.stepsChev}>
           <Icon name="chev" size={12} />
         </span>
-        <span className={styles.stepsLabel}>{steps.length === 1 ? `${steps[0]?.tool} ${steps[0]?.target}`.trim() : t("workedThrough", { n: steps.length })}</span>
+        <span className={styles.stepsLabel}>{t("workedThrough", { n: steps.length })}</span>
       </button>
-      {open && (
-        <ol className={styles.stepList}>
-          {steps.map((s, i) => (
-            <li key={i} className={styles.step} title={s.target}>
-              {s.tool}
-              {s.target && <span className={styles.stepTarget}>{s.target}</span>}
-            </li>
-          ))}
-        </ol>
-      )}
+      {open && <CappedList as="ol" className={styles.stepList} items={steps} limit={24} step={48} render={(step, i) => <li key={i} className={styles.step}><StepRow step={step} /></li>} />}
     </div>
+  );
+}
+
+const shortName = (path: string) => path.split("/").filter(Boolean).slice(-2).join("/");
+
+/** What a turn changed: the count first, a handful of files, the rest behind "show more". */
+function ChangedFiles({ files }: { files: FileChange[] }) {
+  const t = useT(text);
+  const added = files.reduce((n, f) => n + f.added, 0);
+  const removed = files.reduce((n, f) => n + f.removed, 0);
+  return (
+    <div className={styles.changed}>
+      <span className={styles.changedHead}>
+        {t.plural(files.length, "filesOne", "files", { n: files.length })}
+        {added > 0 && <span className={styles.add}>+{added}</span>}
+        {removed > 0 && <span className={styles.del}>−{removed}</span>}
+      </span>
+      <CappedList
+        as="div"
+        className={styles.files}
+        items={files}
+        limit={6}
+        render={(f) => (
+          <span key={f.path} className={styles.file} title={f.path}>
+            <Truncate middle title={f.path}>{shortName(f.path)}</Truncate>
+            {f.added > 0 && <span className={styles.add}>+{f.added}</span>}
+            {f.removed > 0 && <span className={styles.del}>−{f.removed}</span>}
+          </span>
+        )}
+      />
+    </div>
+  );
+}
+
+/** A note that opens: a hand-off, a list of hand edits, or a message Threadline sent for the person. */
+function Fold({ label, detail, body, own }: { label: string; detail?: string; body: string; own?: boolean }) {
+  return (
+    <details className={own ? styles.handoffNote : styles.note}>
+      <summary>
+        <span className={styles.foldChev}>
+          <Icon name="chev" size={12} />
+        </span>
+        <span className={styles.foldLabel}>{label}</span>
+        {detail && <code className={styles.noteDetail}>{detail}</code>}
+      </summary>
+      <div className={styles.handoffBody} data-selectable>
+        <Markdown text={body} />
+      </div>
+    </details>
   );
 }
 
@@ -174,12 +245,14 @@ function Suggestions({ items, spec }: { items: SpecSuggestion[]; spec: SpecLink 
   );
 }
 
+/** How many of the latest timeline items are mounted until the person asks for earlier ones. */
+const RECENT = 40;
+
 type Ctx = { repo: string; feature: FeatureView; openSpec?: () => void };
 
 function AgentMessage({ item, running, spec, tools, ctx }: { item: AgentItem; running: boolean; spec: SpecLink; tools: ToolLink; ctx: Ctx }) {
   const t = useT(text);
   const lastText = [...item.blocks].reverse().find((b) => b.type === "text");
-  const labels = fileLabels(item.files.map((f) => f.path));
   const drafted = item.blocks.some((b) => b.type === "text" && hasSpecDraft(b.text));
   return (
     <div className={styles.agent}>
@@ -211,17 +284,7 @@ function AgentMessage({ item, running, spec, tools, ctx }: { item: AgentItem; ru
           )}
         </span>
       )}
-      {item.files.length > 0 && (
-        <div className={styles.files}>
-          {item.files.map((f) => (
-            <span key={f.path} className={styles.file} title={f.path}>
-              {labels.get(f.path) ?? f.path}
-              <span className={styles.add}>+{f.added}</span>
-              {f.removed > 0 && <span className={styles.del}>−{f.removed}</span>}
-            </span>
-          ))}
-        </div>
-      )}
+      {item.changed.length > 0 && <ChangedFiles files={item.changed} />}
       {item.tasks.length > 0 && <HelpersChip featureId={ctx.feature.id} tasks={item.tasks} running={!item.finished && running} />}
       {item.suggestions.length > 0 && <Suggestions items={item.suggestions} spec={spec} />}
       {item.refused.length > 0 && <Refused items={item.refused} tools={tools} />}
@@ -232,13 +295,15 @@ function AgentMessage({ item, running, spec, tools, ctx }: { item: AgentItem; ru
         </span>
       )}
       {item.finished && item.finished.ok && (
-        <span className={styles.done}>
-          {t("finishedIn", { time: duration(item.finished.durationMs) })}
-          {item.finished.costUsd != null ? ` · $${item.finished.costUsd.toFixed(2)}` : ""}
-          {item.tokens != null ? ` · ${t("tokens", { n: tokenCount(item.tokens) })}` : ""}
-        </span>
+        <div className={styles.turnFoot}>
+          <span className={styles.done}>
+            {t("finishedIn", { time: duration(item.finished.durationMs) })}
+            {item.finished.costUsd != null ? ` · $${item.finished.costUsd.toFixed(2)}` : ""}
+            {item.tokens != null ? ` · ${t("tokens", { n: tokenCount(item.tokens) })}` : ""}
+          </span>
+          {item.turn != null && !item.continued && !running && <ReplyActions repo={ctx.repo} feature={ctx.feature} turn={item.turn} reply={lastText?.type === "text" ? lastText.text : ""} />}
+        </div>
       )}
-      {item.finished?.ok && item.turn != null && !item.continued && !running && <ReplyActions repo={ctx.repo} feature={ctx.feature} turn={item.turn} reply={lastText?.type === "text" ? lastText.text : ""} />}
       {item.finished && !item.finished.ok && (
         <span className={styles.failed}>
           {item.finished.summary && item.finished.summary !== lastText?.text && !saysLimitHit(item.finished.summary) ? item.finished.summary : t("stopped")}
@@ -256,29 +321,24 @@ function AgentMessage({ item, running, spec, tools, ctx }: { item: AgentItem; ru
 function Row({ item, running, spec, tools, ctx }: { item: Item; running: boolean; spec: SpecLink; tools: (item: Item) => ToolLink; ctx: Ctx }) {
   const t = useT(text);
   const rows = (list: Item[]) => list.map((i) => <Row key={i.key} item={i} running={running} spec={spec} tools={tools} ctx={ctx} />);
-  if (item.kind === "user" && item.handoff)
-    return (
-      <details className={styles.handoffNote}>
-        <summary>{t("handoffNote")}</summary>
-        <div className={styles.handoffBody} data-selectable>
-          <Markdown text={item.text} />
-        </div>
-      </details>
-    );
-  if (item.kind === "user" && item.edits)
-    return (
-      <details className={styles.handoffNote}>
-        <summary>{t.plural(item.edits.count, "editsNoteOne", "editsNote", { n: item.edits.count, option: item.edits.option })}</summary>
-        <div className={styles.handoffBody} data-selectable>
-          <Markdown text={item.text} />
-        </div>
-      </details>
+  if (item.kind === "user" && item.handoff) return <Fold own label={t("handoffNote")} body={item.text} />;
+  if (item.kind === "user" && item.edits) return <Fold own label={t.plural(item.edits.count, "editsNoteOne", "editsNote", { n: item.edits.count, option: item.edits.option })} body={item.text} />;
+  if (item.kind === "user" && item.note)
+    return item.text.trim().includes("\n") ? (
+      <Fold label={item.note.label} detail={item.note.detail} body={item.text} />
+    ) : (
+      <div className={styles.system}>
+        <span className={styles.systemText}>
+          {item.note.label}
+          {item.note.detail && <code className={styles.noteDetail}>{item.note.detail}</code>}
+        </span>
+      </div>
     );
   if (item.kind === "user")
     return (
       <UserRow feature={ctx.feature} seq={item.seq} text={item.text}>
-        <div className={styles.user} data-selectable>
-          {item.text}
+        <div className={styles.user}>
+          <Markdown text={item.text} breaks />
         </div>
       </UserRow>
     );
@@ -287,7 +347,10 @@ function Row({ item, running, spec, tools, ctx }: { item: Item; running: boolean
       <div className={`${styles.system} ${item.tone === "ok" ? styles.systemOk : item.tone === "bad" ? styles.systemBad : ""}`}>
         {item.tone === "ok" && <Icon name="check" size={12} />}
         {item.tone === "bad" && <Icon name="x" size={12} />}
-        <span className={styles.systemText}>{item.text}</span>
+        <span className={styles.systemText}>
+          {item.text}
+          {item.times && <span className={styles.systemTimes}>{t("times", { n: item.times })}</span>}
+        </span>
         {item.feature && <FeatureLink id={item.feature} />}
       </div>
     );
@@ -341,6 +404,20 @@ export function ChatColumn({
   const [files, setFiles] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
   const [finding, setFinding] = useState(false);
+  const [extra, setExtra] = useState(0);
+  const cut = finding ? 0 : Math.max(0, items.length - RECENT - extra);
+  const shownItems = cut > 0 ? items.slice(cut) : items;
+  const keepFrom = useRef<number | null>(null);
+  const showEarlier = () => {
+    const el = scroller.current;
+    keepFrom.current = el ? el.scrollHeight - el.scrollTop : null;
+    setExtra(extra + RECENT);
+  };
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && keepFrom.current != null) el.scrollTop = el.scrollHeight - keepFrom.current;
+    keepFrom.current = null;
+  }, [extra]);
   const helpers = latestTasks(items);
   const lastAgent = [...items].reverse().find((i) => i.kind === "agent");
   const ctx: Ctx = { repo, feature, openSpec };
@@ -405,8 +482,19 @@ export function ChatColumn({
         />
       )}
       <div className={styles.scroll} ref={scroller} onScroll={onScroll} aria-live="polite">
-        {thread.isPending && <span className={styles.system}>{t("loading")}</span>}
-        {items.map((item) => (
+        {thread.isPending && (
+          <div className={styles.skeleton} role="status" aria-label={t("loading")}>
+            <span />
+            <span />
+            <span />
+          </div>
+        )}
+        {cut > 0 && (
+          <button className={styles.earlier} onClick={showEarlier} data-find-skip>
+            {t.plural(cut, "earlierOne", "earlier", { n: cut })}
+          </button>
+        )}
+        {shownItems.map((item) => (
           <Row key={item.key} item={item} running={running} spec={spec} tools={tools} ctx={ctx} />
         ))}
         {feature.paused?.resumes && feature.paused.resets_ms != null && !running && (
@@ -417,12 +505,15 @@ export function ChatColumn({
             </button>
           </span>
         )}
-        {!pinned && (
-          <button className={styles.jump} onClick={() => setPinned(true)} data-find-skip>
+      </div>
+      {!pinned && (
+        <div className={styles.jumpStrip}>
+          <button className={styles.jump} onClick={() => setPinned(true)}>
+            <Icon name="down" size={12} />
             {t("jump")}
           </button>
-        )}
-      </div>
+        </div>
+      )}
       {error && (
         <div className={styles.noticeWrap}>
           <Notice
@@ -437,7 +528,7 @@ export function ChatColumn({
         </div>
       )}
       {asking && locked && <div className={styles.locked}>{locked}</div>}
-      {helpers && lastAgent?.kind === "agent" && lastAgent.tasks === helpers.tasks && <HelpersStrip key={lastAgent.key} featureId={feature.id} tasks={helpers.tasks} live={helpers.running} />}
+      {helpers?.running && lastAgent?.kind === "agent" && lastAgent.tasks === helpers.tasks && <HelpersStrip key={lastAgent.key} featureId={feature.id} tasks={helpers.tasks} live={helpers.running} />}
       <Composer
         repo={repo}
         feature={feature}

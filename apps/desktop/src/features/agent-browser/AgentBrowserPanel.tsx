@@ -19,11 +19,11 @@ const text: Dict<
   | "title" | "engine" | "agentDriving" | "youDriving" | "idle" | "takeOver" | "handBack" | "back" | "forward" | "reload" | "address" | "close"
   | "pictureLabel" | "waitingPicture" | "activity" | "noActivity" | "agent" | "you" | "failed" | "errors" | "tabs" | "tab"
   | "notOpenTitle" | "notOpenBody" | "openPreview" | "openAddress" | "open" | "notRunningTitle" | "notRunningBody" | "startAndOpen" | "starting"
-  | "noPreviewTitle" | "noPreviewBody" | "openSetup" | "youHint" | "annotate" | "annotateStop" | "annotateTitle" | "annotateHint"
+  | "noPreviewTitle" | "noPreviewBody" | "openSetup" | "youHint" | "annotate" | "annotateStop" | "annotateTitle" | "annotateHint" | "needAddress"
 > = {
   en: {
     title: "Browser",
-    engine: "{engine}, headless · agents drive it with threadline browser",
+    engine: "A windowless browser you share with agents",
     agentDriving: "Agent is driving",
     youDriving: "You’re driving",
     idle: "Agents can drive this browser",
@@ -37,7 +37,7 @@ const text: Dict<
     pictureLabel: "The page in the browser. Click or type here to take over.",
     waitingPicture: "Waiting for the first picture…",
     activity: "Activity",
-    noActivity: "Nothing yet. What agents and you do here shows up as it happens.",
+    noActivity: "Nothing yet. What you and agents do here shows up as it happens.",
     agent: "Agent",
     you: "You",
     failed: "Failed",
@@ -45,7 +45,7 @@ const text: Dict<
     tabs: "Tabs",
     tab: "Tab {n}: {title}",
     notOpenTitle: "No page open",
-    notOpenBody: "Agents open it with threadline browser open, and you watch them here. Take over at any time.",
+    notOpenBody: "When an agent opens a page, you watch it here. Take over at any time.",
     openPreview: "Open the preview",
     openAddress: "Open an address",
     open: "Open",
@@ -61,13 +61,14 @@ const text: Dict<
     annotateStop: "Stop annotating",
     annotateTitle: "Pin notes to elements of the page for the agent",
     annotateHint: "Click an element to pin a note to it. Whoever is driving keeps driving. Esc to stop.",
+    needAddress: "Type an address first",
   },
   ko: {
     title: "브라우저",
-    engine: "{engine} (헤드리스) · 에이전트는 threadline browser로 몰아요",
+    engine: "에이전트와 같이 쓰는 창 없는 브라우저",
     agentDriving: "에이전트가 조작 중",
     youDriving: "직접 조작 중",
-    idle: "에이전트가 조작할 수 있는 브라우저",
+    idle: "에이전트가 조작할 수 있어요",
     takeOver: "넘겨받기",
     handBack: "돌려주기",
     back: "뒤로",
@@ -78,7 +79,7 @@ const text: Dict<
     pictureLabel: "브라우저 속 페이지. 누르거나 입력하면 넘겨받아요.",
     waitingPicture: "첫 화면을 기다리는 중…",
     activity: "활동",
-    noActivity: "아직 없어요. 에이전트와 내가 한 일이 바로 여기에 쌓여요.",
+    noActivity: "아직 없어요. 에이전트와 내가 한 일이 여기에 쌓여요.",
     agent: "에이전트",
     you: "나",
     failed: "실패",
@@ -86,7 +87,7 @@ const text: Dict<
     tabs: "탭",
     tab: "탭 {n}: {title}",
     notOpenTitle: "열린 페이지 없음",
-    notOpenBody: "에이전트가 threadline browser open으로 열면 여기서 지켜볼 수 있어요. 언제든 넘겨받을 수 있어요.",
+    notOpenBody: "에이전트가 페이지를 열면 여기서 지켜볼 수 있어요. 언제든 넘겨받을 수 있어요.",
     openPreview: "미리보기 열기",
     openAddress: "주소 열기",
     open: "열기",
@@ -102,6 +103,7 @@ const text: Dict<
     annotateStop: "메모 그만",
     annotateTitle: "페이지 요소에 에이전트에게 줄 메모 남기기",
     annotateHint: "요소를 눌러 메모를 남기세요. 조작 중인 쪽은 그대로 조작해요. Esc로 그만두기.",
+    needAddress: "주소를 먼저 입력해 주세요",
   },
 };
 
@@ -256,7 +258,7 @@ function AddressForm({ initial, onOpen, busy, label }: { initial: string; onOpen
   return (
     <form className={styles.openForm} onSubmit={submit}>
       <input className={styles.url} value={url} placeholder="localhost:3000" aria-label={t("address")} spellCheck={false} onChange={(e) => setUrl(e.target.value)} />
-      <Button type="submit" disabled={busy || !url.trim()}>
+      <Button type="submit" disabled={busy || !url.trim()} title={url.trim() ? undefined : t("needAddress")}>
         {label}
       </Button>
     </form>
@@ -400,7 +402,9 @@ export function AgentBrowserPanel({ repo, feature, onSetup }: { repo: string; fe
     <div className={styles.head}>
       <div className={styles.headText}>
         <h2 className={styles.title}>{t("title")}</h2>
-        {s.engine && <span className={styles.sub}>{t("engine", { engine: s.engine })}</span>}
+        <span className={styles.sub} title={s.engine || undefined}>
+          {t("engine")}
+        </span>
       </div>
       {s.open && (
         <div className={styles.control} role="status" aria-live="polite">
@@ -439,7 +443,9 @@ export function AgentBrowserPanel({ repo, feature, onSetup }: { repo: string; fe
     return (
       <div className={styles.panel}>
         {header}
-        <BlockerCards repo={repo} needs={s.needs} onRetry={() => void state.refetch()} />
+        <div className={styles.closed}>
+          <BlockerCards repo={repo} needs={s.needs} onRetry={() => void state.refetch()} quiet={{ icon: "globe", tone: () => "you" }} />
+        </div>
       </div>
     );
   }
@@ -450,37 +456,39 @@ export function AgentBrowserPanel({ repo, feature, onSetup }: { repo: string; fe
     return (
       <div className={styles.panel}>
         {header}
-        {s.preview_configured && s.preview_running && (
-          <StateCard icon="globe" title={t("notOpenTitle")} actions={<Button kind="primary" onClick={openPreview} disabled={busy}>{t("openPreview")}</Button>}>
-            <p>{t("notOpenBody")}</p>
-            <p className={styles.mono}>{s.preview_url}</p>
-          </StateCard>
-        )}
-        {s.preview_configured && !s.preview_running && (
-          <StateCard
-            icon="play"
-            title={t("notRunningTitle")}
-            actions={
-              <Button kind="primary" onClick={openPreview} disabled={busy}>
-                {busy ? t("starting") : t("startAndOpen")}
-              </Button>
-            }
-          >
-            <p>{t("notRunningBody")}</p>
-            <p className={styles.mono}>{s.preview_url}</p>
-          </StateCard>
-        )}
-        {!s.preview_configured && (
-          <StateCard icon="globe" title={t("noPreviewTitle")} actions={<Button onClick={onSetup}>{t("openSetup")}</Button>}>
-            <p>{t("noPreviewBody")}</p>
-          </StateCard>
-        )}
-        <div className={styles.openRow}>
-          <span className={styles.sectionTitle}>{t("openAddress")}</span>
-          <AddressForm initial={s.preview_url ?? ""} onOpen={openUrl} busy={busy} label={t("open")} />
+        <div className={styles.closed}>
+          {s.preview_configured && s.preview_running && (
+            <StateCard icon="globe" title={t("notOpenTitle")} actions={<Button kind="primary" onClick={openPreview} disabled={busy}>{t("openPreview")}</Button>}>
+              <p>{t("notOpenBody")}</p>
+              <p className={styles.mono}>{s.preview_url}</p>
+            </StateCard>
+          )}
+          {s.preview_configured && !s.preview_running && (
+            <StateCard
+              icon="play"
+              title={t("notRunningTitle")}
+              actions={
+                <Button kind="primary" onClick={openPreview} disabled={busy}>
+                  {busy ? t("starting") : t("startAndOpen")}
+                </Button>
+              }
+            >
+              <p>{t("notRunningBody")}</p>
+              <p className={styles.mono}>{s.preview_url}</p>
+            </StateCard>
+          )}
+          {!s.preview_configured && (
+            <StateCard icon="globe" title={t("noPreviewTitle")} actions={<Button onClick={onSetup}>{t("openSetup")}</Button>}>
+              <p>{t("noPreviewBody")}</p>
+            </StateCard>
+          )}
+          <div className={styles.openRow}>
+            <span className={styles.sectionTitle}>{t("openAddress")}</span>
+            <AddressForm initial={s.preview_url ?? ""} onOpen={openUrl} busy={busy} label={t("open")} />
+          </div>
+          {setup}
+          {run.error && <Notice onDismiss={() => run.reset()}>{run.error.message}</Notice>}
         </div>
-        {setup}
-        {run.error && <Notice onDismiss={() => run.reset()}>{run.error.message}</Notice>}
         {activity}
       </div>
     );

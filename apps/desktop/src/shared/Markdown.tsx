@@ -24,10 +24,10 @@ export function InlineMarkdown({ text, className }: { text: string; className?: 
 }
 
 /** The one renderer for text an agent or a spec wrote. Use it wherever such text is shown; `plainText` where it must stay plain. */
-export function Markdown({ text }: { text: string }) {
-  const blocks = useMemo(() => parseMarkdown(withoutBlocks(text)), [text]);
+export function Markdown({ text, breaks }: { text: string; breaks?: boolean }) {
+  const blocks = useMemo(() => parseMarkdown(withoutBlocks(text), { breaks }), [text, breaks]);
   return (
-    <div className={styles.md} data-selectable>
+    <div className={styles.md} data-selectable data-breaks={breaks || undefined}>
       {blocks.map((b, i) => {
         switch (b.kind) {
           case "p":

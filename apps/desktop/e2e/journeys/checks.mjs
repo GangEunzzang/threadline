@@ -95,7 +95,7 @@ export default {
     t.scenario([{ match: "Done when", edits: {}, text: report, result: report }]);
     await t.step("Check against the spec", async () => {
       await checksTab(t);
-      await t.tap(t.page.getByRole("button", { name: "Check against the spec" }));
+      await t.tap(t.page.getByRole("button", { name: "Run the check" }));
       await t.see(t.page.getByText("no test for 0 yet").first(), 20_000);
     });
     await t.step("Korean", async () => {

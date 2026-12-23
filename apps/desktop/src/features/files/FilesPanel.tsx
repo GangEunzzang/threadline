@@ -1,6 +1,6 @@
 import type { FeatureView, FileTrashed } from "@threadline/api-client";
 import { Button, Icon, Kbd } from "@threadline/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { showKeys, useBinding } from "../../shared/keymap";
 import { Notice } from "../../shared/Notice";
@@ -12,8 +12,16 @@ import { QuickOpen } from "./QuickOpen";
 import styles from "./Files.module.css";
 
 const UNDO_MS = 10_000;
+const TREE_KEY = "threadline.files.tree";
+const TREE_DEFAULT = 260;
+const TREE_MIN = 200;
 
-const text: Dict<"tabs" | "close" | "unsaved" | "empty" | "emptyHint" | "noFolder" | "deleted" | "undo"> = {
+function savedTree(): number {
+  const n = Number(localStorage.getItem(TREE_KEY));
+  return Number.isFinite(n) && n >= TREE_MIN ? n : TREE_DEFAULT;
+}
+
+const text: Dict<"tabs" | "close" | "unsaved" | "empty" | "emptyHint" | "noFolder" | "deleted" | "undo" | "resize"> = {
   en: {
     tabs: "Open files",
     close: "Close {name}",
@@ -23,6 +31,7 @@ const text: Dict<"tabs" | "close" | "unsaved" | "empty" | "emptyHint" | "noFolde
     noFolder: "No feature folder yet. Showing the repository, read-only.",
     deleted: "Deleted {name}.",
     undo: "Undo",
+    resize: "Drag to resize the file list",
   },
   ko: {
     tabs: "열린 파일",
@@ -30,9 +39,10 @@ const text: Dict<"tabs" | "close" | "unsaved" | "empty" | "emptyHint" | "noFolde
     unsaved: "저장 안 됨",
     empty: "목록에서 파일 열기",
     emptyHint: "또는 {key}로 이름 검색",
-    noFolder: "기능 폴더 없음 · 저장소 읽기 전용",
+    noFolder: "아직 기능 폴더가 없어서 저장소를 읽기 전용으로 보여 줘요.",
     deleted: "{name} 삭제됨",
     undo: "되돌리기",
+    resize: "끌어서 파일 목록 너비 조절",
   },
 };
 
@@ -50,6 +60,34 @@ export function FilesPanel({ repo, repoName, feature, renderMarkdown }: { repo: 
   const ops = useFileOps(repo, feature.id);
   const [trashed, setTrashed] = useState<FileTrashed | null>(null);
   const [opError, setOpError] = useState<string | null>(null);
+  const split = useRef<HTMLDivElement>(null);
+  const [tree, setTree] = useState(savedTree);
+  useEffect(() => {
+    split.current?.style.setProperty("--tree-w", `${tree}px`);
+  }, [tree]);
+  const keepTree = (px: number) => {
+    const max = Math.max(TREE_MIN, (split.current?.clientWidth ?? 0) * 0.6);
+    const next = Math.round(Math.min(max, Math.max(TREE_MIN, px)));
+    setTree(next);
+    localStorage.setItem(TREE_KEY, String(next));
+  };
+  const dragTree = (e: PointerEvent<HTMLDivElement>) => {
+    const left = split.current?.getBoundingClientRect().left;
+    if (left === undefined) return;
+    e.preventDefault();
+    const move = (ev: globalThis.PointerEvent) => keepTree(ev.clientX - left);
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  const stepTree = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    keepTree(tree + (e.key === "ArrowRight" ? 16 : -16));
+  };
   useEffect(() => {
     if (!trashed) return;
     const timer = window.setTimeout(() => setTrashed(null), UNDO_MS);
@@ -76,7 +114,7 @@ export function FilesPanel({ repo, repoName, feature, renderMarkdown }: { repo: 
           <Notice tone="info">{t("noFolder")}</Notice>
         </div>
       )}
-      <div className={styles.split}>
+      <div ref={split} className={styles.split} data-open={files.active ? "" : undefined}>
         <Explorer
           repo={repo}
           id={feature.id}
@@ -91,6 +129,7 @@ export function FilesPanel({ repo, repoName, feature, renderMarkdown }: { repo: 
           onError={setOpError}
           onRestore={undo}
         />
+        <div className={styles.resizer} role="separator" aria-orientation="vertical" aria-label={t("resize")} aria-valuenow={tree} aria-valuemin={TREE_MIN} title={t("resize")} tabIndex={0} onPointerDown={dragTree} onKeyDown={stepTree} />
         <section className={styles.main}>
           {files.tabs.length > 0 && (
             <div className={styles.tabs} role="tablist" aria-label={t("tabs")}>
@@ -132,7 +171,7 @@ export function FilesPanel({ repo, repoName, feature, renderMarkdown }: { repo: 
             />
           ) : (
             <div className={styles.emptyMain}>
-              <Icon name="docs" size={22} />
+              <Icon name="docs" size={18} />
               <span className={styles.emptyTitle}>{t("empty")}</span>
               <span className={styles.emptySub}>
                 {before}

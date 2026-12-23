@@ -1,5 +1,5 @@
 import type { FeatureScreen, FeatureView } from "@threadline/api-client";
-import { Button } from "@threadline/ui";
+import { Button, Icon } from "@threadline/ui";
 import { showsHere } from "../../entities/blocker";
 import { FeatureReady, ScreensChanged, useFeatureReadyGate } from "../../entities/map";
 import { QueueLine, RunsPanel } from "../../entities/run";
@@ -11,7 +11,7 @@ import { useRunScreens, useScreenChecks } from "./api";
 import styles from "./Checks.module.css";
 
 const text: Dict<
-  | "title" | "help" | "autoOn" | "run" | "queued" | "loading" | "noMap" | "openMap" | "noScreens" | "noCommand" | "notRun" | "passed" | "failed"
+  | "title" | "help" | "autoOn" | "run" | "queued" | "noMap" | "openMap" | "noScreens" | "noCommand" | "notRun" | "passed" | "failed"
   | "rerun" | "running" | "stepsOfOne" | "stepsOf" | "auto"
 > = {
   en: {
@@ -21,7 +21,6 @@ const text: Dict<
     run: "Run screen checks",
     queued: "Waiting in line…",
     rerun: "Rerun this screen",
-    loading: "Finding the screens this feature changes…",
     noMap: "There’s no map yet, so Threadline can’t tell which screens this feature changes.",
     openMap: "Open the map",
     noScreens: "This feature doesn’t change a screen on the map.",
@@ -41,7 +40,6 @@ const text: Dict<
     run: "화면 점검 실행",
     queued: "차례를 기다리는 중…",
     rerun: "이 화면 다시 실행",
-    loading: "이 기능이 바꾸는 화면을 찾는 중…",
     noMap: "아직 지도가 없어서 이 기능이 바꾸는 화면을 알 수 없어요.",
     openMap: "지도 열기",
     noScreens: "이 기능은 지도에 있는 화면을 바꾸지 않아요.",
@@ -68,6 +66,9 @@ function Screen({ repo, feature, screen, onRunAgain, busy }: { repo: string; fea
   return (
     <details className={styles.screen} open={state === "failed" || state === "running"}>
       <summary className={styles.screenHead}>
+        <span className={styles.fold}>
+          <Icon name="down" size={12} />
+        </span>
         <span className={styles.screenName}>{screen.name}</span>
         <code className={styles.meta}>{screen.route}</code>
         <span className={`${styles.screenState} ${STATE_CLASS[state]}`}>{t(state)}</span>
@@ -98,6 +99,7 @@ export function ScreenChecks({ repo, feature }: { repo: string; feature: Feature
   const data = checks.data;
   const mine = data?.queue.current?.feature === feature.id || data?.queue.waiting.some((q) => q.feature === feature.id) || showsHere(data?.queue.ready, feature.id);
   const runnable = data?.screens.some((s) => s.runnable) ?? false;
+  if (!data && !checks.error) return null;
   if (data && data.kind === "backend" && data.screens.length === 0) return null;
   return (
     <section className={styles.spec} aria-label={t("title")}>
@@ -119,7 +121,6 @@ export function ScreenChecks({ repo, feature }: { repo: string; feature: Feature
       <FeatureReady repo={repo} feature={feature.id} queue={data?.queue} gate={ready} />
       {run.error && <Notice onDismiss={() => run.reset()}>{run.error.message}</Notice>}
       {checks.error && <Notice>{checks.error.message}</Notice>}
-      {!data && !checks.error && <p className={styles.help}>{t("loading")}</p>}
       {data && !data.map_exists && (
         <div className={styles.actions}>
           <span className={styles.help}>{t("noMap")}</span>

@@ -1,23 +1,23 @@
 import type { BrowserLogEntry, DeviceCmd, DeviceFrame, DeviceInfo, FeatureView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
-import { BlockerCards } from "../../entities/blocker";
+import { BlockerCards, type QuietLook } from "../../entities/blocker";
 import { useT, type Dict } from "../../shared/i18n";
 import { playDeviceVideo } from "../../shared/deviceVideo";
 import { Notice } from "../../shared/Notice";
 import { nextFrame, sendInput, useDevice, useDeviceControl, useDeviceRun } from "./api";
-import { bezelRadius, clock, driver, gesture, keyInput, recent, toScreen, verb, type LogVerb, type Point } from "./model";
+import { bezelRadius, bootTarget, clock, driver, gesture, keyInput, recent, toScreen, verb, type LogVerb, type Point } from "./model";
 import styles from "./Device.module.css";
 
 const text: Dict<
   | "title" | "sub" | "simulator" | "emulator" | "real" | "agentDriving" | "youDriving" | "idle" | "takeOver" | "handBack" | "youHint"
   | "pickTitle" | "attach" | "attaching" | "off" | "booted" | "devices" | "detach" | "home" | "lock" | "back" | "recents" | "volDown" | "volUp" | "rotate" | "rotateOff"
   | "screenshot" | "record" | "recording" | "openUrl" | "open" | "typeText" | "send" | "install" | "pictureLabel" | "waitingPicture" | "activity" | "noActivity"
-  | "agent" | "you" | "failed" | "saved" | "buttons" | "lookOnly"
+  | "agent" | "you" | "failed" | "saved" | "buttons" | "lookOnly" | "boot" | "needInput"
 > = {
   en: {
     title: "Device",
-    sub: "A simulator, emulator or Android device · agents drive it with threadline device",
+    sub: "A simulator, emulator or Android device you share with agents",
     simulator: "Simulator",
     emulator: "Emulator",
     real: "Device",
@@ -53,26 +53,28 @@ const text: Dict<
     pictureLabel: "The device’s screen. Click to tap, hold to long-press, drag to swipe, and type on it",
     waitingPicture: "Waiting for the first picture…",
     activity: "Activity",
-    noActivity: "Nothing yet. Taps, typing and what agents do show here.",
+    noActivity: "Nothing yet. Taps, typing and what agents do show up here.",
     agent: "Agent",
     you: "You",
     failed: "Failed",
     saved: "Saved to {path}",
     buttons: "Device buttons",
     lookOnly: "You can look, but taps and typing need idb.",
+    boot: "Boot",
+    needInput: "Needs idb, which isn’t installed",
   },
   ko: {
     title: "기기",
-    sub: "시뮬레이터, 에뮬레이터, Android 기기 · 에이전트는 threadline device로 조작",
+    sub: "에이전트와 같이 쓰는 시뮬레이터, 에뮬레이터, Android 기기",
     simulator: "시뮬레이터",
     emulator: "에뮬레이터",
     real: "기기",
     agentDriving: "에이전트가 조작 중",
     youDriving: "내가 조작 중",
-    idle: "에이전트가 조작할 수 있음",
+    idle: "에이전트가 조작할 수 있어요",
     takeOver: "넘겨받기",
     handBack: "돌려주기",
-    youHint: "내가 조작하는 동안 에이전트는 대기 · 끝나면 돌려주기",
+    youHint: "내가 조작하는 동안 에이전트는 기다려요. 끝나면 돌려주세요.",
     pickTitle: "지금 켜져 있음",
     attach: "연결",
     attaching: "연결하는 중…",
@@ -87,7 +89,7 @@ const text: Dict<
     volDown: "볼륨 작게",
     volUp: "볼륨 크게",
     rotate: "회전",
-    rotateOff: "시뮬레이터는 여기서 돌릴 수 없음 · Simulator 앱에서 회전",
+    rotateOff: "시뮬레이터는 여기서 돌릴 수 없어요. Simulator 앱에서 돌려 주세요.",
     screenshot: "스크린샷",
     record: "5초 녹화",
     recording: "녹화 중…",
@@ -99,13 +101,15 @@ const text: Dict<
     pictureLabel: "기기 화면. 클릭은 탭, 길게 누르면 롱프레스, 끌면 스와이프, 키보드로 입력",
     waitingPicture: "첫 화면을 기다리는 중…",
     activity: "활동",
-    noActivity: "아직 없음 · 탭, 입력, 에이전트가 한 일이 여기에 표시",
+    noActivity: "아직 없어요. 탭, 입력, 에이전트가 한 일이 여기에 쌓여요.",
     agent: "에이전트",
     you: "나",
     failed: "실패",
     saved: "{path}에 저장",
     buttons: "기기 버튼",
-    lookOnly: "화면은 볼 수 있지만 탭과 입력에는 idb가 필요",
+    lookOnly: "화면은 볼 수 있지만, 탭과 입력은 idb를 설치해야 쓸 수 있어요.",
+    boot: "켜기",
+    needInput: "idb를 설치해야 쓸 수 있어요",
   },
 };
 
@@ -358,7 +362,19 @@ export function DevicePanel({ repo, feature }: { repo: string; feature: FeatureV
     </section>
   );
 
-  const cards = s.needs.length > 0 && <BlockerCards repo={repo} needs={s.needs} onRetry={() => void state.refetch()} />;
+  const look: QuietLook = {
+    icon: "phone",
+    tone: (b) => (b.id === "device-none-booted" ? "neutral" : "you"),
+    choice: (f) => {
+      const target = f.action.kind === "command" ? bootTarget(f.action.command, s.devices) : null;
+      return target && { name: target.name, meta: [target.os, target.emulator ? t("emulator") : t("simulator")].filter(Boolean).join(" · "), action: t("boot") };
+    },
+  };
+  const cards = s.needs.length > 0 && (
+    <div className={styles.cards}>
+      <BlockerCards repo={repo} needs={s.needs} onRetry={() => void state.refetch()} quiet={look} />
+    </div>
+  );
   const errors = (
     <>
       {run.error && <Notice onDismiss={() => run.reset()}>{run.error.message}</Notice>}
@@ -376,12 +392,14 @@ export function DevicePanel({ repo, feature }: { repo: string; feature: FeatureV
           <section className={styles.pick} aria-label={t("pickTitle")}>
             <h3 className={styles.sectionTitle}>{t("pickTitle")}</h3>
             <ul className={styles.devices}>
-              {running.map((x, i) => (
+              {running.map((x) => (
                 <li key={x.id} className={styles.device}>
                   <Icon name="phone" size={14} />
-                  <span className={styles.deviceName}>{x.name}</span>
+                  <span className={styles.deviceName} title={x.name}>
+                    {x.name}
+                  </span>
                   <span className={styles.deviceMeta}>{[x.os, kind(x)].filter(Boolean).join(" · ")}</span>
-                  <Button kind={i === 0 && s.needs.length === 0 ? "primary" : "secondary"} disabled={busy} aria-label={`${t("attach")}: ${x.name}`} onClick={() => send({ cmd: "attach", device: x.id })}>
+                  <Button kind={running.length === 1 && s.needs.length === 0 ? "primary" : "secondary"} disabled={busy} aria-label={`${t("attach")}: ${x.name}`} onClick={() => send({ cmd: "attach", device: x.id })}>
                     {busy ? t("attaching") : t("attach")}
                   </Button>
                 </li>
@@ -397,7 +415,7 @@ export function DevicePanel({ repo, feature }: { repo: string; feature: FeatureV
 
   const android = d.platform === "android";
   const press = (name: string, label: string, short = label) => (
-    <button key={name} type="button" className={styles.tool} disabled={busy || !s.can.input} aria-label={label} title={short === label ? undefined : label} onClick={() => send({ cmd: "button", name })}>
+    <button key={name} type="button" className={styles.tool} disabled={busy || !s.can.input} aria-label={label} title={!s.can.input ? t("needInput") : short === label ? undefined : label} onClick={() => send({ cmd: "button", name })}>
       {short}
     </button>
   );
@@ -439,7 +457,7 @@ export function DevicePanel({ repo, feature }: { repo: string; feature: FeatureV
           </Button>
         </form>
         <form className={styles.field} onSubmit={typeText}>
-          <input className={styles.input} value={typed} placeholder={t("typeText")} aria-label={t("typeText")} spellCheck={false} disabled={!s.can.input} onChange={(e) => setTyped(e.target.value)} />
+          <input className={styles.input} value={typed} placeholder={t("typeText")} aria-label={t("typeText")} spellCheck={false} disabled={!s.can.input} title={s.can.input ? undefined : t("needInput")} onChange={(e) => setTyped(e.target.value)} />
           <Button type="submit" disabled={busy || !typed || !s.can.input}>
             {t("send")}
           </Button>

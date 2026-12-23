@@ -58,7 +58,7 @@ const text: Dict<
     shipped: "Shipped",
     working: "{agent} is working",
     subChat: "Type in the chat on the left. The agent works on its own branch.",
-    subBelow: "It's in the panel below.",
+    subBelow: "Pick one below.",
     subDone: "This feature is done.",
     subWorking: "You can keep chatting. You'll get a notification when it finishes.",
     nextStep: "Next step",
@@ -131,7 +131,7 @@ const text: Dict<
     shipped: "출시됨",
     working: "{agent}가 작업하고 있어요",
     subChat: "왼쪽 채팅에 적어 주세요. 에이전트는 자기 브랜치에서 작업해요.",
-    subBelow: "아래 패널에 있어요.",
+    subBelow: "아래에서 하나를 골라 주세요.",
     subDone: "이 기능은 끝났어요.",
     subWorking: "계속 채팅해도 돼요. 끝나면 알림을 보내 드려요.",
     nextStep: "다음 할 일",
@@ -263,7 +263,7 @@ function NextStep({ repo, f, active, next, attempts }: { repo: string; f: Featur
   const limitNote = f.stages.find((s) => s.id === "build")?.note || t("limitHit");
   const tone = limited || (need && !picking) ? (need?.kind === "failed" ? styles.nextBad : styles.nextYou) : picking ? styles.nextYou : shipped ? styles.nextOk : styles.nextWork;
   const title = limited ? (need?.text ?? limitNote) : picking ? t("pickAttempt") : need ? need.text : shipped ? t("shipped") : t("working", { agent: agentName(f.last_run?.agent ?? "claude_code") });
-  const here = need && (need.chat || need.tab === active);
+  const onTab = !!need && !need.chat && need.tab === active;
   const sub = limited
     ? t("subLimit")
     : picking
@@ -273,9 +273,7 @@ function NextStep({ repo, f, active, next, attempts }: { repo: string; f: Featur
       : need
         ? need.chat
           ? t("subChat")
-          : need.tab === active
-            ? t("subBelow")
-            : null
+          : null
         : shipped
           ? t("subDone")
           : t("subWorking");
@@ -292,7 +290,7 @@ function NextStep({ repo, f, active, next, attempts }: { repo: string; f: Featur
         </Button>
       )}
       {limited && <HandoffButton repo={repo} feature={f} primary />}
-      {need && (need.chat || !here) && !limited && !picking && (
+      {need && !onTab && !limited && !picking && (
         <Button kind="primary" disabled={next.busy} onClick={act}>
           {need.action}
         </Button>
@@ -331,6 +329,16 @@ function defaultTab(f: FeatureView): Tab {
   return "changes";
 }
 
+/**
+ * The tab a feature opens on. The one you last picked holds while the feature still waits on the same thing as then
+ * (`*` holds always); once something new needs you, it opens there.
+ */
+function openingTab(f: FeatureView, stored: Tab | null, storedNeed: string | null): Tab {
+  const need = needOf(f);
+  if (stored && (storedNeed === "*" || storedNeed === (need?.text ?? ""))) return stored;
+  return need?.tab ?? stored ?? defaultTab(f);
+}
+
 export function FeatureScreen({ repo, id }: { repo: RepoInfo; id: FeatureId }) {
   const t = useT(text);
   const feature = useFeature(repo.path, id);
@@ -340,7 +348,20 @@ export function FeatureScreen({ repo, id }: { repo: RepoInfo; id: FeatureId }) {
         <Notice>{feature.error.message}</Notice>
       </div>
     );
-  if (!feature.data) return <div className={styles.loading}>{t("loading")}</div>;
+  if (!feature.data)
+    return (
+      <div className={styles.loading} role="status" aria-label={t("loading")}>
+        <div className={styles.loadingChat}>
+          <span className={styles.bone} />
+          <span className={styles.bone} />
+          <span className={styles.bone} />
+        </div>
+        <div className={styles.loadingStage}>
+          <span className={styles.bone} />
+          <span className={styles.bone} />
+        </div>
+      </div>
+    );
   return <Workspace repo={repo} f={feature.data} />;
 }
 
@@ -349,9 +370,11 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
   const t = useT(text);
   const agents = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), staleTime: 300_000 });
   const tabKey = `threadline.tab.${repo.path}.${f.id}`;
-  const [active, setActiveState] = useState<Tab>(() => (localStorage.getItem(tabKey) as Tab | null) ?? defaultTab(f));
+  const tabNeedKey = `threadline.tabNeed.${repo.path}.${f.id}`;
+  const [active, setActiveState] = useState<Tab>(() => openingTab(f, localStorage.getItem(tabKey) as Tab | null, localStorage.getItem(tabNeedKey)));
   const setActive = (t: Tab) => {
     localStorage.setItem(tabKey, t);
+    localStorage.setItem(tabNeedKey, needOf(f)?.text ?? "");
     setActiveState(t);
   };
   const [tool, setToolState] = useState<Tool | null>(null);
@@ -707,34 +730,59 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             }
           />
         </section>
-        {!chatHidden && <ChatDivider view={side ? "session" : (shown ?? active)} chatId="feature-chat" onFocus={setFocus} />}
+        {!chatHidden && <ChatDivider chatId="feature-chat" onFocus={setFocus} />}
         <section className={styles.side} aria-label={t("details")}>
-          <div className={styles.steps} role="tablist" aria-label={t("stages")}>
-            {TABS.map((tab, i) => {
-              const stage = f.stages.find((s) => s.id === tab.stage);
-              const status = stage?.status ?? "waiting";
-              const on = !shown && !side && active === tab.id;
-              return (
-                <button key={tab.id} role="tab" aria-selected={on} title={`${t(tab.id)} · ${stage?.note || t("waiting")}`} className={`${styles.step} ${on ? styles.stepOn : ""}`} onClick={() => setTab(tab.id)}>
-                  <span className={`${styles.stepMark} ${styles[`mark_${status}`] ?? ""}`}>
-                    {status === "done" ? <Icon name="check" size={12} /> : status === "failed" ? <Icon name="x" size={12} /> : status === "skipped" ? "–" : i + 1}
-                  </span>
-                  <span className={styles.stepText}>
-                    <span className={styles.stepLabel}>
-                      <span className={styles.stepName}>{t(tab.id)}</span>
-                      {tab.id === "changes" && built > 0 && <span className={styles.count}>{built}</span>}
+          {!shown && (
+            <div
+              className={styles.steps}
+              role="tablist"
+              aria-label={t("stages")}
+              onKeyDown={(e) => {
+                const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+                if (!step) return;
+                e.preventDefault();
+                const at = TABS.findIndex((tab) => tab.id === active);
+                const to = TABS[(at + step + TABS.length) % TABS.length]!.id;
+                setTab(to);
+                e.currentTarget.querySelector<HTMLElement>(`[data-tab="${to}"]`)?.focus();
+              }}
+            >
+              {TABS.map((tab, i) => {
+                const stage = f.stages.find((s) => s.id === tab.stage);
+                const status = stage?.status ?? "waiting";
+                const on = !side && active === tab.id;
+                return (
+                  <button key={tab.id} role="tab" data-tab={tab.id} aria-selected={on} tabIndex={active === tab.id ? 0 : -1} title={`${t(tab.id)} · ${stage?.note || t("waiting")}`} className={`${styles.step} ${on ? styles.stepOn : ""}`} onClick={() => setTab(tab.id)}>
+                    <span className={`${styles.stepMark} ${styles[`mark_${status}`] ?? ""}`}>
+                      {status === "done" ? <Icon name="check" size={12} /> : status === "failed" ? <Icon name="x" size={12} /> : status === "skipped" ? "–" : i + 1}
                     </span>
-                    <span className={`${styles.stepNote} ${status === "needs_you" ? styles.noteYou : status === "failed" ? styles.noteBad : ""}`}>{stage?.note || t("waiting")}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          {shown !== "cloud" && !side && !editingDesign && <CloudBar repo={repo.path} feature={f} />}
-          {!shown && !side && !editingDesign && <NextStep repo={repo.path} f={f} active={active} next={next} attempts={attemptsOpen} />}
-          {next.error && <Notice>{next.error.message}</Notice>}
-          {!shown && !side && !editingDesign && <BehindBar repo={repo.path} feature={f} />}
-          <div ref={toolRef} tabIndex={-1} className={reviewing || editingDesign ? styles.sideBodyFill : styles.sideBody} role="tabpanel">
+                    <span className={styles.stepText}>
+                      <span className={styles.stepLabel}>
+                        <span className={styles.stepName}>{t(tab.id)}</span>
+                        {tab.id === "changes" && built > 0 && <span className={styles.count}>{built}</span>}
+                      </span>
+                      <span className={styles.stepNote}>{stage?.note || t("waiting")}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {(() => {
+            const fill = reviewing || editingDesign;
+            const head = (
+              <div className={styles.sideHead}>
+                {shown !== "cloud" && !side && !editingDesign && <CloudBar repo={repo.path} feature={f} />}
+                {!shown && !side && !editingDesign && <NextStep repo={repo.path} f={f} active={active} next={next} attempts={attemptsOpen} />}
+                {next.error && <Notice>{next.error.message}</Notice>}
+                {!shown && !side && !editingDesign && <BehindBar repo={repo.path} feature={f} />}
+              </div>
+            );
+            return (
+              <>
+                {fill && head}
+                <div ref={toolRef} tabIndex={-1} className={fill ? styles.sideBodyFill : styles.sideBody} role="tabpanel">
+                  {!fill && head}
             {side && <SessionSide repo={repo.path} feature={f} />}
             {shown === "preview" && <PreviewPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
             {shown === "browser" && <AgentBrowserPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
@@ -775,7 +823,10 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             {!shown && !side && active === "checks" && <ChecksPanel key={f.id} repo={repo.path} feature={f} />}
             {!shown && !side && active === "ship" && <ShipPanel repo={repo.path} feature={f} />}
             {!shown && !side && active === "ship" && <LinkedRepos repo={repo.path} repoName={repo.name} feature={f} ship />}
-          </div>
+                </div>
+              </>
+            );
+          })()}
         </section>
       </div>
     </>
