@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { bigRepoFiles } from "../lib/bigrepo.mjs";
+import { BIG, bigRepoFiles } from "../lib/bigrepo.mjs";
 import { git } from "../lib/repo.mjs";
 
 const SHOTS = process.env.DOMAIN_SHOTS;
@@ -388,5 +388,69 @@ export default {
       await t.see(section(t, "Endpoints").getByText("/api/orders/").first());
     });
     await shots(t, "map-both");
+  },
+
+  "The big Korean map adds up and every hit opens": async (t) => {
+    let view;
+    await t.step("Open a 43-domain backend in Korean", async () => {
+      await t.open(t.fixture("bigco", { files: { ...bigRepoFiles(), "threadline/config.json": { agent: "claude_code", docs_drafts: false } } }), { name: "map" });
+      await t.lang("ko");
+      await t.see(t.page.getByRole("heading", { name: `도메인 ${BIG.domains + 1}개`, exact: true }), 60_000);
+      view = await t.rpc("domains.get", { repo: t.repo });
+    });
+    const all = view.areas.flatMap((a) => a.domains);
+    for (const [width, height] of [[1440, 900], [1728, 1084]]) {
+      await t.step(`${width}×${height}: the headline and every area count are their lists`, async () => {
+        await t.page.setViewportSize({ width, height });
+        await t.see(t.page.getByText(`API ${BIG.endpoints.toLocaleString("en-US")}개`, { exact: false }).first());
+        const areas = await t.page.locator("ul[data-count-list^='area ']").evaluateAll((lists) => lists.map((l) => ({ name: l.dataset.countList.slice(5), says: Number(document.querySelector(`[data-count-of="${CSS.escape(l.dataset.countList)}"]`)?.textContent), cards: [...l.children].map((c) => c.querySelector("button")?.getAttribute("aria-label")) })));
+        for (const a of areas) if (a.says !== a.cards.length) throw new Error(`${a.name} says ${a.says} over ${a.cards.length} cards`);
+        const cards = areas.flatMap((a) => a.cards);
+        const want = all.map((d) => `${d.name} 열기`);
+        if (new Set(cards).size !== cards.length || cards.length !== want.length || want.some((w) => !cards.includes(w))) throw new Error(`${cards.length} cards for ${want.length} domains: ${want.filter((w) => !cards.includes(w))}`);
+        for (const a of view.areas) {
+          const shown = areas.find((x) => x.name === a.name);
+          if (shown?.cards.length !== a.domains.length) throw new Error(`${a.name} shows ${shown?.cards.length} of ${a.domains.length}`);
+        }
+      });
+      await t.step(`${width}×${height}: each filter shows as many cards as it says`, async () => {
+        const tabs = t.page.getByRole("tablist").filter({ has: t.page.getByRole("tab", { name: /^문서 없음/ }) }).getByRole("tab");
+        if ((await tabs.count()) !== 3) throw new Error(`${await tabs.count()} filters`);
+        for (let i = 2; i >= 0; i--) {
+          const says = Number(/(\d+)\s*$/.exec(await tabs.nth(i).innerText())?.[1]);
+          await t.tap(tabs.nth(i));
+          await t.until(async () => (await t.page.getByRole("button", { name: /열기$/ }).count()) === says, { what: `${says} cards under ${await tabs.nth(i).innerText()}` });
+        }
+      });
+    }
+    await t.step("One domain of each area opens with the figures of its card", async () => {
+      for (const a of view.areas) {
+        const d = a.domains[0];
+        await t.tap(t.page.getByRole("button", { name: `${d.name} 열기`, exact: true }));
+        await t.see(t.page.getByRole("heading", { name: d.name, exact: true }));
+        await t.see(section(t, "API"));
+        const page = await t.rpc("domains.domain", { repo: t.repo, id: d.id });
+        if (page.endpoints.total !== d.endpoints || page.tables.length !== d.tables) throw new Error(`${d.name}: ${page.endpoints.total}/${page.tables.length} on its page and ${d.endpoints}/${d.tables} on its card`);
+        const rows = await section(t, "API").getByRole("listitem").count();
+        if (rows !== Math.min(25, d.endpoints)) throw new Error(`${d.name} draws ${rows} of ${d.endpoints} endpoints`);
+        await t.tap(t.page.getByRole("navigation", { name: "경로" }).getByRole("button", { name: "지도", exact: true }));
+        await t.see(t.page.getByRole("button", { name: `${d.name} 열기`, exact: true }));
+      }
+    });
+    await t.step("⌘K finds a domain, an endpoint and a table, and each opens what it names", async () => {
+      const palette = t.page.getByRole("dialog", { name: "명령 팔레트" });
+      const pick = async (words, hit) => {
+        await t.page.keyboard.press("ControlOrMeta+k");
+        await palette.getByRole("combobox").fill(words);
+        await t.tap(palette.getByRole("option", { name: hit }).first());
+      };
+      await pick("/refund-requests/{item_id}/approve", /^POST \/refund-requests\/\{item_id\}\/approve/);
+      await t.see(t.page.getByRole("heading", { name: "Refund requests", exact: true }));
+      await t.see(t.page.getByRole("group", { name: "POST /refund-requests/{item_id}/approve" }).getByText("approve_refund_requests").first());
+      await pick("payroll_runs_history", /^payroll_runs_history/);
+      await t.see(t.page.getByRole("heading", { name: "Payroll runs", exact: true }));
+      await pick("Audit logs", /^Audit logs/);
+      await t.see(t.page.getByRole("heading", { name: "Audit logs", exact: true }));
+    });
   },
 };
