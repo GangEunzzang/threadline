@@ -1,20 +1,27 @@
 .grid { display: grid; grid-template-columns: minmax(0, 1fr) 256px; align-items: stretch; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); }
 
-.doc { min-width: 0; padding: 28px 32px 36px; }
-.title { margin: 0; font-size: var(--tl-size-title); font-weight: var(--tl-weight-strong); letter-spacing: -0.015em; line-height: 1.3; }
+.doc { min-width: 0; padding: var(--tl-space-8) var(--tl-space-9) var(--tl-space-9); }
+.title { margin: 0; font-size: var(--tl-size-title); font-weight: var(--tl-weight-strong); letter-spacing: -0.015em; line-height: 1.3; overflow-wrap: anywhere; }
 .meta { margin: 4px 0 0; padding-bottom: 20px; border-bottom: 1px solid var(--tl-line); font-size: var(--tl-size-meta); color: var(--tl-muted); }
 .section { margin-top: 26px; }
 .heading { margin: 0 0 6px; font-size: var(--tl-size-section); font-weight: var(--tl-weight-strong); letter-spacing: -0.01em; }
-.prose { font-size: var(--tl-size-doc); line-height: 1.65; color: var(--tl-ink); }
+.prose { font-size: var(--tl-size-doc); line-height: 1.65; color: var(--tl-ink); overflow-wrap: anywhere; }
+.prose code, .checkText code, .decisions code, .chipText code, .rowText code { padding: 0 var(--tl-space-2); border-radius: var(--tl-radius-sm); background: var(--tl-soft); color: inherit; font-family: var(--tl-mono); font-size: var(--tl-size-meta); overflow-wrap: anywhere; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.prose pre code { padding: 0; background: none; }
 .prose > div > :first-child { margin-top: 0; }
 .prose > div > :last-child { margin-bottom: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip, .chipNew { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--tl-radius-control); border: 0; background: var(--tl-sunken); color: var(--tl-ink); font: inherit; font-weight: var(--tl-weight-medium); }
+.chip, .chipNew { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; box-sizing: border-box; height: 26px; padding: 0 10px; border-radius: var(--tl-radius-control); border: 0; background: var(--tl-sunken); color: var(--tl-ink); font: inherit; font-weight: var(--tl-weight-medium); }
 .chip { cursor: pointer; transition: background-color var(--tl-dur-fast) var(--tl-ease); }
 .chip:hover { background: var(--tl-hover); }
-.chip svg { color: var(--tl-muted); }
+.chip svg { color: var(--tl-muted); flex: none; }
+.chipText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chips + .prose { margin-top: var(--tl-space-4); }
 .chipNew { background: none; box-shadow: inset 0 0 0 1px var(--tl-line); color: var(--tl-sub); }
-.newMark { font-size: var(--tl-size-micro); color: var(--tl-accent-deep); background: var(--tl-accent-soft); padding: 0 6px; border-radius: 999px; line-height: 16px; }
+.newMark { flex: none; font-size: var(--tl-size-micro); color: var(--tl-sub); box-shadow: inset 0 0 0 1px var(--tl-line); padding: 0 6px; border-radius: 999px; line-height: 16px; white-space: nowrap; }
+.emptyDoc { display: flex; flex-direction: column; gap: var(--tl-space-2); margin-top: var(--tl-space-7); }
+.emptyTitle { margin: 0; font-size: var(--tl-size-body); font-weight: var(--tl-weight-strong); color: var(--tl-ink); }
+.emptyDoc .empty { max-width: 56ch; line-height: 1.5; }
 
 .rail { display: flex; flex-direction: column; min-width: 0; padding: 12px 20px 16px; border-left: 1px solid var(--tl-line); }
 .block { padding: 16px 0; }
@@ -27,6 +34,7 @@
 .barFill[data-pct="60"] { width: 60%; } .barFill[data-pct="70"] { width: 70%; } .barFill[data-pct="80"] { width: 80%; } .barFill[data-pct="90"] { width: 90%; } .barFill[data-pct="100"] { width: 100%; }
 .checks, .list, .decisions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .check { display: flex; gap: 8px; font-size: var(--tl-size-meta); line-height: 1.45; color: var(--tl-sub); }
+.checkText { min-width: 0; overflow-wrap: anywhere; }
 .mark { width: 14px; height: 14px; flex: none; margin-top: 1px; border-radius: 50%; border: 1.5px solid var(--tl-line-strong); display: grid; place-items: center; font-size: 9px; box-sizing: border-box; }
 .done { border-color: var(--tl-ok); background: var(--tl-ok); color: var(--tl-panel); }
 .partial { border-color: var(--tl-you); color: var(--tl-you); }
@@ -41,8 +49,8 @@
 .thumbCard { display: flex; flex-direction: column; gap: 6px; padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; min-width: 0; }
 .thumbCard:hover .thumbName .rowText { color: var(--tl-accent); }
 .thumbName { display: flex; flex-direction: column; gap: 0; font-size: var(--tl-size-meta); }
-.thumbNew { display: grid; place-items: center; aspect-ratio: 16 / 10; border-radius: var(--tl-radius-control); border: 1px dashed var(--tl-line-strong); color: var(--tl-muted); font-size: var(--tl-size-meta); }
-.decisions li { font-size: var(--tl-size-meta); line-height: 1.45; color: var(--tl-sub); padding-left: 10px; border-left: 2px solid var(--tl-line); }
+.thumbs + .list { margin-top: var(--tl-space-4); }
+.decisions li { font-size: var(--tl-size-meta); line-height: 1.45; color: var(--tl-sub); padding-left: 10px; border-left: 2px solid var(--tl-line); overflow-wrap: anywhere; }
 .empty { margin: 0; font-size: var(--tl-size-meta); color: var(--tl-muted); }
 .version { display: flex; align-items: center; gap: 8px; width: 100%; height: 26px; padding: 0 6px; margin: 0 -6px; border: 0; border-radius: var(--tl-radius-control); background: none; font: inherit; font-size: var(--tl-size-meta); cursor: pointer; text-align: left; }
 .version:hover:not(:disabled) { background: var(--tl-hover); }
@@ -60,6 +68,11 @@
 
 @container stage (max-width: 760px) {
   .grid { grid-template-columns: minmax(0, 1fr); }
-  .rail { border-left: 0; border-top: 1px solid var(--tl-line); }
+  .rail { border-left: 0; border-top: 1px solid var(--tl-line); padding: var(--tl-space-4) var(--tl-space-8) var(--tl-space-6); }
+  .thumbs { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+}
+@container stage (max-width: 560px) {
+  .doc { padding: var(--tl-space-7) var(--tl-space-7) var(--tl-space-8); }
+  .rail { padding: var(--tl-space-3) var(--tl-space-7) var(--tl-space-6); }
 }
 .chipNone { display: inline-flex; align-items: center; min-height: 26px; color: var(--tl-sub); }

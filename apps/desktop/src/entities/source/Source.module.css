@@ -13,3 +13,6 @@
 .hl_attr, .hl_attribute, .hl_property, .hl_variable, .hl_params { color: var(--tl-sub); }
 .hl_comment, .hl_quote, .hl_meta { color: var(--tl-muted); }
 .muted { margin: 0; color: var(--tl-muted); font-size: var(--tl-size-meta); }
+.more { display: flex; align-items: center; gap: var(--tl-space-3); width: 100%; height: var(--tl-control); padding: 0 var(--tl-space-4); border: 0; border-top: 1px solid var(--tl-line); background: none; color: var(--tl-sub); font: inherit; font-size: var(--tl-size-meta); font-weight: var(--tl-weight-medium); text-align: left; cursor: pointer; transition: background-color var(--tl-dur-fast) var(--tl-ease), color var(--tl-dur-fast) var(--tl-ease); }
+.more:hover { background: var(--tl-hover); color: var(--tl-ink); }
+.more:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: -2px; }

@@ -89,7 +89,7 @@ function PageIcon({ icon, fallback = "docs", size = 16 }: { icon?: string | null
 /** A sub-page or a page linked to, as the row Notion shows for it. */
 function PageLink({ title, icon, onOpen, outside, kind = "docs" }: { title: string; icon?: string | null; onOpen: () => void; /** Not read here: it opens in Notion, and says so. */ outside?: { hint: string; label: string }; kind?: IconName }) {
   return (
-    <button className={styles.pageLink} title={outside?.hint} onClick={onOpen}>
+    <button className={styles.pageLink} title={outside?.hint ?? title} onClick={onOpen}>
       <span className={styles.pageLinkIcon} aria-hidden>
         <PageIcon icon={icon} fallback={kind} />
       </span>

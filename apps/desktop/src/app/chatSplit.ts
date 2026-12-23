@@ -1,31 +1,37 @@
 import { create } from "zustand";
 
 export const CHAT_MIN = 360;
-export const STAGE_MIN = 420;
+export const CHAT_MAX = 640;
+export const CHAT_DEFAULT = 400;
+/** The stage is the wide side: the chat never takes it below this while the window allows. */
+export const STAGE_MIN = 560;
 export const SPLIT_STEP = 24;
-const KEY = "threadline.chatWidth";
+const CHAT_FLOOR = 300;
+const KEY = "threadline.chatWidth.v2";
+const OLD_KEY = "threadline.chatWidth";
 
-/** What fills the stage beside the chat: a step tab, or a tool panel opened from the header. */
-export type StageView = "spec" | "design" | "changes" | "checks" | "ship" | "preview" | "browser" | "device" | "terminal" | "ports" | "files" | "cloud" | "runs" | "workers" | "session";
-
-/** The chat's share of the body until the user drags: text-heavy steps give the chat more room, visual ones give the stage more. */
-export function defaultRatio(view: StageView): number {
-  if (view === "spec" || view === "checks") return 0.5;
-  if (view === "design" || view === "preview" || view === "browser" || view === "device" || view === "ports") return 0.38;
-  return 0.45;
+/** How narrow and how wide the chat may be in a body `body` px wide. In a body too small for both minimums the chat gives way first. */
+export function chatBounds(body: number): { min: number; max: number } {
+  if (body <= 0) return { min: CHAT_MIN, max: CHAT_MAX };
+  const room = body - STAGE_MIN;
+  if (room >= CHAT_MIN) return { min: CHAT_MIN, max: Math.min(CHAT_MAX, room) };
+  const fixed = Math.max(CHAT_FLOOR, Math.min(CHAT_MIN, Math.round(body * 0.4)));
+  return { min: fixed, max: fixed };
 }
 
-/** The chat width that fits `body`: both sides keep their minimum, and when they can't, they share it. */
 export function clampChat(width: number, body: number): number {
-  if (body <= 0) return Math.max(0, Math.round(width));
-  const most = body - STAGE_MIN;
-  if (most < CHAT_MIN) return Math.round(body * 0.45);
-  return Math.round(Math.min(most, Math.max(CHAT_MIN, width)));
+  const { min, max } = chatBounds(body);
+  return Math.round(Math.min(max, Math.max(min, width)));
 }
 
-/** The width to draw: the one the user dragged to, else the step's default, fitted to the body. */
-export function chatWidth(body: number, stored: number | null, view: StageView): number {
-  return clampChat(stored ?? body * defaultRatio(view), body);
+/** The chat width until the user drags: 400px, a little more on a wide window. */
+export function defaultChat(body: number): number {
+  return clampChat(Math.min(440, Math.max(CHAT_DEFAULT, body * 0.3)), body);
+}
+
+/** The width to draw: the one the user dragged to, else the default, fitted to the body. */
+export function chatWidth(body: number, stored: number | null): number {
+  return stored === null ? defaultChat(body) : clampChat(stored, body);
 }
 
 export function readWidth(raw: string | null): number | null {
@@ -34,9 +40,22 @@ export function readWidth(raw: string | null): number | null {
   return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
 }
 
+/** A width saved before the chat had a maximum is kept only when it still fits; otherwise the default takes over. */
+export function migrateWidth(current: string | null, old: string | null): number | null {
+  const now = readWidth(current);
+  if (now !== null) return Math.min(CHAT_MAX, Math.max(CHAT_FLOOR, now));
+  const before = readWidth(old);
+  return before !== null && before >= CHAT_MIN && before <= CHAT_MAX ? before : null;
+}
+
 function load(): number | null {
   try {
-    return readWidth(localStorage.getItem(KEY));
+    const width = migrateWidth(localStorage.getItem(KEY), localStorage.getItem(OLD_KEY));
+    if (localStorage.getItem(OLD_KEY) !== null) {
+      localStorage.removeItem(OLD_KEY);
+      if (width !== null) localStorage.setItem(KEY, String(width));
+    }
+    return width;
   } catch {
     return null;
   }

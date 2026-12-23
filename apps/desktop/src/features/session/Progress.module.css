@@ -1,4 +1,4 @@
-.grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.grid { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; align-items: start; align-content: start; margin: 0 calc(-1 * var(--tl-space-2)); padding: var(--tl-space-1) var(--tl-space-2) var(--tl-space-2); }
 @container stage (max-width: 700px) { .grid { grid-template-columns: minmax(0, 1fr); } }
 .side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .card { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); min-width: 0; }
@@ -15,8 +15,11 @@
 .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--tl-accent); animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
-.runTitle { flex: 1; min-width: 0; font-size: var(--tl-size-section); font-weight: var(--tl-weight-strong); letter-spacing: -0.01em; }
-.asked { margin: 0; font-size: var(--tl-size-meta); color: var(--tl-sub); }
+.runTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--tl-size-section); font-weight: var(--tl-weight-strong); letter-spacing: -0.01em; }
+.asked { display: flex; align-items: baseline; gap: var(--tl-space-4); margin: 0; min-width: 0; font-size: var(--tl-size-meta); color: var(--tl-sub); line-height: 1.5; }
+.askedLabel { flex: none; color: var(--tl-muted); }
+.askedText { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.askedText code { font-family: var(--tl-mono); font-size: var(--tl-size-micro); padding: 0 var(--tl-space-2); border-radius: var(--tl-radius-sm); background: var(--tl-soft); }
 
 .plan { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--tl-radius-control); background: var(--tl-sunken); }
 .plan .cardTitle { margin: 0; }
@@ -36,11 +39,13 @@
 .stepText { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
 .stepVerb { font-weight: var(--tl-weight-medium); flex: none; }
 .stepTarget { font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stepMs { font-size: var(--tl-size-meta); color: var(--tl-muted); font-variant-numeric: tabular-nums; }
+.stepMs { font-size: var(--tl-size-meta); color: var(--tl-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 
 .dir { display: flex; flex-direction: column; }
-.dirName { display: flex; align-items: center; gap: 6px; height: 24px; font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-muted); }
+.dirName { display: flex; align-items: center; gap: 6px; height: 24px; min-width: 0; font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-muted); }
+.dirName svg { flex: none; }
+.dirText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file, .fileIn { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 30px; gap: 8px; align-items: center; height: 24px; font-size: var(--tl-size-meta); }
 .fileIn { padding-left: 18px; }
 .fileName { font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -55,3 +60,6 @@
 .sparkAdd[data-n="3"], .sparkDel[data-n="3"] { width: 18px; }
 .sparkAdd[data-n="4"], .sparkDel[data-n="4"] { width: 24px; }
 .sparkAdd[data-n="5"], .sparkDel[data-n="5"] { width: 30px; }
+.more { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--tl-space-3); height: 24px; margin: var(--tl-space-2) 0 0 calc(-1 * var(--tl-space-3)); padding: 0 var(--tl-space-3); border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-sub); font: inherit; font-size: var(--tl-size-meta); font-weight: var(--tl-weight-medium); cursor: pointer; transition: background-color var(--tl-dur-fast) var(--tl-ease), color var(--tl-dur-fast) var(--tl-ease); }
+.more:hover { background: var(--tl-hover); color: var(--tl-ink); }
+.more:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 1px; }

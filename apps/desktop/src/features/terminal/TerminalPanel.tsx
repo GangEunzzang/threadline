@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureView, type SplitDir, type TermLayout, type TermPane, type TermTab } from "@threadline/api-client";
-import { Button, Icon } from "@threadline/ui";
+import { Button, Icon, StateCard } from "@threadline/ui";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { mostUrgent, missingHooks, untrustedHooks, ofFeature, TermAgentDot, planAgentHooks, useAgentHooks, useHookConsent, useHookTrust, useSetAgentHooks, useTermAgents, useTermAgentText } from "../../entities/term-agent";
 import { Notice } from "../../shared/Notice";
@@ -19,7 +19,7 @@ const text: Dict<
   | "terminal" | "runsInFolder" | "runsInRepo" | "continue" | "continueTitle" | "openApp" | "openAppTitle" | "continueApp" | "continueAppTitle"
   | "tabs" | "newTab" | "addAgent" | "splitRight" | "splitDown" | "layout" | "closeTab" | "shell" | "chat" | "emptyTitle" | "empty"
   | "newShell" | "loading" | "agentsHere" | "agentsHereOne" | "working" | "idle" | "inPane" | "ended" | "sameFolder" | "resize"
-  | "hooksOffer" | "hooksOn" | "hooksLater" | "hooksWhy" | "hooksUntrusted"
+  | "hooksOffer" | "hooksOn" | "hooksWhy" | "hooksUntrusted" | "agentTab"
 > = {
   en: {
     terminal: "Terminal",
@@ -52,16 +52,16 @@ const text: Dict<
     ended: "ended",
     sameFolder: "Same folder and branch",
     resize: "Drag to resize",
-    hooksOffer: "See when {agents} in these terminals finish or need you. Threadline adds a small hook to their settings, next to any hooks already there. Settings → Agent hooks takes it out.",
+    hooksOffer: "See when {agents} in these terminals finish or need you.",
     hooksOn: "Turn on",
-    hooksLater: "Not now",
-    hooksWhy: "The hooks tell Threadline when an agent in these terminals is working, waiting for you or done. This is what goes into its settings:",
+    hooksWhy: "The hooks tell Threadline when an agent in these terminals is working, waiting for you or done. They sit next to any hooks already there, and Settings → Agent hooks takes them out. This is what goes into its settings:",
     hooksUntrusted: "{agents} has Threadline’s hooks but won’t run them until it trusts them, so its status doesn’t show here yet.",
+    agentTab: "Open {agent} in a terminal",
   },
   ko: {
     terminal: "터미널",
-    runsInFolder: "{branch} 기능 폴더에서 실행",
-    runsInRepo: "저장소에서 실행",
+    runsInFolder: "{branch} 기능 폴더에서 실행해요",
+    runsInRepo: "저장소에서 실행해요",
     continue: "여기서 대화 이어 가기",
     continueTitle: "이 에이전트 세션을 창으로 열기",
     openApp: "터미널 앱에서 열기",
@@ -78,7 +78,7 @@ const text: Dict<
     shell: "셸",
     chat: "{agent} · 이 대화",
     emptyTitle: "열린 터미널 없음",
-    empty: "이 기능 폴더에서 실행. 창을 닫아도 계속 실행",
+    empty: "셸과 에이전트를 이 기능 폴더에서 실행해요. 창을 닫아도 계속 돌아가요.",
     newShell: "새 터미널",
     loading: "불러오는 중…",
     agentsHere: "이 기능의 에이전트 {n}개",
@@ -89,11 +89,11 @@ const text: Dict<
     ended: "종료됨",
     sameFolder: "같은 폴더와 브랜치",
     resize: "끌어서 크기 조절",
-    hooksOffer: "이 터미널의 {agents}가 끝나거나 나를 기다릴 때 알 수 있어요. 각 설정에 작은 훅을 더하고, 이미 있는 훅은 그대로 둬요. 설정 → 에이전트 훅에서 뺄 수 있어요.",
+    hooksOffer: "이 터미널의 {agents}가 끝나거나 나를 기다릴 때 알 수 있어요.",
     hooksOn: "켜기",
-    hooksLater: "나중에",
-    hooksWhy: "훅은 이 터미널의 에이전트가 작업 중인지, 나를 기다리는지, 끝났는지 알려 줘요. 설정에 들어가는 내용은 이래요.",
+    hooksWhy: "훅은 이 터미널의 에이전트가 작업 중인지, 나를 기다리는지, 끝났는지 알려 줘요. 이미 있는 훅은 그대로 두고, 설정 → 에이전트 훅에서 언제든 뺄 수 있어요. 설정에 들어가는 내용은 이래요.",
     hooksUntrusted: "{agents}에 Threadline 훅이 있지만 신뢰하기 전에는 실행하지 않아서, 아직 여기에 상태가 보이지 않아요.",
+    agentTab: "{agent} 터미널 열기",
   },
 };
 
@@ -130,7 +130,7 @@ export function TerminalPanel({ repo, feature, onOpenFile, onOpenUrl, onToChat }
   const setHooks = useSetAgentHooks();
   const hookConsent = useHookConsent();
   const [later, setLater] = useState(() => localStorage.getItem(HOOKS_LATER) === "1");
-  const hookTrust = useHookTrust();
+  const hookTrust = useHookTrust("secondary");
   const missing = missingHooks(hooks.data);
   const untrusted = local ? untrustedHooks(hooks.data) : [];
   const offerHooks = local && !later && missing.length > 0;
@@ -197,23 +197,29 @@ export function TerminalPanel({ repo, feature, onOpenFile, onOpenUrl, onToChat }
   const chatHasPane = !!session && agentPanes.some((p) => p.kind.kind === "agent" && p.kind.session === session);
   const agentCount = agentPanes.length + (feature.last_run && !chatHasPane ? 1 : 0);
 
+  const empty = !!layout && layout.tabs.length === 0;
+  const appLabel = session ? t("continueApp") : t("openApp");
+
   return (
-    <div className={styles.panel}>
+    <div className={empty ? styles.panelIdle : styles.panel}>
       <div className={styles.head}>
         <div className={styles.headText}>
           <h2 className={styles.title}>{t("terminal")}</h2>
           <span className={styles.sub}>{feature.last_run ? t("runsInFolder", { branch: feature.last_run.branch }) : t("runsInRepo")}</span>
         </div>
-        {session && (
-          <Button kind="primary" title={t("continueTitle")} disabled={!layout || save.isPending} onClick={continueHere}>
-            {t("continue")}
-          </Button>
-        )}
-        {local && (
-          <Button kind="ghost" title={session ? t("continueAppTitle") : t("openAppTitle")} onClick={() => openApp.mutate(!!session)}>
-            {session ? t("continueApp") : t("openApp")}
-          </Button>
-        )}
+        <span className={styles.headActions}>
+          {empty && <QuickMenu repo={repo} feature={feature.id} open={commandsOpen} onOpen={setCommandsOpen} onRun={runQuick} />}
+          {local && (
+            <Button kind="ghost" className={styles.appBtn} aria-label={appLabel} title={session ? t("continueAppTitle") : t("openAppTitle")} icon={<Icon name="popOut" size={14} />} onClick={() => openApp.mutate(!!session)}>
+              <span className={styles.appLabel}>{appLabel}</span>
+            </Button>
+          )}
+          {session && (
+            <Button title={t("continueTitle")} disabled={!layout || save.isPending} onClick={continueHere}>
+              {t("continue")}
+            </Button>
+          )}
+        </span>
       </div>
       {(openApp.error || save.error) && <Notice onDismiss={() => (openApp.reset(), save.reset())}>{(openApp.error ?? save.error)?.message ?? ""}</Notice>}
       {(setHooks.error ?? hookConsent.error) && <Notice onDismiss={() => (setHooks.reset(), hookConsent.reset())}>{(setHooks.error ?? hookConsent.error)?.message ?? ""}</Notice>}
@@ -230,11 +236,8 @@ export function TerminalPanel({ repo, feature, onOpenFile, onOpenUrl, onToChat }
           onDismiss={hooksLater}
           action={
             <span className={styles.offerActions}>
-              <Button kind="primary" disabled={setHooks.isPending || hookConsent.busy} onClick={() => void hookConsent.ask({ plan: () => planAgentHooks(), why: t("hooksWhy"), run: (consent) => setHooks.mutateAsync({ on: true, consent }) })}>
+              <Button disabled={setHooks.isPending || hookConsent.busy} onClick={() => void hookConsent.ask({ plan: () => planAgentHooks(), why: t("hooksWhy"), run: (consent) => setHooks.mutateAsync({ on: true, consent }) })}>
                 {t("hooksOn")}
-              </Button>
-              <Button kind="ghost" onClick={hooksLater}>
-                {t("hooksLater")}
               </Button>
             </span>
           }
@@ -246,6 +249,27 @@ export function TerminalPanel({ repo, feature, onOpenFile, onOpenUrl, onToChat }
         <Notice>{layoutQuery.error.message}</Notice>
       ) : !layout ? (
         <p className={styles.muted}>{t("loading")}</p>
+      ) : empty ? (
+        <div className={styles.idle}>
+          <StateCard
+            icon="terminal"
+            title={t("emptyTitle")}
+            actions={
+              <>
+                <Button kind="primary" icon={<Icon name="plus" size={13} />} onClick={addShell}>
+                  {t("newShell")}
+                </Button>
+                {installed.map((a) => (
+                  <Button key={a.agent} title={t("agentTab", { agent: a.label })} onClick={() => addAgent(a.agent)}>
+                    {a.label}
+                  </Button>
+                ))}
+              </>
+            }
+          >
+            {t("empty")}
+          </StateCard>
+        </div>
       ) : (
         <div className={styles.frame}>
           <div className={styles.bar}>
@@ -276,84 +300,66 @@ export function TerminalPanel({ repo, feature, onOpenFile, onOpenUrl, onToChat }
             </div>
             <QuickMenu repo={repo} feature={feature.id} open={commandsOpen} onOpen={setCommandsOpen} onRun={runQuick} />
             <AgentPicker label={t("addAgent")} agents={installed.map((a) => ({ id: a.agent, label: a.label }))} onPick={addAgent} />
-            <button className={styles.iconBtn} title={t("splitRight")} aria-label={t("splitRight")} disabled={!tab} onClick={() => splitFocused("right")}>
+            <button className={`${styles.iconBtn} ${styles.barSplit}`} title={t("splitRight")} aria-label={t("splitRight")} onClick={() => splitFocused("right")}>
               <Icon name="splitRight" size={14} />
             </button>
-            <button className={styles.iconBtn} title={t("splitDown")} aria-label={t("splitDown")} disabled={!tab} onClick={() => splitFocused("down")}>
+            <button className={`${styles.iconBtn} ${styles.barSplit}`} title={t("splitDown")} aria-label={t("splitDown")} onClick={() => splitFocused("down")}>
               <Icon name="splitDown" size={14} />
             </button>
           </div>
-          {layout.tabs.length === 0 ? (
-            <div className={styles.empty}>
-              <Icon name="terminal" size={20} />
-              <span className={styles.emptyTitle}>{t("emptyTitle")}</span>
-              <span className={styles.emptyText}>{t("empty")}</span>
-              <span className={styles.emptyActions}>
-                <Button kind="primary" icon={<Icon name="plus" size={13} />} onClick={addShell}>
-                  {t("newShell")}
-                </Button>
-                {installed.map((a) => (
-                  <Button key={a.agent} onClick={() => addAgent(a.agent)}>
-                    {a.label}
-                  </Button>
-                ))}
-              </span>
-            </div>
-          ) : (
-            <div className={styles.stage}>
-              {layout.tabs.map((tb) => (
-                <TabBody
-                  key={tb.id}
-                  tab={tb}
-                  visible={tb.id === tab?.id}
-                  resizeLabel={t("resize")}
-                  onRatio={(path, ratio, done) => {
-                    const next = setRatio(layout, tb.id, path, ratio);
-                    if (done) update(next);
-                    else preview(next);
-                  }}
-                  render={(pane) => {
-                    const status = byPane.get(pane.id);
-                    const said = status && stateText(status);
-                    const count = panesOf(tb.root).length;
-                    return (
-                      <TermView
-                        repo={repo}
-                        feature={feature.id}
-                        pane={pane.id}
-                        title={label(pane)}
-                        named={pane.title ?? null}
-                        agent={pane.kind.kind === "agent"}
-                        focused={tb.focus === pane.id}
-                        visible={tb.id === tab?.id && (!tb.zoom || tb.zoom === pane.id)}
-                        folder={feature.last_run?.worktree ?? repo}
-                        status={status && said ? { state: status.state, label: said.label, title: said.title } : null}
-                        zoomed={tb.zoom === pane.id}
-                        canZoom={count > 1}
-                        onFocus={() => {
-                          if (tb.focus !== pane.id || layout.active !== tb.id) update(focusPane(layout, tb.id, pane.id));
-                        }}
-                        onSplit={(dir) => update(split(layout, tb.id, pane.id, dir, newPane({ kind: "shell" })))}
-                        onClose={() => close(pane.id)}
-                        onRunning={(running) => setPane(pane.id, { running })}
-                        onTitle={(title) => setPane(pane.id, { title })}
-                        onZoom={() => update(toggleZoom(layout, tb.id, pane.id))}
-                        onRename={(title) => update(renamePane(layout, pane.id, title))}
-                        onNavigate={(side) => {
-                          const next = neighbor(tb.root, pane.id, side);
-                          if (next) update(focusPane(layout, tb.id, next));
-                        }}
-                        onOpenFile={onOpenFile}
-                        onOpenUrl={onOpenUrl}
-                        onToChat={onToChat}
-                        onCommands={() => setCommandsOpen(true)}
-                      />
-                    );
-                  }}
-                />
-              ))}
-            </div>
-          )}
+          <div className={styles.stage}>
+            {layout.tabs.map((tb) => (
+              <TabBody
+                key={tb.id}
+                tab={tb}
+                visible={tb.id === tab?.id}
+                resizeLabel={t("resize")}
+                onRatio={(path, ratio, done) => {
+                  const next = setRatio(layout, tb.id, path, ratio);
+                  if (done) update(next);
+                  else preview(next);
+                }}
+                render={(pane) => {
+                  const status = byPane.get(pane.id);
+                  const said = status && stateText(status);
+                  const count = panesOf(tb.root).length;
+                  return (
+                    <TermView
+                      repo={repo}
+                      feature={feature.id}
+                      pane={pane.id}
+                      title={label(pane)}
+                      named={pane.title ?? null}
+                      agent={pane.kind.kind === "agent"}
+                      focused={tb.focus === pane.id}
+                      visible={tb.id === tab?.id && (!tb.zoom || tb.zoom === pane.id)}
+                      folder={feature.last_run?.worktree ?? repo}
+                      status={status && said ? { state: status.state, label: said.label, title: said.title } : null}
+                      zoomed={tb.zoom === pane.id}
+                      canZoom={count > 1}
+                      onFocus={() => {
+                        if (tb.focus !== pane.id || layout.active !== tb.id) update(focusPane(layout, tb.id, pane.id));
+                      }}
+                      onSplit={(dir) => update(split(layout, tb.id, pane.id, dir, newPane({ kind: "shell" })))}
+                      onClose={() => close(pane.id)}
+                      onRunning={(running) => setPane(pane.id, { running })}
+                      onTitle={(title) => setPane(pane.id, { title })}
+                      onZoom={() => update(toggleZoom(layout, tb.id, pane.id))}
+                      onRename={(title) => update(renamePane(layout, pane.id, title))}
+                      onNavigate={(side) => {
+                        const next = neighbor(tb.root, pane.id, side);
+                        if (next) update(focusPane(layout, tb.id, next));
+                      }}
+                      onOpenFile={onOpenFile}
+                      onOpenUrl={onOpenUrl}
+                      onToChat={onToChat}
+                      onCommands={() => setCommandsOpen(true)}
+                    />
+                  );
+                }}
+              />
+            ))}
+          </div>
           {agentCount > 0 && (
             <div className={styles.agents}>
               <span className={styles.agentsTitle}>{agentCount === 1 ? t("agentsHereOne") : t("agentsHere", { n: agentCount })}</span>

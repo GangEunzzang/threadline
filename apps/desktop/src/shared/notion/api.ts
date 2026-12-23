@@ -100,7 +100,8 @@ export function useNotionActions(repo: string) {
   };
   return {
     sources: useMutation({ mutationFn: (sources: NotionPlace[]) => call("notion.sources", { repo, sources }), onSuccess: put }),
-    sync: useMutation({ mutationFn: () => call("notion.sync", { repo }), onSuccess: put }),
+    // Asked for by hand, a sync walks every page again: a page added below one doesn't always move that page's edit time.
+    sync: useMutation({ mutationFn: () => call("notion.sync", { repo, full: true }), onSuccess: put }),
     pick: useMutation({ mutationFn: (ids: string[]) => call("notion.pick", { repo, ids }), onSuccess: docsToo }),
     push: useMutation({ mutationFn: () => call("notion.push", { repo }), onSuccess: put }),
     settings: useMutation({ mutationFn: (v: { in_repo?: boolean; keep_in_sync?: boolean }) => call("notion.settings", { repo, ...v }), onSuccess: docsToo }),

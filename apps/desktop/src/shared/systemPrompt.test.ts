@@ -18,6 +18,14 @@ describe("classifyPrompt", () => {
     expect(p?.detail).toBe("pnpm test");
   });
 
+  it("knows the allow and resume messages in both languages", () => {
+    expect(classifyPrompt("I allowed `Bash(npm install:*)`. Try that again.")).toMatchObject({ kind: "tool_allowed", detail: "Bash(npm install:*)" });
+    expect(classifyPrompt("`Bash(npm install:*)` 허용했어요. 다시 해 주세요.")?.detail).toBe("Bash(npm install:*)");
+    expect(classifyPrompt("Go on where you stopped.")?.kind).toBe("resume");
+    expect(classifyPrompt("멈춘 곳부터 이어서 해 주세요.")?.kind).toBe("resume");
+    expect(classifyPrompt("I allowed it, go on")).toBeNull();
+  });
+
   it("says it in the app's language", () => {
     useLang.setState({ lang: "ko" });
     expect(classifyPrompt("Draft the spec from my request.")?.label).toBe("에이전트에게 스펙 초안을 요청했어요");

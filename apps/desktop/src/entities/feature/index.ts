@@ -3,7 +3,7 @@ export { StageBar } from "./StageBar";
 export { isThin, needOf, type Need, type NeedTab } from "./needs";
 export { isUnread, useInbox } from "./inbox";
 export { CriteriaList } from "./CriteriaList";
-export { doneWhenOf } from "./doneWhen";
+export { doneWhenOf, reportedBy } from "./doneWhen";
 export { GateCard } from "./GateCard";
 export { movePin, togglePin, usePins } from "./pins";
 

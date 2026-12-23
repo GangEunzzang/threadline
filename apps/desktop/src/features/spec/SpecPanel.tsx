@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { call, type FeatureView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
-import { isThin } from "../../entities/feature";
+import { isThin, needOf } from "../../entities/feature";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRecordOnMac } from "../../shared/recordPlace";
@@ -28,7 +28,7 @@ const text: Dict<
     askReview: "Ask the agent to review",
     approving: "Approving…",
     approve: "Approve spec",
-    approved: "Approved. Designs and the build follow this, and it is committed as threadline/specs/{id}.md when you ship.",
+    approved: "Approved. Designs and the build follow this, and it is committed as {path} when you ship.",
     approvedOnMac: "Approved. Designs and the build follow this. It is kept on this Mac and never committed.",
     readingSpec: "The agent is reading the spec and the code. Its questions appear here.",
     answerFirst: "Answer the questions below to approve.",
@@ -58,7 +58,7 @@ const text: Dict<
     askReview: "에이전트에게 검토 요청",
     approving: "승인 중…",
     approve: "스펙 승인",
-    approved: "승인했어요. 디자인과 빌드가 이 스펙을 따르고, 출시할 때 threadline/specs/{id}.md로 커밋돼요.",
+    approved: "승인했어요. 디자인과 빌드가 이 스펙을 따르고, 출시할 때 {path} 파일로 커밋돼요.",
     approvedOnMac: "승인했어요. 디자인과 빌드가 이 스펙을 따라요. 이 Mac에만 저장되고 커밋되지 않아요.",
     readingSpec: "에이전트가 스펙과 코드를 읽고 있어요. 질문이 생기면 여기에 나와요.",
     answerFirst: "아래 질문에 답하면 승인할 수 있어요.",
@@ -163,6 +163,9 @@ export function SpecPanel({ repo, feature, wide, onWide }: { repo: string; featu
     approve.mutate();
   };
 
+  const specPath = `threadline/specs/${feature.id}.md`;
+  const approvedText = t("approved", { path: "\u0000" }).split("\u0000");
+
   const editing = !feature.spec_approved && (mode === "edit" || (thin && !drafting && mode !== "doc"));
   const showDraftCard = thin && !feature.reviewing && mode === "doc";
 
@@ -206,7 +209,7 @@ export function SpecPanel({ repo, feature, wide, onWide }: { repo: string; featu
           </Button>
         )}
         {!feature.spec_approved && (
-          <Button kind={thin ? "secondary" : "primary"} icon={<Icon name="check" size={14} />} onClick={() => void flushAndApprove()} disabled={approve.isPending || !body.trim() || blocked}>
+          <Button kind={needOf(feature)?.approve ? "primary" : "secondary"} icon={<Icon name="check" size={14} />} onClick={() => void flushAndApprove()} disabled={approve.isPending || !body.trim() || blocked}>
             {approve.isPending ? t("approving") : t("approve")}
           </Button>
         )}
@@ -214,7 +217,15 @@ export function SpecPanel({ repo, feature, wide, onWide }: { repo: string; featu
       {feature.spec_approved ? (
         <div className={styles.approved}>
           <Icon name="check" size={14} />
-          {t(onMac ? "approvedOnMac" : "approved", { id: feature.id })}
+          {onMac ? (
+            <span>{t("approvedOnMac")}</span>
+          ) : (
+            <span>
+              {approvedText[0]}
+              <code className={styles.path}>{specPath}</code>
+              {approvedText[1]}
+            </span>
+          )}
         </div>
       ) : drafting ? null : feature.reviewing ? (
         <span className={styles.reviewing} role="status">

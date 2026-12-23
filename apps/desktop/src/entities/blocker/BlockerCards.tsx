@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { call, type Blocker, type BlockerFix, type BlockerView, type Probe } from "@threadline/api-client";
-import { Button, Icon } from "@threadline/ui";
+import { Button, Icon, StateCard, type IconName } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
 import { useT, type Dict, type T } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
@@ -103,6 +103,18 @@ function clearedTitle(t: T<Key>, v: BlockerView): string {
   return t("helperOn");
 }
 
+/** One way out named for a person: what it starts, a line about it, and the verb on its button. */
+export type FixChoice = { name: string; meta?: string; action: string };
+
+/** Draws a card as a normal state instead of a warning: a neutral surface, no main button, commands only as tooltips. */
+export type QuietLook = {
+  icon: IconName;
+  /** `you` for something missing, `neutral` for a state nothing is wrong with. */
+  tone?: (b: Blocker) => "neutral" | "you";
+  /** Fixes that are a pick among equals become rows; the others stay buttons. */
+  choice?: (fix: BlockerFix, b: Blocker) => FixChoice | null;
+};
+
 /** A title with `code` in backticks. */
 function Words({ text }: { text: string }) {
   return (
@@ -136,7 +148,7 @@ function What({ fix }: { fix: BlockerFix }) {
   );
 }
 
-function Card({ repo, view, onFix, fixing, onHide, onRetry, retryLabel }: { repo: string; view: BlockerView; onFix: (i: number) => void; fixing: boolean; onHide: () => void; onRetry?: () => void; retryLabel?: string }) {
+function Card({ repo, view, onFix, fixing, onHide, onRetry, retryLabel, quiet }: { repo: string; view: BlockerView; onFix: (i: number) => void; fixing: boolean; onHide: () => void; onRetry?: () => void; retryLabel?: string; quiet?: QuietLook }) {
   const t = useT(text);
   const client = useQueryClient();
   const [now, setNow] = useState(() => Date.now());
@@ -146,7 +158,7 @@ function Card({ repo, view, onFix, fixing, onHide, onRetry, retryLabel }: { repo
   const step: Phase = phase(view, now);
   const b = view.blocker;
   const main = b.fixes[0];
-  const auto = useMutation({
+  const setAuto = useMutation({
     mutationFn: (on: boolean) => call("blockers.auto", { repo, id: b.id, on }),
     onSuccess: () => void client.invalidateQueries({ queryKey: ["blockers", repo] }),
   });
@@ -188,8 +200,59 @@ function Card({ repo, view, onFix, fixing, onHide, onRetry, retryLabel }: { repo
   }, [step, pressed, onRetry]);
 
   const icon = step === "cleared" ? "check" : "settings";
+  if (quiet && step === "ask") {
+    const fixes = b.fixes.map((f, i) => ({ f, i, choice: quiet.choice?.(f, b) ?? null }));
+    const rows = fixes.filter((x) => x.choice);
+    const rest = fixes.filter((x) => !x.choice);
+    const canAuto = b.probe?.kind === "docker" && view.state.kind !== "missing";
+    return (
+      <div className={styles.quietGroup}>
+        <StateCard
+          size="inline"
+          icon={quiet.icon}
+          tone={quiet.tone?.(b) ?? "neutral"}
+          title={b.title.replaceAll("`", "")}
+          actions={
+            rest.length > 0 || canAuto ? (
+              <>
+                {rest.map(({ f, i }) => (
+                  <Button key={`${f.label}-${i}`} disabled={fixing} title={shows(f.action)} onClick={() => press(i)}>
+                    {f.label}
+                  </Button>
+                ))}
+                {canAuto && (
+                  <label className={styles.quietAuto}>
+                    <input type="checkbox" checked={view.auto} disabled={setAuto.isPending} onChange={(e) => setAuto.mutate(e.target.checked)} />
+                    {t("auto")}
+                  </label>
+                )}
+              </>
+            ) : undefined
+          }
+        >
+          {b.detail}
+        </StateCard>
+        {rows.length > 0 && (
+          <ul className={styles.choices} aria-label={b.title}>
+            {rows.map(({ f, i, choice }) => (
+              <li key={`${f.label}-${i}`} className={styles.choice}>
+                <Icon name={quiet.icon} size={14} />
+                <span className={styles.choiceName} title={choice!.name}>
+                  {choice!.name}
+                </span>
+                <span className={styles.choiceMeta}>{choice!.meta}</span>
+                <Button disabled={fixing} aria-label={f.label} title={shows(f.action)} onClick={() => press(i)}>
+                  {choice!.action}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
   return (
-    <section className={`${styles.card} ${step === "cleared" ? styles.cleared : ""}`} aria-label={b.title} role={step === "ask" ? "alert" : "status"}>
+    <section className={`${styles.card} ${step === "cleared" ? styles.cleared : ""} ${quiet ? styles.quiet : ""}`} aria-label={b.title} role={step === "ask" ? "alert" : "status"}>
       <div className={styles.head}>
         <span className={styles.icon} aria-hidden>
           <Icon name={icon} size={14} />
@@ -222,9 +285,11 @@ function Card({ repo, view, onFix, fixing, onHide, onRetry, retryLabel }: { repo
             <span className={styles.pulse} aria-hidden />
             {t(progressKey(view), { s: seconds(view.fixing.started_ms, now) })}
           </p>
-          <p className={styles.runs}>
-            <code className={styles.code}>{view.fixing.command}</code>
-          </p>
+          {!quiet && (
+            <p className={styles.runs}>
+              <code className={styles.code}>{view.fixing.command}</code>
+            </p>
+          )}
         </>
       )}
       {(step === "failed" || step === "stuck") && view.fixing && (
@@ -237,7 +302,7 @@ function Card({ repo, view, onFix, fixing, onHide, onRetry, retryLabel }: { repo
             </details>
           )}
           <div className={styles.actions}>
-            <Button kind="primary" disabled={fixing} onClick={() => press(0)}>
+            <Button kind={quiet ? "secondary" : "primary"} disabled={fixing} onClick={() => press(0)}>
               {t("tryAgain")}
             </Button>
             <Button kind="ghost" onClick={onHide}>
@@ -253,7 +318,7 @@ function Card({ repo, view, onFix, fixing, onHide, onRetry, retryLabel }: { repo
               {t("runningAgain")}
             </span>
           ) : (
-            <Button kind="primary" icon={<Icon name="reload" size={13} />} onClick={onRetry}>
+            <Button kind={quiet ? "secondary" : "primary"} icon={<Icon name="reload" size={13} />} onClick={onRetry}>
               {retryLabel ?? t("runAgain")}
             </Button>
           )}
@@ -261,7 +326,7 @@ function Card({ repo, view, onFix, fixing, onHide, onRetry, retryLabel }: { repo
       )}
       {b.probe?.kind === "docker" && view.state.kind !== "missing" && step !== "cleared" && (
         <label className={styles.auto}>
-          <input type="checkbox" checked={view.auto} disabled={auto.isPending} onChange={(e) => auto.mutate(e.target.checked)} />
+          <input type="checkbox" checked={view.auto} disabled={setAuto.isPending} onChange={(e) => setAuto.mutate(e.target.checked)} />
           {t("auto")}
         </label>
       )}
@@ -283,6 +348,7 @@ export function BlockerCards({
   onRetry,
   retryLabel,
   onFound,
+  quiet,
 }: {
   repo: string;
   text?: string;
@@ -296,6 +362,7 @@ export function BlockerCards({
   retryLabel?: string;
   /** Told whether a card is showing, so the screen can step its own main button back. */
   onFound?: (showing: boolean) => void;
+  quiet?: QuietLook;
 }) {
   const client = useQueryClient();
   const [hidden, setHidden] = useState<string[]>([]);
@@ -331,6 +398,7 @@ export function BlockerCards({
           onHide={() => setHidden((h) => [...h, v.blocker.id])}
           onRetry={onRetry}
           retryLabel={retryLabel}
+          quiet={quiet}
         />
       ))}
       {fix.error && <Notice onDismiss={() => fix.reset()}>{fix.error.message}</Notice>}

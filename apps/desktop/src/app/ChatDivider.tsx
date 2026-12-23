@@ -2,7 +2,7 @@ import { Icon } from "@threadline/ui";
 import { useLayoutEffect, useRef, useState } from "react";
 import { showKeys, useBinding } from "../shared/keymap";
 import { useT, type Dict } from "../shared/i18n";
-import { CHAT_MIN, chatWidth, clampChat, SPLIT_STEP, STAGE_MIN, useChatSplit, type StageView } from "./chatSplit";
+import { chatBounds, chatWidth, clampChat, SPLIT_STEP, useChatSplit } from "./chatSplit";
 import styles from "./FeatureScreen.module.css";
 
 const text: Dict<"resize" | "focus" | "unfocus"> = {
@@ -18,8 +18,8 @@ const text: Dict<"resize" | "focus" | "unfocus"> = {
   },
 };
 
-/** The line between the chat and the stage: drag it, step it with arrow keys, double-click it for the step's default. */
-export function ChatDivider({ view, chatId, onFocus }: { view: StageView; chatId: string; onFocus: (on: boolean) => void }) {
+/** The line between the chat and the stage: drag it, step it with arrow keys, double-click it for the default. */
+export function ChatDivider({ chatId, onFocus }: { chatId: string; onFocus: (on: boolean) => void }) {
   const t = useT(text);
   const stored = useChatSplit((s) => s.width);
   const setStored = useChatSplit((s) => s.setWidth);
@@ -30,7 +30,8 @@ export function ChatDivider({ view, chatId, onFocus }: { view: StageView; chatId
   const handle = useRef<HTMLDivElement>(null);
   const body = () => split.current?.parentElement;
   const drag = useRef<{ x: number; from: number; now: number } | null>(null);
-  const width = chatWidth(bodyW, stored, view);
+  const width = chatWidth(bodyW, stored);
+  const limits = chatBounds(bodyW);
 
   useLayoutEffect(() => {
     const el = split.current?.parentElement;
@@ -69,8 +70,8 @@ export function ChatDivider({ view, chatId, onFocus }: { view: StageView; chatId
           aria-label={t("resize")}
           aria-controls={chatId}
           aria-valuenow={width}
-          aria-valuemin={CHAT_MIN}
-          aria-valuemax={Math.max(CHAT_MIN, bodyW - STAGE_MIN)}
+          aria-valuemin={limits.min}
+          aria-valuemax={limits.max}
           tabIndex={0}
           title={t("resize")}
           className={styles.handle}
@@ -93,7 +94,7 @@ export function ChatDivider({ view, chatId, onFocus }: { view: StageView; chatId
           onDoubleClick={() => setStored(null)}
           onKeyDown={(e) => {
             const step = e.shiftKey ? SPLIT_STEP * 4 : SPLIT_STEP;
-            const next = e.key === "ArrowLeft" ? width - step : e.key === "ArrowRight" ? width + step : e.key === "Home" ? CHAT_MIN : e.key === "End" ? bodyW : null;
+            const next = e.key === "ArrowLeft" ? width - step : e.key === "ArrowRight" ? width + step : e.key === "Home" ? limits.min : e.key === "End" ? limits.max : null;
             if (next === null) return;
             e.preventDefault();
             setStored(clampChat(next, bodyW));

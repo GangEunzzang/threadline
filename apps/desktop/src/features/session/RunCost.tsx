@@ -8,7 +8,7 @@ import { keys } from "../../shared/queryKeys";
 import { gapSummary, gapText, money, spent, tokens, total } from "../../shared/runCost";
 import styles from "./RunCost.module.css";
 
-const text: Dict<"usage" | "runsOne" | "runs" | "retryOne" | "retries" | "inOut" | "estimated" | "reported" | "details" | "hide" | "run" | "retry" | "running" | "noTokens" | "loading"> = {
+const text: Dict<"usage" | "runsOne" | "runs" | "retryOne" | "retries" | "inOut" | "estimated" | "reported" | "details" | "hide" | "run" | "retry" | "running" | "noTokens" | "noCost" | "loading" | "allRuns" | "fewerRuns"> = {
   en: {
     usage: "Usage",
     runsOne: "1 run",
@@ -23,8 +23,11 @@ const text: Dict<"usage" | "runsOne" | "runs" | "retryOne" | "retries" | "inOut"
     run: "Run {n}",
     retry: "Retry",
     running: "Running",
-    noTokens: "Time only",
+    noTokens: "No token data",
+    noCost: "No cost",
     loading: "Adding up runs…",
+    allRuns: "Show all {n} runs",
+    fewerRuns: "Show fewer runs",
   },
   ko: {
     usage: "사용량",
@@ -40,10 +43,15 @@ const text: Dict<"usage" | "runsOne" | "runs" | "retryOne" | "retries" | "inOut"
     run: "{n}번째 실행",
     retry: "재시도",
     running: "실행 중",
-    noTokens: "시간만",
+    noTokens: "토큰 정보 없음",
+    noCost: "비용 없음",
     loading: "실행 합계 계산 중…",
+    allRuns: "실행 {n}건 모두 보기",
+    fewerRuns: "줄여서 보기",
   },
 };
+
+const RECENT = 5;
 
 export function useFeatureRuns(repo: string, feature: string) {
   return useQuery({ queryKey: keys.runs(repo, feature), queryFn: () => call("runs.list", { repo, feature }) });
@@ -56,16 +64,16 @@ function RunLine({ r, n }: { r: RunRecord; n: number }) {
     <li className={styles.run}>
       <span className={styles.runName}>{t("run", { n })}</span>
       <span className={styles.runWho} title={r.model ?? undefined}>
-        {agentName(r.agent)}
+        <span className={styles.agent}>{agentName(r.agent)}</span>
         {r.model && <span className={styles.model}>{r.model}</span>}
+        {r.retry && <span className={styles.tag}>{t("retry")}</span>}
       </span>
-      {r.retry ? <span className={styles.tag}>{t("retry")}</span> : <span className={styles.tagSlot} />}
-      <span className={styles.num}>{r.ok === null ? t("running") : spent(r.duration_ms ?? 0)}</span>
-      <span className={styles.numWide} title={why ?? undefined}>
+      <span className={styles.runTokens} title={why ?? undefined}>
         {r.output_tokens != null ? t("inOut", { in: tokens(r.input_tokens ?? 0), out: tokens(r.output_tokens) }) : t("noTokens")}
       </span>
-      <span className={styles.num} title={r.cost_usd != null ? t(r.cost_source === "table" ? "estimated" : "reported") : (why ?? undefined)}>
-        {r.cost_usd != null ? `${r.cost_source === "table" ? "~" : ""}${money(r.cost_usd)}` : "—"}
+      <span className={styles.runTime}>{r.ok === null ? t("running") : spent(r.duration_ms ?? 0)}</span>
+      <span className={styles.runCost} title={r.cost_usd != null ? t(r.cost_source === "table" ? "estimated" : "reported") : (why ?? t("noCost"))}>
+        {r.cost_usd != null ? `${r.cost_source === "table" ? "~" : ""}${money(r.cost_usd)}` : <span aria-label={t("noCost")}>—</span>}
       </span>
     </li>
   );
@@ -76,6 +84,7 @@ export function RunCostFooter({ repo, feature }: { repo: string; feature: Featur
   const t = useT(text);
   const runs = useFeatureRuns(repo, feature.id);
   const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
   const list = runs.data ?? [];
   if (runs.isPending) return <footer className={styles.footer}><span className={styles.meta}>{t("loading")}</span></footer>;
   if (list.length === 0) return null;
@@ -112,10 +121,17 @@ export function RunCostFooter({ repo, feature }: { repo: string; feature: Featur
       )}
       {open && (
         <ol className={styles.runs}>
-          {oldest.map((r, i) => (
-            <RunLine key={`${r.started_ms}-${i}`} r={r} n={i + 1} />
-          )).reverse()}
+          {oldest
+            .map((r, i) => <RunLine key={`${r.started_ms}-${i}`} r={r} n={i + 1} />)
+            .reverse()
+            .slice(0, all || oldest.length <= RECENT + 2 ? undefined : RECENT)}
         </ol>
+      )}
+      {open && oldest.length > RECENT + 2 && (
+        <button className={styles.more} aria-expanded={all} onClick={() => setAll(!all)}>
+          <Icon name={all ? "up" : "down"} size={12} />
+          {all ? t("fewerRuns") : t("allRuns", { n: oldest.length })}
+        </button>
       )}
     </footer>
   );

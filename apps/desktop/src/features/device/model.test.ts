@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bezelRadius, driver, gesture, keyInput, recent, toScreen, verb } from "./model";
+import { bezelRadius, bootTarget, driver, gesture, keyInput, recent, toScreen, verb } from "./model";
 
 const rect = { left: 100, top: 50, width: 300, height: 650 };
 
@@ -64,5 +64,18 @@ describe("the pane's small rules", () => {
     expect(verb(e("long_press", 1))).toBe("long_press");
     expect(verb(e("something_new", 1))).toBe("other");
     expect(recent([e("tap", 1), e("type", 2), e("swipe", 3)], 2).map((x) => x.kind)).toEqual(["swipe", "type"]);
+  });
+});
+
+describe("what a boot fix starts", () => {
+  const devices = [{ id: "AAAA-1111", name: "iPhone 16", os: "iOS 18.2", platform: "ios" as const }];
+  it("names a listed simulator instead of its id", () => {
+    expect(bootTarget("xcrun simctl boot AAAA-1111", devices)).toEqual({ name: "iPhone 16", os: "iOS 18.2", emulator: false });
+  });
+  it("reads an Android virtual device's name from the emulator command", () => {
+    expect(bootTarget("nohup '/sdk/emulator/emulator' -avd Pixel_8_API_35 -no-window >/dev/null 2>&1 &", devices)).toEqual({ name: "Pixel 8 API 35", os: "Android", emulator: true });
+  });
+  it("leaves other fixes alone", () => {
+    expect(bootTarget("brew install idb-companion", devices)).toBeNull();
   });
 });

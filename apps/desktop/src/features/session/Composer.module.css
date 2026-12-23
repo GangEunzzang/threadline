@@ -32,8 +32,8 @@
 .linkButton:hover:not(:disabled) { background: var(--tl-accent-soft); }
 .linkButton:disabled { color: var(--tl-muted); }
 
-.gauge { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 4px; font-size: var(--tl-size-meta); color: var(--tl-muted); font-variant-numeric: tabular-nums; flex: none; cursor: default; }
-.gaugeFull { color: var(--tl-you); }
+.gauge { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0; font-size: var(--tl-size-micro); color: var(--tl-muted); font-variant-numeric: tabular-nums; flex: none; cursor: default; }
+.gaugeFull .ring { color: var(--tl-you); }
 .ring { --used: 0; width: 13px; height: 13px; border-radius: 50%; background: conic-gradient(currentColor calc(var(--used) * 1turn), var(--tl-line) 0); mask: radial-gradient(circle, transparent 3.5px, black 4px); }
 .gaugeText { min-width: 0; }
 .cacheSoon .ring { color: var(--tl-you); }
@@ -84,9 +84,7 @@
 :global(::highlight(tl-find)) { background-color: var(--tl-accent-soft); color: inherit; }
 :global(::highlight(tl-find-current)) { background-color: var(--tl-accent); color: var(--tl-accent-ink); }
 
-@container composer (max-width: 430px) {
-  .gauge .gaugeText { display: none; }
+@container composer (max-width: 300px) {
+  .gaugeName { display: none; }
 }
-@container composer (max-width: 360px) {
-  .cache { display: none; }
-}
+

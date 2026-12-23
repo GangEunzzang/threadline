@@ -9,6 +9,8 @@ pub const DIR: &str = "threadline/notion";
 pub const STATE_KEY: &str = "notion";
 /// How deep child pages are followed below a picked page.
 pub const DEPTH: u32 = 3;
+/// Raised whenever the reader learns to find more below a page (inside columns, through links and mentions): pages walked by an older one are walked again.
+pub const WALK: u32 = 2;
 /// Pages read from one source at most.
 pub const MAX_PAGES: usize = 300;
 
@@ -248,6 +250,14 @@ pub struct NotionDoc {
     /// The person chose their own version over Notion's, so the next send goes ahead.
     #[serde(default)]
     pub force: bool,
+    /// Which of `children` the page only links to or mentions; they are read after everything that sits in a page.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(skip))]
+    pub links: Vec<String>,
+    /// The version of the reader that last walked this page. An older one found fewer pages below it, so the page is walked again once.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(skip))]
+    pub walk: u32,
 }
 
 /// Where a page's edits made here wait until Notion has them.

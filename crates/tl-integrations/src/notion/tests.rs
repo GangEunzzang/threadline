@@ -453,7 +453,74 @@ fn pages_inside_columns_and_toggles_and_linked_pages_are_found() {
         ] } },
         { "type": "synced_block", "synced_block": { "children": [{ "type": "link_to_page", "link_to_page": { "type": "database_id", "database_id": "db-2" } }, { "type": "link_to_page", "link_to_page": { "type": "page_id", "page_id": "top" } }] } }
     ]);
-    assert_eq!(sync::below(blocks.as_array().expect("blocks")), vec!["top", "in-column", "linked", "db:db-1", "db:db-2"]);
+    assert_eq!(sync::below(blocks.as_array().expect("blocks")), vec!["top", "in-column", "db:db-1", "linked", "db:db-2"], "what sits in the page first, then what it points at");
+}
+
+#[test]
+fn mentions_and_links_to_notion_pages_in_the_text_lead_to_those_pages() {
+    let id = "1f2e3d4c-5b6a-7988-1f2e-3d4c5b6a7988";
+    let blocks = json!([
+        { "type": "column_list", "column_list": { "children": [{ "type": "column", "column": { "children": [
+            { "type": "paragraph", "paragraph": { "rich_text": [{ "type": "mention", "mention": { "type": "page", "page": { "id": "mentioned" } }, "plain_text": "Billing", "href": "https://www.notion.so/abc" }] } },
+            { "type": "bulleted_list_item", "bulleted_list_item": { "rich_text": [{ "type": "text", "text": { "content": "Search", "link": { "url": "https://www.notion.so/acme/Search-1f2e3d4c5b6a79881f2e3d4c5b6a7988?pvs=4" } }, "href": "https://www.notion.so/acme/Search-1f2e3d4c5b6a79881f2e3d4c5b6a7988?pvs=4" }] } },
+            { "type": "paragraph", "paragraph": { "rich_text": [{ "type": "text", "text": { "content": "Elsewhere" }, "href": "https://example.com/1f2e3d4c5b6a79881f2e3d4c5b6a7988" }, { "type": "text", "text": { "content": "Relative" }, "href": "/1f2e3d4c5b6a79881f2e3d4c5b6a7988" }, { "type": "text", "text": { "content": "App" }, "href": "https://app.notion.com/p/Search-1F2E3D4C5B6A79881F2E3D4C5B6A7988" }, { "type": "mention", "mention": { "type": "database", "database": { "id": "db-9" } } }] } }
+        ] } }] } }
+    ]);
+    let (inside, links) = sync::edges(blocks.as_array().expect("blocks"));
+    assert!(inside.is_empty());
+    assert_eq!(links, vec!["mentioned", id, "db:db-9"], "a link to another site is not a page, and the same page named twice is one");
+}
+
+#[test]
+fn pages_read_by_an_older_reader_are_walked_again_and_sync_now_finds_what_was_added() {
+    let (fake, client) = setup();
+    let top = json!({ "type": "workspace", "workspace": true });
+    let (wiki, billing, search) = {
+        let mut w = fake.0.lock().expect("w");
+        let wiki = w.add_page("Product wiki", top.clone(), "Start here.\n");
+        let billing = w.add_page("Billing", top.clone(), "How invoices are made.\n");
+        let search = w.add_page("Search", top.clone(), "How search ranks.\n");
+        let column = json!({ "type": "column", "column": { "children": [
+            { "type": "link_to_page", "link_to_page": { "type": "page_id", "page_id": billing } },
+            { "type": "paragraph", "paragraph": { "rich_text": [{ "type": "mention", "mention": { "type": "page", "page": { "id": search } }, "plain_text": "Search" }] } }
+        ] } });
+        w.insert(&wiki, &json!({ "type": "column_list", "column_list": { "children": [column] } }), None, 0).expect("columns");
+        (wiki, billing, search)
+    };
+    let mut state = NotionState { sources: vec![NotionPlace { id: wiki.clone(), kind: NotionKind::Page, title: "Product wiki".into(), url: String::new() }], ..NotionState::default() };
+    let shelf = MemShelf::default();
+    sync::sync(&client, &mut state, &shelf, "abc1234", T0).expect("sync");
+    assert_eq!(state.docs.len(), 3, "the pages linked and mentioned inside a column are read");
+    assert!([&billing, &search].iter().all(|id| state.docs[*id].parent.as_deref() == Some(wiki.as_str())));
+
+    // As an older build left it: only the wiki, walked without looking inside its columns, its edit time unchanged since.
+    for id in [&billing, &search] {
+        let gone = state.docs.remove(id).expect("doc");
+        shelf.remove(&gone.path);
+        shelf.remove(&blocks_path(&gone.path));
+    }
+    let old = state.docs.get_mut(&wiki).expect("wiki");
+    (old.children, old.links, old.walk) = (Vec::new(), Vec::new(), 0);
+    let before = fake.0.lock().expect("w").log.len();
+    sync::sync(&client, &mut state, &shelf, "abc1234", LATER).expect("sync");
+    assert_eq!(state.docs.len(), 3, "an unchanged page read by an older reader is walked again once");
+    assert!(fake.0.lock().expect("w").log.len() - before > 3);
+    let before = fake.0.lock().expect("w").log.len();
+    sync::sync(&client, &mut state, &shelf, "abc1234", LATER).expect("sync");
+    assert_eq!(fake.0.lock().expect("w").log.len() - before, 3, "after that, one request per unchanged page again");
+
+    // A page added inside the column without the wiki's edit time moving: only a full walk finds it.
+    let added = {
+        let mut w = fake.0.lock().expect("w");
+        let added = w.add_page("Pricing", top, "Plans.\n");
+        let column = w.top_ids(&w.top_ids(&wiki)[1])[0].clone();
+        w.insert(&column, &json!({ "type": "link_to_page", "link_to_page": { "type": "page_id", "page_id": added } }), None, 0).expect("link");
+        added
+    };
+    sync::sync(&client, &mut state, &shelf, "abc1234", LATER).expect("sync");
+    assert!(!state.docs.contains_key(&added));
+    sync::sync_all(&client, &mut state, &shelf, "abc1234", LATER).expect("sync");
+    assert_eq!(state.docs.get(&added).map(|d| d.title.as_str()), Some("Pricing"), "Sync now walks every page again");
 }
 
 #[test]

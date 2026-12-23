@@ -213,7 +213,7 @@ function Thread({ thread, host, reactions, act, toAgent, drafter, drafts, runnin
       <textarea id={inputId} className={styles.replyInput} rows={fromAgent ? 4 : 2} value={draft} placeholder={t("placeholder", { host })} onChange={(e) => setDraft(e.target.value)} />
       {agentDraft && !agentDraft.running && !agentDraft.ok && <span className={styles.blockedNote}>{t("draftFailed", { why: agentDraft.text })}</span>}
       <div className={styles.threadActions}>
-        <Button kind="primary" icon={<Icon name="reply" size={13} />} disabled={!draft.trim() || sending} onClick={send}>
+        <Button icon={<Icon name="reply" size={13} />} disabled={!draft.trim() || sending} onClick={send}>
           {sending ? t("sending") : conversation ? t("comment") : t("reply")}
         </Button>
         {thread.comments.length > 0 &&
@@ -276,7 +276,12 @@ export function Threads({ repo, feature }: { repo: string; feature: FeatureView 
       )}
       {done.length > 0 && (
         <details className={styles.resolvedList}>
-          <summary>{t("resolvedSome", { n: done.length })}</summary>
+          <summary className={styles.fold}>
+            <span className={styles.chevron}>
+              <Icon name="down" size={12} />
+            </span>
+            {t("resolvedSome", { n: done.length })}
+          </summary>
           {done.map((th) => (
             <Thread key={th.id} thread={th} {...props} />
           ))}

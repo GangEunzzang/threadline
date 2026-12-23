@@ -109,9 +109,9 @@ export function QuickMenu({ repo, feature, open, onOpen, onRun }: Props) {
   const items = quick.view.items;
   return (
     <span className={styles.quick} ref={root}>
-      <button ref={button} className={`${styles.barBtn} ${open ? styles.barBtnOn : ""}`} title={t("title")} aria-haspopup="dialog" aria-expanded={open} onClick={() => onOpen(!open)}>
+      <button ref={button} className={`${styles.barBtn} ${open ? styles.barBtnOn : ""}`} title={t("title")} aria-label={t("commands")} aria-haspopup="dialog" aria-expanded={open} onClick={() => onOpen(!open)}>
         <Icon name="play" size={13} />
-        {t("commands")}
+        <span className={styles.barLabel}>{t("commands")}</span>
       </button>
       {open && (
         <div className={styles.quickMenu} role="dialog" aria-label={t("commands")} onKeyDown={move}>

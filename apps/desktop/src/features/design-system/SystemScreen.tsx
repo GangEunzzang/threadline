@@ -120,7 +120,7 @@ const text: Dict<
     more: "{n}개 더 있어요.",
     placesOne: "{n}곳",
     placesMany: "{n}곳",
-    askFix: "에이전트에게 고치라고 하기",
+    askFix: "에이전트에게 고쳐 달라고 하기",
     askFixHint: "가장 가까운 토큰으로 바꾸는 기능을 시작해요.",
     sets: "디자인 세트",
     newSet: "새 세트",
