@@ -28,13 +28,19 @@ def plain(path):
 def starlette_routes(routes, prefix=""):
     from starlette.routing import Mount, WebSocketRoute
 
-    for r in routes:
+    try:
+        # Newer FastAPI keeps an included router as one entry and works its routes out on request.
+        from fastapi.routing import iter_route_contexts
+        entries = [(c.original_route, c.path) for c in iter_route_contexts(routes)]
+    except ImportError:
+        entries = [(r, getattr(r, "path", "")) for r in routes]
+    for r, path in entries:
         if getattr(getattr(r, "endpoint", None), "__module__", "") == "fastapi.applications":
             continue
         if isinstance(r, Mount):
-            yield from starlette_routes(r.routes or [], prefix + r.path)
+            yield from starlette_routes(r.routes or [], prefix + path)
         elif isinstance(r, WebSocketRoute) or type(r).__name__ == "APIWebSocketRoute":
-            yield "WS", prefix + r.path
+            yield "WS", prefix + path
         else:
             by_class = isinstance(r.endpoint, type)
             methods = {m for m in ("GET", "POST", "PUT", "PATCH", "DELETE") if hasattr(r.endpoint, m.lower())} if by_class else set(r.methods or ())
@@ -42,7 +48,7 @@ def starlette_routes(routes, prefix=""):
             if type(r).__name__ != "APIRoute":
                 methods -= {"HEAD"}
             for m in methods:
-                yield m, prefix + r.path
+                yield m, prefix + path
 
 
 def flask_routes(app):
