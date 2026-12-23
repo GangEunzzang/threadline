@@ -17,7 +17,7 @@ export function Quote({ label, children, title, as = "line", className }: Props)
   const [open, setOpen] = useState(false);
   if (as === "block") {
     return (
-      <div className={[styles.quote, styles.quoteBlock, className].filter(Boolean).join(" ")}>
+      <div role="group" aria-label={label} className={[styles.quote, styles.quoteBlock, className].filter(Boolean).join(" ")}>
         <span className={styles.quoteLabel}>{label}</span>
         <div className={styles.quoteBody}>{children}</div>
       </div>
