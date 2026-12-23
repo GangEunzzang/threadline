@@ -4,22 +4,17 @@ import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { BUILTINS, useTheme, type Builtin, type Theme } from "../../shared/theme";
 import { checkContrast, parseTheme, type ContrastCheck, type CustomTheme } from "../../shared/themeImport";
+import { themeInline, themeNames } from "../../shared/themeText";
 import styles from "./Themes.module.css";
 
 type Key =
-  | "theme" | "system" | "light" | "dark" | "solarized-light" | "solarized-dark" | "contrast" | "import" | "importHelp" | "remove"
-  | "json" | "shape" | "empty" | "preview" | "use" | "cancel" | "ignored" | "allGood" | "someLow" | "base" | "baseLight" | "baseDark"
+  | "theme" | "import" | "importHelp" | "remove"
+  | "json" | "shape" | "empty" | "preview" | "use" | "cancel" | "ignored" | "allGood" | "someLow" | "base"
   | "text" | "secondary" | "muted" | "onAccent" | "accent" | "sidebar" | "minimum";
 
 const text: Dict<Key> = {
   en: {
     theme: "Theme",
-    system: "Match the system",
-    light: "Light",
-    dark: "Dark",
-    "solarized-light": "Solarized light",
-    "solarized-dark": "Solarized dark",
-    contrast: "High contrast",
     import: "Import theme…",
     importHelp: "A Threadline theme file or a VS Code color theme.",
     remove: "Remove {name}",
@@ -33,8 +28,6 @@ const text: Dict<Key> = {
     allGood: "Text is easy to read on every surface.",
     someLow: "Some text may be hard to read. You can still use it.",
     base: "Based on",
-    baseLight: "light",
-    baseDark: "dark",
     text: "Text on panels",
     secondary: "Secondary text",
     muted: "Muted text",
@@ -45,27 +38,19 @@ const text: Dict<Key> = {
   },
   ko: {
     theme: "테마",
-    system: "시스템 설정",
-    light: "라이트",
-    dark: "다크",
-    "solarized-light": "Solarized 라이트",
-    "solarized-dark": "Solarized 다크",
-    contrast: "고대비",
     import: "테마 가져오기…",
     importHelp: "Threadline 테마 파일이나 VS Code 색 테마를 가져올 수 있어요.",
     remove: "{name} 삭제",
-    json: "올바른 JSON 파일이 아님",
-    shape: "쓸 수 있는 토큰이나 색이 없음",
-    empty: "쓸 수 있는 색이 없음. #1b1922 같은 hex 색만 가능",
+    json: "올바른 JSON 파일이 아니에요.",
+    shape: "쓸 수 있는 토큰이나 색이 없어요.",
+    empty: "쓸 수 있는 색이 없어요. #1b1922 같은 hex 색만 쓸 수 있어요.",
     preview: "{name} 미리보기",
     use: "이 테마 쓰기",
     cancel: "취소",
     ignored: "제외: {keys}",
-    allGood: "모든 면에서 글자 대비 충분",
-    someLow: "일부 글자 대비 부족. 그래도 쓸 수 있음",
+    allGood: "모든 면에서 글자가 잘 읽혀요.",
+    someLow: "일부 글자는 읽기 어려울 수 있어요. 그래도 쓸 수 있어요.",
     base: "기준",
-    baseLight: "라이트",
-    baseDark: "다크",
     text: "패널 위 글자",
     secondary: "보조 글자",
     muted: "흐린 글자",
@@ -98,6 +83,7 @@ type Preview = { theme: CustomTheme; ignored: string[]; checks: ContrastCheck[] 
 
 export function ThemePicker() {
   const t = useT(text);
+  const names = useT(themeNames);
   const theme = useTheme((s) => s.theme);
   const custom = useTheme((s) => s.custom);
   const setTheme = useTheme((s) => s.setTheme);
@@ -141,7 +127,7 @@ export function ThemePicker() {
         {BUILTINS.map((b) =>
           option(
             b.id,
-            t(b.id),
+            names(b.id),
             <span className={`${styles.swatch} ${SWATCH[b.id]}`} aria-hidden>
               <span className={styles.swBar} />
               <span className={styles.swLine} />
@@ -185,7 +171,7 @@ export function ThemePicker() {
           <div className={styles.previewHead}>
             <span className={styles.previewTitle}>{t("preview", { name: pending.theme.name })}</span>
             <span className={styles.help}>
-              {t("base")} {pending.theme.base === "dark" ? t("baseDark") : t("baseLight")}
+              {t("base")} {themeInline(names(pending.theme.base === "dark" ? "dark" : "light"))}
             </span>
           </div>
           <ul className={styles.checks}>

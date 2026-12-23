@@ -9,7 +9,8 @@ import { useLang, useT, type Dict } from "../shared/i18n";
 import { useRoute } from "../shared/route";
 import { usePromptInsert, useRepoPrompts } from "../shared/savedPrompts";
 import { useQuickCommands, useQuickRun } from "../shared/quickCommands";
-import { useTheme } from "../shared/theme";
+import { BUILTINS, useTheme } from "../shared/theme";
+import { themeInline, themeNames } from "../shared/themeText";
 import { useTrySample } from "../shared/useTrySample";
 import { bindingOf, runCommand, showKeys, useKeymap, type CommandId } from "../shared/keymap";
 import { commandText } from "../shared/keymapText";
@@ -17,10 +18,10 @@ import type { Command } from "./palette";
 
 const text: Dict<
   | "work" | "workHint" | "done" | "doneHint" | "brief" | "briefHint" | "review" | "reviewHint" | "report" | "reportHint" | "askDocs" | "askDocsHint" | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "ports" | "portsHint" | "settings" | "settingsHint" | "agentTools" | "agentToolsHint" | "docs" | "docsHint" | "rules" | "rulesHint" | "decisions" | "decisionsHint" | "issues" | "issuesHint"
-  | "setup" | "setupHint" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
+  | "themeNamed" | "setup" | "setupHint" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample"
   | "runAll" | "runFailing" | "runStale" | "runHint"
   | "runCommand" | "runCommandHint"
-  | "pin" | "unpin" | "pinned" | "nextStep" | "shippedHint" | "insertPrompt" | "openIn" | "openInHint" | "editShortcuts" | "themeSolarizedLight" | "themeSolarizedDark" | "themeContrast" | "pluginHint"
+  | "pin" | "unpin" | "pinned" | "nextStep" | "shippedHint" | "insertPrompt" | "openIn" | "openInHint" | "editShortcuts" | "pluginHint"
 > = {
   en: {
     work: "All work",
@@ -58,7 +59,7 @@ const text: Dict<
     releasesHint: "Environments, pipeline, history",
     automations: "Automations",
     automationsHint: "Scheduled prompts",
-    sessions: "Session history",
+    sessions: "Sessions",
     sessionsHint: "Agent chats from Threadline, the terminal or your editor",
     agents: "Agents",
     agentsHint: "Running, spend, history",
@@ -70,6 +71,7 @@ const text: Dict<
     agentTools: "Tools for agents",
     agentToolsHint: "MCP servers and skills",
     settingsHint: "Theme, notifications, folders",
+    themeNamed: "Theme: {name}",
     setup: "Repository setup",
     switchTo: "Switch to {name}",
     addRepo: "Add a repository",
@@ -77,9 +79,6 @@ const text: Dict<
     showGuide: "Show getting started",
     shortcuts: "Keyboard shortcuts",
     sample: "Try a sample project",
-    themeSystem: "Theme: match the system",
-    themeLight: "Theme: light",
-    themeDark: "Theme: dark",
     pin: "Pin {id} to the sidebar",
     unpin: "Unpin {id} from the sidebar",
     pinned: "Pinned",
@@ -90,9 +89,6 @@ const text: Dict<
     runCommandHint: "Terminal · {command}",
     openIn: "Open {id} in {app}",
     openInHint: "Feature folder",
-    themeSolarizedLight: "Theme: Solarized light",
-    themeSolarizedDark: "Theme: Solarized dark",
-    themeContrast: "Theme: high contrast",
     pluginHint: "Plugin · {name}",
     editShortcuts: "Change keyboard shortcuts",
   },
@@ -132,7 +128,7 @@ const text: Dict<
     releasesHint: "환경, 배포 단계, 기록",
     automations: "자동화",
     automationsHint: "예약 프롬프트",
-    sessions: "세션 기록",
+    sessions: "세션",
     sessionsHint: "Threadline, 터미널, 에디터의 에이전트 대화",
     agents: "에이전트",
     agentsHint: "실행 중, 사용량, 기록",
@@ -144,6 +140,7 @@ const text: Dict<
     agentTools: "에이전트 도구",
     agentToolsHint: "MCP 서버·스킬",
     settingsHint: "테마, 알림, 폴더",
+    themeNamed: "테마: {name}",
     setup: "저장소 설정",
     switchTo: "{name} 저장소로 전환",
     addRepo: "저장소 추가",
@@ -151,9 +148,6 @@ const text: Dict<
     showGuide: "시작 가이드 보기",
     shortcuts: "키보드 단축키",
     sample: "샘플 프로젝트로 해 보기",
-    themeSystem: "테마: 시스템 설정 따르기",
-    themeLight: "테마: 밝게",
-    themeDark: "테마: 어둡게",
     pin: "{id} 사이드바에 고정",
     unpin: "{id} 사이드바 고정 해제",
     pinned: "고정됨",
@@ -164,9 +158,6 @@ const text: Dict<
     runCommandHint: "터미널 · {command}",
     openIn: "{id} {app}에서 열기",
     openInHint: "기능 폴더",
-    themeSolarizedLight: "테마: Solarized 밝게",
-    themeSolarizedDark: "테마: Solarized 어둡게",
-    themeContrast: "테마: 고대비",
     pluginHint: "플러그인 · {name}",
     editShortcuts: "키보드 단축키 바꾸기",
   },
@@ -176,6 +167,7 @@ type Options = { onSetup: () => void; onShortcuts: () => void; features: Feature
 
 export function useCommands({ onSetup, onShortcuts, features }: Options): Command[] {
   const t = useT(text);
+  const themeName = useT(themeNames);
   const lang = useLang((s) => s.lang);
   const c = useT(commandText);
   const overrides = useKeymap((s) => s.overrides);
@@ -258,12 +250,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     action("nextNeedsYou"),
     ...(here ? (["nextTab", "prevTab", "toggleTerminal", "chatTerminal", "chatFocus", "annotate", "ports"] as const).map(action) : []),
     { id: "a-sample", label: t("sample"), group: "Actions", run: () => sample.mutate() },
-    { id: "t-system", label: t("themeSystem"), group: "Actions", run: () => setTheme("system") },
-    { id: "t-light", label: t("themeLight"), group: "Actions", run: () => setTheme("light") },
-    { id: "t-dark", label: t("themeDark"), group: "Actions", run: () => setTheme("dark") },
-    { id: "t-solarized-light", label: t("themeSolarizedLight"), group: "Actions", run: () => setTheme("solarized-light") },
-    { id: "t-solarized-dark", label: t("themeSolarizedDark"), group: "Actions", run: () => setTheme("solarized-dark") },
-    { id: "t-contrast", label: t("themeContrast"), group: "Actions", run: () => setTheme("contrast") },
+    ...BUILTINS.map((b) => ({ id: `t-${b.id}`, label: t("themeNamed", { name: themeInline(themeName(b.id)) }), group: "Actions" as const, run: () => setTheme(b.id) })),
     ...pluginPanels,
     ...pluginCommands,
   ];

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type IssueSource } from "@threadline/api-client";
-import { Button, Icon } from "@threadline/ui";
+import { Button } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../i18n";
 import { Notice } from "../Notice";
@@ -95,11 +95,12 @@ export function TrackerRows({ repo }: { repo: string }) {
   );
   return (
     <>
+        {trackers.isPending && <div className={styles.skeleton} aria-hidden />}
+        {trackers.error && <Notice>{trackers.error.message}</Notice>}
         {(trackers.data ?? []).map((tk) => (
           <ConnectBlock
             key={tk.source}
             connection={connections.data?.find((c) => c.service === tk.source)}
-            mark={<Icon name="issue" size={14} />}
             title={NAME[tk.source]}
             meta={`${tk.connected ? t("connected") : ""}${tk.detail}`}
             paste={tk.source === "github" ? undefined : pasteForm(tk.source)}

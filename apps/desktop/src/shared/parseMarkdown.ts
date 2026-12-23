@@ -1,13 +1,14 @@
-export type Inline = { kind: "text" | "strong" | "em" | "del" | "code"; text: string };
+export type Inline = { kind: "text" | "strong" | "em" | "del" | "code"; text: string } | { kind: "link"; text: string; href: string };
 export type MdBlock =
   | { kind: "p"; inline: Inline[] }
-  | { kind: "h"; inline: Inline[] }
+  | { kind: "h"; level: number; inline: Inline[] }
   | { kind: "ul" | "ol"; items: Inline[][]; depths: number[]; /** The number an ordered item shows; null for a bullet. */ marks: (number | null)[]; /** A task box: ticked, empty, or not a task. */ tasks: (boolean | null)[] }
   | { kind: "table"; head: Inline[][]; rows: Inline[][][] }
   | { kind: "code"; text: string }
   | { kind: "hr" };
 
-const INLINE = /(`[^`]+`|\*\*[^*]+\*\*|~~[^~]+~~|(?<![\w*])\*(?![\s*])[^*\n]*[^\s*]\*(?![\w*])|(?<![\w_])_(?![\s_])[^_\n]*[^\s_]_(?![\w_]))/g;
+const LINK = /^!?\[([^\]\n]+)\]\((\S+?)(?:\s+"[^"\n]*")?\)$/;
+const INLINE = /(`[^`]+`|!?\[[^\]\n]+\]\((?:[^()\s]|\([^()\s]*\))+(?:\s+"[^"\n]*")?\)|\*\*[^*]+\*\*|~~[^~]+~~|(?<![\w*])\*(?![\s*])[^*\n]*[^\s*]\*(?![\w*])|(?<![\w_])_(?![\s_])[^_\n]*[^\s_]_(?![\w_]))/g;
 
 export function parseInline(text: string): Inline[] {
   const out: Inline[] = [];
@@ -16,7 +17,9 @@ export function parseInline(text: string): Inline[] {
     const i = m.index ?? 0;
     if (i > last) out.push({ kind: "text", text: text.slice(last, i) });
     const token = m[0];
-    if (token.startsWith("`")) out.push({ kind: "code", text: token.slice(1, -1) });
+    const link = LINK.exec(token);
+    if (link) out.push({ kind: "link", text: (link[1] ?? "").replace(/[`*]/g, ""), href: link[2] ?? "" });
+    else if (token.startsWith("`")) out.push({ kind: "code", text: token.slice(1, -1) });
     else if (token.startsWith("**")) out.push({ kind: "strong", text: token.slice(2, -2) });
     else if (token.startsWith("~~")) out.push({ kind: "del", text: token.slice(2, -2) });
     else out.push({ kind: "em", text: token.slice(1, -1) });
@@ -59,7 +62,7 @@ export function parseMarkdown(src: string, { breaks = false }: { breaks?: boolea
       blocks.push({ kind: "hr" });
     } else if (/^#{1,6}\s/.test(trimmed)) {
       flush();
-      blocks.push({ kind: "h", inline: parseInline(trimmed.replace(/^#+\s*/, "")) });
+      blocks.push({ kind: "h", level: /^#+/.exec(trimmed)?.[0].length ?? 1, inline: parseInline(trimmed.replace(/^#+\s*/, "")) });
     } else if (trimmed.includes("|") && DIVIDER.test((lines[i + 1] ?? "").trim()) && (lines[i + 1] ?? "").includes("|")) {
       flush();
       const head = cells(trimmed).map(parseInline);

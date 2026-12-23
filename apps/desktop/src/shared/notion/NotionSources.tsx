@@ -90,7 +90,7 @@ export function NotionSources({ repo, view }: { repo: string; view: NotionView }
             {busy ? t("syncing") : t("sync")}
           </Button>
         )}
-        <Button kind={view.sources.length === 0 ? "primary" : "secondary"} icon={<Icon name="plus" size={14} />} onClick={() => setPicking(true)}>
+        <Button icon={<Icon name="plus" size={14} />} onClick={() => setPicking(true)}>
           {t("add")}
         </Button>
       </div>

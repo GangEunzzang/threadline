@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureView, type RunRecord } from "@threadline/api-client";
 import { Icon } from "@threadline/ui";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { agentName } from "../../shared/agentName";
 import { useT, type Dict } from "../../shared/i18n";
 import { keys } from "../../shared/queryKeys";
@@ -87,6 +87,10 @@ export function RunCostFooter({ repo, feature }: { repo: string; feature: Featur
   const runs = useFeatureRuns(repo, feature.id);
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (open) ref.current?.scrollIntoView({ block: "nearest" });
+  }, [open, all]);
   const list = runs.data ?? [];
   if (runs.isPending) return <footer className={styles.footer}><span className={styles.meta}>{t("loading")}</span></footer>;
   if (list.length === 0) return null;
@@ -95,7 +99,7 @@ export function RunCostFooter({ repo, feature }: { repo: string; feature: Featur
   const estimated = list.some((r) => r.cost_source === "table");
   const oldest = [...list].reverse();
   return (
-    <footer className={styles.footer} aria-label={t("usage")}>
+    <footer ref={ref} className={styles.footer} aria-label={t("usage")}>
       <div className={styles.line}>
         <span className={styles.label} title={t("whole")}>
           <Icon name="clock" size={12} />

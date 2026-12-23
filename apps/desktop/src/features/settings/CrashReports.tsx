@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { call, type CrashPart, type CrashReport, type CrashSource, type Scrubbed } from "@threadline/api-client";
-import { Button } from "@threadline/ui";
+import { Button, Icon } from "@threadline/ui";
 import { useMemo, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
@@ -16,10 +16,19 @@ import styles from "./Settings.module.css";
 const text: Dict<
   | "title" | "help" | "none" | "daemon" | "app" | "shell" | "contains" | "removed" | "nothingRemoved"
   | "times" | "last" | "longest" | "froze" | "frozeFor" | "reloaded" | "clear" | "clearTitle" | "clearBody" | "clearLabel" | "each" | "count" | "countOne" | "where"
+  | "stopped_daemon" | "stopped_shell" | "stopped_app" | "erred_daemon" | "erred_shell" | "erred_app" | "technical" | "showTechnical"
   | "message" | "trace" | "version" | "system" | "paths" | "repos" | "emails" | "tokens" | "pathsOne" | "reposOne" | "emailsOne" | "tokensOne" | "show" | "hide" | "send" | "sendTitle" | "remove" | "dnt" | "showLabel" | "panic" | "error" | "hang"
 > = {
   en: {
     title: "Crash reports",
+    stopped_daemon: "The background service stopped",
+    stopped_shell: "The app stopped",
+    stopped_app: "The window stopped",
+    erred_daemon: "The background service hit an error",
+    erred_shell: "The app hit an error",
+    erred_app: "The window hit an error",
+    technical: "Technical detail",
+    showTechnical: "Show the technical detail",
     help: "Kept on this Mac only. Nothing is sent unless you press Report, which opens a GitHub issue for you to review first.",
     where: "Folder",
     times: "{n} times",
@@ -66,6 +75,14 @@ const text: Dict<
     hang: "Freeze",
   },
   ko: {
+    stopped_daemon: "백그라운드 서비스가 멈췄어요",
+    stopped_shell: "앱이 멈췄어요",
+    stopped_app: "창이 멈췄어요",
+    erred_daemon: "백그라운드 서비스에서 오류가 났어요",
+    erred_shell: "앱에서 오류가 났어요",
+    erred_app: "창에서 오류가 났어요",
+    technical: "기술 정보",
+    showTechnical: "기술 정보 보기",
     title: "크래시 보고",
     help: "이 Mac에만 남아요. 보고를 누르면 GitHub 이슈 작성 화면이 열리고, 직접 제출해야 보내져요.",
     where: "폴더",
@@ -121,12 +138,33 @@ const SHOWN = 8;
 
 type Tx = ReturnType<typeof useT<keyof (typeof text)["en"]>>;
 
-/** A freeze reads in the interface language; any other report keeps the program's own message. */
+/** What happened, in the interface language. The program's own message is never the title: it is quoted under it. */
 function summaryOf(report: CrashReport, t: Tx): string {
   const freeze = report.kind === "hang" ? freezeOf(report.summary) : null;
-  if (!freeze) return `${t(report.kind)}: ${report.summary}`;
+  if (!freeze) return t(`${report.kind === "error" ? "erred" : "stopped"}_${report.source}`);
   if (freeze.secs === null) return t("froze");
   return t(freeze.reloaded ? "reloaded" : "frozeFor", { n: freeze.secs });
+}
+
+/** The program's own words, as quoted material: one folded line that opens in place. */
+function Technical({ text: quoted }: { text: string }) {
+  const t = useT(text);
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={styles.quote}>
+      <button type="button" className={styles.quoteHead} aria-expanded={open} aria-label={t("showTechnical")} onClick={() => setOpen(!open)}>
+        <span className={styles.quoteChevron} data-open={open || undefined}>
+          <Icon name="chev" size={12} />
+        </span>
+        <span className={styles.quoteLabel}>{t("technical")}</span>
+      </button>
+      {open && (
+        <pre className={styles.quoteBody} data-selectable>
+          {quoted}
+        </pre>
+      )}
+    </div>
+  );
 }
 
 function Group({ group, onDelete, deleting }: { group: CrashGroup; onDelete: (ids: string[]) => void; deleting: boolean }) {
@@ -142,7 +180,7 @@ function Group({ group, onDelete, deleting }: { group: CrashGroup; onDelete: (id
     <div className={styles.block} data-crash-group={group.key}>
       <div className={styles.row}>
         <span className={styles.rowText}>
-          <span className={styles.rowTitle} title={title} data-selectable>
+          <span className={styles.rowTitle} data-crash-title>
             {title}
           </span>
           <span className={styles.rowMeta}>{facts.join(" · ")}</span>
@@ -159,6 +197,7 @@ function Group({ group, onDelete, deleting }: { group: CrashGroup; onDelete: (id
           {t("remove")}
         </Button>
       </div>
+      {!freeze && <Technical text={report.summary} />}
       {open && (
         <div className={styles.crashOpen}>
           <p className={styles.help}>{t("contains", { parts: report.contains.map((p) => t(PART_KEY[p])).join(", ") })}</p>
@@ -176,7 +215,7 @@ function Group({ group, onDelete, deleting }: { group: CrashGroup; onDelete: (id
                 className={styles.crashTimes}
                 render={(r) => (
                   <li key={r.id} className={styles.crashTime}>
-                    <span>{summaryOf(r, t)}</span>
+                    <span className={freezeOf(r.summary) ? undefined : styles.mono}>{freezeOf(r.summary) ? summaryOf(r, t) : r.summary}</span>
                     <span className={styles.rowMeta}>{ago(r.at_ms)}</span>
                   </li>
                 )}

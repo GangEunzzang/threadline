@@ -16,7 +16,7 @@ import { Path } from "../../shared/ui";
 
 const text: Dict<
   | "title" | "help" | "collect" | "collectOn" | "collectOff" | "pattern" | "patternMeta" | "patternLabel" | "prefixes" | "prefixesMeta" | "prefixesAny" | "why" | "whyOne" | "without" | "window" | "windowMeta" | "days" | "hooks" | "hookOn" | "hookOff" | "hookUntrusted" | "hookMissing" | "turnOn"
-  | "read" | "readMeta" | "commits" | "commitsOne" | "prs" | "prsOne" | "saved" | "savedOne" | "sessions" | "sessionsOne" | "prompts" | "promptsOne" | "reading" | "never" | "again" | "storedTitle" | "stored1" | "stored2" | "stored3" | "stored4" | "storedNow" | "storedNone" | "forget" | "forgetTitle" | "forgetBody" | "loadFailed" | "retry"
+  | "copyFolder" | "read" | "readMeta" | "commits" | "commitsOne" | "prs" | "prsOne" | "saved" | "savedOne" | "sessions" | "sessionsOne" | "prompts" | "promptsOne" | "reading" | "never" | "again" | "storedTitle" | "stored1" | "stored2" | "stored3" | "stored4" | "storedNow" | "storedNone" | "forget" | "forgetTitle" | "forgetBody" | "loadFailed" | "retry"
 > = {
   en: {
     title: "Work outside Threadline",
@@ -61,6 +61,7 @@ const text: Dict<
     stored1: "For each agent session: which agent, the folder and branch, when it started and ended, what you typed (in full), the files it changed and whether it was working, waiting, done or stopped with an error.",
     stored2: "From git and the GitHub CLI: commits of the days above and pull requests with their state.",
     stored3: "Sessions Claude Code and Codex already saved for this folder are read, never changed.",
+    copyFolder: "Copy the folder’s path",
     stored4: "All of it stays in a folder on this Mac. Nothing is uploaded and nothing is written into the repository.",
     storedNow: "{parts} · {size}",
     storedNone: "Nothing stored yet.",
@@ -113,6 +114,7 @@ const text: Dict<
     stored1: "에이전트 세션마다 어떤 에이전트인지, 폴더와 브랜치, 시작·종료 시각, 입력한 내용 전체, 바꾼 파일, 작업 중·대기·완료·오류 상태를 저장해요.",
     stored2: "git과 GitHub CLI에서는 위 기간의 커밋, PR과 그 상태를 읽어요.",
     stored3: "Claude Code와 Codex가 이 폴더에 이미 저장한 세션은 읽기만 하고 바꾸지 않아요.",
+    copyFolder: "폴더 경로 복사",
     stored4: "모두 이 Mac의 폴더 하나에만 저장돼요. 어디에도 올리지 않고 저장소에도 쓰지 않아요.",
     storedNow: "{parts} · {size}",
     storedNone: "아직 저장한 것 없음",
@@ -306,7 +308,7 @@ export function CaptureSection({ repo }: { repo: RepoInfo }) {
               <li>{t("stored2")}</li>
               <li>{t("stored3")}</li>
               <li>
-                {t("stored4")} <Path value={v.stored.dir} />
+                {t("stored4")} <Path value={v.stored.dir} label={t("copyFolder")} />
               </li>
             </ul>
           </div>

@@ -6,11 +6,13 @@ import { useT } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
-import { Page, Segmented } from "../../shared/ui";
+import { InlineMarkdown } from "../../shared/Markdown";
+import { plainText } from "../../shared/plainText";
+import { Page, Quote, Segmented } from "../../shared/ui";
 import { monthLabel, ago } from "../../shared/time";
 import { useDecisionActions, useDecisions } from "./api";
 import styles from "./Decisions.module.css";
-import { areasOf, byMonth, counts, filter, FILTERS, saysTheSame, sourceRoute, tone, type StatusFilter } from "./model";
+import { areasOf, byMonth, counts, filter, FILTERS, quotedRows, sourceRoute, tone, type StatusFilter } from "./model";
 import { text } from "./text";
 
 type Actions = ReturnType<typeof useDecisionActions>;
@@ -22,10 +24,9 @@ function monthOf(month: string, undated: string): string {
 }
 
 function From({ draft }: { draft: DecisionDraft }) {
-  const t = useT(text);
   const go = useRoute((s) => s.go);
   const to = sourceRoute(draft.link);
-  const label = t("from", { kind: t(draft.kind), from: draft.from });
+  const label = draft.from;
   if (!to) return <span className={styles.meta}>{label}</span>;
   const open = () => ("url" in to ? void openUrl(to.url) : go(to.name === "feature" ? { name: "feature", id: to.id as FeatureId } : { name: "thread", id: to.id }));
   return (
@@ -59,7 +60,7 @@ export function ProposalCard({ draft, view, actions, focused }: { draft: Decisio
   const replaceable = view.decisions.filter((x) => x.status === "accepted" || x.status === "proposed");
   return (
     <section ref={ref} className={focused ? `${styles.card} ${styles.focused}` : styles.card} aria-label={d.title}>
-      <h3 className={styles.cardTitle}>{d.title}</h3>
+      <h3 className={styles.cardTitle}>{t(`caught_${draft.kind}`)}</h3>
       <p className={styles.cardMeta}>
         <From draft={draft} />
         <span className={styles.meta}>{ago(draft.at_ms)}</span>
@@ -99,26 +100,18 @@ export function ProposalCard({ draft, view, actions, focused }: { draft: Decisio
           <Field label={t("fieldConsequences")}>{(id) => <textarea id={id} className={styles.textarea} rows={2} value={d.consequences} onChange={(e) => setD({ ...d, consequences: e.target.value })} />}</Field>
         </div>
       ) : (
-        <dl className={styles.sections}>
-          {d.context && (
-            <>
-              <dt>{t(draft.kind === "spec" ? "question" : "context")}</dt>
-              <dd>{d.context}</dd>
-            </>
-          )}
-          {!saysTheSame(d.title, d.decision) && (
-            <>
-              <dt>{t("decision")}</dt>
-              <dd>{d.decision}</dd>
-            </>
-          )}
-          {d.consequences && (
-            <>
-              <dt>{t("consequences")}</dt>
-              <dd>{d.consequences}</dd>
-            </>
-          )}
-        </dl>
+        <Quote as="block" label={t(`quoted_${draft.kind}`)} className={styles.quote}>
+          <dl className={styles.quoteRows}>
+            {quotedRows(d, draft.kind).map((row) => (
+              <div key={row.part} className={styles.quoteRow}>
+                <dt>{t(row.part)}</dt>
+                <dd className={row.lead ? styles.lead : undefined} title={plainText(row.text)}>
+                  <InlineMarkdown text={row.text} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Quote>
       )}
       <div className={styles.cardActions}>
         <Button disabled={busy} onClick={() => actions.accept.mutate(d)}>

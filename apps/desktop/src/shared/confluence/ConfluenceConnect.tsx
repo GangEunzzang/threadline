@@ -167,28 +167,25 @@ export function ConfluenceConnect({ ask = 0 }: { /** Goes up each time something
   return (
     <div data-service="confluence">
       <div className={styles.row} ref={row}>
-        <span className={styles.mark} aria-hidden="true">
-          Co
-        </span>
         <span className={styles.rowText}>
           <span className={styles.rowTitle}>{t("title")}</span>
           <span className={`${styles.rowMeta} ${c?.state === "revoked" ? styles.bad : ""}`}>{meta}</span>
         </span>
         <span className={styles.actions}>
           {panel !== "none" ? (
-            <Button kind="ghost" onClick={() => setPanel("none")}>
+            <Button key="close" kind="ghost" onClick={() => setPanel("none")}>
               {t("close")}
             </Button>
           ) : (
             <>
               {c && c.state !== "off" && (
-                <Button kind="ghost" disabled={link.disconnect.isPending} onClick={() => link.disconnect.mutate()}>
+                <Button key="disconnect" kind="ghost" disabled={link.disconnect.isPending} onClick={() => link.disconnect.mutate()}>
                   {t("disconnect")}
                 </Button>
               )}
               {!on && (
                 <Button
-                  kind="primary"
+                  key="connect"
                   onClick={() => {
                     setForm({ site: host ?? "", email: c?.email ?? "", token: "" });
                     setPanel("token");

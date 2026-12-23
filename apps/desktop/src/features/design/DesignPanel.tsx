@@ -105,7 +105,7 @@ const text: Dict<
     approved: "승인됨",
     noDesigns: "이번 회차에 에이전트가 시안을 하나도 못 그렸어요. 채팅에서 다시 요청하거나 디자인을 건너뛰세요.",
     approveSpecFirst: "스펙을 먼저 승인하세요. 그러면 에이전트가 디자인 시안을 그려요.",
-    approveSpecFirstTitle: "아직 시안 없음",
+    approveSpecFirstTitle: "아직 시안이 없어요",
     skipped: "이 기능은 디자인을 건너뛰었어요.",
     designAgain: "디자인 다시 하기",
     uiKit: " · UI 키트: ",
