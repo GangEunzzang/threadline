@@ -1,16 +1,17 @@
 import type { AreaHealth, DocCheckReport, DocDraft, DocEntry, DocKind, DocsScore, FeatureId, GapKind, ScorePart } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { CappedList, Truncate } from "../../shared/ui";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLang, useT, type Dict } from "../../shared/i18n";
 import { areaLabel } from "../../shared/areaLabel";
-import { band, DRAFTABLE, draftArea, scoredDocs, withGaps } from "./model";
+import { band, DRAFTABLE, draftArea, gapGroups, scoredDocs, withGaps, type GapGroup } from "./model";
 import styles from "./Docs.module.css";
 
 const text: Dict<
   | "title" | "ok" | "you" | "bad" | "scoredMap" | "scoredDomains" | "scoredFolders" | "scoredNone" | "breakdown" | "outOf"
   | "coverage" | "freshness" | "links" | "duplicates" | "orphans"
   | "unscored" | "unscoredStale" | "unscoredOutside" | "unscoredOutsideStale" | "scoredAll" | "scoredAllOutside" | "coverageDomains" | "coverageFolders" | "coverageDetail" | "coverageNone" | "freshnessDetail" | "linksDetail" | "linksNone" | "duplicatesDetail" | "orphansDetail"
+  | "unitAreas" | "unitDomains" | "unitFolders" | "join2" | "join3" | "piece_no_docs" | "piece_no_overview" | "piece_no_reference" | "piece_no_how_to" | "groupMissing" | "groupStale" | "groupBroken" | "groupCopies" | "chooseAll" | "choose" | "draftChosen" | "draftChosenOne"
   | "gaps" | "noGaps" | "noGapsBody" | "no_docs" | "no_overview" | "no_reference" | "no_how_to" | "stale" | "staleOne" | "broken" | "brokenOne" | "duplicatesGap"
   | "draft" | "draftOverview" | "draftReference" | "draftHowTo" | "update" | "fixLinks" | "drafting" | "stop" | "tidy" | "brokenTitle" | "orphansTitle" | "anchor" | "areaScore" | "more" | "points" | "line" | "copyCommand" | "copied"
   | "rule_stale_pin" | "rule_missing_pin" | "rule_broken_link" | "rule_broken_anchor" | "rule_missing_file" | "rule_missing_symbol" | "rule_term" | "rule_banned" | "rule_heading_case"
@@ -47,6 +48,23 @@ const text: Dict<
     linksNone: "No links between docs yet",
     duplicatesDetail: "{bad} of {of} scored docs look like copies",
     orphansDetail: "{bad} of {of} scored docs belong nowhere and nothing links to them",
+    unitAreas: "Areas",
+    unitDomains: "Domains",
+    unitFolders: "Code folders",
+    join2: "{a} or {b}",
+    join3: "{a}, {b} or {c}",
+    piece_no_docs: "docs",
+    piece_no_overview: "overview",
+    piece_no_reference: "reference",
+    piece_no_how_to: "how-to",
+    groupMissing: "{unit} with no {pieces}",
+    groupStale: "{unit} with docs that may be out of date",
+    groupBroken: "{unit} with broken links",
+    groupCopies: "{unit} with docs that look like copies",
+    chooseAll: "Choose all",
+    choose: "Choose {name}",
+    draftChosen: "Draft for the {n} chosen",
+    draftChosenOne: "Draft for the 1 chosen",
     gaps: "Gaps",
     noGaps: "No gaps",
     noGapsBody: "Every area has an overview, a reference and a how-to, and nothing is stale or broken.",
@@ -133,6 +151,23 @@ const text: Dict<
     linksNone: "아직 문서 사이 링크 없음",
     duplicatesDetail: "점수 매기는 문서 {of}개 중 {bad}개가 중복으로 보여요",
     orphansDetail: "점수 매기는 문서 {of}개 중 {bad}개는 소속도, 들어오는 링크도 없어요",
+    unitAreas: "영역",
+    unitDomains: "도메인",
+    unitFolders: "코드 폴더",
+    join2: "{a}와(과) {b}",
+    join3: "{a}, {b}와(과) {c}",
+    piece_no_docs: "문서",
+    piece_no_overview: "설명",
+    piece_no_reference: "레퍼런스",
+    piece_no_how_to: "방법 안내",
+    groupMissing: "{pieces}이(가) 없는 {unit}",
+    groupStale: "오래된 문서가 있는 {unit}",
+    groupBroken: "끊긴 링크가 있는 {unit}",
+    groupCopies: "중복으로 보이는 문서가 있는 {unit}",
+    chooseAll: "모두 선택",
+    choose: "{name} 선택",
+    draftChosen: "선택한 {n}개 초안 만들기",
+    draftChosenOne: "선택한 1개 초안 만들기",
     gaps: "빈칸",
     noGaps: "빈칸 없음",
     noGapsBody: "모든 영역에 설명, 레퍼런스, 방법 안내가 있고 오래되거나 끊긴 곳이 없어요.",
@@ -205,6 +240,66 @@ function Bar({ value }: { value: number }) {
   );
 }
 
+type GroupProps = {
+  group: GapGroup;
+  label: string;
+  open: boolean;
+  /** Whether the group's gaps are pieces an agent can draft, so areas can be chosen and drafted together. */
+  draftable: boolean;
+  busy: boolean;
+  chooseAll: string;
+  choose: (name: string) => string;
+  chosenLabel: (n: number) => string;
+  running: (name: string) => boolean;
+  render: (g: GapGroup, a: AreaHealth, check: ReactNode) => ReactNode;
+  onDraft: (names: string[]) => void;
+};
+
+/** Areas that lack the same thing, as one row that opens: the areas inside, weakest first, and one action for the chosen ones. */
+function GapGroupRow({ group, label, open: initially, draftable, busy, chooseAll, choose, chosenLabel, running, render, onDraft }: GroupProps) {
+  const [open, setOpen] = useState(initially);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const many = draftable && group.areas.length > 1;
+  const free = group.areas.filter((a) => !running(a.name)).map((a) => a.name);
+  const picked = chosen.filter((n) => free.includes(n));
+  const flip = (name: string) => setChosen(picked.includes(name) ? picked.filter((n) => n !== name) : [...picked, name]);
+  return (
+    <li className={styles.gapGroup} aria-label={label}>
+      <button type="button" className={styles.gapGroupHead} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className={open ? styles.chevOpen : styles.chevShut} aria-hidden>
+          <Icon name="chev" size={12} />
+        </span>
+        <span className={styles.gapGroupLabel}>{label}</span>
+        <span className={styles.gapGroupCount}>{group.areas.length}</span>
+      </button>
+      {open && (
+        <>
+          {many && (
+            <div className={styles.gapChoose}>
+              <label className={styles.gapCheckAll}>
+                <input type="checkbox" className={styles.gapCheck} checked={picked.length > 0 && picked.length === free.length} onChange={() => setChosen(picked.length === free.length ? [] : free)} />
+                {chooseAll}
+              </label>
+              {picked.length > 0 && (
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    onDraft(picked);
+                    setChosen([]);
+                  }}
+                >
+                  {chosenLabel(picked.length)}
+                </Button>
+              )}
+            </div>
+          )}
+          <CappedList className={styles.gapAreas} items={group.areas} limit={8} step={16} render={(a: AreaHealth) => render(group, a, many ? <input type="checkbox" className={styles.gapCheck} aria-label={choose(a.name)} disabled={running(a.name)} checked={picked.includes(a.name)} onChange={() => flip(a.name)} /> : null)} />
+        </>
+      )}
+    </li>
+  );
+}
+
 const UNSCORED: DocKind[] = ["changelog", "agent", "meta"];
 
 type Props = {
@@ -260,6 +355,82 @@ export function DocsHealth({ check, checking, score, docs, outside, drafts, busy
     return t(kind);
   };
   const drafting = (area: string) => drafts.find((d) => draftArea(d.doc) === area && d.state === "drafting") ?? null;
+  const groups = gapGroups(areas);
+  const unit = t(score.source === "domains" ? "unitDomains" : score.source === "folders" ? "unitFolders" : "unitAreas");
+  const groupLabel = (g: GapGroup) => {
+    const first = g.kinds[0];
+    if (first === "stale") return t("groupStale", { unit });
+    if (first === "broken") return t("groupBroken", { unit });
+    if (first === "duplicates") return t("groupCopies", { unit });
+    const [a = "", b = "", c = ""] = g.kinds.map((k) => t(`piece_${k}` as "piece_no_docs"));
+    return t("groupMissing", { unit, pieces: g.kinds.length === 1 ? a : g.kinds.length === 2 ? t("join2", { a, b }) : t("join3", { a, b, c }) });
+  };
+  const actionFor = (a: AreaHealth, kind: GapKind, docsOf: string[]) => {
+    const running = drafting(a.name);
+    if (kind === "duplicates")
+      return (
+        <Button kind="ghost" onClick={onTidy}>
+          {t("tidy")}
+        </Button>
+      );
+    if (running) return null;
+    if (kind === "stale" && docsOf.length === 1)
+      return (
+        <Button kind="ghost" disabled={busy} onClick={() => docsOf[0] && onUpdate(docsOf[0])}>
+          {t("update")}
+        </Button>
+      );
+    if (!DRAFTABLE.includes(kind)) return null;
+    return (
+      <Button kind="ghost" disabled={busy} onClick={() => onDraft(a.name, kind)}>
+        {t(kind === "stale" ? "update" : kind === "broken" ? "fixLinks" : kind === "no_overview" ? "draftOverview" : kind === "no_reference" ? "draftReference" : kind === "no_how_to" ? "draftHowTo" : "draft")}
+      </Button>
+    );
+  };
+  const areaRow = (g: GapGroup, a: AreaHealth, check: ReactNode) => {
+    const running = drafting(a.name);
+    const gaps = a.gaps.filter((x) => g.kinds.includes(x.kind));
+    const linked = gaps.flatMap((x) => x.docs);
+    return (
+      <li key={a.name} className={styles.gapRow} aria-label={t("areaScore", { name: a.name, score: a.score })}>
+        {check}
+        <span className={styles.areaName}>
+          <Truncate>{areaLabel(a.name, lang)}</Truncate>
+        </span>
+        <span className={styles.gapText}>
+          {linked.length > 0 && (
+            <>
+              <span className={styles.gapLabel}>{gapLabel(g.kinds[0] ?? "stale", linked.length)}</span>
+              <span className={styles.gapDocs}>
+                {linked.slice(0, 2).map((p) => (
+                  <button key={p} className={styles.gapDoc} title={title(p)} onClick={() => onOpen(p)}>
+                    {title(p)}
+                  </button>
+                ))}
+                {linked.length > 2 && <span className={styles.muted}>{t("more", { n: linked.length - 2 })}</span>}
+              </span>
+            </>
+          )}
+        </span>
+        <span className={styles.areaScore}>
+          <span className={`${styles.bandDot} ${styles[`band_${band(a.score)}`]}`} aria-hidden />
+          {t("points", { n: a.score })}
+        </span>
+        <span className={styles.gapActions}>
+          {running ? (
+            <>
+              <span className={styles.working}>{t("drafting")}</span>
+              <Button kind="ghost" onClick={() => onStop(running.feature)}>
+                {t("stop")}
+              </Button>
+            </>
+          ) : (
+            gaps.map((x) => <span key={x.kind}>{actionFor(a, x.kind, x.docs)}</span>)
+          )}
+        </span>
+      </li>
+    );
+  };
 
   return (
     <div className={styles.healthView} aria-label={t("title")}>
@@ -309,74 +480,11 @@ export function DocsHealth({ check, checking, score, docs, outside, drafts, busy
             </span>
           </div>
         ) : (
-          <CappedList
-            className={styles.areas}
-            items={areas}
-            limit={8}
-            step={16}
-            render={(a: AreaHealth) => {
-              const running = drafting(a.name);
-              return (
-                <li key={a.name} className={styles.area} aria-label={t("areaScore", { name: a.name, score: a.score })}>
-                  {a.gaps.map((g, n) => {
-                    const kind = g.kind;
-                    return (
-                      <div key={kind} className={styles.gapRow}>
-                        <span className={styles.areaName}>{n === 0 && <Truncate>{areaLabel(a.name, lang)}</Truncate>}</span>
-                        <span className={styles.gapText}>
-                          <span className={styles.gapLabel}>{gapLabel(kind, g.docs.length)}</span>
-                          {g.docs.length > 0 && (
-                            <span className={styles.gapDocs}>
-                              {g.docs.slice(0, 2).map((p) => (
-                                <button key={p} className={styles.gapDoc} title={title(p)} onClick={() => onOpen(p)}>
-                                  {title(p)}
-                                </button>
-                              ))}
-                              {g.docs.length > 2 && <span className={styles.muted}>{t("more", { n: g.docs.length - 2 })}</span>}
-                            </span>
-                          )}
-                        </span>
-                        <span className={styles.areaScore}>
-                          {n === 0 && (
-                            <>
-                              <span className={`${styles.bandDot} ${styles[`band_${band(a.score)}`]}`} aria-hidden />
-                              {t("points", { n: a.score })}
-                            </>
-                          )}
-                        </span>
-                        <span className={styles.gapAction}>
-                          {kind === "duplicates" ? (
-                            <Button kind="ghost" onClick={onTidy}>
-                              {t("tidy")}
-                            </Button>
-                          ) : running ? (
-                            n === 0 && (
-                              <>
-                                <span className={styles.working}>{t("drafting")}</span>
-                                <Button kind="ghost" onClick={() => onStop(running.feature)}>
-                                  {t("stop")}
-                                </Button>
-                              </>
-                            )
-                          ) : kind === "stale" && g.docs.length === 1 ? (
-                            <Button kind="ghost" disabled={busy} onClick={() => g.docs[0] && onUpdate(g.docs[0])}>
-                              {t("update")}
-                            </Button>
-                          ) : (
-                            DRAFTABLE.includes(kind) && (
-                              <Button kind="ghost" disabled={busy} onClick={() => onDraft(a.name, kind)}>
-                                {t(kind === "stale" ? "update" : kind === "broken" ? "fixLinks" : kind === "no_overview" ? "draftOverview" : kind === "no_reference" ? "draftReference" : kind === "no_how_to" ? "draftHowTo" : "draft")}
-                              </Button>
-                            )
-                          )}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </li>
-              );
-            }}
-          />
+          <ul className={styles.gapGroups}>
+            {groups.map((g) => (
+              <GapGroupRow key={g.id} group={g} label={groupLabel(g)} open={groups.length === 1 || g.areas.length <= 3} render={areaRow} chosenLabel={(n) => t.plural(n, "draftChosenOne", "draftChosen")} chooseAll={t("chooseAll")} choose={(name) => t("choose", { name: areaLabel(name, lang) })} busy={busy} draftable={g.kinds.every((k) => DRAFTABLE.includes(k)) && g.kinds[0] !== "stale" && g.kinds[0] !== "broken"} running={(name) => !!drafting(name)} onDraft={(names) => names.forEach((name) => g.kinds.forEach((k) => onDraft(name, k)))} />
+            ))}
+          </ul>
         )}
       </section>
 

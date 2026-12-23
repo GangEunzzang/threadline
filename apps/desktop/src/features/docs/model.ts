@@ -419,3 +419,31 @@ export function wikiGroups<P extends { kind: string; group: string }>(pages: P[]
   }
   return { start: pages.filter((p) => p.kind !== "area"), groups };
 }
+
+const PIECES: GapKind[] = ["no_docs", "no_overview", "no_reference", "no_how_to"];
+
+export type GapGroup = { id: string; kinds: GapKind[]; areas: AreaHealth[] };
+
+/**
+ * The areas with gaps, grouped by what they lack, worst first: areas missing the same pieces are one group
+ * ("no overview and no how-to"), then one group each for stale docs, broken links and copies. Inside a group the
+ * weakest area comes first. An area with a missing piece and a stale doc is in both groups, once for each.
+ */
+export function gapGroups(areas: AreaHealth[]): GapGroup[] {
+  const by = new Map<string, GapGroup>();
+  const put = (kinds: GapKind[], a: AreaHealth) => {
+    const id = kinds.join("+");
+    const g = by.get(id) ?? { id, kinds, areas: [] };
+    g.areas.push(a);
+    by.set(id, g);
+  };
+  for (const a of areas) {
+    const missing = PIECES.filter((k) => a.gaps.some((g) => g.kind === k));
+    if (missing.length) put(missing, a);
+    for (const g of a.gaps) if (!PIECES.includes(g.kind)) put([g.kind], a);
+  }
+  const weight = (g: GapGroup) => (g.kinds.includes("no_docs") ? 4 : PIECES.includes(g.kinds[0] ?? "stale") ? g.kinds.length : g.kinds[0] === "stale" ? 0.3 : g.kinds[0] === "broken" ? 0.2 : 0.1);
+  const out = [...by.values()];
+  for (const g of out) g.areas.sort((x, y) => x.score - y.score || x.name.localeCompare(y.name));
+  return out.sort((x, y) => weight(y) - weight(x) || y.areas.length - x.areas.length);
+}

@@ -2,7 +2,7 @@ import type { DocEntry, PendingDocChange } from "@threadline/api-client";
 import { Lexer, type Tokens } from "marked";
 import { describe, expect, it } from "vitest";
 import headingIds from "../../../../../crates/tl-core/src/fixtures/heading_ids.json";
-import { docCounts, movedAnchor, scoredDocs, partOf, band, buildTree, lineDiff, byKind, byPurpose, draftArea, changeKey, countChanges, diffBlocks, docBody, filterDocs, withTitle, navPaths, openChanges, resolveLink, uniqueSlugger, findHeading, headingId } from "./model";
+import { docCounts, movedAnchor, scoredDocs, partOf, band, buildTree, lineDiff, byKind, byPurpose, draftArea, changeKey, countChanges, diffBlocks, docBody, filterDocs, withTitle, navPaths, openChanges, resolveLink, uniqueSlugger, findHeading, headingId, gapGroups } from "./model";
 
 const doc = (path: string, title: string, more: Partial<DocEntry> = {}): DocEntry => ({ path, title, changed_ms: null, kind: "guide", summary: "", areas: [], screens: [], features: [], refs: [], stale: null, dup_of: null, placed: "rules", obsolete: false, purpose: null, purpose_reason: "", purpose_placed: "rules", stale_pins: 0, generated: false, ...more });
 
@@ -210,5 +210,24 @@ describe("movedAnchor", () => {
   it("is null when nothing on the page links to that heading", () => {
     expect(movedAnchor(index, "threadline/reference/database.md", "users")).toBeNull();
     expect(movedAnchor("See [below](#orders).", "docs/a.md", "orders")).toBeNull();
+  });
+});
+
+describe("gapGroups", () => {
+  it("groups areas by what they lack, worst first, and keeps a stale doc in its own group", () => {
+    const area = (name: string, score: number, kinds: string[]) => ({ name, score, gaps: kinds.map((kind) => ({ kind, docs: kind === "stale" ? ["docs/a.md"] : [] })) }) as unknown as Parameters<typeof gapGroups>[0][number];
+    const groups = gapGroups([
+      area("Billing", 40, ["no_overview", "no_how_to"]),
+      area("Orders", 20, ["no_overview", "no_how_to", "stale"]),
+      area("Search", 0, ["no_docs"]),
+      area("Users", 70, ["no_how_to"]),
+      area("Auth", 30, ["no_overview", "no_how_to"]),
+    ]);
+    expect(groups.map((g) => [g.id, g.areas.map((a) => a.name)])).toEqual([
+      ["no_docs", ["Search"]],
+      ["no_overview+no_how_to", ["Orders", "Auth", "Billing"]],
+      ["no_how_to", ["Users"]],
+      ["stale", ["Orders"]],
+    ]);
   });
 });
