@@ -90,11 +90,8 @@ impl NotionDesk {
         let in_repo = state.in_repo;
         publish::settle(&mut state, &|p| app.notion_read(p, in_repo));
         let mut docs: Vec<_> = state.docs.values().cloned().collect();
-        for d in docs.iter_mut().filter(|d| !matches!(d.state, NotionSync::ChangedInNotion | NotionSync::Gone)) {
-            d.state = match app.notion_read(&d.path, in_repo) {
-                Some(t) if text_hash(&t) == d.hash => NotionSync::Current,
-                _ => NotionSync::ChangedHere,
-            };
+        for d in docs.iter_mut() {
+            d.state = sync::shown(d, app.notion_read(&d.path, in_repo).as_deref(), syncing);
         }
         docs.sort_by_key(|d| d.title.to_lowercase());
         let kinds_of = app.notion_doc_kinds().unwrap_or_default();
