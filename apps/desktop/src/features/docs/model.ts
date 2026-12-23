@@ -33,7 +33,21 @@ export function buildTree(docs: DocEntry[]): TreeNode[] {
     }
     level.push({ kind: "doc", name: parts[parts.length - 1] ?? doc.path, doc });
   }
-  return sortNodes(root);
+  return squash(sortNodes(root));
+}
+
+/** A folder that holds nothing but one folder reads as one row: `docs/api/v2`. */
+function squash(nodes: TreeNode[]): TreeNode[] {
+  return nodes.map((n) => {
+    if (n.kind !== "folder") return n;
+    let at = n;
+    let name = n.name;
+    while (at.children.length === 1 && at.children[0]?.kind === "folder") {
+      at = at.children[0];
+      name = `${name}/${at.name}`;
+    }
+    return { kind: "folder", name, path: at.path, children: squash(at.children) };
+  });
 }
 
 export type LinkTarget =
@@ -271,9 +285,27 @@ export type DocFilter = "all" | "stale" | "unsorted" | "dup" | "pins";
 export function filterDocs(docs: DocEntry[], f: DocFilter): DocEntry[] {
   if (f === "stale") return docs.filter((d) => d.stale);
   if (f === "pins") return docs.filter((d) => d.stale_pins > 0);
-  if (f === "unsorted") return docs.filter((d) => d.placed === "guess");
+  if (f === "unsorted") return docs.filter((d) => d.placed === "guess" && !d.obsolete);
   if (f === "dup") return docs.filter((d) => d.dup_of);
   return docs;
+}
+
+/** The page a part of a split reference page belongs to: `threadline/reference/api/orders.md` → `threadline/reference/api.md`. */
+export function partOf(path: string): string | null {
+  const m = /^(threadline\/reference\/[^/]+)\/[^/]+\.md$/.exec(path);
+  return m ? `${m[1]}.md` : null;
+}
+
+/** What the Docs screen counts, all from one list of docs, so no two places can disagree. */
+export function docCounts(docs: DocEntry[]) {
+  return {
+    total: docs.length,
+    stale: docs.filter((d) => d.stale).length,
+    pins: docs.reduce((n, d) => n + d.stale_pins, 0),
+    unsorted: docs.filter((d) => d.placed === "guess" && !d.obsolete).length,
+    dup: docs.filter((d) => d.dup_of).length,
+    meta: docs.filter((d) => d.kind === "meta").length,
+  };
 }
 
 export const PURPOSES: Purpose[] = ["tutorial", "how_to", "reference", "explanation"];

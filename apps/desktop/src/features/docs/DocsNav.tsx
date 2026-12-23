@@ -7,7 +7,7 @@ import styles from "./Docs.module.css";
 
 const text: Dict<
   | "fromNotion" | "manual" | "manualLabel" | "draft" | "review" | "from" | "drafting" | "failed" | "stopped" | "nothing" | "stop" | "again" | "noResults" | "results" | "titleMatch" | "newDoc"
-  | "areaDrafting" | "areaFailed" | "updating" | "updateFailed" | "readyDocs" | "readyDocsOne" | "starting" | "startFailed" | "noArea" | "notInSite" | "stale" | "collapse" | "expand" | "nothingFiltered" | "rulesLink" | "wikiStart" | "wikiAreas" | "wikiDrafting" | "wikiFailed" | "wikiNoText" | "wikiEmpty"
+  | "areaDrafting" | "areaFailed" | "updating" | "updateFailed" | "readyDocs" | "readyDocsOne" | "starting" | "startFailed" | "noArea" | "notInSite" | "stale" | "collapse" | "expand" | "nothingFiltered" | "rulesLink" | "wikiStart" | "wikiAreas" | "wikiDrafting" | "wikiFailed" | "wikiNoText" | "wikiEmpty" | "partsCount"
 > = {
   en: {
     manual: "Draft from a shipped feature",
@@ -36,6 +36,7 @@ const text: Dict<
     noArea: "Other",
     notInSite: "Not in the site’s sidebar",
     stale: "May be out of date",
+    partsCount: "{n} pages inside",
     fromNotion: "From Notion",
     rulesLink: "Layers, links and where they apply",
     collapse: "Collapse {name}",
@@ -75,6 +76,7 @@ const text: Dict<
     noArea: "기타",
     notInSite: "사이트 사이드바에 없는 문서",
     stale: "오래됐을 수 있음",
+    partsCount: "안에 문서 {n}개",
     fromNotion: "Notion에서 가져옴",
     rulesLink: "층, 연결, 적용 범위 보기",
     collapse: "{name} 접기",
@@ -111,11 +113,17 @@ function useCollapsed() {
   return { isOpen: (key: string) => !closed.has(key), toggle };
 }
 
-function DocRow({ doc, depth, selected, onOpen }: { doc: { path: string; title: string; stale?: unknown }; depth: number; selected: string | null; onOpen: (path: string) => void }) {
+type Parts = { of: Map<string, DocEntry[]>; open: ReturnType<typeof useCollapsed> };
+
+function DocRow({ doc, depth, selected, onOpen, parts }: { doc: { path: string; title: string; stale?: unknown }; depth: number; selected: string | null; onOpen: (path: string) => void; parts?: Parts }) {
   const t = useT(text);
+  const mine = parts?.of.get(doc.path) ?? [];
+  // Parts start folded: the key is in the remembered set once the reader unfolds them.
+  const key = `parts:${doc.path}`;
+  const unfolded = mine.length > 0 && (!parts?.open.isOpen(key) || mine.some((p) => p.path === selected));
   return (
-    <li>
-      <button className={`${styles.docItem} ${selected === doc.path ? styles.docOn : ""}`} data-depth={depth} title={doc.path} aria-current={selected === doc.path} onClick={() => onOpen(doc.path)}>
+    <li aria-expanded={mine.length > 0 ? unfolded : undefined}>
+      <button className={`${styles.docItem} ${selected === doc.path ? styles.docOn : ""}`} data-depth={depth} title={doc.title ? `${doc.title}\n${doc.path}` : doc.path} aria-current={selected === doc.path} onClick={() => onOpen(doc.path)}>
         <Icon name="docs" size={14} />
         <span className={styles.ellipsis}>{doc.title || doc.path}</span>
         {doc.path.startsWith("threadline/notion/") && (
@@ -129,6 +137,21 @@ function DocRow({ doc, depth, selected, onOpen }: { doc: { path: string; title: 
           </span>
         )}
       </button>
+      {mine.length > 0 && (
+        <button className={styles.partsToggle} aria-expanded={unfolded} aria-label={t(unfolded ? "collapse" : "expand", { name: doc.title || doc.path })} title={t("partsCount", { n: mine.length })} onClick={() => parts?.open.toggle(key)}>
+          <span className={styles.navCount}>{mine.length}</span>
+          <span className={styles.chev} aria-hidden>
+            <Icon name="chev" size={12} />
+          </span>
+        </button>
+      )}
+      {unfolded && (
+        <ul className={styles.partsList}>
+          {mine.map((p) => (
+            <DocRow key={p.path} doc={{ path: p.path, title: p.title.replace(/^API · /, ""), stale: p.stale }} depth={1} selected={selected} onOpen={onOpen} />
+          ))}
+        </ul>
+      )}
     </li>
   );
 }
@@ -199,6 +222,7 @@ function FolderItems({ nodes, depth, selected, onOpen, open }: { nodes: TreeNode
               <span className={styles.chev} aria-hidden>
                 <Icon name="chev" size={12} />
               </span>
+              <Icon name="folder" size={14} />
               <span className={styles.ellipsis}>{n.name}</span>
             </button>
             {isOpen && (
@@ -289,6 +313,8 @@ type Props = {
   site: SiteNav | null;
   wiki: WikiPageView[];
   docs: DocEntry[];
+  /** Parts of split reference pages, by the page they belong to. */
+  parts?: Map<string, DocEntry[]>;
   kindLabel: (k: KindGroup["key"]) => string;
   selected: string | null;
   pending: PendingDocChange[];
@@ -307,9 +333,10 @@ type Props = {
   onRules: () => void;
 };
 
-export function DocsNav({ mode, groups, purposes, purposeLabel, purposeHelp, site, wiki, docs, kindLabel, selected, pending, drafts, sources, known, hits, query, busy, onOpen, onStop, onDraft, onRetry, ready, onReady, onRules }: Props) {
+export function DocsNav({ mode, groups, purposes, purposeLabel, purposeHelp, site, wiki, docs, parts: partsOf, kindLabel, selected, pending, drafts, sources, known, hits, query, busy, onOpen, onStop, onDraft, onRetry, ready, onReady, onRules }: Props) {
   const t = useT(text);
   const open = useCollapsed();
+  const parts: Parts | undefined = partsOf && partsOf.size > 0 ? { of: partsOf, open } : undefined;
   const draftLine = (d: DocDraft) => {
     const other = d.state === "stopped" ? t("stopped", { id: d.feature }) : t("nothing", { id: d.feature });
     if (d.doc === "") return d.state === "drafting" ? t("starting") : d.state === "failed" ? t("startFailed") : other;
@@ -419,7 +446,7 @@ export function DocsNav({ mode, groups, purposes, purposeLabel, purposeHelp, sit
                       {(g.blocks.length > 1 || b.area) && <div className={styles.areaHead}>{b.area ?? t("noArea")}</div>}
                       <ul className={styles.tree}>
                         {b.docs.map((d) => (
-                          <DocRow key={d.path} doc={d} depth={0} selected={selected} onOpen={(p) => onOpen(p)} />
+                          <DocRow key={d.path} doc={d} depth={0} selected={selected} onOpen={(p) => onOpen(p)} parts={parts} />
                         ))}
                       </ul>
                     </div>
@@ -444,7 +471,7 @@ export function DocsNav({ mode, groups, purposes, purposeLabel, purposeHelp, sit
                       {(g.blocks.length > 1 || b.area) && <div className={styles.areaHead}>{b.area ?? t("noArea")}</div>}
                       <ul className={styles.tree}>
                         {b.docs.map((d) => (
-                          <DocRow key={d.path} doc={d} depth={0} selected={selected} onOpen={(p) => onOpen(p)} />
+                          <DocRow key={d.path} doc={d} depth={0} selected={selected} onOpen={(p) => onOpen(p)} parts={parts} />
                         ))}
                       </ul>
                     </div>
@@ -467,7 +494,7 @@ export function DocsNav({ mode, groups, purposes, purposeLabel, purposeHelp, sit
               {open.isOpen("site:outside") && (
                 <ul className={styles.tree} id="docs-outside">
                   {outside.map((d) => (
-                    <DocRow key={d.path} doc={d} depth={0} selected={selected} onOpen={(p) => onOpen(p)} />
+                    <DocRow key={d.path} doc={d} depth={0} selected={selected} onOpen={(p) => onOpen(p)} parts={parts} />
                   ))}
                 </ul>
               )}
@@ -478,7 +505,7 @@ export function DocsNav({ mode, groups, purposes, purposeLabel, purposeHelp, sit
       {mode === "folders" && (
         <section className={styles.navSection}>
           <ul className={styles.tree}>
-            <FolderItems nodes={buildTree(docs)} depth={0} selected={selected} onOpen={(p) => onOpen(p)} open={open} />
+            <FolderItems nodes={buildTree(partsOf ? [...docs, ...[...partsOf.values()].flat()] : docs)} depth={0} selected={selected} onOpen={(p) => onOpen(p)} open={open} />
           </ul>
         </section>
       )}

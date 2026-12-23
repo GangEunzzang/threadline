@@ -255,6 +255,14 @@ impl DocFiles for LocalDocs {
             docs.retain(|d| !tl_core::record::is_record_path(&d.path));
             let mut kept: Vec<String> = vec![MAP_CHANGELOG.into()];
             kept.extend(tl_core::reference::RefPage::ALL.iter().map(|p| p.path()));
+            for page in tl_core::reference::RefPage::ALL {
+                let dir = page.parts_dir();
+                if let Ok(entries) = fs::read_dir(self.records.path(root, &dir)) {
+                    let mut parts: Vec<String> = entries.flatten().map(|e| format!("{dir}/{}", e.file_name().to_string_lossy())).filter(|p| is_markdown(p)).collect();
+                    parts.sort();
+                    kept.extend(parts);
+                }
+            }
             for rel in kept {
                 let file = self.records.path(root, &rel);
                 if let Ok(text) = fs::read_to_string(&file) {
@@ -293,6 +301,21 @@ impl DocFiles for LocalDocs {
             return Err(PortError(t!("Only Markdown docs can be changed here.", "여기서는 마크다운 문서만 바꿀 수 있어요.")));
         }
         write_whole(&self.at(root, path), text).map_err(|e| PortError(e.to_string()))
+    }
+
+    fn keep_generated(&self, root: &Path, dir: &str, keep: &[String]) {
+        let Ok(dir) = checked(dir) else { return };
+        let Ok(entries) = fs::read_dir(self.at(root, dir)) else { return };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            let rel = format!("{dir}/{name}");
+            if !is_markdown(&name) || keep.contains(&rel) {
+                continue;
+            }
+            if fs::read_to_string(entry.path()).is_ok_and(|t| tl_core::reference::is_generated(&t) && t.contains(tl_core::reference::START)) {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
     }
 
     fn image(&self, root: &Path, path: &str) -> PortResult<String> {

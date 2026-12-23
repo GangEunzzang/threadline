@@ -212,6 +212,18 @@ impl App {
             if !by_hand && let Some(text) = reference::merge(old.as_deref(), &r) {
                 let _ = ports.docs.write(self.repo(), &path, &text);
             }
+            if !by_hand {
+                for part in &r.parts {
+                    let old = ports.docs.read(self.repo(), &part.path).ok().flatten();
+                    if old.as_deref().is_none_or(|o| o.contains(reference::START))
+                        && let Some(text) = reference::merge_part(old.as_deref(), part, &r.source)
+                    {
+                        let _ = ports.docs.write(self.repo(), &part.path, &text);
+                    }
+                }
+                let kept: Vec<String> = r.parts.iter().map(|p| p.path.clone()).collect();
+                ports.docs.keep_generated(self.repo(), &r.page.parts_dir(), &kept);
+            }
             out.push(GeneratedPage { page: r.page, path, source: r.source.clone(), items: reference::items(scan, r.page), by_hand });
         }
         out

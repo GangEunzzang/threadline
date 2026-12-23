@@ -1,6 +1,7 @@
 import type { DocEntry, DocKind, FeatureView, GeneratedPage, MapView, Purpose } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useState, type ReactNode } from "react";
+import { CappedList, Truncate } from "../../shared/ui";
+import type { ReactNode } from "react";
 import { KINDS, mapScreens } from "../../entities/ia";
 import { useT, type Dict } from "../../shared/i18n";
 import { ago } from "../../shared/time";
@@ -11,7 +12,7 @@ import { usePurposeLabel } from "./purposes";
 import styles from "./Docs.module.css";
 
 const text: Dict<
-  | "generated" | "generatedFrom" | "generatedHelp" | "regenerate" | "regenerating" | "items_api" | "items_database" | "items_environment" | "items_cli" | "purpose" | "changePurpose" | "noPurpose" | "purposeWhy" | "about" | "type" | "unsorted" | "pickType" | "area" | "none" | "screens" | "noScreens" | "linkScreen" | "features" | "refs" | "more" | "changed" | "unknown" | "changeType" | "status" | "obsolete"
+  | "generated" | "generatedFrom" | "generatedHelp" | "regenerate" | "regenerating" | "items_api" | "items_database" | "items_environment" | "items_cli" | "purpose" | "changePurpose" | "noPurpose" | "purposeWhy" | "about" | "type" | "unsorted" | "pickType" | "area" | "none" | "screens" | "noScreens" | "linkScreen" | "features" | "refs" | "changed" | "unknown" | "changeType" | "status" | "obsolete"
 > = {
   en: {
     about: "About this doc",
@@ -38,9 +39,8 @@ const text: Dict<
     linkScreen: "Link a screen",
     features: "Features",
     refs: "Points at",
-    more: "{n} more",
-    changed: "Changed",
-    unknown: "Before the commits looked at",
+    changed: "Last changed",
+    unknown: "A while ago",
     changeType: "Change type",
     status: "Status",
     obsolete: "Obsolete",
@@ -70,9 +70,8 @@ const text: Dict<
     linkScreen: "화면 연결",
     features: "기능",
     refs: "가리키는 파일",
-    more: "{n}개 더",
-    changed: "바뀐 때",
-    unknown: "살펴본 커밋보다 이전",
+    changed: "마지막 수정",
+    unknown: "오래전",
     changeType: "종류 바꾸기",
     status: "상태",
     obsolete: "더 이상 맞지 않음",
@@ -88,13 +87,13 @@ function Menu({ label, current, items, onPick, disabled, hint }: { label: string
         <Icon name="down" size={12} />
       </button>
       {open && (
-        <div className={styles.menu} role="menu" aria-label={label}>
+        <div className={styles.propMenu} role="menu" aria-label={label}>
           {items.map((i, n) => (
             <div key={i.key} role="presentation">
-              {i.group && i.group !== items[n - 1]?.group && <span className={styles.menuGroup}>{i.group}</span>}
+              {i.group && i.group !== items[n - 1]?.group && <span className={styles.propMenuGroup}>{i.group}</span>}
               <button
                 role="menuitem"
-                className={styles.menuItem}
+                className={styles.propMenuItem}
                 title={i.hint ?? i.label}
                 onClick={() => {
                   setOpen(false);
@@ -131,19 +130,18 @@ export function DocInfo({ doc, map, features, busy, onFile, onScreen, onFeature,
   const t = useT(text);
   const kindLabel = useKindLabel();
   const purposeLabel = usePurposeLabel();
-  const [allRefs, setAllRefs] = useState(false);
   const screens = mapScreens(map?.map);
   const health = (id: string) => map?.screens.find((s) => s.id === id)?.health ?? "untested";
   const linked = doc.screens.map((id) => screens.find((s) => s.id === id)).filter((s): s is NonNullable<typeof s> => !!s);
-  const refs = allRefs ? doc.refs : doc.refs.slice(0, 6);
   return (
     <aside className={styles.rail} aria-label={t("about")}>
+      <div className={styles.railBody}>
       {doc.generated && (
         <div className={styles.propBlock} title={t("generatedHelp")}>
           <span className={styles.propLabel}>{t("generated")}</span>
           {generated && (
             <span className={styles.propValue}>
-              {t("generatedFrom", { source: generated.source.replace(/`/g, "") })} · {t(`items_${generated.page}`, { n: generated.items })}
+              {t("generatedFrom", { source: generated.source.replace(/`/g, "") })} · {t(`items_${generated.page}`, { n: generated.items.toLocaleString() })}
             </span>
           )}
           {onRegenerate && (
@@ -188,6 +186,7 @@ export function DocInfo({ doc, map, features, busy, onFile, onScreen, onFeature,
         <span className={styles.propLabel}>{t("area")}</span>
         <span className={doc.areas.length ? styles.propValue : styles.propNone}>{doc.areas.length ? doc.areas.join(", ") : t("none")}</span>
       </div>
+      {(screens.length > 0 || linked.length > 0) && (
       <div className={styles.propBlock}>
         <span className={styles.propLabel}>{t("screens")}</span>
         {linked.length === 0 && <span className={styles.propNone}>{t("noScreens")}</span>}
@@ -206,6 +205,7 @@ export function DocInfo({ doc, map, features, busy, onFile, onScreen, onFeature,
           <Menu label={t("linkScreen")} disabled={busy} current={t("linkScreen")} items={screens.filter((s) => !doc.screens.includes(s.id)).map((s) => ({ key: s.id, label: s.name, group: s.area }))} onPick={(id) => onFile({ screen: id })} />
         )}
       </div>
+      )}
       {doc.features.length > 0 && (
         <div className={styles.propBlock}>
           <span className={styles.propLabel}>{t("features")}</span>
@@ -224,18 +224,17 @@ export function DocInfo({ doc, map, features, busy, onFile, onScreen, onFeature,
       {doc.refs.length > 0 && (
         <div className={styles.propBlock}>
           <span className={styles.propLabel}>{t("refs")}</span>
-          <ul className={styles.propList}>
-            {refs.map((r) => (
-              <li key={r} className={styles.refRow} title={r}>
-                <code className={`${styles.ref} ${doc.stale?.files.includes(r) ? styles.refChanged : ""}`}>{r}</code>
+          <CappedList
+            className={styles.propList}
+            items={doc.refs}
+            limit={5}
+            step={20}
+            render={(r) => (
+              <li key={r} className={styles.refRow}>
+                <Truncate middle className={`${styles.ref} ${doc.stale?.files.includes(r) ? styles.refChanged : ""}`}>{r}</Truncate>
               </li>
-            ))}
-          </ul>
-          {doc.refs.length > refs.length && (
-            <Button kind="ghost" onClick={() => setAllRefs(true)}>
-              {t("more", { n: doc.refs.length - refs.length })}
-            </Button>
-          )}
+            )}
+          />
         </div>
       )}
       <div className={styles.prop}>
@@ -243,6 +242,7 @@ export function DocInfo({ doc, map, features, busy, onFile, onScreen, onFeature,
         <span className={styles.propValue}>{doc.changed_ms ? ago(doc.changed_ms) : t("unknown")}</span>
       </div>
       {footer}
+      </div>
     </aside>
   );
 }
