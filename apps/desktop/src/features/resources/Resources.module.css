@@ -40,7 +40,7 @@ button.rowText { cursor: pointer; }
 .state { width: 84px; flex: none; text-align: right; font-size: var(--tl-size-meta); color: var(--tl-muted); }
 .state[data-state="working"] { color: var(--tl-ink); }
 .state[data-state="asleep"] { color: var(--tl-sub); }
-.action { width: 84px; flex: none; display: flex; justify-content: flex-end; }
+.action { width: 96px; flex: none; display: flex; justify-content: flex-end; }
 .tag { flex: none; padding: 1px 8px; border-radius: var(--tl-radius-lg); background: var(--tl-soft); color: var(--tl-sub); font-size: var(--tl-size-meta); }
 
 .setting { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); }

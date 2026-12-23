@@ -1,4 +1,4 @@
-.body { flex: 1; min-height: 0; overflow: auto; }
+.body { flex: 1; min-height: 0; overflow-x: auto; overflow-y: scroll; }
 
 .total { font-size: var(--tl-size-meta); color: var(--tl-muted); padding-right: var(--tl-space-4); white-space: nowrap; }
 .skeleton { display: block; height: 40px; border-radius: var(--tl-radius-control); background: var(--tl-soft); }

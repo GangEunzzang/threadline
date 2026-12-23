@@ -1,4 +1,4 @@
-.split { flex: 1; min-height: 100%; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: stretch; overflow-y: auto; background: var(--tl-panel); }
+.split { min-height: 100%; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: stretch; background: var(--tl-panel); }
 .list { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: var(--tl-space-6); padding: var(--tl-space-8) var(--tl-space-8) var(--tl-space-6); box-sizing: border-box; }
 .list:only-child { flex: 1 1 auto; width: 100%; max-width: calc(var(--tl-page) + 64px); margin: 0 auto; padding: var(--tl-page-pad); }
 .cols, .row { display: grid; grid-template-columns: minmax(180px, 1.4fr) minmax(130px, 1fr) 110px minmax(150px, 1fr); gap: 12px; align-items: center; }

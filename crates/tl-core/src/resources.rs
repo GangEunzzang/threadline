@@ -139,6 +139,11 @@ pub fn parse_df(text: &str) -> Option<u64> {
     text.lines().nth(1)?.split_whitespace().nth(3)?.parse::<u64>().ok().map(|kb| kb * 1024)
 }
 
+/// The volume's size in bytes from `df -kP <path>`.
+pub fn parse_df_total(text: &str) -> Option<u64> {
+    text.lines().nth(1)?.split_whitespace().nth(1)?.parse::<u64>().ok().map(|kb| kb * 1024)
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct MachineStats {
@@ -153,6 +158,9 @@ pub struct MachineStats {
     pub pressure: Pressure,
     #[cfg_attr(feature = "ts", ts(type = "number | null"))]
     pub disk_free: Option<u64>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub disk_total: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -579,6 +587,7 @@ mod tests {
         assert_eq!(parse_vm_stat("nonsense"), None);
         let df = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk3s1s1 971350180 13980000 94000000 13% /\n";
         assert_eq!(parse_df(df), Some(94000000 * 1024));
+        assert_eq!(parse_df_total(df), Some(971350180 * 1024));
     }
 
     #[test]

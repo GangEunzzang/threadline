@@ -111,6 +111,13 @@ export default {
       await t.see("The Mac’s memory is tight; nothing of Threadline’s can be let go right now");
       await t.page.keyboard.press("Escape");
     });
+    await t.step("Resources agrees: no warning card, a quiet note under Memory", async () => {
+      await t.page.evaluate((repo) => localStorage.setItem(`threadline.view.${repo}`, JSON.stringify({ name: "resources" })), t.repo);
+      await t.page.reload();
+      await t.see("The Mac is short of memory, but nothing of Threadline’s can be let go.", 15_000);
+      if (await t.page.locator("main").getByRole("alert").filter({ hasText: /Memory is getting tight|almost out of memory/ }).count()) throw new Error("Resources warns about memory the status row says Threadline can't give back");
+      await t.page.evaluate((repo) => localStorage.setItem(`threadline.view.${repo}`, JSON.stringify({ name: "features" })), t.repo);
+    });
     await t.step("The Mac runs short of memory while an idle preview could sleep", async () => {
       idle = 512 * 1024 * 1024;
       await t.page.reload();

@@ -47,7 +47,7 @@ describe("resources", () => {
 
 describe("memoryAlert", () => {
   const view = (pressure: "normal" | "warn" | "critical", items: ResourceItem[], idle = 0) =>
-    ({ machine: { chip: "", cores: 8, cpu: 0, memory_total: 1, memory_used: 1, pressure, disk_free: null }, items, folders: [], cpu: 0, memory: 14e6, idle_memory: idle, sampled_ms: 0 }) as ResourcesView;
+    ({ machine: { chip: "", cores: 8, cpu: 0, memory_total: 1, memory_used: 1, pressure, disk_free: null, disk_total: null }, items, folders: [], cpu: 0, memory: 14e6, idle_memory: idle, sampled_ms: 0 }) as ResourcesView;
   it("stays quiet when Threadline has nothing to give back", () => {
     expect(memoryAlert(view("warn", []))).toBeNull();
     expect(memoryAlert(view("warn", [item({ kind: "daemon", state: "working" })]))).toBeNull();
