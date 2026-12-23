@@ -28,7 +28,7 @@ const text: Dict<"suggested" | "ownPh" | "yourAnswer" | "answer" | "label" | "op
     openOne: "에이전트의 질문 {n}개",
     open: "에이전트의 질문 {n}개",
     allAnswered: "질문에 모두 답했어요",
-    decisions: "답은 스펙의 Decisions 항목에 들어가요.",
+    decisions: "답은 스펙의 결정 항목에 들어가요.",
   },
 };
 

@@ -156,3 +156,8 @@ details[open] > .fold .chevron { transform: none; }
 
 .reviewLabel { display: grid; gap: var(--tl-space-2); }
 .reviewLabel input { height: var(--tl-control); padding: 0 var(--tl-space-4); border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); background: var(--tl-panel); }
+.optionsLoading { min-height: 232px; display: flex; flex-direction: column; gap: var(--tl-space-5); padding: var(--tl-space-6); border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); }
+.bone { height: 10px; border-radius: var(--tl-radius-sm); background: var(--tl-soft); }
+.bone:nth-child(1) { width: 38%; }
+.bone:nth-child(2) { width: 72%; }
+.bone:nth-child(3) { width: 54%; }

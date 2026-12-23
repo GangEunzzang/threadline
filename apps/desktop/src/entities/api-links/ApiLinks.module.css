@@ -46,3 +46,6 @@
 .spin { width: 10px; height: 10px; flex: none; border-radius: 50%; border: 1.5px solid var(--tl-line-strong); border-top-color: var(--tl-sub); animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+.detail { display: block; padding-left: 76px; font-family: var(--tl-mono); font-size: var(--tl-size-micro); line-height: 1.5; color: var(--tl-muted); overflow-wrap: anywhere; }
+.footText { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--tl-space-2) var(--tl-space-4); min-width: 0; font-size: var(--tl-size-meta); color: var(--tl-muted); }
+.base { font-family: var(--tl-mono); font-size: var(--tl-size-micro); padding: 0 var(--tl-space-2); border-radius: var(--tl-radius-sm); background: var(--tl-soft); color: var(--tl-sub); }

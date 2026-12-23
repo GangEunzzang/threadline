@@ -26,7 +26,7 @@ const text: Dict<
   | "shipping" | "prText" | "title" | "description" | "prTitle" | "prDescription" | "drafted" | "branch" | "changes"
   | "filesOne" | "files" | "stale" | "mergeTitle" | "mergeAction" | "mergeBody" | "updatePr" | "openPrTitle" | "pushChanges"
   | "openPrAction" | "updateBody" | "openBody" | "stillWorking" | "nothingYet" | "screensWarn"
-  | "mergedOnGithub" | "mergedAt" | "prClosed" | "closedBody" | "asDraft" | "prOpenTitle"
+  | "mergedOnGithub" | "readingBranch" | "mergedAt" | "prClosed" | "closedBody" | "asDraft" | "prOpenTitle"
   | "confirmTitle" | "confirmBody" | "noOrigin" | "signInFirst" | "publish" | "publishing" | "publishHelp" | "orAdd" | "remoteUrl" | "addRemote" | "adding" | "shipAnyway"
   | "nothingYetTitle" | "stillWorkingTitle" | "failedOne" | "failedMany" | "confirmFailed"
   | "publishTitle" | "publishAction" | "publishAccount" | "publishAccountCli" | "publishRepo" | "publishVisibility" | "publishPrivate" | "publishPushes" | "publishBody" | "publishRecordHere" | "publishFold"
@@ -63,6 +63,7 @@ const text: Dict<
     openPrAction: "Open pull request",
     updateBody: "Commits the new changes on this branch and pushes them to the open pull request.",
     openBody: "Commits and pushes this branch to origin, then opens a pull request against {target}.",
+    readingBranch: "Reading the branch…",
     stillWorkingTitle: "The agent is still working",
     stillWorking: "You can ship when it finishes.",
     nothingYetTitle: "Nothing to ship yet",
@@ -132,6 +133,7 @@ const text: Dict<
     openPrAction: "PR 열기",
     updateBody: "이 브랜치의 새 변경을 커밋하고 열린 PR에 푸시해요.",
     openBody: "이 브랜치를 커밋해 origin에 푸시한 뒤, {target} 대상으로 PR을 열어요.",
+    readingBranch: "브랜치를 읽는 중…",
     stillWorkingTitle: "에이전트 작업 중",
     stillWorking: "작업이 끝나면 출시할 수 있어요.",
     nothingYetTitle: "아직 출시할 변경 없음",
@@ -505,11 +507,18 @@ export function ShipPanel({ repo, feature }: { repo: string; feature: FeatureVie
       <StackCard repo={repo} feature={feature} />
       <PrPanel repo={repo} feature={feature} status={pr.data} loading={pr.isFetching} error={pr.error} onRefresh={() => void pr.refetch()} />
       <Threads repo={repo} feature={feature} />
-      <DocsCheckCard repo={repo} feature={feature} />
-      <ImpactCard repo={repo} of={{ id: feature.id }} stamp={feature.updated_ms} />
       <Checklist items={items} />
       {options.error && <Notice>{options.error.message}</Notice>}
+      {options.isLoading && (
+        <div className={styles.optionsLoading} role="status" aria-label={t("readingBranch")}>
+          <span className={styles.bone} />
+          <span className={styles.bone} />
+          <span className={styles.bone} />
+        </div>
+      )}
       {options.data && <Options repo={repo} feature={feature} options={options.data} failed={items.filter((i) => i.ok === false).length} />}
+      <DocsCheckCard repo={repo} feature={feature} />
+      <ImpactCard repo={repo} of={{ id: feature.id }} stamp={feature.updated_ms} />
       <Timeline repo={repo} id={feature.id} />
     </div>
   );

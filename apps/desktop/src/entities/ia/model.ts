@@ -38,10 +38,14 @@ export function saysNoScreens(item: string): boolean {
   return /^(none|no (new )?(screens?|ui|changes?)|n\/a|nothing|not applicable|없음|해당\s*없음|화면\s*없음)(?![\p{L}\p{N}])/iu.test(item.replace(/^new\s*:\s*/i, "").trim());
 }
 
-/** The map screens a spec's "Screens" section names, and the new screens it asks for. */
-export function specScreens(spec: string, screens: MapScreenRef[]): { ids: string[]; fresh: string[] } {
+/**
+ * The map screens a spec's "Screens" section names, the new screens it asks for (`New: …`, or a name the map doesn't have),
+ * and `unknown`: names nothing can be said about, because the map has no screens at all.
+ */
+export function specScreens(spec: string, screens: MapScreenRef[]): { ids: string[]; fresh: string[]; unknown: string[] } {
   const ids: string[] = [];
   const fresh: string[] = [];
+  const unknown: string[] = [];
   for (const raw of specSection(spec, "screens")) {
     if (saysNoScreens(raw)) continue;
     const isNew = /^new\s*:/i.test(raw);
@@ -50,9 +54,10 @@ export function specScreens(spec: string, screens: MapScreenRef[]): { ids: strin
     const hit = screens.find((s) => norm(s.name) === bare || norm(s.id) === bare || (s.route.length > 1 && norm(name).includes(norm(s.route))));
     if (hit && !isNew) {
       if (!ids.includes(hit.id)) ids.push(hit.id);
-    } else fresh.push(name);
+    } else if (isNew || screens.length > 0) fresh.push(name);
+    else unknown.push(name);
   }
-  return { ids, fresh };
+  return { ids, fresh, unknown };
 }
 
 /** A feature's screens: filed by hand first, then the ones its spec names, then the ones its changes touched. */

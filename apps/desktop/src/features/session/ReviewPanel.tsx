@@ -13,7 +13,7 @@ import { useComments } from "./comments";
 import { buildRows, fileModel, fileTree, nextStart, type Cell, type EditTarget, type FileState, type Row, type Side } from "./reviewModel";
 import { useVirtual } from "./useVirtual";
 import { useDiffPrefs, useViewed } from "./viewed";
-import { Truncate } from "../../shared/ui";
+import { Truncate, Segmented } from "../../shared/ui";
 import styles from "./Review.module.css";
 
 const text: Dict<
@@ -459,29 +459,26 @@ export function ReviewPanel({ repo, feature, wide, onWide, focus }: Props) {
   return (
     <div className={styles.review}>
       <div className={styles.toolbar}>
-        <span className={styles.segment} role="radiogroup" aria-label={t("which")}>
-          <button role="radio" aria-checked={!sinceMode} className={!sinceMode ? styles.segOn : styles.seg} onClick={() => setSinceMode(false)}>
-            {t("allChanges")}
-          </button>
-          <button
-            role="radio"
-            aria-checked={sinceMode}
-            disabled={!point.data}
-            title={point.data ? t("sinceTitle", { time: ago(point.data.at_ms) }) : t("sinceNone")}
-            className={sinceMode ? styles.segOn : styles.seg}
-            onClick={() => setSinceMode(true)}
-          >
-            {t("sinceReview")}
-          </button>
-        </span>
-        <span className={styles.segment} role="radiogroup" aria-label={t("layout")}>
-          <button role="radio" aria-checked={prefs.split} className={prefs.split ? styles.segOn : styles.seg} onClick={() => setPrefs({ split: true })}>
-            {t("split")}
-          </button>
-          <button role="radio" aria-checked={!prefs.split} className={!prefs.split ? styles.segOn : styles.seg} onClick={() => setPrefs({ split: false })}>
-            {t("unified")}
-          </button>
-        </span>
+        <Segmented
+          mode="radio"
+          label={t("which")}
+          value={sinceMode ? "since" : "all"}
+          onChange={(v) => setSinceMode(v === "since")}
+          options={[
+            { value: "all", label: t("allChanges") },
+            { value: "since", label: t("sinceReview"), disabled: !point.data, title: point.data ? t("sinceTitle", { time: ago(point.data.at_ms) }) : t("sinceNone") },
+          ]}
+        />
+        <Segmented
+          mode="radio"
+          label={t("layout")}
+          value={prefs.split ? "split" : "unified"}
+          onChange={(v) => setPrefs({ split: v === "split" })}
+          options={[
+            { value: "split", label: t("split") },
+            { value: "unified", label: t("unified") },
+          ]}
+        />
         <Switch on={prefs.wrap} label={t("wrapLabel")} onChange={(wrap) => setPrefs({ wrap })}>
           {t("wrap")}
         </Switch>

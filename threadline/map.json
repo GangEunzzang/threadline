@@ -1027,10 +1027,24 @@
               "steps": [
                 "A Claude run with a weekly limit and an hour-long cache",
                 "Drag the chat to its narrowest at 1440 and 1180",
-                "Dark mode"
+                "Dark mode",
+                "Hover the plan limit beside Send"
               ],
-              "pass_when": "Send stays inside the composer and the model picker isn't cut",
+              "pass_when": "Send stays inside the composer and the model picker isn't cut; the plan limit names its window (never a bare percent) and its hover lists each window with when it resets",
               "watch_out": "The meters drop their text before anything is clipped",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
+              "name": "An answer in two languages shows one",
+              "steps": [
+                "An agent answers in English, a rule, 'Korean translation:' and the same answer in Korean",
+                "Read the chat in English",
+                "Switch to Korean",
+                "Send a message whose run stops",
+                "Solarized dark"
+              ],
+              "pass_when": "Only the half in the app's language shows, with the other behind Show original; a stopped run is a muted line with a red cross and the agent's own message as a labelled quote",
+              "watch_out": "The two halves are one stored message, not two turns: the agent wrote both",
               "command": "node apps/desktop/e2e/run.mjs workspace"
             },
             {
@@ -1116,7 +1130,7 @@
                 "Compare version 1 with the current spec",
                 "Korean and dark"
               ],
-              "pass_when": "Done-when, decisions and versions show beside the spec, and the diff from v1 shows the added sections",
+              "pass_when": "The rail shows the done-when status and versions beside the spec without repeating the document's list, and the diff from v1 shows the added sections",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs spec"
             },
@@ -1718,9 +1732,10 @@
                 "Chat says the same count",
                 "Changes: the diff has the stage to itself",
                 "Checks → Mark as verified → Ship",
+                "Open Runs",
                 "Dark mode"
               ],
-              "pass_when": "Progress, chat and Ship's gate all say 3 of 3, each item shows its own evidence, and on Changes the diff takes at least 70% of the stage",
+              "pass_when": "Progress, chat and Ship's gate all say 3 of 3, each item shows its own evidence, and on Changes the diff takes at least 70% of the stage; Runs shows the agent's answer as a quote drawn through Markdown, with no fenced block or raw table",
               "watch_out": "Nested bullets are details of the item above them; they never get a checkbox of their own",
               "command": "node apps/desktop/e2e/run.mjs changes"
             },
