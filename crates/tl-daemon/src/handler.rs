@@ -511,7 +511,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::NotionSearch { query, cursor } => json(repos.notion.search(&query, cursor.as_deref())),
         Request::NotionGet { repo } => json(repos.notion.view(&repos.get(&repo)?)),
         Request::NotionSources { repo, sources } => json(repos.notion.set_sources(&repos.get(&repo)?, sources)?),
-        Request::NotionSync { repo } => json(repos.notion.sync(&repos.get(&repo)?)?),
+        Request::NotionSync { repo, full } => json(repos.notion.sync(&repos.get(&repo)?, full.unwrap_or(false))?),
         Request::NotionShared { repo } => json(repos.notion.shared(&repos.get(&repo)?)),
         Request::NotionPick { repo, ids } => json(repos.notion.pick(&repos.get(&repo)?, &ids)?),
         Request::NotionSettings { repo, in_repo, keep_in_sync } => json(repos.notion.settings(&repos.get(&repo)?, in_repo, keep_in_sync)?),

@@ -3264,6 +3264,17 @@
               "pass_when": "Docs shows a card saying no page is shared and how to share one, never an empty list; once pages are shared the card asks what to read and the five pages come in; when Notion turns the request away the chooser says so and offers nothing to read, a read turned away shows its card in Docs, and Try again reads the pages",
               "watch_out": "Runs against fakes/notion.mjs; never a real workspace.",
               "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "Pages a wiki links to come with it",
+              "steps": [
+                "Pick only Product wiki, whose columns hold a link block, a page mention and a link in text",
+                "Rewrite the app's store as an older build left it; sync",
+                "Link one more page inside a column without the wiki's edit time moving; Docs → ⋯ → Sync now"
+              ],
+              "pass_when": "The three linked pages are read with the wiki and open in the reader; with the store as an older build left it and nothing edited in Notion, the next sync walks the wiki again and the three pages come back; Sync now walks every page again and finds a page linked later",
+              "watch_out": "The older store is made by editing local_state in the app's SQLite file; Sync now walks every picked page again, so it costs a request or two per page.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
             }
           ]
         },

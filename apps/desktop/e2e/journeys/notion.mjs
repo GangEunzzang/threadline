@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { approve, b, CLIENT, OAUTH_TOKEN, seed, seedPages, seedTeam, startNotion, TOKEN } from "../fakes/notion.mjs";
 import { mcp, tl } from "../lib/cli.mjs";
 
@@ -12,7 +13,7 @@ const serverFor = async (journey) => {
   if (!servers.has(journey)) servers.set(journey, await startNotion());
   return servers.get(journey);
 };
-for (const name of ["Connect Notion with a token", "Read Notion pages as docs", "Notion on a repository with few docs", "Fix what stops Notion", "Sign in to Notion with a public integration", "Publish docs to Notion with a preview", "A page changed in Notion", "Publish from a repository with few docs", "Read a Notion page as a page", "A Notion database on a repository with few docs", "Edit a Notion page in place", "Edit a Notion row on a repository with few docs", "Docs and Notion in one place", "New page on a repository with few docs", "First Notion connect reads what was shared", "First Notion connect on a repository with few docs", "Notion connected with nothing shared yet"]) await serverFor(name);
+for (const name of ["Connect Notion with a token", "Read Notion pages as docs", "Notion on a repository with few docs", "Fix what stops Notion", "Sign in to Notion with a public integration", "Publish docs to Notion with a preview", "A page changed in Notion", "Publish from a repository with few docs", "Read a Notion page as a page", "A Notion database on a repository with few docs", "Edit a Notion page in place", "Edit a Notion row on a repository with few docs", "Docs and Notion in one place", "New page on a repository with few docs", "First Notion connect reads what was shared", "First Notion connect on a repository with few docs", "Notion connected with nothing shared yet", "Pages a wiki links to come with it"]) await serverFor(name);
 
 export const env = ({ journey }) => ({ THREADLINE_NOTION_BASE: servers.get(journey)?.url ?? "http://127.0.0.1:9", THREADLINE_OAUTH_PORT: "0" });
 
@@ -326,7 +327,101 @@ async function firstConnect(t, fixture, shot) {
   });
 }
 
+/** Rewrites what the repository remembers about Notion, in the app's own store, the way an older build would have left it. */
+function rewriteState(t, mine, change) {
+  const stores = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const file = join(dir, name);
+      const s = statSync(file, { throwIfNoEntry: false });
+      if (s?.isDirectory()) walk(file);
+      else if (s?.isFile() && s.size >= 16 && readFileSync(file).subarray(0, 15).toString() === "SQLite format 3") stores.push(file);
+    }
+  };
+  walk(join(t.work, "data"));
+  let done = 0;
+  for (const file of stores) {
+    const db = new DatabaseSync(file);
+    try {
+      const rows = db.prepare("SELECT key, value FROM local_state WHERE key = 'local:notion'").all();
+      for (const r of rows) {
+        const state = JSON.parse(r.value);
+        if (!mine(state)) continue;
+        change(state);
+        db.prepare("UPDATE local_state SET value = ? WHERE key = ?").run(JSON.stringify(state), r.key);
+        done += 1;
+      }
+    } catch {
+      // not the store that keeps it
+    } finally {
+      db.close();
+    }
+  }
+  if (done !== 1) throw new Error(`rewrote the Notion state in ${done} stores`);
+}
+
 export default {
+  "Pages a wiki links to come with it": async (t) => {
+    const notion = await serverFor(t.name);
+    const billing = notion.page("Billing", [b.p("How invoices are made.")]);
+    const search = notion.page("Search", [b.p("How search ranks results.")]);
+    const notes = notion.page("Field notes", [b.p("What customers said.")]);
+    const wiki = notion.page("Product wiki", [b.p("Start here."), b.columns([b.h(3, "Areas"), b.link(billing)], [b.h(3, "More"), b.mention(search, "Search"), b.text(["See the ", ["field notes", {}, `https://www.notion.so/${notes.replaceAll("-", "")}`], "."])])]);
+    const tree = t.page.getByRole("region", { name: "Notion", exact: true });
+    const main = t.page.getByRole("article");
+    const read = (n) => t.until(async () => {
+      const v = await view(t);
+      return !v.syncing && v.docs.length === n && v;
+    }, { what: `${n} pages to be read` });
+    const reopen = async () => {
+      await t.nav("Rules");
+      await t.nav("Docs");
+    };
+    await t.step("Only the wiki is picked; the pages its columns link to, mention and link in text are read with it", async () => {
+      await t.open(t.fixture("pocket"));
+      await connect(t);
+      await t.rpc("notion.sources", { repo: t.repo, sources: [{ id: wiki, kind: "page", title: "Product wiki", url: "" }] });
+      const v = await read(4);
+      if (v.docs.map((d) => d.title).sort().join() !== "Billing,Field notes,Product wiki,Search") throw new Error(JSON.stringify(v.docs.map((d) => d.title)));
+      await t.nav("Docs");
+      await t.see(tree.getByText("4 pages"));
+      for (const title of ["Billing", "Search", "Field notes"]) await t.see(tree.getByRole("button", { name: title, exact: true }));
+      await t.tap(tree.getByRole("button", { name: "Product wiki", exact: true }));
+      await t.tap(main.getByRole("button", { name: "Billing", exact: true }));
+      await t.see(main.getByText("How invoices are made."));
+      await shots(t, "wiki-links");
+    });
+    await t.step("A store left by an older build, with nothing edited in Notion since: the next sync walks the wiki again and the pages come back", async () => {
+      rewriteState(t, (state) => state.sources?.some((x) => x.id === wiki), (state) => {
+        for (const [id, doc] of Object.entries(state.docs)) {
+          if (id !== wiki) delete state.docs[id];
+          else Object.assign(doc, { children: [], links: undefined, walk: undefined });
+        }
+      });
+      if ((await view(t)).docs.length !== 1) throw new Error("the older state wasn't taken");
+      const before = notion.seen.length;
+      await t.rpc("notion.sync", { repo: t.repo });
+      await read(4);
+      if (!notion.seen.slice(before).some((r) => r.path === `blocks/${wiki}/children`)) throw new Error("the wiki wasn't walked again");
+      await reopen();
+      await t.see(tree.getByText("4 pages"));
+    });
+    await t.step("A page linked inside a column later, without the wiki’s edit time moving: Sync now finds it", async () => {
+      const pricing = notion.page("Pricing", [b.p("Plans and prices.")]);
+      const column = notion.children(notion.children(wiki).find((k) => k.type === "column_list").id)[0].id;
+      const edited = notion.pages.get(wiki).last_edited_time;
+      notion.put(column, b.link(pricing));
+      if (notion.pages.get(wiki).last_edited_time !== edited) throw new Error("the stand-in moved the wiki's edit time");
+      // That a sync trusting edit times misses it is in the unit test: here a page read moments ago is read once more anyway.
+      await reopen();
+      const before = notion.seen.length;
+      await t.more("Sync now");
+      await read(5);
+      await t.see(tree.getByRole("button", { name: "Pricing", exact: true }), 20_000);
+      for (const id of [wiki, billing, search, notes]) if (!notion.seen.slice(before).some((r) => r.path === `blocks/${id}/children`)) throw new Error("Sync now didn't walk every page again");
+      if (notion.writes().length) throw new Error(`reading wrote to Notion: ${JSON.stringify(notion.writes())}`);
+    });
+  },
   "First Notion connect reads what was shared": (t) => firstConnect(t, "shop", "first"),
   "First Notion connect on a repository with few docs": (t) => firstConnect(t, "pocket", "first-pocket"),
   "Notion connected with nothing shared yet": async (t) => {
@@ -857,7 +952,7 @@ export default {
       await t.nav("Docs");
       await t.tap(t.page.getByRole("button", { name: /^Checkout/ }).first());
       await t.see("In Notion");
-      await t.see(/Published now\. The page there matches this doc\./);
+      await t.see(/Published just now\. The page there matches this doc\./);
       await shots(t, "publish-doc");
     });
   },
@@ -929,7 +1024,7 @@ export default {
       await t.see(t.page.locator('tr[data-path="docs/checkout.md"]').getByText("Update"));
       await confirmPublish(t, "Publish 1 page");
       if (notion.text(page.page).join("\n").includes("A teammate rewrote this")) throw new Error("the page wasn't brought back to the doc");
-      await t.see(/Published now\. The page there matches this doc\./);
+      await t.see(/Published just now\. The page there matches this doc\./);
     });
     await t.step("Code the page points at changes: the page is flagged like a local doc, with Draft update", async () => {
       const big = Array.from({ length: 40 }, (_, i) => `export const step${i} = ${i};`).join("\n");
