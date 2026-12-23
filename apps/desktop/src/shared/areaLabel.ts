@@ -41,3 +41,8 @@ const areaNames: Dict<"Accounts and access" | "Messaging" | "Billing and sales" 
 export function areaLabel(name: string, lang: Lang): string {
   return (areaNames[lang] as Record<string, string>)[name] ?? name;
 }
+
+/** Areas in the order every screen lists them: by the name on screen in the app's language, with Other last. */
+export function compareAreas(a: string, b: string, lang: Lang): number {
+  return Number(a === "Other") - Number(b === "Other") || areaLabel(a, lang).localeCompare(areaLabel(b, lang), lang);
+}

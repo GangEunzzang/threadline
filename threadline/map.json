@@ -3097,6 +3097,19 @@
               "pass_when": "Each endpoint is one row with its method, its whole path on one line and its summary; nothing runs past the pane at any width, 60 rows are mounted until the rest is asked for, and a path jumps to its endpoint",
               "watch_out": "The summary sits beside the path only when the list is at least 640px wide; under that it goes under the path, so rows are taller in a narrow pane.",
               "command": "node apps/desktop/e2e/run.mjs docs --journey \"Endpoints as a list in the reference\""
+            },
+            {
+              "name": "Docs counts agree",
+              "steps": [
+                "Open a backend with 42 domains and 100+ docs",
+                "Docs → Health in the strip",
+                "Read the breakdown and the gaps",
+                "Open the wiki's architecture page",
+                "Docs nav → Wiki, in English and Korean"
+              ],
+              "pass_when": "The strip and the health view count the same docs and say how many are scored, what is scored is called domains like on the Map, no area repeats an action, the wiki counts domains and areas apart with no empty header cell, and wiki groups come in the Map's order",
+              "watch_out": "Docs read from Notion or Confluence are scored but listed apart, so the health view names both numbers when there are any.",
+              "command": "node apps/desktop/e2e/run.mjs docs --journey \"Docs counts agree\""
             }
           ]
         },

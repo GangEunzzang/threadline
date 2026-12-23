@@ -2,7 +2,7 @@ import type { DocEntry, PendingDocChange } from "@threadline/api-client";
 import { Lexer, type Tokens } from "marked";
 import { describe, expect, it } from "vitest";
 import headingIds from "../../../../../crates/tl-core/src/fixtures/heading_ids.json";
-import { docCounts, partOf, band, buildTree, lineDiff, byKind, byPurpose, draftArea, changeKey, countChanges, diffBlocks, docBody, filterDocs, withTitle, navPaths, openChanges, resolveLink, uniqueSlugger, findHeading, headingId } from "./model";
+import { docCounts, scoredDocs, wikiGroups, partOf, band, buildTree, lineDiff, byKind, byPurpose, draftArea, changeKey, countChanges, diffBlocks, docBody, filterDocs, withTitle, navPaths, openChanges, resolveLink, uniqueSlugger, findHeading, headingId } from "./model";
 
 const doc = (path: string, title: string, more: Partial<DocEntry> = {}): DocEntry => ({ path, title, changed_ms: null, kind: "guide", summary: "", areas: [], screens: [], features: [], refs: [], stale: null, dup_of: null, placed: "rules", obsolete: false, purpose: null, purpose_reason: "", purpose_placed: "rules", stale_pins: 0, generated: false, ...more });
 
@@ -16,7 +16,14 @@ describe("buildTree", () => {
     ]);
     expect(tree.map((n) => n.name)).toEqual(["README.md", "CONTRIBUTING.md", "docs"]);
     const docs = tree[2];
-    expect(docs?.kind === "folder" && docs.children.map((n) => n.name)).toEqual(["z.md", "guide"]);
+    expect(docs?.kind === "folder" && docs.children.map((n) => n.name)).toEqual(["a.md", "z.md"]);
+  });
+
+  it("shows a folder that holds one doc as that doc, below the top level", () => {
+    const tree = buildTree([doc(".claude/skills/review/SKILL.md", "Review"), doc(".claude/skills/ship/SKILL.md", "Ship"), doc(".claude/skills/ship/notes/a.md", "A"), doc(".claude/skills/ship/notes/b.md", "B"), doc("guides/only.md", "Only")]);
+    const skills = tree.find((n) => n.name === ".claude/skills");
+    expect(skills?.kind === "folder" && skills.children.map((n) => (n.kind === "doc" ? n.doc.title : `${n.name}/`))).toEqual(["Review", "ship/"]);
+    expect(tree.find((n) => n.name === "guides")?.kind).toBe("folder");
   });
 });
 
@@ -184,5 +191,25 @@ describe("buildTree", () => {
   it("reads a chain of single folders as one row", () => {
     const tree = buildTree([doc("a/b/c/one.md", "One"), doc("a/b/c/two.md", "Two"), doc("README.md", "Readme")]);
     expect(tree.map((n) => n.name)).toEqual(["README.md", "a/b/c"]);
+  });
+});
+
+describe("docs health counts", () => {
+  it("reads how many docs are scored from the score itself", () => {
+    const parts = [{ part: "coverage" as const, points: 7, weight: 40, bad: 58, of: 70 }, { part: "freshness" as const, points: 24, weight: 25, bad: 7, of: 143 }];
+    expect(scoredDocs({ score: 76, parts, areas: [], broken: [], orphans: [], source: "domains" })).toBe(143);
+  });
+});
+
+describe("wikiGroups", () => {
+  const page = (group: string, title: string) => ({ kind: "area", group, title });
+  it("lists groups by the name on screen, like the Map, with Other last", () => {
+    const pages = [{ kind: "overview", group: "", title: "Architecture" }, page("Other", "misc"), page("Career", "Career"), page("Accounts and access", "Auth"), page("Branch", "Branch"), page("Billing and sales", "Credit")];
+    expect(wikiGroups(pages, "en").groups.map((g) => g.name)).toEqual(["Accounts and access", "Billing and sales", "Branch", "Career", "Other"]);
+    const ko = wikiGroups(pages, "ko").groups.map((g) => g.name);
+    expect(ko.at(-1)).toBe("Other");
+    expect(ko.indexOf("Accounts and access")).toBeLessThan(ko.indexOf("Branch"));
+    expect(ko.indexOf("Billing and sales")).toBeLessThan(ko.indexOf("Branch"));
+    expect(wikiGroups(pages, "ko").start.map((p) => p.title)).toEqual(["Architecture"]);
   });
 });

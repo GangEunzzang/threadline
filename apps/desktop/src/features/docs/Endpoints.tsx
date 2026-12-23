@@ -26,6 +26,18 @@ type Props = {
  * A table of endpoints as a list, one row each: the method, the whole path on one line (cut in the middle when it
  * can't fit, whole on hover), then what the row says about it, beside the path in a wide pane and under it in a narrow one.
  */
+/** A name cut in the middle for the eye, whole for a screen reader and for anything that reads the text. */
+function Name({ text }: { text: string }) {
+  return (
+    <>
+      <span className={styles.whole}>{text}</span>
+      <span className={styles.cut} aria-hidden>
+        <Truncate middle>{text}</Truncate>
+      </span>
+    </>
+  );
+}
+
 export function Endpoints({ routes, rows, label, inline, link }: Props) {
   const t = useT(text);
   const [asked, setAsked] = useState(FIRST);
@@ -35,7 +47,7 @@ export function Endpoints({ routes, rows, label, inline, link }: Props) {
     <>
     <div className={styles.list} role="list" aria-label={label} data-doc-endpoints>
       {routes.rows.slice(0, shown).map((row, r) => {
-        const path = <Truncate middle>{row.path.text}</Truncate>;
+        const path = <Name text={row.path.text} />;
         const rest = row.rest.filter((c) => c.text.trim() !== "");
         return (
           <div key={r} className={styles.row} role="listitem">
@@ -49,7 +61,7 @@ export function Endpoints({ routes, rows, label, inline, link }: Props) {
               <span className={styles.rest} data-cells={rest.length}>
                 {rest.map((c, j) => {
                   const lone = loneToken(c.tokens);
-                  const name = lone && <Truncate middle>{lone.text}</Truncate>;
+                  const name = lone && <Name text={lone.text} />;
                   return (
                     <span key={j} className={styles.cell}>
                       {!lone ? inline(c.tokens) : lone.kind === "link" && lone.href ? link(lone.href, lone.title ?? lone.text, name) : <code className={styles.name}>{name}</code>}

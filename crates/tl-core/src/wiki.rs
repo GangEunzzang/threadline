@@ -741,7 +741,7 @@ fn render_area(index: usize, input: &WikiInputs, links: &BTreeMap<(usize, usize)
     let source = files.iter().filter(|f| is_code(f) && !is_test(f)).count();
     let mut out = String::new();
 
-    out.push_str(&t!("## At a glance\n\n| What | |\n|---|---|\n", "## 한눈에 보기\n\n| 항목 | |\n|---|---|\n"));
+    out.push_str(&t!("## At a glance\n\n| What | Value |\n|---|---|\n", "## 한눈에 보기\n\n| 항목 | 값 |\n|---|---|\n"));
     if !area.group.is_empty() {
         out.push_str(&format!("| {} | {} |\n", t!("Group", "묶음"), cell(&group_label(&area.group))));
     }
@@ -878,7 +878,7 @@ fn languages(files: &[String]) -> Vec<(&'static str, usize)> {
 
 fn render_overview(input: &WikiInputs, links: &BTreeMap<(usize, usize), Link>) -> String {
     let mut out = String::new();
-    out.push_str(&t!("## At a glance\n\n| What | |\n|---|---|\n", "## 한눈에 보기\n\n| 항목 | |\n|---|---|\n"));
+    out.push_str(&t!("## At a glance\n\n| What | Value |\n|---|---|\n", "## 한눈에 보기\n\n| 항목 | 값 |\n|---|---|\n"));
     let langs = languages(input.files);
     if !langs.is_empty() {
         out.push_str(&format!("| {} | {} |\n", t!("Languages", "언어"), langs.iter().map(|(l, n)| t!("{l} ({} files)", "{l} (파일 {}개)", num(*n))).collect::<Vec<_>>().join(", ")));
@@ -887,16 +887,23 @@ fn render_overview(input: &WikiInputs, links: &BTreeMap<(usize, usize), Link>) -
         out.push_str(&format!("| {} | {} |\n", t!("Frameworks", "프레임워크"), cell(&input.frameworks.join(", "))));
     }
     let count = |f: &dyn Fn(&WikiArea) -> usize| input.areas.iter().map(f).sum::<usize>();
-    for (name, n) in [(t!("Areas", "영역"), input.areas.len()), (t!("Screens", "화면"), count(&|a| a.screens.len())), (t!("Endpoints", "엔드포인트"), count(&|a| a.endpoints.len())), (t!("Tables", "테이블"), count(&|a| a.tables.len())), (t!("Files", "파일"), input.files.len())] {
+    let domains: Vec<&WikiArea> = input.areas.iter().filter(|a| !a.group.is_empty() && a.group != "Screens").collect();
+    let groups: BTreeSet<&str> = domains.iter().map(|a| a.group.as_str()).collect();
+    // With a domain map, what the Map calls an area is a group of domains: the same words here, so the two screens agree.
+    let named = if groups.iter().all(|g| *g == "Domains") { 0 } else { groups.len() };
+    let units = if domains.is_empty() { vec![(t!("Areas", "영역"), input.areas.len())] } else { vec![(t!("Domains", "도메인"), domains.len()), (t!("Areas", "영역"), named + (input.areas.len() - domains.len()))] };
+    for (name, n) in units.into_iter().chain([(t!("Screens", "화면"), count(&|a| a.screens.len())), (t!("Endpoints", "엔드포인트"), count(&|a| a.endpoints.len())), (t!("Tables", "테이블"), count(&|a| a.tables.len())), (t!("Files", "파일"), input.files.len())]) {
         if n > 0 {
             out.push_str(&format!("| {name} | {} |\n", num(n)));
         }
     }
-    out.push_str(&t!("\nNew here? Follow [the tour](tour.md).\n\n## Areas\n\n", "\n처음이라면 [코드 둘러보기](tour.md)부터 따라가 보세요.\n\n## 영역\n\n"));
+    let unit = if domains.is_empty() { t!("Areas", "영역") } else { t!("Domains", "도메인") };
+    out.push_str(&t!("\nNew here? Follow [the tour](tour.md).\n\n## {unit}\n\n", "\n처음이라면 [코드 둘러보기](tour.md)부터 따라가 보세요.\n\n## {unit}\n\n"));
     if input.areas.is_empty() {
         out.push_str(&t!("No areas yet: the map has no screens, and no endpoints, tables or code folders were found.\n", "아직 영역이 없어요. 지도에 화면이 없고 엔드포인트, 테이블, 코드 폴더도 찾지 못했어요.\n"));
     } else {
-        out.push_str(&t!("| Area | What is in it | Code |\n|---|---|---|\n", "| 영역 | 들어 있는 것 | 코드 |\n|---|---|---|\n"));
+        let column = if domains.is_empty() { t!("Area", "영역") } else if named == 0 { t!("Domain", "도메인") } else { t!("Area · domain", "영역 · 도메인") };
+        out.push_str(&t!("| {column} | What is in it | Code |\n|---|---|---|\n", "| {column} | 들어 있는 것 | 코드 |\n|---|---|---|\n"));
         let grouped = input.areas.iter().any(|a| a.group != input.areas[0].group);
         for a in input.areas {
             let mut has = Vec::new();
@@ -1124,6 +1131,26 @@ mod tests {
     fn a_flow_follows_imports_from_the_entry_and_stays_in_the_area() {
         let edges: Vec<(String, String)> = [("o/router.py", "o/service.py"), ("o/router.py", "lib/auth.py"), ("o/service.py", "o/repo.py"), ("o/repo.py", "o/router.py")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
         assert_eq!(flow("o/router.py", &edges, &|f| f.starts_with("o/")), ["o/router.py", "o/service.py", "o/repo.py"]);
+    }
+
+    #[test]
+    fn the_overview_counts_domains_and_areas_the_way_the_map_does() {
+        let (mut areas, all, edges) = sample();
+        let mut billing = area("Billing", &["app/billing"]);
+        billing.group = "Sales".into();
+        areas.push(billing);
+        let scan = ReferenceScan::default();
+        let input = WikiInputs { name: "shop", areas: &areas, files: &all, edges: &edges, scan: &scan, docs: &[], frameworks: &[] };
+        let body = render_overview(&input, &area_links(&areas, &edges));
+        assert!(body.contains("| Domains | 3 |") && body.contains("| Areas | 2 |"), "three domains in two areas: {body}");
+        assert!(body.contains("\n## Domains\n") && body.contains("| Area · domain | What is in it | Code |"), "{body}");
+        assert!(body.contains("| What | Value |"), "no empty header cell: {body}");
+        for a in &mut areas {
+            a.group = String::new();
+        }
+        let input = WikiInputs { name: "shop", areas: &areas, files: &all, edges: &edges, scan: &scan, docs: &[], frameworks: &[] };
+        let body = render_overview(&input, &area_links(&areas, &edges));
+        assert!(body.contains("| Areas | 3 |") && !body.contains("Domains") && body.contains("\n## Areas\n"), "without a domain map they are areas: {body}");
     }
 
     fn sample() -> (Vec<WikiArea>, Vec<String>, Vec<(String, String)>) {

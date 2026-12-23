@@ -1,6 +1,8 @@
-import type { AreaHealth, DocEntry, DocKind, GapKind, NavItem, PendingDocChange, Purpose } from "@threadline/api-client";
+import type { AreaHealth, DocEntry, DocKind, DocsScore, GapKind, NavItem, PendingDocChange, Purpose } from "@threadline/api-client";
 import { Lexer, type Token, type Tokens } from "marked";
 import { KINDS } from "../../entities/ia";
+import { compareAreas } from "../../shared/areaLabel";
+import type { Lang } from "../../shared/i18n";
 
 export type TreeNode = { kind: "folder"; name: string; path: string; children: TreeNode[] } | { kind: "doc"; name: string; doc: DocEntry };
 
@@ -37,7 +39,7 @@ export function buildTree(docs: DocEntry[]): TreeNode[] {
 }
 
 /** A folder that holds nothing but one folder reads as one row: `docs/api/v2`. */
-function squash(nodes: TreeNode[]): TreeNode[] {
+function squash(nodes: TreeNode[], depth = 0): TreeNode[] {
   return nodes.map((n) => {
     if (n.kind !== "folder") return n;
     let at = n;
@@ -46,7 +48,10 @@ function squash(nodes: TreeNode[]): TreeNode[] {
       at = at.children[0];
       name = `${name}/${at.name}`;
     }
-    return { kind: "folder", name, path: at.path, children: squash(at.children) };
+    const children = sortNodes(squash(at.children, depth + 1));
+    // Below the top level, a folder that holds one doc and nothing else is that doc: its path is on the row's hover.
+    if (depth > 0 && children.length === 1 && children[0]?.kind === "doc") return children[0];
+    return { kind: "folder", name, path: at.path, children };
   });
 }
 
@@ -350,6 +355,11 @@ export function draftArea(doc: string | null | undefined): string | null {
   return doc?.startsWith("area:") ? doc.slice(5) : null;
 }
 
+/** How many docs the score counts: the freshness part is measured over every scored doc. */
+export function scoredDocs(score: DocsScore): number {
+  return score.parts.find((p) => p.part === "freshness")?.of ?? 0;
+}
+
 /** Areas with something to fix, weakest first. */
 export function withGaps(areas: AreaHealth[]): AreaHealth[] {
   return areas.filter((a) => a.gaps.length > 0);
@@ -390,13 +400,14 @@ export function wikiName(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1).replace(/\.[a-z]+$/i, "");
 }
 
-/** The wiki's overview and tour first, then its area pages under their groups, in the order they were written. */
-export function wikiGroups<P extends { kind: string; group: string }>(pages: P[]): { start: P[]; groups: { name: string; pages: P[] }[] } {
+/** The wiki's overview and tour first, then its area pages under their groups, groups in the Map's order. */
+export function wikiGroups<P extends { kind: string; group: string }>(pages: P[], lang: Lang = "en"): { start: P[]; groups: { name: string; pages: P[] }[] } {
   const groups: { name: string; pages: P[] }[] = [];
   for (const p of pages.filter((p) => p.kind === "area")) {
     const g = groups.find((g) => g.name === p.group);
     if (g) g.pages.push(p);
     else groups.push({ name: p.group, pages: [p] });
   }
+  groups.sort((a, b) => Number(a.name === "") - Number(b.name === "") || Number(a.name === "Screens") - Number(b.name === "Screens") || compareAreas(a.name, b.name, lang));
   return { start: pages.filter((p) => p.kind !== "area"), groups };
 }

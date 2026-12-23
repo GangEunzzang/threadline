@@ -255,7 +255,7 @@ function WikiNav({ wiki, byPath, selected, onOpen, open }: { wiki: WikiPageView[
       </button>
     </li>
   );
-  const { start, groups } = wikiGroups(wiki);
+  const { start, groups } = wikiGroups(wiki, lang);
   return (
     <>
       <section className={styles.navSection} aria-label={t("wikiStart")}>
