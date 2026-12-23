@@ -4,7 +4,7 @@ import { useT, type Dict } from "../i18n";
 
 const text: Dict<
   | "offTitle" | "offBody" | "connect" | "revokedTitle" | "revokedBody" | "reconnect" | "sharedTitle" | "sharedTitleAbout" | "sharedBody" | "again"
-  | "slowTitle" | "slowBody" | "slowBodyPlain" | "otherTitle" | "readOnlyTitle" | "readOnlyBody"
+  | "slowTitle" | "slowBody" | "slowBodyPlain" | "otherTitle" | "otherTitleAbout" | "readOnlyTitle" | "readOnlyBody"
 > = {
   en: {
     offTitle: "Connect Notion first",
@@ -23,6 +23,7 @@ const text: Dict<
     slowBody: "Try again in {n} seconds. What was read so far is kept.",
     slowBodyPlain: "Try again in a moment. What was read so far is kept.",
     otherTitle: "Notion didn’t answer as expected",
+    otherTitleAbout: "Notion didn’t answer as expected for “{about}”",
   },
   ko: {
     offTitle: "먼저 Notion 연결",
@@ -41,6 +42,7 @@ const text: Dict<
     slowBody: "{n}초 뒤에 다시 시도해 주세요. 지금까지 가져온 것은 그대로예요.",
     slowBodyPlain: "잠시 뒤 다시 시도해 주세요. 지금까지 가져온 것은 그대로예요.",
     otherTitle: "Notion이 예상과 다르게 답했어요",
+    otherTitleAbout: "“{about}”을(를) 읽는 중 Notion이 예상과 다르게 답했어요",
   },
 };
 
@@ -85,7 +87,7 @@ export function NotionIssueCard({ issue, integration, busy, onConnect, onRetry }
       );
     default:
       return (
-        <StateCard size="inline" icon="alert" tone="bad" role="alert" title={t("otherTitle")} actions={retry}>
+        <StateCard size="inline" icon="alert" tone="bad" role="alert" title={issue.about ? t("otherTitleAbout", { about: issue.about }) : t("otherTitle")} actions={retry}>
           {issue.message}
         </StateCard>
       );

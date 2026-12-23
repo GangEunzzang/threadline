@@ -179,21 +179,50 @@ impl Run<'_> {
 
     /// Notes a page or database found and not read. `from` is the page that leads to it.
     fn skip(&mut self, id: &str, from: Option<&str>, reason: NotionSkip, detail: Option<String>) {
-        let Some(from) = from.filter(|f| !f.starts_with("db:")) else { return };
-        let from = self.state.docs.get(from).map(|d| d.title.clone()).unwrap_or_default();
+        let Some(from) = from else { return };
+        let from = self.title_of(from);
         self.skipped.push(NotionSkipped { id: id.to_string(), title: self.titles.get(id.trim_start_matches("db:")).cloned(), from, reason, detail });
     }
 
-    /// A page or database (`db:` and its id) below `parent`. One that isn't shared, or was deleted, is not a doc here, and is noted as such.
+    /// The title of a page or database (`db:` and its data source's id) read here.
+    fn title_of(&self, id: &str) -> String {
+        match id.strip_prefix("db:") {
+            Some(db) => self.state.databases.get(db).map(|d| d.title.clone()),
+            None => self.state.docs.get(id).map(|d| d.title.clone()),
+        }
+        .unwrap_or_default()
+    }
+
+    /// Says what is being read, for the message when a sync has to stop there.
+    fn now_at(&mut self, id: &str, parent: Option<&str>) {
+        let name = self.titles.get(id.trim_start_matches("db:")).cloned().unwrap_or_else(|| id.to_string());
+        self.state.at = Some(match parent.map(|p| self.title_of(p)).filter(|p| !p.is_empty()) {
+            Some(from) => t!("{name}, in {from}", "{from} 안의 {name}"),
+            None => name,
+        });
+    }
+
+    /// A page or database (`db:` and its id) below `parent`. One Notion won't give is not a doc here and is noted with the reason;
+    /// the rest of what the page leads to is still read.
     fn below(&mut self, child: &str, source: &str, depth: u32, parent: &str) -> Res<()> {
+        self.now_at(child, Some(parent));
         let read = match child.strip_prefix("db:") {
             Some(db) => self.client.data_source_of(db).and_then(|ds| self.database(&ds, source, Some(parent))),
             None => self.page(child, source, depth, None, Some(parent)),
         };
+        self.soft(child, parent, read)
+    }
+
+    /// Only what stops every request (no connection, a refused token, a wait Notion asks for) stops the sync.
+    fn soft(&mut self, child: &str, parent: &str, read: Res<()>) -> Res<()> {
         match read {
             Ok(()) => Ok(()),
             Err(Fail::NotShared(message)) => {
                 self.skip(child, Some(parent), NotionSkip::NotShared, Some(message).filter(|m| !m.is_empty()));
+                Ok(())
+            }
+            Err(Fail::Invalid(message)) => {
+                self.skip(child, Some(parent), NotionSkip::Unreadable, Some(message).filter(|m| !m.is_empty()));
                 Ok(())
             }
             Err(e) => Err(e),
@@ -230,7 +259,10 @@ impl Run<'_> {
         let above = format!("db:{data_source}");
         for row in rows {
             let id = row["id"].as_str().unwrap_or_default().to_string();
-            self.page(&id, source, DEPTH, Some(row), Some(&above))?;
+            self.titles.insert(id.clone(), super::page_title(&row));
+            self.now_at(&id, Some(&above));
+            let read = self.page(&id, source, DEPTH, Some(row), Some(&above));
+            self.soft(&id, &above, read)?;
         }
         Ok(())
     }
@@ -441,6 +473,8 @@ fn read(client: &Client, state: &mut NotionState, shelf: &dyn Shelf, head: &str,
     let mut run = Run { client, state, shelf, head, now, seen: HashSet::new(), seen_dbs: HashSet::new(), report: SyncReport::default(), full, linked: Vec::new(), queue: VecDeque::new(), skipped: Vec::new(), titles };
     let mut finished: Vec<String> = Vec::new();
     for s in &sources {
+        run.titles.insert(s.id.clone(), s.title.clone());
+        run.now_at(&s.id, None);
         let read = match s.kind {
             NotionKind::Page => run.page(&s.id, &s.id, 0, None, None),
             NotionKind::Database => run.database(&s.id, &s.id, None),
@@ -452,6 +486,8 @@ fn read(client: &Client, state: &mut NotionState, shelf: &dyn Shelf, head: &str,
                 let issue = Fail::NotShared(t!("“{}” isn't shared with the integration any more, or was deleted.", "“{}”이(가) 더 이상 통합과 공유되지 않거나 삭제됐어요.", s.title)).issue(Some(&s.title));
                 run.state.issue = Some(issue);
             }
+            // One picked page or database Notion won't give doesn't keep the others from being read.
+            Err(Fail::Invalid(message)) => run.state.issue = Some(Fail::Invalid(message).issue(Some(&s.title))),
             Err(e) => return Err(e),
         }
     }
@@ -490,6 +526,7 @@ fn read(client: &Client, state: &mut NotionState, shelf: &dyn Shelf, head: &str,
         }
     }
     state.skipped = skipped;
+    state.at = None;
     state.synced_ms = Some(now);
     Ok(report)
 }

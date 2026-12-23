@@ -3,4 +3,4 @@
 /**
  * Why a page a picked page leads to wasn't read.
  */
-export type NotionSkip = "left_out" | "not_shared" | "too_deep" | "limit" | "trashed";
+export type NotionSkip = "left_out" | "not_shared" | "too_deep" | "limit" | "trashed" | "unreadable";

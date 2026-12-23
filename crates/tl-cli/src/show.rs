@@ -577,7 +577,8 @@ pub fn notion_status(v: &serde_json::Value, repo: Option<&str>) -> String {
         out.push(format!("  {} · {}", p["path"].as_str().unwrap_or_default(), p["state"].as_str().unwrap_or_default().replace('_', " ")));
     }
     if let Some(m) = v["issue"]["message"].as_str().or_else(|| c["issue"]["message"].as_str()) {
-        out.push(format!("Needs you: {m}"));
+        let about = v["issue"]["about"].as_str().map(|a| format!(" (reading {a})")).unwrap_or_default();
+        out.push(format!("Needs you: {m}{about}"));
     }
     if v["sources"].is_null() && c["state"] == "connected" {
         out.push("Reads: run this inside a repository to see what it reads. What is read is chosen per repository.".to_string());

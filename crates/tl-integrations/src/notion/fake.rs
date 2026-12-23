@@ -16,6 +16,9 @@ pub struct World {
     /// Data source id → (title, database id).
     pub sources: BTreeMap<String, (String, String)>,
     pub hidden: Vec<String>,
+    /// Databases that are linked views: Notion describes them with no data source, or refuses them.
+    pub linked: Vec<String>,
+    pub refused: Vec<String>,
     pub seq: u64,
     pub minute: u32,
     /// The next this many requests are answered 429.
@@ -352,6 +355,8 @@ impl Http for FakeNotion {
                 w.touch(&parent);
                 Response { status: 200, body: json!({ "object": "block", "id": id, "in_trash": true }) }
             }
+            ("GET", ["databases", id]) if w.linked.iter().any(|l| l == id) => Response { status: 200, body: json!({ "object": "database", "id": id, "data_sources": [] }) },
+            ("GET", ["databases", id]) if w.refused.iter().any(|l| l == id) => fail(400, "validation_error", "Database with ID is a linked database. Linked databases are not supported."),
             ("GET", ["databases", id]) => match w.sources.iter().find(|(_, (_, db))| db == id) {
                 Some((ds, (title, _))) => Response { status: 200, body: json!({ "object": "database", "id": id, "data_sources": [{ "id": ds, "name": title }] }) },
                 None => missing(id),
