@@ -557,9 +557,13 @@ export default {
       await t.tap(chooser(t).getByRole("button", { name: "Cancel" }));
       await t.rpc("notion.sources", { repo: t.repo, sources: [{ id: ids.handbook, kind: "page", title: "Team handbook", url: "" }] });
       await t.until(async () => !(await view(t)).syncing, { what: "the read to be turned away" });
+      // Coming back to Docs tries the stopped sync again by itself; with Notion still turning requests away it stops again, and only then is the card pressed.
+      const asked = notion.seen.length;
       await reopen();
+      await t.until(async () => notion.seen.length > asked && !(await view(t)).syncing, { what: "the sync to be tried again by itself" });
       const slow = t.page.getByRole("alert", { name: "Notion asked to slow down" });
       await t.see(slow.getByText("Try again in 30 seconds. What was read so far is kept."));
+      await t.see(slow.getByRole("button", { name: "Try again" }));
       await shots(t, "first-read-slow");
       notion.limit(0);
       await t.tap(slow.getByRole("button", { name: "Try again" }));
