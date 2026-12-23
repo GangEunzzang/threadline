@@ -34,7 +34,7 @@ impl App {
                     let _ = designs.save_live(worktree, &format!("{dir}/{}.html", o.key), o, Some(&png), "");
                 }
                 Err(e) => {
-                    let _ = designs.save_live(worktree, &format!("{dir}/{}.html", o.key), o, None, &t!("Couldn't capture {url}: {e}", "{url}을 캡처하지 못했어요: {e}"));
+                    let _ = designs.save_live(worktree, &format!("{dir}/{}.html", o.key), o, None, &t!("Couldn't capture {url}: {e}", "{url}을(를) 캡처하지 못했어요: {e}"));
                 }
             }
         }
@@ -57,7 +57,7 @@ impl App {
                 let _ = designs.save_live(worktree, path, option, Some(&png), "");
             }
             Err(e) => {
-                let _ = designs.save_live(worktree, path, option, None, &t!("Couldn't capture {url}: {e}", "{url}을 캡처하지 못했어요: {e}"));
+                let _ = designs.save_live(worktree, path, option, None, &t!("Couldn't capture {url}: {e}", "{url}을(를) 캡처하지 못했어요: {e}"));
             }
         }
     }

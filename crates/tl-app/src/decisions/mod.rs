@@ -205,9 +205,9 @@ impl App {
     pub fn set_decision_status(&self, path: &str, status: DecisionStatus) -> AppResult<DecisionsView> {
         let (_, list) = self.decisions();
         if !list.iter().any(|d| d.path == path) {
-            return Err(AppError::Rejected(t!("{path} isn't one of this repository's decisions.", "{path}는 이 저장소의 결정이 아니에요.")));
+            return Err(AppError::Rejected(t!("{path} isn't one of this repository's decisions.", "{path}은(는) 이 저장소의 결정이 아니에요.")));
         }
-        let text = self.read_decision(path).ok_or_else(|| AppError::Rejected(t!("{path} can't be read.", "{path}를 읽을 수 없어요.")))?;
+        let text = self.read_decision(path).ok_or_else(|| AppError::Rejected(t!("{path} can't be read.", "{path}을(를) 읽을 수 없어요.")))?;
         self.write_decision(path, &decisions::set_status(&text, status, None))?;
         self.decisions_view()
     }

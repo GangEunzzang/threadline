@@ -412,7 +412,7 @@ impl App {
     /// Takes a doc's file out of the working tree. Git still has it when it was committed.
     pub fn remove_doc(&self, path: &str) -> AppResult<()> {
         if self.inner.ports.docs.read(self.repo(), path)?.is_none() || tl_core::notion::is_notion_path(path) || path.split('/').any(|p| p == "..") {
-            return Err(AppError::Rejected(t!("{path} isn't a doc in the repository.", "{path}는 저장소의 문서가 아니에요.")));
+            return Err(AppError::Rejected(t!("{path} isn't a doc in the repository.", "{path}은(는) 저장소의 문서가 아니에요.")));
         }
         std::fs::remove_file(self.repo().join(path)).map_err(|e| AppError::Rejected(e.to_string()))?;
         self.forget_doc_index();
@@ -650,7 +650,7 @@ impl App {
         self.record(&target, EventKind::RunStarted { run_id: run_id.clone(), agent: "threadline".into(), branch, worktree: worktree.clone(), base: base.clone(), purpose: RunPurpose::Build })?;
         let files = ports.vcs.changed_files(root, &base).unwrap_or_default();
         self.record(&target, EventKind::FilesChanged { run_id: run_id.clone(), files })?;
-        let summary = t!("Updated {path} with the doc change drafted after {source}.", "{source} 뒤에 만든 문서 변경으로 {path}를 고쳤어요.");
+        let summary = t!("Updated {path} with the doc change drafted after {source}.", "{source} 뒤에 만든 문서 변경으로 {path}을(를) 고쳤어요.");
         self.record(&target, EventKind::RunFinished { run_id, ok: true, summary: Some(summary), duration_ms: 0, cost_usd: None })?;
         self.record(&target, EventKind::QaVerified)?;
         self.record(source, EventKind::DocChangeAccepted { path: path.into(), into: target.clone() })?;

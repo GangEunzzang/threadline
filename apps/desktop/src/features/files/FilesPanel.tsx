@@ -38,7 +38,7 @@ const text: Dict<"tabs" | "close" | "unsaved" | "empty" | "emptyHint" | "noFolde
     close: "{name} 닫기",
     unsaved: "저장 안 됨",
     empty: "목록에서 파일 열기",
-    emptyHint: "또는 {key}로 이름 검색",
+    emptyHint: "또는 {key}(으)로 이름 검색",
     noFolder: "아직 기능 폴더가 없어서 저장소를 읽기 전용으로 보여 줘요.",
     deleted: "{name} 삭제됨",
     undo: "되돌리기",

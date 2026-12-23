@@ -177,7 +177,7 @@ impl Vault for LocalVault {
         if !reference.starts_with("op://") {
             return Err(PortError::new(t!("1Password references start with op://", "1Password 참조는 op://로 시작해요.")));
         }
-        let op = self.op_bin().ok_or_else(|| PortError::new(t!("Install the 1Password CLI (op) to read {reference}.", "{reference}를 읽으려면 1Password CLI(op)를 설치해 주세요.")))?;
+        let op = self.op_bin().ok_or_else(|| PortError::new(t!("Install the 1Password CLI (op) to read {reference}.", "{reference}을(를) 읽으려면 1Password CLI(op)를 설치해 주세요.")))?;
         let mut cmd = Command::new(op);
         cmd.args(["read", "--no-newline", reference]);
         match run_limited(cmd, OP_LIMIT) {
@@ -203,7 +203,7 @@ impl Vault for LocalVault {
         }
         let (project, config, name) = tl_core::secrets::doppler_ref(reference)
             .ok_or_else(|| PortError::new(t!("Doppler references look like doppler://project/config/NAME", "Doppler 참조는 doppler://project/config/NAME 형식이에요.")))?;
-        let bin = find_bin(&self.doppler, "doppler").ok_or_else(|| PortError::new(t!("Install the Doppler CLI to read {reference}.", "{reference}를 읽으려면 Doppler CLI를 설치해 주세요.")))?;
+        let bin = find_bin(&self.doppler, "doppler").ok_or_else(|| PortError::new(t!("Install the Doppler CLI to read {reference}.", "{reference}을(를) 읽으려면 Doppler CLI를 설치해 주세요.")))?;
         let mut cmd = Command::new(bin);
         cmd.args(["secrets", "get", name, "--plain", "--project", project, "--config", config]);
         match run_limited(cmd, Duration::from_secs(30)) {

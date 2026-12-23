@@ -209,7 +209,7 @@ impl App {
                 return Err(AppError::Rejected(t!("Every screen needs a name and an id.", "모든 화면에 이름과 id가 있어야 해요.")));
             }
             if !ids.insert(s.id.clone()) {
-                return Err(AppError::Rejected(t!("Two screens share the id {}.", "두 화면이 같은 id {}를 쓰고 있어요.", s.id)));
+                return Err(AppError::Rejected(t!("Two screens share the id {}.", "두 화면이 같은 id {}을(를) 쓰고 있어요.", s.id)));
             }
         }
         self.inner.ports.maps.write(self.repo(), map)?;

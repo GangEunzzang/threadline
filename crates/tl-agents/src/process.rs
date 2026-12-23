@@ -89,10 +89,10 @@ pub(crate) fn ended_early(name: &str, status: Option<std::process::ExitStatus>) 
     #[cfg(not(unix))]
     let signal: Option<i32> = None;
     match (status.and_then(|s| s.code()), signal) {
-        (_, Some(sig)) => t!("{name} was stopped (signal {sig}) before it finished.", "{name}이 끝나기 전에 멈췄어요 (신호 {sig})."),
-        (Some(0), _) => t!("{name} ended without a reply.", "{name}이 답 없이 끝났어요."),
-        (Some(code), _) => t!("{name} quit with exit code {code} before it finished, and said nothing about why.", "{name}이 끝나기 전에 종료 코드 {code}로 나갔고, 이유는 남기지 않았어요."),
-        (None, None) => t!("{name} ended before it finished, and said nothing about why.", "{name}이 끝나기 전에 멈췄고, 이유는 남기지 않았어요."),
+        (_, Some(sig)) => t!("{name} was stopped (signal {sig}) before it finished.", "{name}이(가) 끝나기 전에 멈췄어요 (신호 {sig})."),
+        (Some(0), _) => t!("{name} ended without a reply.", "{name}이(가) 답 없이 끝났어요."),
+        (Some(code), _) => t!("{name} quit with exit code {code} before it finished, and said nothing about why.", "{name}이(가) 끝나기 전에 종료 코드 {code}(으)로 나갔고, 이유는 남기지 않았어요."),
+        (None, None) => t!("{name} ended before it finished, and said nothing about why.", "{name}이(가) 끝나기 전에 멈췄고, 이유는 남기지 않았어요."),
     }
 }
 
@@ -122,7 +122,7 @@ pub fn spawn(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| PortError::new(t!("could not start {bin}: {e}", "{bin}을 시작하지 못했어요: {e}")))?;
+        .map_err(|e| PortError::new(t!("could not start {bin}: {e}", "{bin}을(를) 시작하지 못했어요: {e}")))?;
     let pid = child.id();
     let input = child.stdin.take();
     let stdout = child.stdout.take().ok_or_else(|| PortError::new("no stdout"))?;

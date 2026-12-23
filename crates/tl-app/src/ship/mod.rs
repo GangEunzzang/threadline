@@ -33,7 +33,7 @@ impl App {
             ports.prs.unavailable_at(&self.inner.repo)
         };
         let merge_blocked = match &feature.stacked_on {
-            Some(parent) => Some(t!("This builds on {parent}. Ship {parent} first, or open a pull request into its branch.", "{parent} 위에 쌓은 기능이에요. {parent}을 먼저 출시하거나 그 브랜치로 PR을 열어 주세요.")),
+            Some(parent) => Some(t!("This builds on {parent}. Ship {parent} first, or open a pull request into its branch.", "{parent} 위에 쌓은 기능이에요. {parent}을(를) 먼저 출시하거나 그 브랜치로 PR을 열어 주세요.")),
             None => merge_blocked,
         };
         let pr_base = tl_core::branch::short_name(&self.upstream(&feature)).to_string();

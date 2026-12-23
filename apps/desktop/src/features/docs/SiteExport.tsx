@@ -47,7 +47,7 @@ const text: Dict<
     loading: "문서를 읽는 중…",
     export: "내보내기",
     exporting: "쓰는 중…",
-    done: "{dir}에 {pages}쪽({files}개 파일, {size})을 썼어요",
+    done: "{dir}에 {pages}쪽({files}개 파일, {size})을(를) 썼어요",
     next: "보고 빌드하려면 그 폴더에서 실행해 주세요:",
     again: "다시 내보내기",
     never: "Threadline은 사이트를 배포하지 않아요. 그 폴더의 preview.html을 브라우저로 열면 볼 수 있어요.",

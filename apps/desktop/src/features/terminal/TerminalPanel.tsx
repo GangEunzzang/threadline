@@ -89,7 +89,7 @@ const text: Dict<
     ended: "종료됨",
     sameFolder: "같은 폴더와 브랜치",
     resize: "끌어서 크기 조절",
-    hooksOffer: "이 터미널의 {agents}가 끝나거나 나를 기다릴 때 알 수 있어요.",
+    hooksOffer: "이 터미널의 {agents}이(가) 끝나거나 나를 기다릴 때 알 수 있어요.",
     hooksOn: "켜기",
     hooksWhy: "훅은 이 터미널의 에이전트가 작업 중인지, 나를 기다리는지, 끝났는지 알려 줘요. 이미 있는 훅은 그대로 두고, 설정 → 에이전트 훅에서 언제든 뺄 수 있어요. 설정에 들어가는 내용은 이래요.",
     hooksUntrusted: "{agents}에 Threadline 훅이 있지만 신뢰하기 전에는 실행하지 않아서, 아직 여기에 상태가 보이지 않아요.",

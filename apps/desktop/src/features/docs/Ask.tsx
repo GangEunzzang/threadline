@@ -55,7 +55,7 @@ const text: Dict<
     examples: "이렇게 물어볼 수 있어요",
     ask: "묻기",
     searching: "문서와 코드를 찾는 중…",
-    answering: "관련 내용 {n}개를 찾았어요. {agent}가 답을 쓰는 중…",
+    answering: "관련 내용 {n}개를 찾았어요. {agent}이(가) 답을 쓰는 중…",
     stop: "멈추기",
     notFound: "문서와 코드에서 찾지 못했어요",
     notFoundBody: "이 질문에 답하는 내용이 없어요. 다른 낱말이나 파일, 화면, 엔드포인트 이름으로 물어봐 주세요.",

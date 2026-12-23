@@ -60,7 +60,7 @@ fn token() -> String {
 }
 
 fn read_manifest(folder: &Path) -> Result<PluginManifest, String> {
-    let text = std::fs::read_to_string(folder.join(MANIFEST)).map_err(|_| t!("No {MANIFEST} in that folder.", "그 폴더에 {MANIFEST}이 없어요."))?;
+    let text = std::fs::read_to_string(folder.join(MANIFEST)).map_err(|_| t!("No {MANIFEST} in that folder.", "그 폴더에 {MANIFEST}이(가) 없어요."))?;
     PluginManifest::parse(&text)
 }
 
@@ -116,7 +116,7 @@ impl Plugins {
         {
             let mut slots = self.slots.lock().map_err(|_| "plugins lock")?;
             if slots.contains_key(&id) {
-                return Err(t!("{id} is already added.", "{id}는 이미 추가돼 있어요."));
+                return Err(t!("{id} is already added.", "{id}은(는) 이미 추가돼 있어요."));
             }
             slots.insert(id.clone(), Slot::new(manifest, folder, false));
         }
@@ -192,7 +192,7 @@ impl Plugins {
             Ok(c) => c,
             Err(e) => {
                 slot.state = PluginState::Failed;
-                slot.error = Some(t!("Couldn't start {}: {e}", "{}을 시작하지 못했어요: {e}", slot.manifest.command));
+                slot.error = Some(t!("Couldn't start {}: {e}", "{}을(를) 시작하지 못했어요: {e}", slot.manifest.command));
                 drop(slots);
                 self.changed();
                 return;
@@ -242,7 +242,7 @@ impl Plugins {
                         slot.state = PluginState::Failed;
                         let tail = slot.log.lock().map(|l| l.last().cloned().unwrap_or_default()).unwrap_or_default();
                         slot.error = Some(match status.code() {
-                            Some(code) => t!("It exited with code {code}. {tail}", "종료 코드 {code}로 끝났어요. {tail}"),
+                            Some(code) => t!("It exited with code {code}. {tail}", "종료 코드 {code}(으)로 끝났어요. {tail}"),
                             None => t!("It was stopped. {tail}", "중지됐어요. {tail}"),
                         });
                         restart = slot.enabled && slot.restarts < RESTARTS;
@@ -310,9 +310,9 @@ impl Plugins {
         if !slot.manifest.commands.iter().any(|c| c.id == command) {
             return Err(t!("{} has no command {command}.", "{}에는 {command} 명령이 없어요.", slot.manifest.name));
         }
-        let conn = slot.conn.as_ref().ok_or_else(|| t!("{} isn't running.", "{}가 실행 중이 아니에요.", slot.manifest.name))?;
+        let conn = slot.conn.as_ref().ok_or_else(|| t!("{} isn't running.", "{}이(가) 실행 중이 아니에요.", slot.manifest.name))?;
         let line = serde_json::to_string(&ServerMessage::Event { event: DaemonEvent::PluginCommand { command: command.into(), repo, feature } }).map_err(|e| e.to_string())?;
-        conn.send(line).map_err(|_| t!("{} isn't running.", "{}가 실행 중이 아니에요.", slot.manifest.name))
+        conn.send(line).map_err(|_| t!("{} isn't running.", "{}이(가) 실행 중이 아니에요.", slot.manifest.name))
     }
 
     pub fn stop_all(&self) {

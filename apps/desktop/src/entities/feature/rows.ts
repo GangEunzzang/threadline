@@ -35,7 +35,7 @@ export function whoOf(f: FeatureView, need: Need | null): Who {
 
 const copy: Dict<"screenFailed" | "seeChecks" | "termWaiting" | "openTerminal"> = {
   en: { screenFailed: "Screen check failed · {screen}", seeChecks: "See checks", termWaiting: "{agent} is waiting for you in the terminal", openTerminal: "Open the terminal" },
-  ko: { screenFailed: "화면 점검 실패 · {screen}", seeChecks: "점검 보기", termWaiting: "{agent}가 터미널에서 나를 기다려요", openTerminal: "터미널 열기" },
+  ko: { screenFailed: "화면 점검 실패 · {screen}", seeChecks: "점검 보기", termWaiting: "{agent}이(가) 터미널에서 나를 기다려요", openTerminal: "터미널 열기" },
 };
 
 /** A terminal agent waiting on you is what the feature needs right now; one at work counts as running. */

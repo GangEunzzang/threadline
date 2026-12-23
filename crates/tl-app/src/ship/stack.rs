@@ -20,7 +20,7 @@ impl App {
             return Err(AppError::Rejected(t!("{parent} has no branch yet. Build it first, then start a feature on top of it.", "{parent}에 아직 브랜치가 없어요. 먼저 빌드한 뒤 그 위에 기능을 시작해 주세요.")));
         };
         if p.shipped.as_ref().is_some_and(|s| s.landed()) {
-            return Err(AppError::Rejected(t!("{parent} already landed. Start from the default branch instead.", "{parent}은 이미 병합됐어요. 기본 브랜치에서 시작해 주세요.")));
+            return Err(AppError::Rejected(t!("{parent} already landed. Start from the default branch instead.", "{parent}은(는) 이미 병합됐어요. 기본 브랜치에서 시작해 주세요.")));
         }
         if run.running {
             return Err(AppError::Rejected(t!("{parent}'s agent is still working. Stack on it when it finishes.", "{parent}의 에이전트가 아직 작업 중이에요. 끝난 뒤 그 위에 쌓아 주세요.")));
