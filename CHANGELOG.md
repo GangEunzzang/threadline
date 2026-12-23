@@ -6,6 +6,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Changed
 
+- Empty states on the feature screen's stages and panes read as sentences in Korean ("열린 터미널이 없어요", "아직 출시할 변경이 없어요") instead of noun endings, the composer's "no match" rows no longer print "와(과)", and opening **Details** on the usage line scrolls the runs table into view.
+
 - The feature screen's panels (chat, composer, diff, commit, checks, ship, workers, attempts, linked repositories) cut long text through the one shared `truncate` rule instead of 61 local copies of it, so a flexible cell always has `min-width: 0` and ends in an ellipsis.
 
 - **Documents read like documents**: repository docs, wiki pages and Notion and Confluence pages now use one reading layout measured against Mintlify, Linear, GitHub, Notion, Stripe and Orca (docs/DESIGN.md → Reading). Lines are a comfortable length, headings sit close to their own text, Korean never breaks inside a word, and a doc's type and purpose moved out of the way of its title.

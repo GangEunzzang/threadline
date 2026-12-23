@@ -54,7 +54,7 @@ const text: Dict<Key> = {
   ko: {
     title: "리뷰 의견",
     loading: "의견 불러오는 중…",
-    empty: "아직 의견 없음",
+    empty: "아직 의견이 없어요.",
     conversation: "대화",
     line: "{path} · {line}행",
     open: "열림",
