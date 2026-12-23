@@ -83,6 +83,7 @@ li[data-checked="true"] > .todo > .todoText { color: var(--tl-muted); text-decor
 .pageLink:hover:not(:disabled) { background: var(--tl-hover); }
 .pageLink:disabled { cursor: default; color: var(--tl-muted); }
 .pageLink:focus-visible, .card:focus-visible, .tocItem:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: -2px; }
+.pageLinkOut { flex: none; display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; font-size: var(--tl-size-micro); color: var(--tl-muted); }
 .pageLinkIcon { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; color: var(--tl-muted); }
 .pageLinkTitle { font-weight: var(--tl-weight-medium); text-decoration: underline; text-decoration-color: var(--tl-line-strong); text-underline-offset: 3px; }
 

@@ -5,18 +5,20 @@ use std::sync::{Arc, Mutex};
 use tl_app::App;
 use tl_core::notion::{
     blocks_path, database_path, file_name, is_notion_path, mine_path, names_path, text_hash, NotionCreated, NotionCrumb, NotionDatabase, NotionDiff, NotionDoc, NotionFound, NotionIssue, NotionKind, NotionKindView, NotionPage, NotionPlace, NotionRead,
-    NotionResolve, NotionState, NotionSync, NotionView, PlanAction, PublishKind, PublishPlan, DIR,
+    NotionResolve, NotionShared, NotionState, NotionSync, NotionView, PlanAction, PublishKind, PublishPlan, DIR,
 };
 use tl_core::ports::Clock;
 use tl_core::t;
 use tl_integrations::notion::auth::Notion;
 use tl_integrations::notion::publish::{self, LocalDoc};
 use tl_integrations::notion::sync::{self, theirs_path, Shelf};
-use tl_integrations::notion::{md, page_title, view, write, Fail};
+use tl_integrations::notion::{md, page_title, view, write, Fail, SHARED_LIMIT};
 
 pub struct NotionDesk {
     pub link: Notion,
     busy: Mutex<HashSet<String>>,
+    /// Repositories whose list of sources changed while a sync was reading the old one; that sync reads once more when it ends.
+    again: Mutex<HashSet<String>>,
     /// Held while what a repository remembers about Notion is read, changed and written back by an edit or a send.
     writing: Mutex<()>,
 }
@@ -55,7 +57,7 @@ fn page_id(target: &str) -> Option<String> {
 
 impl NotionDesk {
     pub fn system() -> Self {
-        Self { link: Notion::system(), busy: Mutex::default(), writing: Mutex::default() }
+        Self { link: Notion::system(), busy: Mutex::default(), again: Mutex::default(), writing: Mutex::default() }
     }
 
     fn key(app: &App, what: &str) -> String {
@@ -160,7 +162,7 @@ impl NotionDesk {
             let _ = app.notion_write(&file, &kept.to_string(), false);
         }
         let pages = doc.children.iter().filter_map(|c| state.docs.get(c)).map(|d| (d.page.clone(), d.path.clone())).collect();
-        let databases = state.databases.values().filter(|db| db.parent.as_deref() == Some(doc.page.as_str())).map(|db| (db.database.clone(), db.id.clone())).collect();
+        let databases = state.databases.values().filter(|db| db.parent.as_deref() == Some(doc.page.as_str()) || doc.children.contains(&format!("db:{}", db.database))).map(|db| (db.database.clone(), db.id.clone())).collect();
         Ok(NotionPage {
             path: doc.path.clone(),
             page: doc.page.clone(),
@@ -205,7 +207,33 @@ impl NotionDesk {
         let mut state = app.notion_state();
         state.sources = sources;
         app.set_notion_state(&state).map_err(|e| e.to_string())?;
+        if self.is_busy(app, "sync")
+            && let Ok(mut again) = self.again.lock()
+        {
+            again.insert(Self::key(app, "sync"));
+        }
         self.sync(app)
+    }
+
+    /// Everything shared with the integration as a tree, with what this repository reads ticked.
+    pub fn shared(&self, app: &App) -> NotionShared {
+        match self.link.shared(SHARED_LIMIT) {
+            Ok((shared, more)) => NotionShared { items: sync::shared_tree(&shared, &app.notion_state()), more, issue: None },
+            Err(f) => NotionShared { issue: Some(f.issue(None)), ..NotionShared::default() },
+        }
+    }
+
+    /// Reads the ticked pages and databases of that tree, and nothing else that is shared.
+    pub fn pick(self: &Arc<Self>, app: &App, ticked: &[String]) -> Result<NotionView, String> {
+        let (shared, _) = self.link.shared(SHARED_LIMIT).map_err(|f| f.text())?;
+        let (sources, excluded) = sync::pick(&shared, ticked);
+        if sources.is_empty() {
+            return Err(t!("Tick at least one page or database to read.", "읽을 문서나 데이터베이스를 하나 이상 선택해 주세요."));
+        }
+        let mut state = app.notion_state();
+        state.excluded = excluded;
+        app.set_notion_state(&state).map_err(|e| e.to_string())?;
+        self.set_sources(app, sources)
     }
 
     /// Reads the picked sources again in the background; the view says when it is done.
@@ -215,8 +243,15 @@ impl NotionDesk {
         }
         let (me, app2) = (self.clone(), app.clone());
         std::thread::spawn(move || {
+            let asked_again = |me: &Self| me.again.lock().is_ok_and(|mut again| again.remove(&Self::key(&app2, "sync")));
             me.sync_now(&app2);
+            while asked_again(&me) {
+                me.sync_now(&app2);
+            }
             me.end(&app2, "sync");
+            if asked_again(&me) {
+                let _ = me.sync(&app2);
+            }
         });
         Ok(self.view(app))
     }
@@ -537,11 +572,7 @@ impl NotionDesk {
                 d.pushed_ms = Some(now());
                 d.push_note = None;
                 d.force = false;
-                d.children = fresh.iter().filter_map(|b| match b["type"].as_str() {
-                    Some("child_page") => b["id"].as_str().map(String::from),
-                    Some("child_database") => b["id"].as_str().map(|i| format!("db:{i}")),
-                    _ => None,
-                }).collect();
+                d.children = sync::below(&fresh);
                 // Typed again while this was on its way: that newer text stays waiting and goes next.
                 if app.notion_read(&mine_path(path), false).as_deref() == Some(sent_text.as_str()) {
                     let text = md::page_markdown(&page, &fresh);

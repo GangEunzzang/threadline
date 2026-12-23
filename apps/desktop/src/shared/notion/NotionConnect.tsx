@@ -1,7 +1,7 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { call, type NotionSignInStarted } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useT, type Dict } from "../i18n";
 import { Notice } from "../Notice";
 import { useNotionConnection, useNotionLink, useNotionSearch } from "./api";
@@ -13,7 +13,7 @@ const CREATE_URL = "https://www.notion.so/profile/integrations";
 const text: Dict<
   | "title" | "off" | "revoked" | "viaToken" | "viaBrowser" | "connect" | "reconnect" | "disconnect" | "close" | "sees" | "seesNone" | "show" | "hide" | "recount" | "more"
   | "page" | "database" | "step1" | "open" | "step2" | "step3" | "step4" | "token" | "save" | "checking" | "keychain" | "useBrowser" | "useToken" | "why" | "redirect" | "copy" | "copied"
-  | "clientId" | "clientSecret" | "saveSignIn" | "signIn" | "waiting" | "openAgain" | "cancel" | "nothingShared"
+  | "clientId" | "clientSecret" | "saveSignIn" | "signIn" | "waiting" | "openAgain" | "cancel" | "nothingShared" | "choose" | "tokenWhen" | "browserWhen"
 > = {
   en: {
     title: "Notion",
@@ -42,8 +42,11 @@ const text: Dict<
     save: "Save",
     checking: "Checking…",
     keychain: "Checked with Notion, then kept in your macOS keychain. Never in the repository or a log.",
-    useBrowser: "Sign in with a public integration instead",
-    useToken: "Paste a token instead",
+    choose: "How to connect",
+    useToken: "Paste an integration token",
+    tokenWhen: "Quickest when you can create an internal integration in the workspace. Only workspace owners can.",
+    useBrowser: "Sign in in the browser",
+    browserWhen: "For workspaces where you can’t create internal integrations. Uses your own OAuth client, and you tick the pages to share on Notion’s screen.",
     why: "Notion’s sign-in needs a client secret, so Threadline ships none. Create a public integration of your own, add the redirect URL below, and paste its OAuth client ID and secret once.",
     redirect: "Redirect URL",
     copy: "Copy",
@@ -84,8 +87,11 @@ const text: Dict<
     save: "저장",
     checking: "확인하는 중…",
     keychain: "Notion에 확인한 뒤 macOS 키체인에 저장해요. 저장소나 로그에는 남지 않아요.",
-    useBrowser: "공개 통합으로 로그인하기",
-    useToken: "토큰 붙여넣기",
+    choose: "연결 방법",
+    useToken: "통합 토큰 붙여넣기",
+    tokenWhen: "워크스페이스에 내부 통합을 만들 수 있으면 가장 빨라요. 워크스페이스 소유자만 만들 수 있어요.",
+    useBrowser: "브라우저에서 로그인",
+    browserWhen: "내부 통합을 만들 수 없는 워크스페이스라면 이쪽이에요. 직접 만든 OAuth 클라이언트로 로그인하고, 공유할 문서는 Notion 화면에서 골라요.",
     why: "Notion 로그인에는 클라이언트 시크릿이 필요해서 Threadline은 시크릿을 싣지 않아요. 직접 공개 통합을 만들고 아래 리디렉션 URL을 추가한 뒤, OAuth 클라이언트 ID와 시크릿을 한 번 붙여 넣어 주세요.",
     redirect: "리디렉션 URL",
     copy: "복사",
@@ -111,18 +117,20 @@ function Rich({ children }: { children: string }) {
   return <>{children.split(/<b>(.*?)<\/b>/g).map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part))}</>;
 }
 
-/** Notion's row: the workspace it is connected to and what the integration can see, with the token form and the sign-in kept below. */
-export function NotionConnect({ ask = 0 }: { /** Goes up each time something else asks for the token form. */ ask?: number }) {
+/** Notion's row: the workspace it is connected to and what the integration can see, with the two ways to connect below. */
+export function NotionConnect({ ask = 0, after }: { /** Goes up each time something else asks to connect again. */ ask?: number; /** Shown once connected: where the pages went. */ after?: ReactNode }) {
   const t = useT(text);
   const n = useT(count);
   const connection = useNotionConnection();
   const link = useNotionLink();
   const c = connection.data;
-  const [panel, setPanel] = useState<"none" | "token" | "browser">("none");
+  const [panel, setPanel] = useState<"none" | "choose" | "token" | "browser">("none");
   const [asked, setAsked] = useState(0);
+  // Connecting again goes back to the way used before; a first connect starts at the choice.
+  const again = c?.state === "revoked" ? (c.via === "browser" ? "browser" : "token") : "choose";
   if (ask !== asked) {
     setAsked(ask);
-    setPanel("token");
+    setPanel(again);
   }
   const [token, setToken] = useState("");
   const [reg, setReg] = useState({ id: "", secret: "" });
@@ -206,7 +214,7 @@ export function NotionConnect({ ask = 0 }: { /** Goes up each time something els
                   {t("disconnect")}
                 </Button>
               )}
-              <Button kind="primary" onClick={() => setPanel("token")}>
+              <Button kind="primary" onClick={() => setPanel(again)}>
                 {c?.state === "revoked" ? t("reconnect") : t("connect")}
               </Button>
             </>
@@ -243,6 +251,17 @@ export function NotionConnect({ ask = 0 }: { /** Goes up each time something els
               ))}
             </ul>
           )}
+        </div>
+      )}
+      {on && panel === "none" && after}
+      {panel !== "none" && (
+        <div className={`${styles.below} ${styles.choices}`} role="radiogroup" aria-label={t("choose")}>
+          {(["token", "browser"] as const).map((way) => (
+            <button key={way} type="button" role="radio" aria-checked={panel === way} className={styles.choice} onClick={() => (clear(), setPanel(way))}>
+              <span className={styles.choiceTitle}>{t(way === "token" ? "useToken" : "useBrowser")}</span>
+              <span className={styles.choiceMeta}>{t(way === "token" ? "tokenWhen" : "browserWhen")}</span>
+            </button>
+          ))}
         </div>
       )}
       {panel === "token" && (
@@ -285,9 +304,6 @@ export function NotionConnect({ ask = 0 }: { /** Goes up each time something els
               {link.connect.isPending ? t("checking") : t("save")}
             </Button>
           </span>
-          <button type="button" className={styles.textLink} onClick={() => setPanel("browser")}>
-            {t("useBrowser")}
-          </button>
         </form>
       )}
       {panel === "browser" && (
@@ -305,7 +321,12 @@ export function NotionConnect({ ask = 0 }: { /** Goes up each time something els
             });
           }}
         >
-          <p className={styles.help}>{t("why")}</p>
+          <p className={styles.help}>
+            {t("why")}
+            <button type="button" className={`${styles.textLink} ${styles.stepAction}`} onClick={() => void openUrl(CREATE_URL).catch(() => undefined)}>
+              {t("open")}
+            </button>
+          </p>
           <span className={styles.kv}>
             <span>{t("redirect")}</span>
             <code className={styles.value}>{c?.redirect}</code>
@@ -348,9 +369,6 @@ export function NotionConnect({ ask = 0 }: { /** Goes up each time something els
               </span>
             </>
           )}
-          <button type="button" className={styles.textLink} onClick={() => setPanel("token")}>
-            {t("useToken")}
-          </button>
         </form>
       )}
     </div>

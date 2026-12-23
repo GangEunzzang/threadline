@@ -38,7 +38,7 @@ import styles from "./Settings.module.css";
 const ALLOW_KEY = "threadline.allowCommands";
 
 const text: Dict<
-  | "foldersTitle" | "removeShipped" | "foldersHelp" | "noFolders" | "inUse" | "shipped" | "inProgress" | "keep" | "keepLabel" | "remove"
+  | "jump" | "foldersTitle" | "removeShipped" | "foldersHelp" | "noFolders" | "inUse" | "shipped" | "inProgress" | "keep" | "keepLabel" | "remove"
   | "settings" | "appearance" | "language" | "theme" | "termSize" | "termDraw" | "termDrawMeta" | "termGpu" | "termPlain"
   | "agents" | "runTitle" | "runMeta" | "allowLabel" | "defaultsTitle" | "defaultsMeta" | "defaultsOnMac" | "repoSetup"
   | "privacy" | "noUsage" | "noUsageMeta" | "shortcuts" | "shortcutsMeta" | "change" | "bots" | "botsMeta" | "openBots" | "agentTools" | "agentToolsMeta"
@@ -55,6 +55,7 @@ const text: Dict<
     keepLabel: "Keep the folder for {id}",
     remove: "Remove",
     settings: "Settings",
+    jump: "Jump to",
     appearance: "Appearance",
     language: "Language",
     theme: "Theme",
@@ -95,6 +96,7 @@ const text: Dict<
     keepLabel: "{id} 폴더 유지",
     remove: "지우기",
     settings: "설정",
+    jump: "바로 가기",
     appearance: "모양",
     language: "언어",
     theme: "테마",
@@ -195,6 +197,15 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
     <>
       <ScreenHeader crumbs={[{ label: t("settings") }]} />
       <div className={styles.page}>
+        <nav className={styles.jump} aria-label={t("jump")}>
+          <span>{t("jump")}</span>
+          <button className={styles.textLink} onClick={() => go({ name: "settings", at: "notion" })}>
+            Notion
+          </button>
+          <button className={styles.textLink} onClick={() => go({ name: "settings", at: "confluence" })}>
+            Confluence
+          </button>
+        </nav>
         <section className={styles.section}>
           <h2 className={styles.sectionTitle}>{t("appearance")}</h2>
           <div className={styles.card}>

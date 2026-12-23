@@ -533,7 +533,8 @@ fn notion_kind(kind: tl_core::notion::NotionKind) -> &'static str {
     }
 }
 
-pub fn notion_status(v: &serde_json::Value) -> String {
+/// `repo` is the repository the picks belong to; what is read from Notion is chosen per repository.
+pub fn notion_status(v: &serde_json::Value, repo: Option<&str>) -> String {
     let c = &v["connection"];
     let mut out = Vec::new();
     out.push(match c["state"].as_str() {
@@ -549,7 +550,16 @@ pub fn notion_status(v: &serde_json::Value) -> String {
     });
     if let Some(sources) = v["sources"].as_array() {
         let names: Vec<String> = sources.iter().map(|s| format!("{} ({})", s["title"].as_str().unwrap_or_default(), s["kind"].as_str().unwrap_or_default())).collect();
-        out.push(if names.is_empty() { "Reads: nothing picked yet".to_string() } else { format!("Reads: {} · {} pages as docs", names.join(", "), v["docs"].as_array().map(Vec::len).unwrap_or(0)) });
+        let shared = c["pages"].as_u64().unwrap_or(0) + c["databases"].as_u64().unwrap_or(0);
+        let name = repo.map(|r| r.trim_end_matches('/').rsplit('/').next().unwrap_or(r).to_string());
+        let reads = name.map(|n| format!("Reads in {n}")).unwrap_or_else(|| "Reads".to_string());
+        out.push(if names.is_empty() && c["state"] == "connected" && shared > 0 {
+            format!("{reads}: nothing yet. What is read is chosen per repository: open this repository's Docs in the app and choose what to read.")
+        } else if names.is_empty() {
+            format!("{reads}: nothing picked yet. What is read is chosen per repository.")
+        } else {
+            format!("{reads}: {} · {} pages as docs", names.join(", "), v["docs"].as_array().map(Vec::len).unwrap_or(0))
+        });
         for d in v["docs"].as_array().into_iter().flatten().filter(|d| d["state"] != "current") {
             out.push(format!("  {} · {}", d["path"].as_str().unwrap_or_default(), d["state"].as_str().unwrap_or_default().replace('_', " ")));
         }
@@ -563,6 +573,9 @@ pub fn notion_status(v: &serde_json::Value) -> String {
     }
     if let Some(m) = v["issue"]["message"].as_str().or_else(|| c["issue"]["message"].as_str()) {
         out.push(format!("Needs you: {m}"));
+    }
+    if v["sources"].is_null() && c["state"] == "connected" {
+        out.push("Reads: run this inside a repository to see what it reads. What is read is chosen per repository.".to_string());
     }
     out.join("\n")
 }

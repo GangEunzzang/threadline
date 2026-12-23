@@ -6,18 +6,18 @@ import { useT, type Dict } from "../i18n";
 import { Notice } from "../Notice";
 import { ago } from "../time";
 import { useNotionActions } from "./api";
-import { NotionPicker } from "./NotionPicker";
+import { NotionChooser } from "./NotionChooser";
 import styles from "./Notion.module.css";
 
 const text: Dict<
   | "title" | "help" | "add" | "none" | "page" | "database" | "pagesOne" | "pages" | "reading" | "openIn" | "remove" | "sync" | "syncing" | "never" | "synced" | "total" | "totalOne"
-  | "keep" | "keepOn" | "keepOff" | "pickTitle"
+  | "keep" | "keepOn" | "keepOff"
 > = {
   en: {
     title: "Read from Notion",
     help: "Pages your team keeps in Notion join the docs here: search, areas, the health score and what agents are briefed with.",
-    add: "Add pages",
-    none: "No pages picked yet. Add the pages and databases this repository’s docs live in.",
+    add: "Choose pages",
+    none: "No pages picked yet. Choose the pages and databases this repository’s docs live in; nothing else is read.",
     page: "Page and its sub-pages",
     database: "Database",
     pagesOne: "{n} page read",
@@ -34,13 +34,12 @@ const text: Dict<
     keep: "Keep these pages in the repository",
     keepOn: "Written to threadline/notion/, so they can be committed.",
     keepOff: "Off: they stay on this Mac and are never committed.",
-    pickTitle: "Pick pages and databases to read",
   },
   ko: {
     title: "Notion에서 읽기",
     help: "팀이 Notion에 둔 문서가 여기 문서에 합쳐져요. 검색, 영역, 문서 상태 점수, 에이전트 브리핑에 포함돼요.",
-    add: "문서 추가",
-    none: "아직 고른 문서가 없어요. 이 저장소의 문서가 있는 문서와 데이터베이스를 추가해 주세요.",
+    add: "문서 고르기",
+    none: "아직 고른 문서가 없어요. 이 저장소의 문서가 있는 문서와 데이터베이스를 골라 주세요. 그 밖의 것은 읽지 않아요.",
     page: "문서와 하위 문서",
     database: "데이터베이스",
     pagesOne: "문서 {n}개 읽음",
@@ -57,7 +56,6 @@ const text: Dict<
     keep: "이 문서를 저장소에 보관",
     keepOn: "threadline/notion/에 저장돼서 커밋할 수 있어요.",
     keepOff: "꺼짐: 이 Mac에만 있고 커밋되지 않아요.",
-    pickTitle: "읽을 문서와 데이터베이스 고르기",
   },
 };
 
@@ -131,7 +129,7 @@ export function NotionSources({ repo, view }: { repo: string; view: NotionView }
           {t.plural(view.docs.length, "totalOne", "total")} · {view.syncing ? t("syncing") : view.synced_ms ? t("synced", { when: ago(view.synced_ms) }) : t("never")}
         </p>
       )}
-      {picking && <NotionPicker title={t("pickTitle")} multiple taken={view.sources.map((s) => s.id)} onClose={() => setPicking(false)} onPick={(places) => actions.sources.mutate([...view.sources, ...places])} />}
+      {picking && <NotionChooser repo={repo} onClose={() => setPicking(false)} />}
     </section>
   );
 }

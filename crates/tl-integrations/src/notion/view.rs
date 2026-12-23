@@ -10,12 +10,17 @@ pub fn icon_of(object: &Value) -> Option<String> {
     let icon = &object["icon"];
     match icon["type"].as_str()? {
         "emoji" => icon["emoji"].as_str().map(String::from),
-        "external" => icon["external"]["url"].as_str().map(String::from),
-        "file" => icon["file"]["url"].as_str().map(String::from),
-        "custom_emoji" => icon["custom_emoji"]["url"].as_str().map(String::from),
+        "external" => icon["external"]["url"].as_str().map(picture),
+        "file" => icon["file"]["url"].as_str().map(picture),
+        "custom_emoji" => icon["custom_emoji"]["url"].as_str().map(picture),
         _ => None,
     }
     .filter(|s| !s.is_empty())
+}
+
+/// A picture's address in full. Notion's own icons come as a path on its site, like `/icons/gear_pink.svg`.
+pub fn picture(url: &str) -> String {
+    if url.starts_with('/') { format!("https://www.notion.so{url}") } else { url.to_string() }
 }
 
 pub fn cover_of(page: &Value) -> Option<String> {

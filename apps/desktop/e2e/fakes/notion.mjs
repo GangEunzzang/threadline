@@ -3,6 +3,8 @@
 import { createServer } from "node:http";
 
 export const TOKEN = "ntn_e2e_token";
+/** What a browser sign-in is given: a different token from the internal integration's, owned by the person who signed in. */
+export const OAUTH_TOKEN = "ntn_e2e_oauth";
 export const CLIENT = { id: "e2e-notion-client", secret: "e2e-notion-secret" };
 
 const rich = (s, marks) => [{ type: "text", text: { content: s, link: null }, plain_text: s, href: null, annotations: { bold: false, italic: false, strikethrough: false, underline: false, code: false, color: "default", ...marks } }];
@@ -21,6 +23,8 @@ export const b = {
   quote: (s) => ({ type: "quote", quote: { rich_text: rich(s) } }),
   divider: () => ({ type: "divider", divider: {} }),
   bookmark: (url, caption = "") => ({ type: "bookmark", bookmark: { url, caption: caption ? rich(caption) : [] } }),
+  /** A link to a page (or, with `database`, a database) elsewhere in the workspace; Notion sends only the id, never a title. */
+  link: (id, database = false) => ({ type: "link_to_page", link_to_page: database ? { type: "database_id", database_id: id } : { type: "page_id", page_id: id } }),
   columns: (...cols) => ({ type: "column_list", column_list: { children: cols.map((children) => ({ type: "column", column: { children } })) } }),
   /** Text in pieces: `b.text(["plain ", ["bold", { bold: true }], ["link", {}, "https://…"]])`. */
   text: (parts) => ({ type: "paragraph", paragraph: { rich_text: parts.flatMap((part) => (typeof part === "string" ? rich(part) : rich(part[0], part[1]).map((r) => (part[2] ? { ...r, text: { ...r.text, link: { url: part[2] } }, href: part[2] } : r)))) } }),
@@ -40,7 +44,7 @@ export async function startNotion() {
   const sources = new Map();
   const hidden = new Set();
   const seen = [];
-  const state = { revoked: false, limit: 0, retryAfter: 1, minute: Math.floor(Date.now() / 60_000), seq: 0, workspace: "Acme", codes: new Set() };
+  const state = { revoked: false, limit: 0, retryAfter: 1, minute: Math.floor(Date.now() / 60_000), seq: 0, workspace: "Acme", codes: new Map(), signedIn: false, delay: 0, pageCap: 100, cursors: new Map() };
   const id = (p) => `${p}${String(++state.seq).padStart(7, "0")}-0000-4000-8000-000000000000`;
   const stamp = () => new Date(state.minute * 60_000).toISOString();
   const url = (i) => `https://www.notion.so/${i.replaceAll("-", "")}`;
@@ -82,15 +86,19 @@ export async function startNotion() {
     state,
     pages,
     /** A page under the workspace, another page (`{ page }`) or a data source (`{ source }`). */
-    page(title, content = [], { page, source, props, icon, cover } = {}) {
+    /** `inside` is a block of another page (a column, a toggle): the page sits in it, and names that block as its parent, as Notion does.
+     *  `icon` is an emoji, or an address: Notion's own icons are a path on its site, like `/icons/gear_pink.svg`. */
+    page(title, content = [], { page, source, props, icon, cover, inside } = {}) {
       const pid = id("a");
-      const parent = page ? { type: "page_id", page_id: page } : source ? { type: "data_source_id", data_source_id: source } : { type: "workspace", workspace: true };
+      const parent = inside ? { type: "block_id", block_id: inside } : page ? { type: "page_id", page_id: page } : source ? { type: "data_source_id", data_source_id: source, database_id: sources.get(source)?.database } : { type: "workspace", workspace: true };
       const name = source ? "Name" : "title";
-      pages.set(pid, { object: "page", id: pid, url: url(pid), last_edited_time: stamp(), in_trash: false, icon: icon ? { type: "emoji", emoji: icon } : null, cover: cover ? { type: "external", external: { url: cover } } : null, parent, properties: { ...(props ?? {}), [name]: { id: "title", type: "title", title: rich(title) } } });
+      pages.set(pid, { object: "page", id: pid, url: url(pid), last_edited_time: stamp(), in_trash: false, icon: !icon ? null : /^(\/|https?:)/.test(icon) ? { type: "external", external: { url: icon } } : { type: "emoji", emoji: icon }, cover: cover ? { type: "external", external: { url: cover } } : null, parent, properties: { ...(props ?? {}), [name]: { id: "title", type: "title", title: rich(title) } } });
       for (const c of content) insert(pid, c);
-      if (page) {
-        blocks.set(`ref-${pid}`, { object: "block", id: pid, type: "child_page", parent: page, has_children: false, child_page: { title } });
-        kids.set(page, [...(kids.get(page) ?? []), `ref-${pid}`]);
+      const within = inside ?? page;
+      if (within) {
+        blocks.set(`ref-${pid}`, { object: "block", id: pid, type: "child_page", parent: within, has_children: false, child_page: { title } });
+        kids.set(within, [...(kids.get(within) ?? []), `ref-${pid}`]);
+        if (inside && blocks.get(inside)) blocks.get(inside).has_children = true;
       }
       return pid;
     },
@@ -98,7 +106,7 @@ export async function startNotion() {
     source(title, { page, properties, icon } = {}) {
       const sid = id("d");
       const database = id("b");
-      sources.set(sid, { title, database, properties: properties ?? {}, icon: icon ? { type: "emoji", emoji: icon } : null });
+      sources.set(sid, { title, database, above: page ? { type: "page_id", page_id: page } : { type: "workspace", workspace: true }, properties: properties ?? {}, icon: icon ? { type: "emoji", emoji: icon } : null });
       if (page) {
         blocks.set(`ref-${database}`, { object: "block", id: database, type: "child_database", parent: page, has_children: false, child_database: { title } });
         kids.set(page, [...(kids.get(page) ?? []), `ref-${database}`]);
@@ -122,6 +130,10 @@ export async function startNotion() {
     revoke: (on = true) => (state.revoked = on),
     /** The integration loses (or gets back) the capabilities to change content. */
     readOnly: (on = true) => (state.readOnly = on),
+    /** Every answer takes this long, as answers over a network do. */
+    slow: (ms) => (state.delay = ms),
+    /** Lists come back at most this many at a time, however many were asked for; Notion may always return fewer than `page_size`. */
+    pageCap: (n) => (state.pageCap = n),
     /** Requests fail as if the network were down. */
     offline: (on = true) => (state.offline = on),
     children: (pid) => (kids.get(pid) ?? []).map((k) => blocks.get(k)),
@@ -140,10 +152,18 @@ export async function startNotion() {
     writes: () => seen.filter((r) => r.method !== "GET" && !["search", "oauth/token"].includes(r.path) && !r.path.endsWith("/query")),
   };
 
-  const page_of = (list, start, size) => {
-    const from = Number(start ?? 0) || 0;
-    const end = Math.min(from + size, list.length);
-    return { object: "list", results: list.slice(from, end), has_more: end < list.length, next_cursor: end < list.length ? String(end) : null };
+  // Cursors are opaque, as Notion's are: one handed out here is the only thing accepted back.
+  const page_of = (list, start, size = 100) => {
+    if (!Number.isInteger(size) || size < 1 || size > 100) throw new Error("body failed validation: body.page_size should be ≤ `100`");
+    if (start != null && !state.cursors.has(start)) throw new Error("The start_cursor provided is invalid: " + start);
+    const from = start == null ? 0 : state.cursors.get(start);
+    const end = Math.min(from + Math.min(size, state.pageCap), list.length);
+    let next = null;
+    if (end < list.length) {
+      next = id("e");
+      state.cursors.set(next, end);
+    }
+    return { object: "list", results: list.slice(from, end), has_more: next != null, next_cursor: next };
   };
 
   const server = createServer((req, res) => {
@@ -151,7 +171,7 @@ export async function startNotion() {
     const path = u.pathname.replace(/^\/v1\//, "");
     let raw = "";
     req.on("data", (d) => (raw += d));
-    req.on("end", () => {
+    req.on("end", () => setTimeout(() => {
       const auth = req.headers.authorization ?? "";
       seen.push({ method: req.method, path, auth, version: req.headers["notion-version"] ?? "", body: raw });
       const send = (status, value, headers = {}) => {
@@ -168,9 +188,11 @@ export async function startNotion() {
       }
       if (path === "oauth/authorize") {
         if (u.searchParams.get("client_id") !== CLIENT.id || u.searchParams.get("owner") !== "user" || u.searchParams.get("response_type") !== "code") return fail(400, "invalid_request", "bad authorize request");
-        const code = `code-${++state.seq}`;
-        state.codes.add(code);
         const back = new URL(u.searchParams.get("redirect_uri"));
+        // Only a redirect address listed on the integration is sent to; Threadline tells people to list http://localhost:<port>/callback.
+        if (back.protocol !== "http:" || back.hostname !== "localhost" || back.pathname !== "/callback") return fail(400, "invalid_request", "redirect_uri is not one the integration lists");
+        const code = `code-${++state.seq}`;
+        state.codes.set(code, u.searchParams.get("redirect_uri"));
         back.searchParams.set("code", code);
         back.searchParams.set("state", u.searchParams.get("state"));
         res.writeHead(302, { Location: back.toString() });
@@ -179,10 +201,19 @@ export async function startNotion() {
       if (path === "oauth/token") {
         const basic = `Basic ${Buffer.from(`${CLIENT.id}:${CLIENT.secret}`).toString("base64")}`;
         if (auth !== basic) return fail(401, "unauthorized", "invalid client");
-        if (!state.codes.delete(body.code)) return fail(400, "invalid_grant", "invalid code");
-        return send(200, { access_token: TOKEN, token_type: "bearer", refresh_token: "nrt_e2e", bot_id: "bot-1", workspace_id: "ws-1", workspace_name: state.workspace, workspace_icon: null, owner: { type: "user" }, duplicated_template_id: null });
+        if (body.grant_type === "refresh_token") {
+          if (body.refresh_token !== "nrt_e2e") return fail(400, "invalid_grant", "invalid refresh token");
+        } else if (body.grant_type === "authorization_code") {
+          const sent = state.codes.get(body.code);
+          if (sent == null) return fail(400, "invalid_grant", "invalid code");
+          if (sent !== body.redirect_uri) return fail(400, "invalid_grant", "redirect_uri does not match the one the code was asked for with");
+          state.codes.delete(body.code);
+        } else return fail(400, "invalid_request", "grant_type should be authorization_code or refresh_token");
+        state.signedIn = true;
+        return send(200, { access_token: OAUTH_TOKEN, token_type: "bearer", refresh_token: "nrt_e2e", bot_id: "bot-2", workspace_id: "ws-1", workspace_name: state.workspace, workspace_icon: state.workspaceIcon ?? null, owner: { type: "user", user: { object: "user", id: "user-1", type: "person", name: "Ada", avatar_url: null, person: { email: "ada@example.com" } } }, duplicated_template_id: null, request_id: id("f") });
       }
-      if (state.revoked || auth !== `Bearer ${TOKEN}`) return fail(401, "unauthorized", "API token is invalid.");
+      const viaBrowser = state.signedIn && auth === `Bearer ${OAUTH_TOKEN}`;
+      if (state.revoked || (auth !== `Bearer ${TOKEN}` && !viaBrowser)) return fail(401, "unauthorized", "API token is invalid.");
       if (state.offline) return req.socket.destroy();
       if (state.readOnly && req.method !== "GET" && path !== "search" && !path.endsWith("/query")) return fail(403, "restricted_resource", "Insufficient permissions for this endpoint.");
       if (state.limit > 0) {
@@ -192,14 +223,20 @@ export async function startNotion() {
       const parts = path.split("/");
       const known = (i) => !hidden.has(i) && (pages.has(i) || blocks.has(i));
       try {
-        if (req.method === "GET" && path === "users/me") return send(200, { object: "user", id: "bot-1", type: "bot", name: "Threadline docs", bot: { workspace_name: state.workspace, owner: { type: "workspace", workspace: true } } });
+        // An internal integration belongs to the workspace; a public one, signed in to through the browser, to the person who signed in.
+        if (req.method === "GET" && path === "users/me") {
+          const owner = viaBrowser ? { type: "user", user: { object: "user", id: "user-1", type: "person", name: "Ada" } } : { type: "workspace", workspace: true };
+          return send(200, { object: "user", id: viaBrowser ? "bot-2" : "bot-1", type: "bot", name: "Threadline docs", avatar_url: null, bot: { owner, workspace_id: "ws-1", workspace_name: state.workspace } });
+        }
         if (req.method === "POST" && path === "search") {
           const q = (body.query ?? "").toLowerCase();
           const all = [
             ...[...pages.values()].filter((p) => !hidden.has(p.id) && !p.in_trash),
-            ...[...sources.entries()].filter(([sid]) => !hidden.has(sid)).map(([sid, s]) => ({ object: "data_source", id: sid, title: rich(s.title), url: url(s.database), last_edited_time: stamp(), parent: { type: "database_id", database_id: s.database } })),
+            ...[...sources.entries()].filter(([sid]) => !hidden.has(sid)).map(([sid, s]) => ({ object: "data_source", id: sid, title: rich(s.title), url: url(s.database), last_edited_time: stamp(), in_trash: false, parent: { type: "database_id", database_id: s.database }, database_parent: s.above })),
           ].filter((o) => !q || (o.object === "page" ? api.titleOf(o.id) : o.title[0].plain_text).toLowerCase().includes(q));
-          return send(200, page_of(all, body.start_cursor, Math.min(body.page_size ?? 100, 100)));
+          if (body.sort && (body.sort.timestamp !== "last_edited_time" || !["ascending", "descending"].includes(body.sort.direction))) return fail(400, "validation_error", "body failed validation: body.sort is not a sort Notion knows");
+          if (body.sort) all.sort((x, y) => (body.sort.direction === "ascending" ? 1 : -1) * x.last_edited_time.localeCompare(y.last_edited_time));
+          return send(200, page_of(all, body.start_cursor, body.page_size));
         }
         if (parts[0] === "pages" && parts.length === 2 && req.method === "GET") return pages.has(parts[1]) && !hidden.has(parts[1]) ? send(200, pages.get(parts[1])) : missing(parts[1]);
         if (parts[0] === "pages" && parts.length === 2 && req.method === "PATCH") {
@@ -221,7 +258,7 @@ export async function startNotion() {
         }
         if (parts[0] === "blocks" && parts[2] === "children" && req.method === "GET") {
           if (!known(parts[1])) return missing(parts[1]);
-          return send(200, page_of(api.children(parts[1]), u.searchParams.get("start_cursor"), Math.min(Number(u.searchParams.get("page_size") ?? 100), 100)));
+          return send(200, page_of(api.children(parts[1]), u.searchParams.get("start_cursor"), Number(u.searchParams.get("page_size") ?? 100)));
         }
         if (parts[0] === "blocks" && parts[2] === "children" && req.method === "PATCH") {
           if (!known(parts[1])) return missing(parts[1]);
@@ -238,6 +275,12 @@ export async function startNotion() {
           }
           touch(parts[1]);
           return send(200, { object: "list", results: made, has_more: false, next_cursor: null });
+        }
+        if (parts[0] === "blocks" && parts.length === 2 && req.method === "GET") {
+          const blk = blocks.get(parts[1]) ?? blocks.get(`ref-${parts[1]}`);
+          if (!blk || hidden.has(parts[1])) return missing(parts[1]);
+          const above = blk.parent;
+          return send(200, { ...blk, parent: pages.has(above) ? { type: "page_id", page_id: above } : { type: "block_id", block_id: above } });
         }
         if (parts[0] === "blocks" && parts.length === 2 && req.method === "PATCH") {
           const blk = blocks.get(parts[1]);
@@ -268,13 +311,13 @@ export async function startNotion() {
         }
         if (parts[0] === "data_sources" && parts[2] === "query" && req.method === "POST") {
           if (!sources.has(parts[1]) || hidden.has(parts[1])) return missing(parts[1]);
-          return send(200, page_of([...pages.values()].filter((p) => p.parent.data_source_id === parts[1] && !p.in_trash), body.start_cursor, Math.min(body.page_size ?? 100, 100)));
+          return send(200, page_of([...pages.values()].filter((p) => p.parent.data_source_id === parts[1] && !p.in_trash), body.start_cursor, body.page_size));
         }
       } catch (e) {
         return fail(400, "validation_error", String(e.message ?? e));
       }
       fail(400, "invalid_request_url", `no route ${req.method} ${u.pathname}`);
-    });
+    }, state.delay));
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   server.unref();
@@ -354,6 +397,28 @@ export function seedPages(notion) {
     smoke: task("Smoke test checkout", "Done", "green", "Ada", 5, ["api", "web"], false, "Place one order end to end."),
   };
   return { guide, rollback, tasks, rows };
+}
+
+/** A workspace the size of a small team's, as someone shares it on Notion's sign-in screen: 25 pages and 7 databases, some at the top, some nested, some rows. */
+export function seedTeam(notion) {
+  const team = seed(notion);
+  const pages = seedPages(notion);
+  const notes = notion.page("Meeting notes", [b.p("One page per meeting, newest first.")], { icon: "🗒️" });
+  for (let i = 1; i <= 7; i++) notion.page(`Weekly sync ${String(i).padStart(2, "0")}`, [b.h(2, "Decisions"), b.li(`Decision ${i}`), b.h(2, "Follow-ups"), b.todo(`Follow-up ${i}`)], { page: notes });
+  const onboarding = notion.page("Onboarding", [b.p("Welcome to the team."), b.todo("Get access to the repository"), b.todo("Read the handbook")], { icon: "👋" });
+  const glossary = notion.page("Glossary", [b.p("Words the team uses."), b.li("Export: the nightly order file")]);
+  for (const title of ["Roadmap", "Bugs", "Customers", "Objectives"]) notion.source(title);
+  // A wiki the way people lay one out: sub-pages inside columns and a toggle, a link to another page, and a link to one that isn't shared.
+  const secret = notion.page("Private notes", [b.p("Never shared.")]);
+  notion.hide(secret);
+  const wiki = notion.page("Product wiki", [b.p("Start here."), b.columns([b.h(3, "Areas")], [b.h(3, "More")]), b.toggle("Older pages", []), b.link(glossary), b.link(secret)], { icon: "/icons/gear_pink.svg" });
+  const [left, right] = notion.children(notion.children(wiki).find((k) => k.type === "column_list").id).map((c) => c.id);
+  const billing = notion.page("Billing", [b.p("How invoices are made.")], { inside: left });
+  const search = notion.page("Search", [b.p("How search ranks results.")], { inside: right });
+  const archive = notion.page("Archive", [b.p("Pages kept for reference.")], { inside: notion.children(wiki).find((k) => k.type === "toggle").id });
+  const accounts = notion.page("Accounts and servers", [b.p("Logins nobody should paste into a prompt.")], { page: wiki });
+  notion.state.workspaceIcon = "/icons/gear_pink.svg";
+  return { ...team, ...pages, notes, onboarding, glossary, wiki, billing, search, archive, accounts, secret };
 }
 
 /** What the browser does once the person approves: follow the sign-in page back to Threadline. */

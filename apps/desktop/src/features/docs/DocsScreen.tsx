@@ -25,7 +25,7 @@ import { DocsNav, type NavMode } from "./DocsNav";
 import { useKindLabel } from "./kinds";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useQueryClient } from "@tanstack/react-query";
-import { isNotionDoc, NotionDocCard, NotionIssueCard, notionKeys, useNotion, useNotionActions, useNotionAutoSync, useNotionPage } from "../../shared/notion";
+import { isNotionDoc, NotionDocCard, NotionIssueCard, notionKeys, NotionStart, useNotion, useNotionActions, useNotionAutoSync, useNotionPage } from "../../shared/notion";
 import { useConfluence, useConfluenceActions, useConfluenceAutoSync } from "../../shared/confluence";
 import { CopyToConfluence } from "./confluence/ConfluenceDialogs";
 import { ConfluencePageView, ConfluenceTree } from "./confluence/ConfluencePageView";
@@ -51,7 +51,7 @@ const text: Dict<
   | "review" | "reviewLabel" | "reviewMenu" | "more" | "tidy" | "countsNotion" | "countsConfluence" | "metaShow"
   | "exportSite" | "askDocs" | "wikiSaved" | "wikiTitle" | "wikiBody" | "wikiBodyTour" | "wikiDraft" | "wikiRedraft" | "wikiDrafting" | "byWiki" | "closePeek"
   | "confluenceLine" | "confluenceLineOne" | "confluenceSyncNow" | "confluenceReading" | "confluenceConnect" | "confluenceNeeds" | "confluenceOpen"
-  | "newPage" | "moveToNotion" | "copyToRepo" | "notionLine" | "notionLineOne" | "notionSyncNow" | "notionReading" | "notionConnect" | "notionNeeds" | "notionOpen"
+  | "newPage" | "moveToNotion" | "copyToRepo" | "notionLine" | "notionLineOne" | "notionSyncNow" | "notionReading" | "notionIdle" | "notionJump" | "notionConnect" | "notionNeeds" | "notionOpen"
   | "notionSyncing" | "notionSynced" | "notionWaiting" | "notionEdited" | "justNow" | "tryAgain" | "done"
   | "edit" | "draftFound" | "draftRestore" | "draftDiscard" | "taskFailed"
   | "fromNotion" | "syncedWhen" | "openInNotion" | "notionSection"
@@ -107,6 +107,8 @@ const text: Dict<
     confluenceNeeds: "Confluence needs a look",
     confluenceOpen: "Open Settings → Confluence",
     notionReading: "Notion · Syncing…",
+    notionIdle: "Notion · nothing read yet",
+    notionJump: "Show the Notion pages in the list",
     notionConnect: "Connect Notion",
     notionNeeds: "Notion needs a look",
     notionOpen: "Notion settings: the workspace, the pages read and where docs are published",
@@ -228,6 +230,8 @@ const text: Dict<
     confluenceNeeds: "Confluence 확인 필요",
     confluenceOpen: "설정 → Confluence 열기",
     notionReading: "Notion · 동기화 중…",
+    notionIdle: "Notion · 아직 읽은 문서 없음",
+    notionJump: "목록에서 Notion 문서 보기",
     notionConnect: "Notion 연결",
     notionNeeds: "Notion 확인 필요",
     notionOpen: "Notion 설정: 워크스페이스, 읽는 문서, 게시할 곳",
@@ -647,6 +651,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   const { open: moreOpen, setOpen: setMoreOpen, root: moreRoot, button: moreButton } = usePopover<HTMLSpanElement>();
   const { open: reviewOpen, setOpen: setReviewOpen, root: reviewRoot, button: reviewButton } = usePopover<HTMLSpanElement>();
   const tidyCount = useTidy(repo.path).data?.proposals.length ?? 0;
+  const [notionJump, setNotionJump] = useState(0);
   const notionOn = notion.data?.connection.state === "connected" && notion.data.sources.length > 0;
   const notionIssue = !!(notion.data?.issue || notion.data?.connection.issue);
   const confluenceOn = confluence.data?.connection.state === "connected" && confluence.data.sources.length > 0;
@@ -710,7 +715,11 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                             ? notion.data.syncing
                               ? t("notionReading")
                               : t.plural(notion.data.docs.length, "notionLineOne", "notionLine", { when: notion.data.synced_ms ? ago(notion.data.synced_ms) : "…" })
-                            : t("notionConnect")}
+                            : notion.data?.connection.state === "connected"
+                              ? notion.data.syncing
+                                ? t("notionReading")
+                                : t("notionIdle")
+                              : t("notionConnect")}
                       </span>
                       {notionIssue && <span className={styles.youDot} aria-hidden />}
                     </button>
@@ -845,11 +854,18 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
     );
   }
 
+  const notionStart = (
+    <div className={styles.notionStart}>
+      <NotionStart repo={repo.path} view={notion.data} onSettings={() => go({ name: "settings", at: "notion" })} />
+    </div>
+  );
+
   if (all.length === 0 && pending.length === 0 && drafts.length === 0 && (docs.data?.ready.length ?? 0) === 0) {
     return (
       <>
         {header}
         <div className={styles.startPage}>
+          {notionStart}
           <StateCard
             icon="docs"
             title={t("startTitle")}
@@ -886,7 +902,6 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   };
   const counts = [
     t.plural(health?.total ?? all.length, "totalOne", "total"),
-    ...(notionOn && notion.data ? [t("countsNotion", { n: notion.data.docs.length })] : []),
     ...(confluenceOn && confluence.data ? [t("countsConfluence", { n: confluence.data.docs.length })] : []),
   ].join(" · ");
 
@@ -950,12 +965,26 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
             </span>
           )}
           <span className={styles.stripTotal}>{counts}</span>
+          {notionOn && notion.data && notion.data.docs.length > 0 && (
+            <button
+              className={styles.stripItem}
+              title={t("notionJump")}
+              onClick={() => {
+                setQuery("");
+                setFilter("all");
+                setNotionJump((n) => n + 1);
+              }}
+            >
+              {t("countsNotion", { n: notion.data.docs.length })}
+            </button>
+          )}
           <span className={styles.stripSpacer} />
           <button className={styles.stripItem} aria-pressed={view === "ask"} onClick={() => go(view === "ask" ? { name: "docs", path: path ?? undefined } : { name: "docs", path: path ?? undefined, view: "ask" })}>
             <Icon name="help" size={12} />
             {t("askDocs")}
           </button>
         </div>
+        {notionStart}
         <div className={styles.layout}>
           <aside ref={sideRef} className={styles.side}>
             <div className={styles.searchBox}>
@@ -1003,6 +1032,8 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                 {t("showAll")}
               </Button>
             )}
+            {notion.data && !query.trim() && filter === "all" && <NotionTree view={notion.data} reveal={notionJump} selected={showHealth || view === "ask" || showDb ? null : path} database={showDb?.id ?? null} onOpen={(p) => open(p)} onDatabase={openDatabase} />}
+            {confluence.data && !query.trim() && filter === "all" && <ConfluenceTree view={confluence.data} selected={showHealth || view === "ask" || showDb ? null : path} onOpen={(p) => open(p)} />}
             <DocsNav
               mode={filter === "all" ? navMode : "type"}
               groups={groups}
@@ -1029,8 +1060,6 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               onReady={(id) => go({ name: "feature", id })}
               onRules={() => go({ name: "rules" })}
             />
-            {notion.data && !query.trim() && filter === "all" && <NotionTree view={notion.data} selected={showHealth || view === "ask" || showDb ? null : path} database={showDb?.id ?? null} onOpen={(p) => open(p)} onDatabase={openDatabase} />}
-            {confluence.data && !query.trim() && filter === "all" && <ConfluenceTree view={confluence.data} selected={showHealth || view === "ask" || showDb ? null : path} onOpen={(p) => open(p)} />}
           </aside>
           <div ref={paneRef} className={styles.main}>
             {view === "ask" ? (

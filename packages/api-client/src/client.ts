@@ -68,6 +68,7 @@ import type { ConfluenceView } from "./generated/ConfluenceView";
 import type { NotionConnection } from "./generated/NotionConnection";
 import type { NotionDiff } from "./generated/NotionDiff";
 import type { NotionFound } from "./generated/NotionFound";
+import type { NotionShared } from "./generated/NotionShared";
 import type { NotionRead } from "./generated/NotionRead";
 import type { NotionCreated } from "./generated/NotionCreated";
 import type { DocSaved } from "./generated/DocSaved";
@@ -482,6 +483,8 @@ export type Results = {
   "notion.search": NotionFound;
   "notion.get": NotionView;
   "notion.sources": NotionView;
+  "notion.shared": NotionShared;
+  "notion.pick": NotionView;
   "notion.sync": NotionView;
   "notion.settings": NotionView;
   "notion.kind": NotionView;
