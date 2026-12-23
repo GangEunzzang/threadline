@@ -1,6 +1,7 @@
 import type { DomainAreaView, DomainCard, Table } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { changeCounts, counts, coverage, diagram, filterAreas, mapMode, touched } from "./model";
+import { areaLabel } from "./domainText";
+import { changeCounts, counts, coverage, coveragePercent, diagram, filterAreas, mapMode, sortAreas, touched } from "./model";
 
 const card = (id: string, over: Partial<DomainCard> = {}): DomainCard => ({ id, name: id, area: "A", dirs: [], locked: false, endpoints: 1, tables: 0, jobs: 0, files: 1, tests: 0, docs: 0, docs_stale: 0, covered: 0, coverable: 0, commits: 0, changed_ms: null, mark: null, fresh: 0, ...over });
 const areas: DomainAreaView[] = [
@@ -16,10 +17,26 @@ describe("domain map filters", () => {
     expect(counts(areas)).toEqual({ all: 3, changed: 2, noDocs: 2 });
   });
 
+  it("finds a domain by its name, id or folder", () => {
+    const found = [{ name: "Billing", domains: [card("invoices", { name: "Invoices", dirs: ["api/invoices"] }), card("refund-requests", { name: "Refund requests", dirs: ["app/refunds"] })] }];
+    expect(filterAreas(found, "all", null, " REFUND ").map((a) => a.domains.map((d) => d.id))).toEqual([["refund-requests"]]);
+    expect(filterAreas(found, "all", null, "api/inv").map((a) => a.domains.map((d) => d.id))).toEqual([["invoices"]]);
+    expect(filterAreas(found, "all", null, "nothing")).toEqual([]);
+  });
+
+  it("names its own groups in the app's language and leaves names from the code alone", () => {
+    expect([areaLabel("Other", "ko"), areaLabel("Accounts and access", "ko"), areaLabel("Other", "en")]).toEqual(["기타", "계정과 권한", "Other"]);
+    expect(areaLabel("Order", "ko")).toBe("Order");
+    const named = ["Other", "Platform", "Order", "Content"].map((name) => ({ name, domains: [] }));
+    expect(sortAreas(named, (n) => areaLabel(n, "en"), "en").map((a) => a.name)).toEqual(["Content", "Order", "Platform", "Other"]);
+    expect(sortAreas(named, (n) => areaLabel(n, "ko"), "ko").at(-1)?.name).toBe("Other");
+  });
+
   it("measures coverage without dividing by nothing", () => {
     expect(coverage(card("invoices", { covered: 3, coverable: 12 }))).toBe(0.25);
     expect(coverage(card("x"))).toBe(0);
     expect(coverage(card("x", { covered: 9, coverable: 3 }))).toBe(1);
+    expect([coveragePercent(card("x", { covered: 3, coverable: 12 })), coveragePercent(card("x", { covered: 1, coverable: 300 })), coveragePercent(card("x"))]).toEqual([25, null, 0]);
   });
 });
 
@@ -59,8 +76,14 @@ describe("relations picture", () => {
 
   it("draws nothing for no tables and caps a big domain", () => {
     expect(diagram([]).nodes).toEqual([]);
-    const many = Array.from({ length: 30 }, (_, i) => table(`t${i}`, []));
+    const many = Array.from({ length: 30 }, (_, i) => table(`t${i}`, ["users"]));
     const d = diagram(many);
-    expect([d.nodes.length, d.more]).toEqual([14, 16]);
+    expect([d.nodes.filter((n) => n.own).length, d.more]).toEqual([14, 16]);
+  });
+
+  it("leaves out tables that point nowhere and are pointed at by nothing", () => {
+    const d = diagram([table("orders", ["customers"]), table("order_notes", ["orders"]), table("audit_log", []), table("settings", [])]);
+    expect(d.nodes.filter((n) => n.own).map((n) => n.name)).toEqual(["orders", "order_notes"]);
+    expect([d.unrelated, d.more]).toEqual([2, 0]);
   });
 });

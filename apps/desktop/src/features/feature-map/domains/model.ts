@@ -3,13 +3,20 @@ import { create } from "zustand";
 
 export type Filter = "all" | "changed" | "noDocs";
 
-/** Areas with only the domains a filter keeps; empty areas drop out. */
-export function filterAreas(areas: DomainAreaView[], filter: Filter, area: string | null): DomainAreaView[] {
-  const keep = (d: DomainCard) => (filter === "changed" ? d.commits > 0 : filter === "noDocs" ? d.docs === 0 : true);
+/** Areas with only the domains a filter and a search keep; empty areas drop out. */
+export function filterAreas(areas: DomainAreaView[], filter: Filter, area: string | null, query = ""): DomainAreaView[] {
+  const q = query.trim().toLowerCase();
+  const named = (d: DomainCard) => !q || d.name.toLowerCase().includes(q) || d.id.toLowerCase().includes(q) || d.dirs.some((dir) => dir.toLowerCase().includes(q));
+  const keep = (d: DomainCard) => named(d) && (filter === "changed" ? d.commits > 0 : filter === "noDocs" ? d.docs === 0 : true);
   return areas
     .filter((a) => area === null || a.name === area)
     .map((a) => ({ ...a, domains: a.domains.filter(keep) }))
     .filter((a) => a.domains.length > 0);
+}
+
+/** Areas in the order of the names on screen, with the catch-all last. */
+export function sortAreas(areas: DomainAreaView[], label: (name: string) => string, lang: string): DomainAreaView[] {
+  return [...areas].sort((a, b) => Number(a.name === "Other") - Number(b.name === "Other") || label(a.name).localeCompare(label(b.name), lang));
 }
 
 export function counts(areas: DomainAreaView[]): { all: number; changed: number; noDocs: number } {
@@ -20,6 +27,12 @@ export function counts(areas: DomainAreaView[]): { all: number; changed: number;
 /** How much of a domain its docs mention, 0 to 1; 0 when there is nothing to mention. */
 export function coverage(d: Pick<DomainCard, "covered" | "coverable">): number {
   return d.coverable > 0 ? Math.min(1, d.covered / d.coverable) : 0;
+}
+
+/** The share of a domain its docs mention, as a whole percent; null when under one percent but not nothing. */
+export function coveragePercent(d: Pick<DomainCard, "covered" | "coverable">): number | null {
+  const share = coverage(d);
+  return share > 0 && share < 0.01 ? null : Math.round(share * 100);
 }
 
 /** Which map a repository shows: its screens, its domains, or both behind a switch. */
@@ -54,12 +67,15 @@ const CHAR = 6.6;
 const MOST = 14;
 export const BOW = 28;
 
-/** A small two-column picture: the domain's tables on the left, the tables they point at outside it on the right. */
-export function diagram(tables: Table[]): { nodes: DiagramNode[]; edges: DiagramEdge[]; width: number; height: number; more: number } {
-  const shown = tables.slice(0, MOST);
+/** A small two-column picture: the domain's tables that point somewhere on the left, the tables outside it they point at on the right. Tables with no relation are left out. */
+export function diagram(tables: Table[]): { nodes: DiagramNode[]; edges: DiagramEdge[]; width: number; height: number; more: number; unrelated: number } {
+  const all = new Set(tables.map((t) => t.name));
+  const pointedAt = new Set(tables.flatMap((t) => t.relations.filter((r) => r.to !== t.name && all.has(r.to)).map((r) => r.to)));
+  const related = tables.filter((t) => t.relations.some((r) => r.to !== t.name) || pointedAt.has(t.name));
+  const shown = related.slice(0, MOST);
   const own = new Set(shown.map((t) => t.name));
   const outside: string[] = [];
-  for (const t of shown) for (const r of t.relations) if (!own.has(r.to) && !outside.includes(r.to) && outside.length < MOST) outside.push(r.to);
+  for (const t of shown) for (const r of t.relations) if (!all.has(r.to) && !outside.includes(r.to) && outside.length < MOST) outside.push(r.to);
   const width = (names: string[]) => Math.max(72, ...names.map((n) => Math.round(n.length * CHAR) + 20));
   const leftW = width(shown.map((t) => t.name));
   const rightW = outside.length ? width(outside) : 0;
@@ -79,7 +95,7 @@ export function diagram(tables: Table[]): { nodes: DiagramNode[]; edges: Diagram
     }
   }
   const rows = Math.max(shown.length, outside.length, 1);
-  return { nodes, edges, width: inset + leftW + (outside.length ? COL_GAP + rightW : 0), height: rows * (NODE_H + GAP_Y) - GAP_Y, more: tables.length - shown.length };
+  return { nodes, edges, width: inset + leftW + (outside.length ? COL_GAP + rightW : 0), height: rows * (NODE_H + GAP_Y) - GAP_Y, more: related.length - shown.length, unrelated: tables.length - related.length };
 }
 
 const TAB_KEY = "threadline.map.tab";
@@ -100,5 +116,26 @@ export const useMapTab = create<{ tabs: Record<string, "screens" | "domains">; s
       const tabs = { ...s.tabs, [repo]: tab };
       localStorage.setItem(TAB_KEY, JSON.stringify(tabs));
       return { tabs };
+    }),
+}));
+
+const CLOSED_KEY = "threadline.map.closedAreas";
+
+function savedClosed(): Record<string, string[]> {
+  try {
+    return JSON.parse(localStorage.getItem(CLOSED_KEY) ?? "{}") as Record<string, string[]>;
+  } catch {
+    return {};
+  }
+}
+
+/** Which areas of each repository's domain map are folded. */
+export const useClosedAreas = create<{ closed: Record<string, string[]>; set: (repo: string, areas: string[]) => void }>((set) => ({
+  closed: savedClosed(),
+  set: (repo, areas) =>
+    set((s) => {
+      const closed = { ...s.closed, [repo]: areas };
+      localStorage.setItem(CLOSED_KEY, JSON.stringify(closed));
+      return { closed };
     }),
 }));

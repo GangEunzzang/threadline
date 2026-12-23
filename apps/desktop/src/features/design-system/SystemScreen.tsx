@@ -1,6 +1,6 @@
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import type { DesignSystemView, RepoInfo, SetInfo, Token, TokenGroup } from "@threadline/api-client";
-import { Button, Icon } from "@threadline/ui";
+import { Button, Icon, StateCard } from "@threadline/ui";
 import { useEffect, useState } from "react";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { useT, type Dict } from "../../shared/i18n";
@@ -386,10 +386,18 @@ export function SystemScreen({ repo }: { repo: RepoInfo }) {
               </div>
               {v.tokens.length === 0 && (
                 <div className={styles.emptyCard}>
-                  <p>{t("pickStart")}</p>
-                  <Button kind="primary" onClick={() => (show(v.id), go(v.source.managed ? { name: "system-edit" } : { name: "system-start" }))}>
-                    {v.source.managed ? t("editTokens") : t("chooseStart")}
-                  </Button>
+                  <StateCard
+                    size="inline"
+                    icon="image"
+                    title={t("noTokensSet")}
+                    actions={
+                      <Button kind="primary" onClick={() => (show(v.id), go(v.source.managed ? { name: "system-edit" } : { name: "system-start" }))}>
+                        {v.source.managed ? t("editTokens") : t("chooseStart")}
+                      </Button>
+                    }
+                  >
+                    {t("pickStart")}
+                  </StateCard>
                 </div>
               )}
               {v.tokens.length > 0 && (

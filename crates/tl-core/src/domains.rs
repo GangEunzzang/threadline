@@ -535,18 +535,19 @@ fn match_key<'a>(name: &str, keys: impl Iterator<Item = &'a String>) -> Option<S
 }
 
 const AREA_WORDS: &[(&str, &[&str])] = &[
-    ("Accounts and access", &["auth", "acl", "user", "account", "session", "permission", "role", "login", "oauth", "sso", "identity", "profile", "member", "token"]),
+    ("Accounts and access", &["auth", "acl", "user", "account", "session", "permission", "role", "login", "oauth", "sso", "identity", "profile", "member", "token", "access", "policy"]),
     ("Messaging", &["notification", "chat", "message", "mail", "email", "sms", "push", "notice", "board", "comment", "inbox", "alert", "announcement", "feed"]),
-    ("Billing and sales", &["payment", "billing", "order", "invoice", "customer", "credit", "sale", "subscription", "cart", "checkout", "pricing", "price", "product", "catalog", "coupon", "refund", "wallet", "plan", "ledger", "royalty", "commission", "settlement", "payout", "fee", "tax"]),
+    ("Billing and sales", &["payment", "billing", "order", "invoice", "customer", "credit", "sale", "subscription", "cart", "checkout", "pricing", "price", "product", "catalog", "coupon", "refund", "wallet", "plan", "ledger", "royalty", "commission", "settlement", "payout", "fee", "tax", "loyalty", "point", "reward", "discount"]),
     ("Scheduling", &["schedule", "calendar", "todo", "task", "event", "booking", "appointment", "attendance", "timetable", "reservation", "shift"]),
     ("Content", &["document", "file", "upload", "media", "image", "book", "post", "article", "page", "blog", "content", "asset"]),
-    ("Insights", &["report", "stat", "statistic", "analytic", "dashboard", "metric", "log", "audit", "warehouse", "search", "export", "usage", "history", "tracking", "insight", "kpi"]),
-    ("People", &["staff", "employee", "hr", "hrm", "director", "manager", "teacher", "tutor", "instructor", "student", "parent", "guardian", "team", "department", "organization", "company", "branch", "facility", "office", "store", "contact"]),
+    ("Inventory and delivery", &["inventory", "stock", "warehouse", "delivery", "shipment", "shipping", "logistic", "fulfillment", "supplier", "carrier", "courier", "parcel"]),
+    ("Insights", &["report", "stat", "statistic", "analytic", "dashboard", "metric", "log", "audit", "search", "export", "usage", "history", "tracking", "insight", "kpi"]),
+    ("People", &["staff", "employee", "hr", "hrm", "director", "manager", "teacher", "tutor", "instructor", "student", "parent", "guardian", "team", "department", "organization", "company", "branch", "facility", "office", "store", "contact", "payroll", "salary"]),
     ("Marketing", &["marketing", "campaign", "landing", "popup", "banner", "promotion", "referral", "refer", "lead", "survey", "newsletter", "seo"]),
     ("Learning", &["course", "class", "lesson", "lecture", "grade", "exam", "quiz", "curriculum", "roadmap", "homework", "assignment", "enrollment", "school", "term", "semester", "career", "study", "learning", "training"]),
     ("Support", &["support", "ticket", "helpdesk", "counsel", "advice", "consult", "inquiry", "faq", "complaint", "feedback", "voc"]),
     ("Data", &["db", "database", "dataset", "data", "etl", "sync", "import", "migration", "backup", "replica"]),
-    ("Platform", &["common", "core", "shared", "health", "internal", "external", "config", "setting", "admin", "system", "util", "webhook", "integration", "worker", "job", "cron", "batch", "queue", "scheduler", "doc", "openapi", "swagger", "gateway", "proxy", "monitoring"]),
+    ("Platform", &["common", "core", "shared", "health", "internal", "external", "config", "setting", "admin", "system", "util", "webhook", "integration", "worker", "job", "cron", "batch", "queue", "scheduler", "doc", "openapi", "swagger", "gateway", "proxy", "monitoring", "flag", "device"]),
 ];
 const OTHER: &str = "Other";
 const ONE: &str = "Domains";
