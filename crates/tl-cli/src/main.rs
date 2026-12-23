@@ -437,11 +437,12 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             Ok(Out::new(v, text))
         }
         ["notion"] | ["notion", "status"] => {
-            let v = match ctx.repo() {
-                Ok(repo) => ctx.call(Request::NotionGet { repo })?,
-                Err(_) => serde_json::json!({ "connection": ctx.call(Request::NotionConnection)? }),
+            let repo = ctx.repo().ok();
+            let v = match &repo {
+                Some(repo) => ctx.call(Request::NotionGet { repo: repo.clone() })?,
+                None => serde_json::json!({ "connection": ctx.call(Request::NotionConnection)? }),
             };
-            Ok(Out::new(v.clone(), show::notion_status(&v)))
+            Ok(Out::new(v.clone(), show::notion_status(&v, repo.as_deref())))
         }
         ["notion", "search", words @ ..] => {
             let v = ctx.call(Request::NotionSearch { query: words.join(" "), cursor: None })?;

@@ -631,24 +631,31 @@ From a terminal or another agent:
 
 Your team's Notion pages can be docs here, next to the repository's own.
 
-**Connect once** in **Settings → Notion** (**Repository setup** and the Notion line in Docs link to it):
+**Connect once** in **Settings → Notion** (**Repository setup** and the Notion line in Docs link to it). **Connect** offers two ways:
+
+- **Paste an integration token** is quickest when you can create an internal integration in the workspace. Only workspace owners can.
+- **Sign in in the browser** is for workspaces where you can't create internal integrations. It uses a public integration (an OAuth client) of your own, and you tick the pages to share on Notion's own screen.
+
+With a token:
 
 1. In Notion open [notion.so/profile/integrations](https://www.notion.so/profile/integrations) → **New integration** → type **Internal**, pick the workspace. You need to be a workspace owner.
 2. Under **Capabilities** tick **Read content**, **Update content** and **Insert content**. Read comments is optional.
 3. Copy the **Internal Integration Secret** (it starts with `ntn_`), press **Connect** in Threadline and paste it. Threadline checks it with Notion and keeps it in the macOS keychain. It is never written to the repository, the app data or a log.
 4. In Notion, on every page or database you want to use: **•••** → **Connections** → add the integration. Sub-pages come along. Then **Check again** in Threadline; the row says how many pages and databases it can see, and **Show** lists them.
 
-**Sign in with a public integration instead** is for teams that prefer the browser sign-in. Notion's sign-in has no PKCE and its token step needs the client secret, so Threadline can't ship a one-click sign-in without shipping a secret, and it ships none. Create a **Public** integration of your own, add the redirect URL the card shows (`http://localhost:53117/callback`), and paste its OAuth client ID and secret once; they go to the keychain. **Disconnect** removes the token and that secret.
+**Sign in in the browser**: Notion's sign-in has no PKCE and its token step needs the client secret, so Threadline can't ship a one-click sign-in without shipping a secret, and it ships none. Create a **Public** integration of your own, add the redirect URL the card shows (`http://localhost:53117/callback`), and paste its OAuth client ID and secret once; they go to the keychain. **Disconnect** removes the token and that secret.
+
+**Connected, then choose what to read.** Connecting reads nothing by itself: a workspace can hold pages you would not hand to an agent. The card says **Nothing is read into Docs yet** with **Choose what to read**, and Docs shows the same button on a card (**Notion is connected · 25 pages and 7 databases shared**), so there is no Settings trip. The chooser lists what is shared as a tree, nested as in Notion (pages inside columns and toggles under their page; a database with its row count, its rows not listed one by one), all ticked the first time. Untick what should stay out, or use **Select all shared** and the search, then **Read 24 pages**. Only what is ticked is read into Docs and shown to agents; a page left out is not fetched even when it sits under a ticked page. When nothing is shared yet the card says how to share a page, and **Check again** counts again.
 
 Docs itself counts the Notion pages in its strip and keeps one line about Notion in its ⋯ menu, **Notion · N pages · Synced …**, with **Sync now** under it; clicking the line opens these settings.
 
 **Read pages as docs**, per repository, on **Settings → Notion**:
 
-- **Add pages** lists what the integration can see, with search. Pick pages (their sub-pages come along, three levels down) and databases (each row becomes a doc, with its properties as front matter).
+- **Choose pages** opens the same chooser, ticked as things are read now; the ✕ on a source stops reading it. Sub-pages come along with a ticked page, three levels down and wherever they sit in it (columns, toggles, synced blocks, links to other shared pages); a database brings its rows (each row becomes a doc, with its properties as front matter).
 - Pages become Markdown: headings, nested lists, to-dos, code, tables, callouts (a quote that starts with the icon), toggles, images as links. They are kept on this Mac only. Switch on **Keep these pages in the repository** to write them to `threadline/notion/` so they can be committed.
 - A page opens the way it looks in Notion: cover, icon and title, toggles that open and close, callouts with their icon and colour, to-dos, nested lists, quotes, code with a copy button, tables, images, bookmarks and files as cards, columns, sub-pages as links. Threadline keeps each page's blocks beside the Markdown copy for this. A copy you changed here reads from its Markdown until the two are settled.
 - A **database** opens as a table: its properties are the columns, a column header sorts, the filter box and a clicked tag narrow the rows, and **Board** groups them by status. A row opens as a page with its properties under the title.
-- The pages sit in a **tree under the repository's docs**, nested as in Notion (workspace → pages → sub-pages → databases → rows); the breadcrumbs above a page lead back up.
+- The pages sit in a **Notion · workspace section at the top of the docs list**, which folds from its header; **Notion N** in the strip opens it. They are nested as in Notion (workspace → pages → sub-pages → databases → rows); the breadcrumbs above a page lead back up.
 - **Edit a page here and it changes in Notion.** Click into a page's text and type, with the same editor as a repository doc (`/` for blocks, the toolbar, the block handle). Threadline keeps each edit on this Mac at once and sends Notion only the blocks that changed, so the rest of the page and its comments are left alone. The line above the page says **Syncing to Notion…**, then **Synced to Notion · just now**. To-do boxes can be ticked while reading.
   - If Notion can't be reached or asks to slow down, the edit waits (**Waiting to sync to Notion**) and is tried again by itself; **Try again** sends it now.
   - If the integration may only read, a card says so: in Notion open the integration's settings → **Capabilities**, tick **Update content** and **Insert content**, then **Try again**.

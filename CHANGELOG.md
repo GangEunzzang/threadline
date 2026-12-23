@@ -4,6 +4,15 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ## Unreleased
 
+### Fixed
+
+- **Connecting Notion now leads to the pages in Docs** (DC-29): a workspace connected with nothing picked used to leave Docs empty, with no hint that a second step existed. Now Docs shows one card, **Notion is connected · 25 pages and 7 databases shared**, with **Choose what to read**, and the connect card in Settings has the same button. It opens what is shared as a tree, nested the way Notion nests it (pages inside columns and toggles under their page, a database with its row count instead of its rows one by one), all ticked the first time, with **Select all shared**, search, and one confirm: **Read 24 pages**. Nothing is read before that, and only what stays ticked is read: a page you untick is left out even under a ticked page, never fetched, never on this Mac and never in what agents are briefed with. While the first read runs Docs says so; nothing shared yet gets a card that says how to share a page with **Check again**; a read Notion turns away shows its card in Docs with **Try again**. The Docs ⋯ menu no longer says **Connect Notion** for a workspace that is connected.
+- **Sub-pages inside columns, toggles and synced blocks, and pages a page links to, are read with their page.** Only sub-pages at the top level of a page were followed, so a wiki laid out in columns came in without its pages and showed them as dead grey buttons. A link to a page that isn't read here now says why on hover and opens it in Notion; a link block shows the page's title instead of **Untitled**.
+- **Notion's own icons are drawn, not printed.** A workspace or page icon that Notion sends as a path on its site (`/icons/gear_pink.svg`) showed as that text over the workspace's name; it is now a picture, and an icon that can't be drawn falls back to a plain glyph in the list, the page header and the chooser.
+- **The Notion pages are easy to find in Docs**: the workspace's tree sits at the top of the list as **Notion · workspace** (it was below every repository doc), folds from its header, and the strip's **Notion 24** is a button that opens it and scrolls to it. Settings has **Jump to Notion · Confluence** at the top.
+- **The Notion connect card asks which way first**: **Paste an integration token** or **Sign in in the browser**, side by side with a line each on when to use it (workspaces where you can't create internal integrations need the browser sign-in), instead of a token form with the sign-in as a small link below. The sign-in form links to Notion's integrations page.
+- `threadline notion status` names the repository it reports on (**Reads in shop: …**) and says that what is read is chosen per repository. Notion's count of shared pages follows the search through all its cursors instead of trusting the first answer; pages added to the list while a sync runs are read when it ends instead of waiting for the next sync.
+
 ## 0.1.2 - 2026-12-23
 
 ### Added

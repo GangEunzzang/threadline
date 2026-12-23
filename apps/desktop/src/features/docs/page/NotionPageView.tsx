@@ -1,6 +1,7 @@
 import type { NotionCrumb, NotionPage, NotionProp } from "@threadline/api-client";
 import { Fragment, useMemo, type ReactNode } from "react";
 import { useT, type Dict } from "../../../shared/i18n";
+import { useNotion } from "../../../shared/notion";
 import { docClass, tintsClass } from "../DocMarkdown";
 import { DatabaseView } from "./DatabaseView";
 import { NotionBlocks, PageIcon, type PageContext } from "./NotionBlocks";
@@ -89,9 +90,19 @@ export function NotionPageView({ repo, page, workspace, open, scrollTo, right, c
   const t = useT(text);
   const blocks = page.blocks as Block[];
   const heads = useMemo(() => headings(blocks), [blocks]);
+  const read = useNotion(repo).data;
   const ctx: PageContext = useMemo(
-    () => ({ repo, pathOf: (id) => page.pages[id], databaseOf: (id) => page.databases[id], openPath: open.openPath, openDatabase: open.openDatabase, scrollTo, check }),
-    [repo, page.pages, page.databases, open.openPath, open.openDatabase, scrollTo, check],
+    () => ({
+      repo,
+      pathOf: (id) => page.pages[id],
+      databaseOf: (id) => page.databases[id],
+      titleOf: (id) => read?.docs.find((d) => d.page === id)?.title ?? read?.databases.find((d) => d.database === id)?.title,
+      openPath: open.openPath,
+      openDatabase: open.openDatabase,
+      scrollTo,
+      check,
+    }),
+    [repo, page.pages, page.databases, read, open.openPath, open.openDatabase, scrollTo, check],
   );
   return (
     <div className={`${styles.notion} ${tintsClass}`}>

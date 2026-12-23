@@ -2087,11 +2087,12 @@ fn confluence_comment(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
 }
 
 fn notion_status(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
-    let v = match s.repo(args) {
-        Ok(repo) => s.call(Request::NotionGet { repo })?,
-        Err(_) => json!({ "connection": s.call(Request::NotionConnection)? }),
+    let repo = s.repo(args).ok();
+    let v = match &repo {
+        Some(repo) => s.call(Request::NotionGet { repo: repo.clone() })?,
+        None => json!({ "connection": s.call(Request::NotionConnection)? }),
     };
-    Ok(Reply::new(show::notion_status(&v), v))
+    Ok(Reply::new(show::notion_status(&v, repo.as_deref()), v))
 }
 
 fn notion_search(s: &mut Session, args: &Value) -> Result<Reply, Fail> {

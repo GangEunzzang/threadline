@@ -360,6 +360,127 @@ fn search_pages_through_what_the_integration_sees() {
     assert_eq!(client.children(&root).expect("children").len(), 5, "children are read page by page");
 }
 
+#[test]
+fn everything_shared_is_picked_by_what_sits_on_top() {
+    let (fake, client) = setup();
+    let (root, child, ds, row) = workspace(&fake);
+    let top = json!({ "type": "workspace", "workspace": true });
+    let (deep, under_row, inside) = {
+        let mut w = fake.0.lock().expect("w");
+        let mut at = child.clone();
+        for title in ["Level two", "Level three", "Level four"] {
+            at = w.add_page(title, json!({ "type": "page_id", "page_id": at }), "Text.\n");
+        }
+        let under_row = w.add_page("Notes on the restart", json!({ "type": "page_id", "page_id": row }), "Text.\n");
+        let inside = w.add_page("In a column", json!({ "type": "block_id", "block_id": "c-1" }), "Text.\n");
+        w.add_page("Thrown away", top.clone(), "");
+        (at, under_row, inside)
+    };
+    let gone = fake.0.lock().expect("w").pages.keys().last().cloned().expect("page");
+    fake.0.lock().expect("w").pages.get_mut(&gone).expect("page")["in_trash"] = true.into();
+
+    let (shared, more) = client.shared(300).expect("shared");
+    assert_eq!((shared.len(), more), (9, false), "what is in the trash isn't shared");
+    let picked = sync::roots(&shared);
+    assert_eq!(
+        picked.iter().map(|p| (p.title.as_str(), p.kind, p.id.as_str())).collect::<Vec<_>>(),
+        vec![("Runbooks", NotionKind::Database, ds.as_str()), ("Team handbook", NotionKind::Page, root.as_str()), ("In a column", NotionKind::Page, inside.as_str()), ("Level four", NotionKind::Page, deep.as_str()), ("Notes on the restart", NotionKind::Page, under_row.as_str())],
+        "the workspace's tops first, then pages whose place isn't known, then the pages too far below one for a sync to get to"
+    );
+
+    let mut state = NotionState { sources: picked, ..NotionState::default() };
+    let shelf = MemShelf::default();
+    sync::sync(&client, &mut state, &shelf, "abc1234", T0).expect("sync");
+    assert_eq!(state.docs.len(), 8, "every shared page is a doc: {:?}", state.docs.values().map(|d| d.title.as_str()).collect::<Vec<_>>());
+    assert_eq!(state.databases.len(), 1);
+}
+
+#[test]
+fn a_database_inside_a_shared_page_comes_with_that_page() {
+    let page = |id: &str, parent: Value| json!({ "object": "page", "id": id, "url": "", "parent": parent, "properties": { "title": { "type": "title", "title": [{ "plain_text": id }] } } });
+    let source = |id: &str, db: &str, above: Value| json!({ "object": "data_source", "id": id, "title": [{ "plain_text": id }], "parent": { "type": "database_id", "database_id": db }, "database_parent": above });
+    let shared = vec![
+        page("guide", json!({ "type": "workspace", "workspace": true })),
+        source("tasks", "tasks-db", json!({ "type": "page_id", "page_id": "guide" })),
+        page("row", json!({ "type": "data_source_id", "data_source_id": "tasks", "database_id": "tasks-db" })),
+        page("old row", json!({ "type": "database_id", "database_id": "tasks-db" })),
+        source("log", "log-db", json!({ "type": "page_id", "page_id": "not shared" })),
+        page("orphan", json!({ "type": "page_id", "page_id": "not shared" })),
+        page("loop a", json!({ "type": "page_id", "page_id": "loop b" })),
+        page("loop b", json!({ "type": "page_id", "page_id": "loop a" })),
+    ];
+    let picked: Vec<String> = sync::roots(&shared).into_iter().map(|p| p.id).collect();
+    assert!(["guide", "log", "orphan"].iter().all(|id| picked.iter().any(|p| p == id)), "{picked:?}");
+    assert!(!picked.iter().any(|p| ["tasks", "row", "old row"].contains(&p.as_str())), "{picked:?}");
+    assert_eq!(picked.iter().filter(|p| p.starts_with("loop")).count(), 1, "pages that name each other as parent still get read: {picked:?}");
+    assert!(sync::roots(&[]).is_empty());
+}
+
+#[test]
+fn only_what_was_ticked_is_read_and_the_rest_is_left_out() {
+    let (fake, client) = setup();
+    let (root, child, ds, row) = workspace(&fake);
+    let secrets = fake.0.lock().expect("w").add_page("Server accounts", json!({ "type": "page_id", "page_id": root }), "Not for agents.\n");
+    let (shared, _) = client.shared(300).expect("shared");
+
+    let tree = sync::shared_tree(&shared, &NotionState::default());
+    assert_eq!(tree.iter().map(|i| (i.title.as_str(), i.parent.as_deref(), i.rows, i.picked)).collect::<Vec<_>>(), vec![("Release checklist", Some(root.as_str()), 0, true), ("Runbooks", None, 1, true), ("Server accounts", Some(root.as_str()), 0, true), ("Team handbook", None, 0, true)], "rows are counted under their database, and with nothing picked yet everything is offered");
+
+    let (sources, excluded) = sync::pick(&shared, &[root.clone(), child.clone()]);
+    assert_eq!(sources.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), vec![root.as_str()]);
+    assert!([&secrets, &ds, &row].iter().all(|id| excluded.contains(id)) && !excluded.contains(&child), "{excluded:?}");
+    let mut state = NotionState { sources, excluded, ..NotionState::default() };
+    let shelf = MemShelf::default();
+    sync::sync(&client, &mut state, &shelf, "abc1234", T0).expect("sync");
+    assert_eq!(state.docs.values().map(|d| d.title.as_str()).collect::<Vec<_>>(), vec!["Team handbook", "Release checklist"], "a page left out is not read, though it sits under a picked one");
+    assert!(!shelf.0.lock().expect("shelf").values().any(|text| text.contains("Not for agents")));
+    let again = sync::shared_tree(&shared, &state);
+    assert_eq!(again.iter().filter(|i| i.picked).map(|i| i.title.as_str()).collect::<Vec<_>>(), vec!["Release checklist", "Team handbook"]);
+
+    let (sources, excluded) = sync::pick(&shared, &[ds.clone(), secrets.clone()]);
+    assert_eq!(sources.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), vec!["Runbooks", "Server accounts"], "a ticked page under an unticked one is read on its own, and a database brings its rows");
+    assert!(!excluded.contains(&row) && excluded.contains(&root));
+}
+
+#[test]
+fn pages_inside_columns_and_toggles_and_linked_pages_are_found() {
+    let blocks = json!([
+        { "type": "paragraph", "paragraph": { "rich_text": [] } },
+        { "type": "child_page", "id": "top", "child_page": { "title": "Top" } },
+        { "type": "column_list", "column_list": { "children": [
+            { "type": "column", "column": { "children": [{ "type": "child_page", "id": "in-column", "child_page": { "title": "In a column" } }, { "type": "link_to_page", "link_to_page": { "type": "page_id", "page_id": "linked" } }] } },
+            { "type": "column", "column": { "children": [{ "type": "toggle", "toggle": { "rich_text": [], "children": [{ "type": "child_database", "id": "db-1", "child_database": { "title": "Tasks" } }] } }] } }
+        ] } },
+        { "type": "synced_block", "synced_block": { "children": [{ "type": "link_to_page", "link_to_page": { "type": "database_id", "database_id": "db-2" } }, { "type": "link_to_page", "link_to_page": { "type": "page_id", "page_id": "top" } }] } }
+    ]);
+    assert_eq!(sync::below(blocks.as_array().expect("blocks")), vec!["top", "in-column", "linked", "db:db-1", "db:db-2"]);
+}
+
+#[test]
+fn notions_own_icons_get_their_full_address() {
+    assert_eq!(view::icon_of(&json!({ "icon": { "type": "external", "external": { "url": "/icons/gear_pink.svg" } } })).as_deref(), Some("https://www.notion.so/icons/gear_pink.svg"));
+    assert_eq!(view::icon_of(&json!({ "icon": { "type": "custom_emoji", "custom_emoji": { "url": "https://example.com/e.png" } } })).as_deref(), Some("https://example.com/e.png"));
+    assert_eq!(view::icon_of(&json!({ "icon": { "type": "emoji", "emoji": "📘" } })).as_deref(), Some("📘"));
+    assert_eq!(view::icon_of(&json!({ "icon": null })), None);
+}
+
+#[test]
+fn everything_shared_is_asked_for_page_by_page() {
+    let (fake, client) = setup();
+    {
+        let mut w = fake.0.lock().expect("w");
+        for i in 0..130 {
+            w.add_page(&format!("Page {i}"), json!({ "type": "workspace", "workspace": true }), "");
+        }
+    }
+    let before = fake.0.lock().expect("w").log.len();
+    let (all, more) = client.shared(300).expect("shared");
+    assert_eq!((all.len(), more), (130, false));
+    assert_eq!(fake.0.lock().expect("w").log.len() - before, 2, "a hundred at a time");
+    let (some, more) = client.shared(100).expect("shared");
+    assert_eq!((some.len(), more), (100, true));
+}
+
 fn docs() -> Vec<LocalDoc> {
     vec![
         LocalDoc { path: "docs/guide.md".into(), kind: PublishKind::Docs, text: "# Guide\n\nIntro\n\n## Setup\n\nRun it.\n\n## Usage\n\nUse it.\n".into() },

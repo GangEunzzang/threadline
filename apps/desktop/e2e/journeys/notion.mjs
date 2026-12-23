@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { approve, b, CLIENT, seed, seedPages, startNotion, TOKEN } from "../fakes/notion.mjs";
+import { approve, b, CLIENT, OAUTH_TOKEN, seed, seedPages, seedTeam, startNotion, TOKEN } from "../fakes/notion.mjs";
 import { mcp, tl } from "../lib/cli.mjs";
 
 const SHOTS = process.env.NOTION_SHOTS;
@@ -12,7 +12,7 @@ const serverFor = async (journey) => {
   if (!servers.has(journey)) servers.set(journey, await startNotion());
   return servers.get(journey);
 };
-for (const name of ["Connect Notion with a token", "Read Notion pages as docs", "Notion on a repository with few docs", "Fix what stops Notion", "Sign in to Notion with a public integration", "Publish docs to Notion with a preview", "A page changed in Notion", "Publish from a repository with few docs", "Read a Notion page as a page", "A Notion database on a repository with few docs", "Edit a Notion page in place", "Edit a Notion row on a repository with few docs", "Docs and Notion in one place", "New page on a repository with few docs"]) await serverFor(name);
+for (const name of ["Connect Notion with a token", "Read Notion pages as docs", "Notion on a repository with few docs", "Fix what stops Notion", "Sign in to Notion with a public integration", "Publish docs to Notion with a preview", "A page changed in Notion", "Publish from a repository with few docs", "Read a Notion page as a page", "A Notion database on a repository with few docs", "Edit a Notion page in place", "Edit a Notion row on a repository with few docs", "Docs and Notion in one place", "New page on a repository with few docs", "First Notion connect reads what was shared", "First Notion connect on a repository with few docs", "Notion connected with nothing shared yet"]) await serverFor(name);
 
 export const env = ({ journey }) => ({ THREADLINE_NOTION_BASE: servers.get(journey)?.url ?? "http://127.0.0.1:9", THREADLINE_OAUTH_PORT: "0" });
 
@@ -74,10 +74,33 @@ async function connect(t) {
   if (c.state !== "connected") throw new Error(JSON.stringify(c));
 }
 
+/** Connect → the way to connect. */
+async function connectWith(t, way) {
+  await t.tap(row(t).getByRole("button", { name: "Connect", exact: true }));
+  const ways = row(t).getByRole("radiogroup", { name: "How to connect" });
+  await t.see(ways.getByRole("radio", { name: /^Paste an integration token/ }));
+  await t.see(ways.getByRole("radio", { name: /^Sign in in the browser/ }));
+  if ((await t.page.getByLabel("Integration token").count()) || (await t.page.getByLabel("OAuth client ID").count())) throw new Error("a form is open before a way to connect was picked");
+  await t.tap(ways.getByRole("radio", { name: new RegExp(`^${way}`) }));
+}
+
+const chooser = (t) => t.page.getByRole("dialog", { name: "Choose what to read" });
+
+/** In the open chooser, leaves only `titles` ticked. */
+async function tickOnly(t, titles) {
+  const all = chooser(t).getByRole("checkbox", { name: "Select all shared" });
+  await t.see(all);
+  const state = await all.getAttribute("aria-checked");
+  if (state === "mixed") await t.tap(all);
+  if (state !== "false") await t.tap(all);
+  for (const title of titles) await t.tap(chooser(t).getByRole("checkbox", { name: title, exact: true }));
+}
+
+/** Settings → Choose pages → only `titles` → Read. */
 async function pick(t, titles) {
-  await t.tap(t.page.getByRole("button", { name: "Add pages" }));
-  for (const title of titles) await t.tap(t.page.getByRole("checkbox", { name: new RegExp(`^${title}`) }));
-  await t.tap(t.page.getByRole("button", { name: titles.length === 1 ? "Add 1" : `Add ${titles.length}` }));
+  await t.tap(t.page.getByRole("button", { name: "Choose pages" }));
+  await tickOnly(t, titles);
+  await t.tap(chooser(t).getByRole("button", { name: /^Read / }));
 }
 
 const kindRow = (t, kind) => t.page.locator(`[data-kind="${kind}"]`);
@@ -115,7 +138,259 @@ function leftAlone(t, title) {
   if (named.length) throw new Error(`a page kept on this Mac is named in ${named.join(", ")}`);
 }
 
+/** The first connect, start to finish: sign in through the browser, choose what to read in Docs, the chosen pages are read and listed, one opens and an edit goes back. */
+async function firstConnect(t, fixture, shot) {
+  const notion = await serverFor(t.name);
+  const ids = seedTeam(notion);
+  // Answers take a moment and lists come ten at a time, as from the real service; an instant, single-page stand-in hid the wait and the cursors.
+  notion.slow(25);
+  notion.pageCap(10);
+  const tree = t.page.getByRole("region", { name: "Notion", exact: true });
+  const main = t.page.getByRole("article");
+  const more = t.page.locator("main").getByRole("button", { name: "More", exact: true });
+  const start = t.page.locator("[data-notion-start]");
+  const strip = t.page.getByRole("toolbar", { name: "Docs health" });
+  const fetched = (id) => notion.seen.some((r) => r.path === `pages/${id}` || r.path === `blocks/${id}/children`);
+  await t.step("Connect asks which way first, with a line on when to use each", async () => {
+    await t.open(t.fixture(fixture));
+    await t.nav("Docs");
+    if (await start.count()) throw new Error("Docs talks about Notion before it is connected");
+    await openPane(t);
+    await t.tap(row(t).getByRole("button", { name: "Connect", exact: true }));
+    const ways = row(t).getByRole("radiogroup", { name: "How to connect" });
+    await t.see(ways.getByText("Quickest when you can create an internal integration in the workspace. Only workspace owners can."));
+    await t.see(ways.getByText(/^For workspaces where you can’t create internal integrations\./));
+    if ((await t.page.getByLabel("Integration token").count()) || (await t.page.getByLabel("OAuth client ID").count())) throw new Error("a form is open before a way to connect was picked");
+    await ways.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await shots(t, `${shot}-choose`);
+    await t.tap(ways.getByRole("radio", { name: /^Sign in in the browser/ }));
+    await t.see(/http:\/\/localhost:\d+\/callback/);
+    await ways.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await shots(t, `${shot}-browser`);
+  });
+  await t.step("Sign in through the browser with your own OAuth client", async () => {
+    await t.page.getByLabel("OAuth client ID").fill(CLIENT.id);
+    await t.page.getByLabel("OAuth client secret").fill(CLIENT.secret);
+    await t.tap(row(t).getByRole("button", { name: "Save and sign in" }));
+    const url = await t.until(async () => {
+      const u = await t.page.evaluate(() => window.__tl.opened.at(-1)?.url);
+      return u?.includes("/v1/oauth/authorize") && u;
+    }, { what: "the sign-in page to open" });
+    const page = await approve(url);
+    if (!page.includes("Connected")) throw new Error(`the browser page said: ${page.slice(0, 200)}`);
+  });
+  await t.step("Connected: the card counts what was shared and reads none of it until you choose", async () => {
+    await t.see("Acme · Threadline docs · Browser sign-in", 20_000);
+    await t.see("It can see 25 pages and 7 databases.");
+    await t.see(row(t).getByText("Nothing is read into Docs yet"));
+    await t.see(row(t).getByRole("button", { name: "Choose what to read" }));
+    if ((await row(t).innerText()).includes("/icons/")) throw new Error("the workspace's icon is drawn as its address");
+    const v = await view(t);
+    if (v.sources.length || v.docs.length || v.syncing) throw new Error("something was read before it was chosen");
+    if (!v.connection.icon?.startsWith("https://www.notion.so/icons/")) throw new Error(`the workspace icon is ${v.connection.icon}`);
+    const asked = notion.seen.filter((r) => r.path !== "oauth/token" && r.path !== "oauth/authorize");
+    if (!asked.length || asked.some((r) => r.auth !== `Bearer ${OAUTH_TOKEN}`)) throw new Error("a request went without the token the sign-in gave");
+    if (notion.seen.filter((r) => r.path === "search" && JSON.parse(r.body).start_cursor).length < 3) throw new Error("the search wasn't followed through its cursors");
+    if (asked.some((r) => r.path.startsWith("pages/") || r.path.endsWith("/children"))) throw new Error("a page's text was fetched before anything was chosen");
+    await row(t).scrollIntoViewIfNeeded();
+    await shots(t, `${shot}-connected`);
+  });
+  await t.step("Docs has one card for it; Choose what to read opens the shared pages as a tree, all ticked", async () => {
+    await t.nav("Docs");
+    const card = t.page.getByRole("region", { name: "Notion is connected · 25 pages and 7 databases shared" });
+    await t.see(card.getByText("Nothing is read until you choose. Only the pages you tick come into Docs and are shown to agents."));
+    await t.tap(more);
+    await t.see(t.page.getByRole("menuitem", { name: "Notion · nothing read yet" }));
+    await t.page.keyboard.press("Escape");
+    await shots(t, `${shot}-docs-card`);
+    await t.tap(card.getByRole("button", { name: "Choose what to read" }));
+    await t.see(chooser(t).getByRole("button", { name: "Read 25 pages" }), 20_000);
+    if ((await chooser(t).getByRole("checkbox", { name: "Select all shared" }).getAttribute("aria-checked")) !== "true") throw new Error("not everything is ticked to start with");
+    await t.see(chooser(t).getByRole("checkbox", { name: "Runbooks", exact: true }).getByText("Database · 2 rows"));
+    for (const hidden of ["Restart the worker", "Weekly sync 01", "Billing", "Accounts and servers"]) if (await chooser(t).getByRole("checkbox", { name: hidden, exact: true }).count()) throw new Error(`${hidden} is listed at the top instead of under what it sits in`);
+    if ((await chooser(t).innerText()).includes("/icons/")) throw new Error("an icon is drawn as its address");
+    await shots(t, `${shot}-chooser`);
+  });
+  await t.step("Pages inside columns and toggles sit under their page; one page is left out and the count follows", async () => {
+    await t.tap(chooser(t).getByRole("button", { name: "Show the pages under Product wiki" }));
+    for (const title of ["Billing", "Search", "Archive", "Accounts and servers"]) await t.see(chooser(t).getByRole("checkbox", { name: title, exact: true }));
+    await t.tap(chooser(t).getByRole("checkbox", { name: "Accounts and servers", exact: true }));
+    await t.see(chooser(t).getByRole("button", { name: "Read 24 pages" }));
+    if ((await chooser(t).getByRole("checkbox", { name: "Product wiki", exact: true }).getAttribute("aria-checked")) !== "mixed") throw new Error("the wiki doesn't show that one of its pages is left out");
+    await t.page.getByLabel("Search pages and databases").fill("weekly");
+    await t.until(async () => (await chooser(t).getByRole("checkbox").count()) === 7, { what: "the search to narrow the list" });
+    await t.page.getByLabel("Search pages and databases").fill("");
+    await shots(t, `${shot}-chooser-one-out`);
+    await t.tap(chooser(t).getByRole("button", { name: "Read 24 pages" }));
+    await t.see(t.page.getByRole("status", { name: "Reading your pages from Notion…" }));
+    await shots(t, `${shot}-docs-reading`);
+    await t.see(tree.getByText("24 pages"), 60_000);
+    if (await start.count()) throw new Error("the card is still up after the read");
+    const v = await view(t);
+    if (v.docs.length !== 24 || v.databases.length !== 7 || v.issue) throw new Error(`${v.docs.length} docs, ${v.databases.length} databases, ${JSON.stringify(v.issue)}`);
+    if (v.docs.some((d) => d.title === "Accounts and servers") || fetched(ids.accounts)) throw new Error("the page left out was read");
+    for (const title of ["Billing", "Search", "Archive", "Glossary"]) if (!v.docs.some((d) => d.title === title)) throw new Error(`${title} wasn't read`);
+    if ([...holding(join(t.work, "data"), "Logins nobody should paste"), ...holding(t.repo, "Logins nobody should paste")].length) throw new Error("the text of the page left out is on this Mac");
+    if (notion.writes().length) throw new Error(`reading wrote to Notion: ${JSON.stringify(notion.writes())}`);
+  });
+  await t.step("The pages sit in a Notion section at the top of the list, counted in the strip and in ⋯", async () => {
+    await t.see(tree.getByText("Notion · Acme"));
+    for (const title of ["Team handbook", "Launch guide", "Meeting notes", "Onboarding", "Runbooks", "Roadmap", "Product wiki"]) await t.see(tree.getByRole("button", { name: title, exact: true }));
+    const top = (await tree.boundingBox()).y;
+    const docs = (await t.page.getByRole("button", { name: fixture === "pocket" ? "Pocket" : "Shop", exact: true }).first().boundingBox()).y;
+    if (top > docs) throw new Error("the Notion section is below the repository's docs");
+    if ((await tree.innerText()).includes("/icons/")) throw new Error("an icon is drawn as its address");
+    await t.tap(more);
+    await t.see(t.page.getByRole("menuitem", { name: /^Notion · 24 pages · Synced / }));
+    await t.page.keyboard.press("Escape");
+    await shots(t, `${shot}-docs`);
+    await t.tap(tree.getByRole("button", { name: "Collapse Notion · Acme" }));
+    if (await tree.getByRole("button", { name: "Onboarding", exact: true }).count()) throw new Error("the section didn't fold");
+    await t.tap(strip.getByRole("button", { name: "Notion 24" }));
+    await t.see(tree.getByRole("button", { name: "Onboarding", exact: true }));
+  });
+  await t.step("In the wiki, sub-pages open here; a page that wasn’t read says so and opens in Notion", async () => {
+    await t.tap(tree.getByRole("button", { name: "Product wiki", exact: true }));
+    await t.see(main.getByText("Start here."));
+    const glossary = main.getByRole("button", { name: "Glossary", exact: true });
+    await t.see(glossary);
+    await t.tap(main.getByText("Older pages"));
+    for (const title of ["Billing", "Search", "Archive", "Glossary"]) if (await main.getByRole("button", { name: title, exact: true }).isDisabled()) throw new Error(`${title} is a dead button`);
+    for (const [name, id] of [[/^Accounts and servers\s*Open in Notion$/, ids.accounts], [/^A page in Notion\s*Open in Notion$/, ids.secret]]) {
+      const link = main.getByRole("button", { name });
+      if (!(await link.getAttribute("title"))?.startsWith("Not read here")) throw new Error(`${name} doesn't say why it isn't here`);
+      await t.tap(link);
+      const opened = await t.page.evaluate(() => window.__tl.opened.at(-1)?.url);
+      if (opened !== `https://www.notion.so/${id.replaceAll("-", "")}`) throw new Error(`opened ${opened}`);
+    }
+    await shots(t, `${shot}-wiki`);
+    await t.tap(main.getByRole("button", { name: "Billing", exact: true }));
+    await t.see(main.getByText("How invoices are made."));
+    for (const title of ["Billing", "Search", "Archive"]) await t.see(tree.getByRole("button", { name: title, exact: true }));
+  });
+  await t.step("Open a page, type into a block, and the edit is in Notion", async () => {
+    await t.tap(tree.getByRole("button", { name: "Onboarding", exact: true }));
+    await t.see(main.getByText("Welcome to the team."));
+    await t.tap(main.getByText("Welcome to the team."));
+    const editor = main.getByRole("textbox", { name: "Editing Onboarding" });
+    await t.until(() => editor.evaluate((el) => document.activeElement === el), { what: "the caret to be in the editor" });
+    await caretAtEnd(editor.locator("p", { hasText: "Welcome to the team." }));
+    await t.page.keyboard.type(" Ask anything.");
+    await t.until(() => notion.text(ids.onboarding).some((l) => l.includes("Welcome to the team. Ask anything.")), { what: "the edit to reach Notion", timeout: 30_000 });
+    await t.see(main.getByRole("status").filter({ hasText: /^Synced to Notion · just now$/ }), 30_000);
+    const writes = notion.writes().map((r) => `${r.method} ${r.path}`);
+    if (writes.length < 1 || writes.some((w) => !/^PATCH blocks\/[^/]+$/.test(w))) throw new Error(writes.join(", "));
+    await shots(t, `${shot}-edited`);
+  });
+  await t.step("Agents get only what was chosen, and the command line says which repository it speaks of", async () => {
+    const status = (await tl(t, "", ["notion", "status"])).out;
+    if (!new RegExp(`Reads in ${fixture}-\\w+: .*Product wiki \\(page\\).* · 24 pages as docs`).test(status)) throw new Error(status);
+    const known = await t.rpc("notion.read", { repo: t.repo, target: "Billing" });
+    if (!known.markdown.includes("How invoices are made.")) throw new Error(JSON.stringify(known));
+    const docs = await t.rpc("docs.get", { repo: t.repo });
+    if (JSON.stringify(docs).includes("Accounts and servers")) throw new Error("the page left out is among the docs agents are briefed with");
+  });
+  await t.step("In Korean the same path reads in Korean", async () => {
+    await t.lang("ko");
+    await t.nav("문서");
+    const ko = t.page.getByRole("region", { name: "Notion", exact: true });
+    await t.see(ko.getByText("문서 24개"));
+    await t.nav("설정");
+    await row(t).scrollIntoViewIfNeeded();
+    await t.see(row(t).getByText("문서 24개가 문서 화면에 있어요"));
+    await t.see(row(t).getByRole("button", { name: "문서 열기" }));
+    await t.see("문서 25개, 데이터베이스 7개에 접근할 수 있어요.");
+    await shots(t, `${shot}-connected-ko`);
+    await t.tap(t.page.getByRole("button", { name: "문서 고르기" }));
+    const dialog = t.page.getByRole("dialog", { name: "읽을 문서 고르기" });
+    await t.see(dialog.getByRole("button", { name: "문서 24개 읽기" }), 20_000);
+    await t.see(dialog.getByRole("checkbox", { name: "공유된 것 모두 선택" }));
+    await t.see(dialog.getByRole("checkbox", { name: "Runbooks", exact: true }).getByText("데이터베이스 · 행 2개"));
+    await shots(t, `${shot}-chooser-ko`);
+    await t.tap(dialog.getByRole("button", { name: "취소" }));
+    await t.tap(row(t).getByRole("button", { name: "연결 끊기" }));
+    await t.tap(row(t).getByRole("button", { name: "연결", exact: true }));
+    const ways = row(t).getByRole("radiogroup", { name: "연결 방법" });
+    await t.see(ways.getByRole("radio", { name: /^통합 토큰 붙여넣기/ }));
+    await t.see(ways.getByRole("radio", { name: /^브라우저에서 로그인/ }));
+    await t.see(ways.getByText(/^내부 통합을 만들 수 없는 워크스페이스라면 이쪽이에요\./));
+    const english = await row(t).evaluate((el) => (el.innerText.match(/[A-Za-z]{4,}/g) ?? []).filter((w) => !["Notion", "OAuth"].includes(w)));
+    if (english.length) throw new Error(`English in the Korean card: ${english.join(", ")}`);
+    await ways.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await shots(t, `${shot}-choose-ko`);
+    await t.tap(row(t).getByRole("button", { name: "닫기" }));
+    await t.lang("en");
+  });
+  await t.step("Nothing was written into the repository", async () => {
+    leftAlone(t, "Onboarding");
+  });
+}
+
 export default {
+  "First Notion connect reads what was shared": (t) => firstConnect(t, "shop", "first"),
+  "First Notion connect on a repository with few docs": (t) => firstConnect(t, "pocket", "first-pocket"),
+  "Notion connected with nothing shared yet": async (t) => {
+    const notion = await serverFor(t.name);
+    const ids = seed(notion);
+    for (const id of Object.values(ids)) notion.hide(id);
+    const tree = t.page.getByRole("region", { name: "Notion", exact: true });
+    const reopen = async () => {
+      await t.nav("Rules");
+      await t.nav("Docs");
+    };
+    await t.step("Connected with no page shared: Docs says what to do in Notion instead of staying empty", async () => {
+      await t.open(t.fixture("pocket"));
+      await connect(t);
+      await t.nav("Docs");
+      const card = t.page.getByRole("region", { name: "Notion is connected, but no page is shared with it yet" });
+      await t.see(card.getByText(/add Threadline docs\. Sub-pages come along\. Then check again\.$/));
+      await shots(t, "nothing-shared");
+      await t.tap(card.getByRole("button", { name: "Check again" }));
+      await t.see(card);
+      if ((await view(t)).sources.length) throw new Error("something was picked with nothing shared");
+    });
+    await t.step("Share pages in Notion, Check again, and the same card asks what to read", async () => {
+      for (const id of Object.values(ids)) notion.show(id);
+      await t.tap(t.page.getByRole("region", { name: "Notion is connected, but no page is shared with it yet" }).getByRole("button", { name: "Check again" }));
+      const card = t.page.getByRole("region", { name: "Notion is connected · 5 pages and 2 databases shared" });
+      await t.tap(card.getByRole("button", { name: "Choose what to read" }));
+      await t.tap(chooser(t).getByRole("button", { name: "Read 5 pages" }));
+      await t.see(tree.getByText("5 pages"), 30_000);
+      await t.see(tree.getByRole("button", { name: "Team handbook", exact: true }));
+      if (await t.page.locator("[data-notion-start]").count()) throw new Error("the card is still up after the read");
+    });
+    await t.step("When Notion turns the request away, the chooser and Docs say so, with the way on", async () => {
+      await t.rpc("notion.sources", { repo: t.repo, sources: [] });
+      await reopen();
+      const card = t.page.getByRole("region", { name: "Notion is connected · 5 pages and 2 databases shared" });
+      notion.limit(1000, 30);
+      await t.tap(card.getByRole("button", { name: "Choose what to read" }));
+      await t.see(chooser(t).getByRole("alert").filter({ hasText: "Notion asked to slow down. Try again in 30 seconds." }));
+      if (!(await chooser(t).getByRole("button", { name: "Read", exact: true }).isDisabled())) throw new Error("Read is offered with nothing listed");
+      await t.tap(chooser(t).getByRole("button", { name: "Cancel" }));
+      await t.rpc("notion.sources", { repo: t.repo, sources: [{ id: ids.handbook, kind: "page", title: "Team handbook", url: "" }] });
+      await t.until(async () => !(await view(t)).syncing, { what: "the read to be turned away" });
+      await reopen();
+      const slow = t.page.getByRole("alert", { name: "Notion asked to slow down" });
+      await t.see(slow.getByText("Try again in 30 seconds. What was read so far is kept."));
+      await shots(t, "first-read-slow");
+      notion.limit(0);
+      await t.tap(slow.getByRole("button", { name: "Try again" }));
+      await t.see(tree.getByText("2 pages"), 30_000);
+      if (await t.page.locator("[data-notion-start]").count()) throw new Error("the card is still up after the read");
+    });
+    await t.step("In Korean the card reads in Korean", async () => {
+      for (const id of Object.values(ids)) notion.hide(id);
+      await t.rpc("notion.sources", { repo: t.repo, sources: [] });
+      await t.rpc("notion.recount");
+      await t.lang("ko");
+      await t.nav("문서");
+      await t.see(t.page.getByRole("region", { name: "Notion에 연결됐지만 아직 공유된 문서가 없어요" }));
+      await t.see(t.page.getByRole("button", { name: "다시 확인" }));
+      await shots(t, "nothing-shared-ko");
+      await t.lang("en");
+    });
+  },
   "Connect Notion with a token": async (t) => {
     const notion = await serverFor(t.name);
     seed(notion);
@@ -127,7 +402,7 @@ export default {
       await shots(t, "settings-off");
     });
     await t.step("Connect opens the guided card", async () => {
-      await t.tap(row(t).getByRole("button", { name: "Connect", exact: true }));
+      await connectWith(t, "Paste an integration token");
       await t.see("Create an internal integration in Notion and pick your workspace.");
       await t.see("Read content");
       await t.see(/Connections/);
@@ -194,21 +469,28 @@ export default {
       await t.nav("Docs");
       await shots(t, "docs-strip");
       await openPane(t);
-      await t.see("No pages picked yet. Add the pages and databases this repository’s docs live in.");
+      await t.see("No pages picked yet. Choose the pages and databases this repository’s docs live in; nothing else is read.");
       await shots(t, "pane-empty");
     });
-    await t.step("The picker lists what the integration sees and searches it", async () => {
-      await t.tap(t.page.getByRole("button", { name: "Add pages" }));
-      await t.see(t.page.getByRole("checkbox", { name: /^Team handbook/ }));
-      await t.see(t.page.getByRole("checkbox", { name: /^Runbooks/ }));
+    await t.step("The chooser lists what the integration sees as a tree, and searches it", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Choose pages" }));
+      await t.see(chooser(t).getByRole("checkbox", { name: "Team handbook", exact: true }));
+      await t.see(chooser(t).getByRole("checkbox", { name: "Runbooks", exact: true }).getByText("Database · 2 rows"));
+      if (await chooser(t).getByRole("checkbox", { name: "Restart the worker", exact: true }).count()) throw new Error("a database's rows are listed one by one");
+      if (await chooser(t).getByRole("checkbox", { name: "Release checklist", exact: true }).count()) throw new Error("a sub-page is listed beside its parent instead of under it");
+      await t.tap(chooser(t).getByRole("button", { name: "Show the pages under Team handbook" }));
+      await t.see(chooser(t).getByRole("checkbox", { name: "Release checklist", exact: true }));
       await t.page.getByLabel("Search pages and databases").fill("runb");
-      await t.see(t.page.getByRole("checkbox", { name: /^Runbooks/ }));
-      await t.until(async () => (await t.page.getByRole("checkbox").count()) === 1, { what: "the search to narrow the list" });
+      await t.until(async () => (await chooser(t).getByRole("checkbox").count()) === 1, { what: "the search to narrow the list" });
+      await t.see(chooser(t).getByRole("checkbox", { name: "Runbooks", exact: true }));
       await t.page.getByLabel("Search pages and databases").fill("");
-      await t.tap(t.page.getByRole("checkbox", { name: /^Team handbook/ }));
-      await t.tap(t.page.getByRole("checkbox", { name: /^Runbooks/ }));
+      await tickOnly(t, []);
+      const read = chooser(t).getByRole("button", { name: "Read", exact: true });
+      if (!(await read.isDisabled())) throw new Error("Read is offered with nothing ticked");
+      await t.tap(chooser(t).getByRole("checkbox", { name: "Team handbook", exact: true }));
+      await t.tap(chooser(t).getByRole("checkbox", { name: "Runbooks", exact: true }));
       await shots(t, "picker");
-      await t.tap(t.page.getByRole("button", { name: "Add 2" }));
+      await t.tap(chooser(t).getByRole("button", { name: "Read 4 pages" }));
     });
     await t.step("The pages come in: the handbook, its sub-page and both database rows", async () => {
       const v = await synced(t);
@@ -266,7 +548,7 @@ export default {
       const fresh = await t.rpc("notion.read", { target: ids.shared });
       if (!fresh.markdown.includes("Docs Threadline publishes for the team.") || fresh.path) throw new Error(JSON.stringify(fresh));
       const status = (await tl(t, "", ["notion", "status"])).out;
-      if (!status.includes("Notion: connected to Acme as Threadline docs") || !status.includes("Reads: Team handbook (page), Runbooks (database) · 4 pages as docs")) throw new Error(status);
+      if (!status.includes("Notion: connected to Acme as Threadline docs") || !/Reads in shop-\w+: Runbooks \(database\), Team handbook \(page\) · 4 pages as docs/.test(status)) throw new Error(status);
       const listed = (await tl(t, "", ["notion", "search", "rotate"])).out;
       if (!listed.includes("Rotate the keys") || !listed.startsWith("page  ")) throw new Error(listed);
       const read = (await tl(t, "", ["notion", "read", page.path])).out;
@@ -304,14 +586,19 @@ export default {
       await openPane(t);
       await t.see(row(t).getByText("Not connected"));
       await shots(t, "pocket-pane-off");
-      await t.tap(row(t).getByRole("button", { name: "Connect", exact: true }));
+      await connectWith(t, "Paste an integration token");
       await t.page.getByLabel("Integration token").fill(TOKEN);
       await t.tap(row(t).getByRole("button", { name: "Save", exact: true }));
       await t.see("Acme · Threadline docs · Integration token");
     });
     await t.step("Pick the runbooks database and see its rows as docs", async () => {
+      await t.see(row(t).getByText("Nothing is read into Docs yet"));
+      if ((await view(t)).sources.length) throw new Error("something was read before it was chosen");
       await pick(t, ["Runbooks"]);
-      const v = await synced(t);
+      const v = await t.until(async () => {
+        const now = await view(t);
+        return !now.syncing && now.docs.length === 2 && now;
+      }, { what: "the runbooks to be read" });
       if (v.docs.length !== 2) throw new Error(JSON.stringify(v.docs.map((d) => d.title)));
       await t.see("Database · 2 pages read");
       await shots(t, "pocket-pane");
@@ -338,6 +625,7 @@ export default {
       await t.see(t.page.getByRole("heading", { name: "Connect Notion first" }));
       await shots(t, "card-not-connected");
       await t.tap(t.page.getByRole("button", { name: "Connect Notion" }));
+      await t.tap(row(t).getByRole("radio", { name: /^Paste an integration token/ }));
       await t.page.getByLabel("Integration token").fill(TOKEN);
       await t.tap(row(t).getByRole("button", { name: "Save", exact: true }));
       await t.see("Acme · Threadline docs · Integration token");
@@ -397,8 +685,7 @@ export default {
       await t.open(t.fixture());
       await t.nav("Settings");
       await row(t).scrollIntoViewIfNeeded();
-      await t.tap(row(t).getByRole("button", { name: "Connect", exact: true }));
-      await t.tap(row(t).getByRole("button", { name: "Sign in with a public integration instead" }));
+      await connectWith(t, "Sign in in the browser");
       await t.see(/Notion’s sign-in needs a client secret, so Threadline ships none/);
       await t.see(/http:\/\/localhost:\d+\/callback/);
       if (await row(t).getByRole("button", { name: "Save and sign in" }).isEnabled()) throw new Error("Save is on before an ID and secret");
@@ -986,8 +1273,10 @@ export default {
       await openPane(t);
       await t.until(async () => (await row(t).locator("span[aria-hidden='true']").first().textContent())?.trim() === "A", { what: "the avatar to be the workspace's first letter" });
       await pick(t, ["Launch guide"]);
-      const v = await synced(t);
-      if (v.docs.length !== 5) throw new Error(`read ${v.docs.length}`);
+      await t.until(async () => {
+        const v = await view(t);
+        return !v.syncing && v.docs.length === 5;
+      }, { what: "the five pages to be read" });
       await t.see("Page and its sub-pages · 5 pages read");
       await shots(t, "settings-notion");
     });

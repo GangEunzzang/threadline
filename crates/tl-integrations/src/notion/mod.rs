@@ -26,6 +26,8 @@ const PACE: Duration = Duration::from_millis(340);
 /// A wait Notion asks for is sat out when it is this short; a longer one goes back to the person.
 const PATIENT_SECS: u64 = 5;
 const TRIES: u32 = 4;
+/// How much of what is shared with the integration is looked through, to count it and to pick everything by default.
+pub const SHARED_LIMIT: usize = 1000;
 
 /// Why a request didn't go through.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -141,9 +143,56 @@ impl Client {
         if let Some(c) = cursor {
             body["start_cursor"] = c.into();
         }
+        let (found, next) = self.found(body)?;
+        Ok((found.iter().filter_map(item).collect(), next))
+    }
+
+    /// One page of search results as Notion gives them, without what is in the trash.
+    fn found(&self, body: Value) -> Res<(Vec<Value>, Option<String>)> {
         let v = self.call("POST", "/v1/search", Some(body))?;
-        let items = v["results"].as_array().into_iter().flatten().filter(|o| !o["in_trash"].as_bool().unwrap_or(false) && !o["archived"].as_bool().unwrap_or(false)).filter_map(item).collect();
-        Ok((items, v["next_cursor"].as_str().filter(|_| v["has_more"].as_bool().unwrap_or(false)).map(String::from)))
+        let found = v["results"].as_array().into_iter().flatten().filter(|o| !o["in_trash"].as_bool().unwrap_or(false) && !o["archived"].as_bool().unwrap_or(false)).cloned().collect();
+        Ok((found, v["next_cursor"].as_str().filter(|_| v["has_more"].as_bool().unwrap_or(false)).map(String::from)))
+    }
+
+    /// Every page and database shared with the integration, up to `limit`; true when Notion has more.
+    pub fn shared(&self, limit: usize) -> Res<(Vec<Value>, bool)> {
+        let mut out = Vec::new();
+        let mut cursor: Option<String> = None;
+        loop {
+            let mut body = json!({ "page_size": 100 });
+            if let Some(c) = &cursor {
+                body["start_cursor"] = c.as_str().into();
+            }
+            let (found, next) = self.found(body)?;
+            out.extend(found);
+            cursor = next;
+            if cursor.is_none() || out.len() >= limit {
+                out.truncate(limit);
+                return Ok((out, cursor.is_some()));
+            }
+        }
+    }
+
+    /// A page inside a column or a toggle names that block as its parent. Each such page is given the page the block is in, so it can be placed.
+    pub fn settle_parents(&self, shared: &mut [Value]) {
+        let mut known: std::collections::HashMap<String, Value> = std::collections::HashMap::new();
+        for o in shared.iter_mut().filter(|o| o["parent"]["type"] == "block_id") {
+            let mut parent = o["parent"].clone();
+            for _ in 0..6 {
+                let Some(block) = parent["block_id"].as_str().map(String::from) else { break };
+                parent = match known.get(&block) {
+                    Some(p) => p.clone(),
+                    None => {
+                        let Ok(b) = self.call("GET", &format!("/v1/blocks/{block}"), None) else { break };
+                        known.insert(block, b["parent"].clone());
+                        b["parent"].clone()
+                    }
+                };
+            }
+            if parent["type"] != "block_id" && parent.is_object() {
+                o["parent"] = parent;
+            }
+        }
     }
 
     pub fn page(&self, id: &str) -> Res<Value> {
@@ -253,7 +302,7 @@ pub fn page_title(page: &Value) -> String {
     if title.trim().is_empty() { t!("Untitled", "제목 없음") } else { title.trim().to_string() }
 }
 
-fn item(o: &Value) -> Option<NotionItem> {
+pub(crate) fn item(o: &Value) -> Option<NotionItem> {
     let id = o["id"].as_str()?.to_string();
     let (kind, title) = match o["object"].as_str()? {
         "page" => (NotionKind::Page, page_title(o)),

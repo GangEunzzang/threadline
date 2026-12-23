@@ -3060,8 +3060,8 @@
             {
               "name": "Read Notion pages as docs",
               "steps": [
-                "Settings → Notion → Add pages",
-                "Search the picker, pick Team handbook and Runbooks",
+                "Settings → Notion → Choose pages",
+                "The tree: rows counted under Runbooks, the sub-page under Team handbook; search; tick Team handbook and Runbooks",
                 "Open Team handbook in the docs list; Open in Notion",
                 "Search the docs for a word from the page",
                 "A teammate edits the sub-page; Sync now",
@@ -3075,11 +3075,11 @@
               "name": "Notion on a repository with few docs",
               "steps": [
                 "Open the pocket fixture → Settings → Notion",
-                "Connect with a token in the pane",
-                "Add pages → Runbooks",
+                "Connect → Paste an integration token",
+                "Choose pages → only Runbooks → Read 2 pages",
                 "Open Restart the worker"
               ],
-              "pass_when": "The pane reads well with nothing connected, both database rows become docs, and git status stays clean",
+              "pass_when": "The pane reads well with nothing connected, nothing is read before it is chosen, both database rows become docs, and git status stays clean",
               "watch_out": "pocket has almost no docs of its own; the pane and the docs list must not look empty or broken.",
               "command": "node apps/desktop/e2e/run.mjs notion"
             },
@@ -3100,7 +3100,7 @@
             {
               "name": "Sign in to Notion with a public integration",
               "steps": [
-                "Settings → Notion → Connect → Sign in with a public integration instead",
+                "Settings → Notion → Connect → Sign in in the browser",
                 "Copy the redirect URL; enter the client ID and secret",
                 "Save and sign in opens Notion's sign-in",
                 "Approve on the stand-in page",
@@ -3222,6 +3222,45 @@
               ],
               "pass_when": "Without Notion connected the dialog says what to do first and Create stays off; a repository page is created at the offered path and opens in the editor",
               "watch_out": "The offered folder is docs/ only when the repository already keeps docs there.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "First Notion connect reads what was shared",
+              "steps": [
+                "Settings → Notion → Connect: two ways with a line each; Sign in in the browser",
+                "Save your OAuth client ID and secret, approve on Notion’s page",
+                "The card counts what was shared and reads nothing yet",
+                "Docs → the Notion card → Choose what to read: the tree, all ticked",
+                "Open Product wiki in the tree, untick Accounts and servers, Read 24 pages",
+                "Docs: the Notion section at the top; fold it, then Notion 24 in the strip",
+                "Open Product wiki: sub-pages, a link to a page not read",
+                "Open Onboarding, click into the text and type",
+                "threadline notion status",
+                "Look again in Korean"
+              ],
+              "pass_when": "Connect shows both ways before any form; after the sign-in the card reads 25 pages and 7 databases, nothing is picked and no page text was fetched; the chooser lists what is shared as a tree with rows counted and pages inside columns under their page, all ticked; with one page unticked exactly 24 pages are read, that page is never fetched and its text is nowhere on this Mac; the workspace icon and page icons are pictures, never a path as text; the Notion section is above the repository's docs, folds, and the strip's count opens it; in the wiki every read sub-page opens, and the two pages not read say why and open in Notion; an edit to Onboarding reaches Notion as one block update; the command line names the repository; the Korean card and chooser read in Korean; the repository is untouched",
+              "watch_out": "Runs against fakes/notion.mjs with slow answers and lists cut to ten at a time, the way the real service pages; never a real workspace.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "First Notion connect on a repository with few docs",
+              "steps": [
+                "The same path on the pocket fixture, which has no docs of its own"
+              ],
+              "pass_when": "The same as First Notion connect reads what was shared, on a repository with five docs of its own",
+              "watch_out": "Runs against fakes/notion.mjs with slow answers and lists cut to ten at a time, the way the real service pages; never a real workspace.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "Notion connected with nothing shared yet",
+              "steps": [
+                "Connect a workspace where no page is shared, open Docs",
+                "Check again; share pages in Notion; Check again; Choose what to read → Read 5 pages",
+                "Empty the list, let Notion rate-limit, open the chooser; then a read turned away and Try again",
+                "Look again in Korean"
+              ],
+              "pass_when": "Docs shows a card saying no page is shared and how to share one, never an empty list; once pages are shared the card asks what to read and the five pages come in; when Notion turns the request away the chooser says so and offers nothing to read, a read turned away shows its card in Docs, and Try again reads the pages",
+              "watch_out": "Runs against fakes/notion.mjs; never a real workspace.",
               "command": "node apps/desktop/e2e/run.mjs notion"
             }
           ]
