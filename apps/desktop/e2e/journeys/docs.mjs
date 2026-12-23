@@ -1125,6 +1125,8 @@ export default {
     await t.step("An English README", async () => {
       await go(READING.readme);
       await measured(65, 105);
+      const lines = await article.locator("td code", { hasText: "ALLOWED_DIFFERENCE" }).evaluate((el) => new Set([...el.querySelectorAll("span")].map((c) => Math.round(c.getBoundingClientRect().top))).size);
+      if (lines !== 1) throw new Error(`a setting's name is cut over ${lines} lines in a table of three columns`);
     });
     await t.step("Solarized dark, in Korean", async () => {
       await t.lang("ko");
