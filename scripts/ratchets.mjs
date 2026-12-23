@@ -38,6 +38,8 @@ const JOURNEYS = () => files(["apps/desktop/e2e/journeys", "apps/desktop/e2e/rea
 const REQUEST_PATHS = () => files(["crates/tl-daemon/src", "crates/tl-app/src"], [".rs"], (f) => !/(^|\/)tests?(\/|\.rs$)/.test(f));
 const RUST = () => files(["crates", "apps/desktop/src-tauri/src"], [".rs"]);
 const RUST_TESTS = () => files(["crates"], [".rs"], (f) => /\/tests\//.test(f) || f.startsWith("crates/tl-testkit/"));
+const SCREENS = () => files(["apps/desktop/src"], [".tsx"], (f) => !isTest(f));
+const STYLES = () => files(["apps/desktop/src", "packages/ui/src"], [".css"]);
 const ALL_CODE = () => [...files(["crates", "apps", "packages", "scripts"], [".rs", ".ts", ".tsx", ".mjs", ".js", ".css"], (f) => f !== "scripts/ratchets.mjs")];
 
 /** Rust source up to its unit tests: request paths are what runs in the service, not `#[cfg(test)] mod tests`. */
@@ -67,6 +69,32 @@ const raisedTimeout = (line) => {
   for (const m of line.matchAll(/timeout: ?([0-9_]+)/g)) if (Number(m[1].replaceAll("_", "")) > 30_000) return true;
   return false;
 };
+
+const PRIMARY = /kind=(?:"primary"|\{[^}\n]*"primary")/g;
+
+/** Every primary button in a file after its first: a screen has one next step (docs/DESIGN.md → Shared UI). */
+function extraPrimaries(paths) {
+  const hits = [];
+  for (const path of paths) {
+    let seen = 0;
+    readFileSync(path, "utf8").split("\n").forEach((line, i) => {
+      for (const _ of line.matchAll(PRIMARY)) if (++seen > 1) hits.push(`${relative(ROOT, path)}:${i + 1}`);
+    });
+  }
+  return hits;
+}
+
+/** CSS rules that cut one line of text with no ellipsis: `white-space: nowrap` and `overflow: hidden` without `text-overflow` or the truncate mixin. */
+function clippedRules(css) {
+  const hits = [];
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const body = m[2];
+    if (!/white-space:\s*nowrap/.test(body) || !/overflow(-x)?:\s*hidden/.test(body)) continue;
+    if (/text-overflow:|composes:\s*truncate|clip-path:|width:\s*1px/.test(body)) continue;
+    hits.push(css.slice(0, m.index + m[1].length).split("\n").length);
+  }
+  return hits;
+}
 
 export const RULES = {
   "inline-style": {
@@ -117,6 +145,18 @@ export const RULES = {
     what: "TODO/FIXME/HACK/XXX with no issue number (write TODO(#123))",
     hits: () => byLine(ALL_CODE(), (l) => /(\/\/|\/\*|#|\*)\s*(TODO|FIXME|HACK|XXX)\b(?!\(#\d+\))/.test(l)),
   },
+  "extra-primary-button": {
+    what: "primary buttons in one screen file beyond its first (one primary per screen; row and card actions are secondary or ghost)",
+    hits: () => extraPrimaries(SCREENS()),
+  },
+  "clipped-without-ellipsis": {
+    what: "CSS that cuts a line with overflow: hidden and no ellipsis (use Truncate, or `composes: truncate from` shared/ui/ui.module.css)",
+    hits: () => STYLES().flatMap((path) => clippedRules(readFileSync(path, "utf8")).map((line) => `${relative(ROOT, path)}:${line}`)),
+  },
+  "date-format-bypass": {
+    what: "dates formatted outside shared/time.ts (use timeAgo, ago, absoluteDate, monthLabel or clock)",
+    hits: () => byLine(APP_CODE().filter((f) => !f.endsWith("apps/desktop/src/shared/time.ts")), (l) => /toLocaleDateString\(|toLocaleTimeString\(|Intl\.(DateTimeFormat|RelativeTimeFormat)/.test(l)),
+  },
   "duplicate-figure": {
     what: "one figure on screen computed in more than one place (marked `ratchet:duplicate-figure` where found)",
     hits: () => byLine(ALL_CODE(), (l) => l.includes("ratchet:duplicate-figure")),
@@ -136,6 +176,8 @@ function selfTest() {
   check("why above", explained(lines("// why: the first build compiles\nawait x({ timeout: 120_000 });"), 1));
   check("no why", !explained(lines("// waits\nawait x({ timeout: 120_000 });"), 1));
   check("before tests", beforeTests("fn a() { x.unwrap() }\n#[cfg(test)]\nmod tests { fn b() { y.unwrap() } }").includes("x.unwrap") && !beforeTests("fn a() {}\n#[cfg(test)]\nmod tests { y.unwrap() }").includes("y.unwrap"));
+  check("clipped rule", clippedRules(".a { overflow: hidden; white-space: nowrap; }\n.b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }\n.c { overflow: hidden; }").join() === "1");
+  check("primary pattern", "<Button kind=\"primary\"> <Button kind={a ? \"primary\" : \"ghost\"}> <Button kind=\"ghost\">".match(PRIMARY).length === 2);
   console.log("ratchets self-test passed");
 }
 

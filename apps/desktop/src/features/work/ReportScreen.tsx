@@ -7,7 +7,7 @@ import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
-import { resetTime } from "../../shared/time";
+import { absoluteDate, resetTime } from "../../shared/time";
 import { useLinearView } from "../../entities/linear";
 import { clockOf, dayOf, minuteOf, mondayOf, reportBlocks, type ReportBlock } from "./report";
 import styles from "./Report.module.css";
@@ -168,7 +168,7 @@ const OPEN = new Set(["open", "draft", "열림", "초안"]);
 const settingsKey = (repo: string) => ["report-settings", repo] as const;
 
 function span(from: number, to: number): string {
-  const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const day = (ms: number) => absoluteDate(ms);
   return `${day(from)} – ${day(to - 1)}`;
 }
 

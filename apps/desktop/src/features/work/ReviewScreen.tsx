@@ -11,7 +11,7 @@ import { isSendKey } from "../../shared/isSendKey";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
-import { ago, relativeTime } from "../../shared/time";
+import { relativeTime, ago } from "../../shared/time";
 import { useAllFeatures, useDoneItems } from "./data";
 import { doneKey, isUnreadDone, useDoneInbox, type DoneItem } from "./model";
 import { afterPack, approveKind, besidePack, packsOf, type Pack } from "./packs";
@@ -199,7 +199,7 @@ function PackBody({ pack, data, onSendBack, onApprove, busy, ship }: { pack: Pac
         <div className={styles.packTitleBox}>
           <span className={styles.packKicker}>
             <span className={styles.mono}>{f.id}</span>
-            <span>{t("from", { repo: pack.repo.name, when: relativeTime(pack.at_ms) })}</span>
+            <span>{t("from", { repo: pack.repo.name, when: ago(pack.at_ms) })}</span>
             {!pack.unread && (
               <span className={styles.reviewed}>
                 <Icon name="check" size={12} />

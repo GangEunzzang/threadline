@@ -4,7 +4,7 @@ import { Button, Icon, StateCard } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../i18n";
 import { Notice } from "../Notice";
-import { relativeTime } from "../time";
+import { ago } from "../time";
 import { useNotionActions } from "./api";
 import { NotionDiffDialog } from "./NotionDiffDialog";
 import { NotionPicker } from "./NotionPicker";
@@ -183,7 +183,7 @@ export function NotionPublish({ repo, view }: { repo: string; view: NotionView }
       </div>
       {view.last_publish && (
         <p className={styles.help} role="status">
-          {t("last", { when: relativeTime(view.last_publish.at_ms), created: view.last_publish.created, updated: view.last_publish.updated })}
+          {t("last", { when: ago(view.last_publish.at_ms), created: view.last_publish.created, updated: view.last_publish.updated })}
         </p>
       )}
       {(view.last_publish?.failed ?? []).map((f) => (

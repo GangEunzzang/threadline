@@ -5,7 +5,7 @@ import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
-import { relativeTime } from "../../shared/time";
+import { relativeTime, ago } from "../../shared/time";
 import styles from "./Agents.module.css";
 import { spend } from "./summary";
 import { AgentLimits, useRefreshUsage, useUsage } from "../../entities/usage";
@@ -173,7 +173,7 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
               {running.map((r) => (
                 <div key={`${r.feature}-${r.started_ms}`} className={styles.row}>
                   <span className={styles.pulse} aria-hidden />
-                  <RunText r={r} title={title(r)} meta={meta(r, t("started", { when: relativeTime(r.started_ms) }))} />
+                  <RunText r={r} title={title(r)} meta={meta(r, t("started", { when: ago(r.started_ms) }))} />
                   {r.feature && !r.side && (
                     <Button icon={<Icon name="stop" size={12} />} onClick={() => r.feature && stop.mutate(r.feature)} disabled={stop.isPending}>
                       {t("stop")}
