@@ -994,10 +994,10 @@
                 "Arrow key, then double-click the divider",
                 "⌘\\ twice, then the button on the divider",
                 "⌘K, type focus the chat",
-                "End on the divider so the stage is at its minimum"
+                "End on the divider so the chat is at its maximum"
               ],
-              "pass_when": "The chat starts at 45% of the body, follows the drag, keeps its width after a reload, steps 24px with an arrow, goes back to the default on double-click; ⌘\\ and the divider button hide and bring back the stage; ⌘K lists Focus the chat; at 420px the step tabs show only their marks with a tooltip",
-              "watch_out": "The width is one stored value for every feature; the step defaults (Spec and Checks 50%, Design, Preview and Browser 38%, the rest 45%) only apply until you drag",
+              "pass_when": "The chat starts at 400px on every step with the stage as the wide side, follows the drag, keeps its width after a reload, steps 24px with an arrow, goes back to the default on double-click; ⌘\\ and the divider button hide and bring back the stage; ⌘K lists Focus the chat; at its maximum the chat is 640px or less, the stage keeps 560px and the step tabs keep their labels",
+              "watch_out": "The width is one stored value for every feature, kept between 360 and 640px; a width saved by an older version outside that range is dropped",
               "command": "node apps/desktop/e2e/run.mjs workspace"
             },
             {
@@ -1007,7 +1007,7 @@
                 "Spec, Design and Build at 1280, 1440 and 1920 wide",
                 "Light and dark"
               ],
-              "pass_when": "Every screenshot keeps the chat at 360px or more and the stage at 420px or more, and the balance looks right",
+              "pass_when": "Every screenshot keeps the chat at 360px or more and the stage wider than the chat, and the balance looks right",
               "watch_out": "Look at the screenshots; the numbers alone don't say if the balance is right",
               "command": "node apps/desktop/e2e/run.mjs workspace"
             },
@@ -1031,6 +1031,18 @@
               ],
               "pass_when": "Send stays inside the composer and the model picker isn't cut",
               "watch_out": "The meters drop their text before anything is clipped",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
+              "name": "A long busy feature stays readable",
+              "steps": [
+                "Open a backend feature with a long Korean title, 150 changed files in three turns, a long chat, failed checks and a chat width of 1014px saved by an older version",
+                "Scroll the chat to the top",
+                "Open Build, then Ship at 1024px wide",
+                "Open the Terminal pane and go back to Stage"
+              ],
+              "pass_when": "The chat is the narrow side and every step tab shows its label; the feature opens on Checks; the prompt Threadline sent is a note and not a bubble; Jump to latest sits under the chat; a turn lists six files and folds the rest; Build and Checks both say 18 of 20 met; no text sits under a button on Ship; a pane hides the step tabs; the chat mounts under 1,200 elements",
+              "watch_out": "A long branch name or a long done-when item must wrap or truncate, never slide under Merge into main or Open a PR",
               "command": "node apps/desktop/e2e/run.mjs workspace"
             }
           ]

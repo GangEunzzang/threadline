@@ -7,8 +7,8 @@ import styles from "./CodeChanged.module.css";
 const text: Dict<"title" | "help" | "none" | "filesOne" | "filesMany" | "endpointsOne" | "endpointsMany" | "open"> = {
   en: {
     title: "Code this changed",
-    help: "The domains its files belong to, on the map.",
-    none: "It doesn’t change a file in a domain on the map.",
+    help: "Domains on the map that own a changed file.",
+    none: "No changed file belongs to a domain on the map.",
     filesOne: "{n} file",
     filesMany: "{n} files",
     endpointsOne: "{n} endpoint in them",
@@ -16,9 +16,9 @@ const text: Dict<"title" | "help" | "none" | "filesOne" | "filesMany" | "endpoin
     open: "Open",
   },
   ko: {
-    title: "바꾼 코드",
-    help: "바꾼 파일이 속한 지도의 도메인",
-    none: "지도에 있는 도메인의 파일을 바꾸지 않음",
+    title: "바뀐 도메인",
+    help: "바뀐 파일이 들어 있는 지도의 도메인",
+    none: "바뀐 파일 중 지도의 도메인에 속한 것 없음",
     filesOne: "파일 {n}개",
     filesMany: "파일 {n}개",
     endpointsOne: "그 안의 엔드포인트 {n}개",
@@ -57,10 +57,11 @@ export function CodeChanged({ domains, bare = false }: { domains: TouchedDomain[
   if (bare) return list;
   return (
     <section className={styles.panel} aria-label={t("title")}>
-      <div>
-        <h2 className={styles.title}>{t("title")}</h2>
-        <p className={styles.muted}>{t("help")}</p>
-      </div>
+      <h2 className={styles.title}>
+        {t("title")}
+        <span className={styles.count}>{domains.length}</span>
+      </h2>
+      {domains.length > 0 && <p className={styles.muted}>{t("help")}</p>}
       {list}
     </section>
   );

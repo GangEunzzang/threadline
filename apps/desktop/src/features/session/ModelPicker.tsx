@@ -12,7 +12,7 @@ type Effort = (typeof EFFORTS)[number];
 
 const text: Dict<
   | "picker" | "agent" | "canRun" | "canRunHint" | "editOnly" | "model" | "effort" | "agentDefault" | "fast" | "fastHint" | "useDefault" | "isDefault" | "defaultHint" | "saving" | "loading" | "noModels"
-  | "context" | "contextLabel" | "contextNoWindow" | "contextNote" | Effort
+  | "context" | "contextLabel" | "contextNoWindow" | "contextNote" | "contextShort" | Effort
 > = {
   en: {
     picker: "Agent, model and permissions",
@@ -35,6 +35,7 @@ const text: Dict<
     contextLabel: "Context {used} of {window} tokens, {percent}% used",
     contextNoWindow: "Context {used} tokens",
     contextNote: "From the agent's latest reply",
+    contextShort: "Context",
     minimal: "Minimal",
     low: "Low",
     medium: "Medium",
@@ -64,6 +65,7 @@ const text: Dict<
     contextLabel: "컨텍스트 {window} 토큰 중 {used}, {percent}% 사용",
     contextNoWindow: "컨텍스트 {used} 토큰",
     contextNote: "에이전트의 마지막 답 기준",
+    contextShort: "컨텍스트",
     minimal: "최소",
     low: "낮음",
     medium: "중간",
@@ -220,7 +222,10 @@ export function ContextGauge({ context, window }: { context: ContextView | null;
   return (
     <span className={`${styles.gauge} ${percent !== null && percent >= 85 ? styles.gaugeFull : ""}`} role="img" aria-label={label} title={`${label}\n${t("contextNote")}`}>
       {percent !== null && <span ref={ring} className={styles.ring} />}
-      <span className={styles.gaugeText}>{percent !== null ? `${percent}%` : tokens(context.used)}</span>
+      <span className={styles.gaugeText}>
+        <span className={styles.gaugeName}>{t("contextShort")} </span>
+        {percent !== null ? `${percent}%` : tokens(context.used)}
+      </span>
     </span>
   );
 }

@@ -724,7 +724,7 @@ export default {
         await says(t, f.id, ["browser", "offline", "on"], "offline now");
         await says(t, f.id, ["browser", "get", "text", "#env"], "393px dark offline");
         await t.until(async () => (await t.page.getByRole("combobox", { name: "Device" }).inputValue()) === "iphone-16", { what: "the device picker to follow" });
-        await t.see(t.page.getByRole("button", { name: "Offline", pressed: true }));
+        await t.see(t.page.getByRole("checkbox", { name: "Offline", checked: true }));
       });
       await t.step("The person changes the device in the pane", async () => {
         await says(t, f.id, ["browser", "offline", "off"], "online again");

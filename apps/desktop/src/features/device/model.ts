@@ -1,4 +1,4 @@
-import type { BrowserLogEntry, DeviceInput, DeviceState } from "@threadline/api-client";
+import type { BrowserLogEntry, DeviceInfo, DeviceInput, DeviceState } from "@threadline/api-client";
 
 export type Driver = "agent" | "you" | "idle";
 
@@ -65,4 +65,12 @@ export function clock(ms: number): string {
   const d = new Date(ms);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+/** What a boot fix starts, read from its command: a simulator this Mac listed, or an Android virtual device by its name. */
+export function bootTarget(command: string, devices: Pick<DeviceInfo, "id" | "name" | "os" | "platform">[]): { name: string; os: string; emulator: boolean } | null {
+  const listed = devices.find((d) => command.includes(d.id));
+  if (listed) return { name: listed.name, os: listed.os, emulator: listed.platform !== "ios" };
+  const avd = /\s-avd\s+(\S+)/.exec(command)?.[1];
+  return avd ? { name: avd.replaceAll("_", " "), os: "Android", emulator: true } : null;
 }

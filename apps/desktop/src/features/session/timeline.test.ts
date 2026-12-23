@@ -317,3 +317,39 @@ describe("rewind, compact and helpers", () => {
     expect(helpers?.running).toBe(false);
   });
 });
+
+describe("a chat that reads cleanly", () => {
+  const run = (n: number, files: { path: string; added: number; removed: number }[]): Event[] => {
+    const run_id = `FEAT-1-run-${n}`;
+    return [
+      ev({ type: "run_started", run_id, agent: "claude_code", branch: "b", worktree: "w", base: "c", purpose: "build" }),
+      ev({ type: "files_changed", run_id, files }),
+      ev({ type: "run_finished", run_id, ok: true, summary: "Done", duration_ms: 4000, cost_usd: 0.01 }),
+    ];
+  };
+
+  it("marks a message Threadline sent for the person as a note, not as their own words", () => {
+    const items = buildTimeline([ev({ type: "message_sent", text: "Draft the spec from my request." }), ev({ type: "message_sent", text: "Add the banner" })]);
+    expect(items.map((i) => (i.kind === "user" ? (i.note?.label ?? null) : i.kind))).toEqual(["Asked the agent to draft the spec", null]);
+  });
+
+  it("lists in a turn only the files whose numbers moved since the turn before", () => {
+    const a = { path: "a.py", added: 2, removed: 0 };
+    const b = { path: "b.py", added: 1, removed: 1 };
+    const items = buildTimeline([...run(1, [a, b]), ...run(2, [a, b]), ...run(3, [a, { ...b, added: 5 }])]).filter((i): i is AgentItem => i.kind === "agent");
+    expect(items.map((i) => i.changed.map((f) => f.path))).toEqual([["a.py", "b.py"], [], ["b.py"]]);
+    expect(items[1]?.files).toHaveLength(2);
+  });
+
+  it("says a repeated system line once, with how many times", () => {
+    const failed = (): Event => ev({ type: "checks_finished", ok: false, command: "npm test", output: "", duration_ms: 10 } as EventKind);
+    const items = buildTimeline([failed(), failed(), ev({ type: "message_sent", text: "again" }), failed()]);
+    expect(items.map((i) => (i.kind === "system" ? (i.times ?? 1) : i.kind))).toEqual([2, "user", 1]);
+  });
+
+  it("repeats the done-when count only when it changes", () => {
+    const report = (status: "done" | "todo"): Event => ev({ type: "criteria_report", purpose: "build", items: [{ id: "", criterion: "x", status, note: "" }] });
+    const lines = buildTimeline([report("todo"), ev({ type: "message_sent", text: "go" }), report("todo"), ev({ type: "message_sent", text: "go" }), report("done")]).filter((i) => i.kind === "system");
+    expect(lines.map((i) => (i.kind === "system" ? i.text : ""))).toEqual(["0 of 1 done-when items met", "1 of 1 done-when items met"]);
+  });
+});
