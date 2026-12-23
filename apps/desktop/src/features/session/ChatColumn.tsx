@@ -1,4 +1,5 @@
-import type { Detection, FeatureView, FileChange, SpecSuggestion } from "@threadline/api-client";
+import type { Detection, FeatureView, FileChange, RunEnd, SpecSuggestion } from "@threadline/api-client";
+import { runEndText } from "../../entities/feature";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { hasSpecDraft, splitTranslation } from "../../shared/agentText";
@@ -22,9 +23,9 @@ import { ComputerAskCard, ComputerCard } from "./Computer";
 import { SignInButton } from "../../entities/account";
 
 const text: Dict<
-  | "workedThrough" | "planLabel" | "planTitle" | "planEnded" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn" | "tokens" | "stopped"
+  | "workedThrough" | "planLabel" | "planTitle" | "planEnded" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn" | "tokens"
   | "attachTitle" | "suggested" | "criterion" | "decision" | "addToSpec" | "added" | "dropHint" | "loading" | "jump"
-  | "filesOne" | "files" | "times" | "original" | "agentSaid" | "earlierOne" | "earlier" | "pausedUntil" | "dontResume" | "dontResumeTitle" | "handoffNote" | "editsNote" | "editsNoteOne" | "specDrafted" | "openSpec"
+  | "filesOne" | "files" | "times" | "original" | "agentSaid" | "why" | "earlierOne" | "earlier" | "pausedUntil" | "dontResume" | "dontResumeTitle" | "handoffNote" | "editsNote" | "editsNoteOne" | "specDrafted" | "openSpec"
 > = {
   en: {
     workedThrough: "Worked through {n} steps",
@@ -38,7 +39,6 @@ const text: Dict<
     working: "Working…",
     finishedIn: "Finished in {time}",
     tokens: "{n} tokens",
-    stopped: "The run stopped before finishing.",
     attachTitle: "Attach files for the agent",
     suggested: "Suggested for the spec",
     criterion: "Done when",
@@ -53,6 +53,7 @@ const text: Dict<
     times: "{n} times",
     original: "Show original",
     agentSaid: "{agent} said",
+    why: "Why",
     earlierOne: "Show {n} earlier message",
     earlier: "Show {n} earlier messages",
     pausedUntil: "Goes on at {time}",
@@ -76,7 +77,6 @@ const text: Dict<
     working: "작업 중…",
     finishedIn: "{time} 만에 끝났어요",
     tokens: "토큰 {n}",
-    stopped: "끝나기 전에 멈췄어요.",
     attachTitle: "에이전트에게 줄 파일 첨부",
     suggested: "스펙 수정 제안",
     criterion: "완료 조건",
@@ -91,6 +91,7 @@ const text: Dict<
     times: "{n}번",
     original: "원문 보기",
     agentSaid: "{agent}의 말",
+    why: "이유",
     earlierOne: "이전 메시지 {n}개 보기",
     earlier: "이전 메시지 {n}개 보기",
     pausedUntil: "{time}에 자동 재개",
@@ -308,23 +309,34 @@ function AgentMessage({ item, running, spec, tools, ctx }: { item: AgentItem; ru
           {item.turn != null && !item.continued && !running && <ReplyActions repo={ctx.repo} feature={ctx.feature} turn={item.turn} reply={lastText?.type === "text" ? lastText.text : ""} />}
         </div>
       )}
-      {item.finished && !item.finished.ok && (
-        <div className={styles.stopped}>
-          <span className={`${styles.system} ${styles.systemBad}`}>
-            <Icon name="x" size={12} />
-            <span className={styles.systemText}>{t("stopped")}</span>
-          </span>
-          {item.finished.summary && item.finished.summary !== lastText?.text && !saysLimitHit(item.finished.summary) && (
-            <Quote label={t("agentSaid", { agent: agentLabel(item.agent) })} title={item.finished.summary}>
-              {item.finished.summary}
-            </Quote>
-          )}
-        </div>
-      )}
+      {item.finished && item.finished.end !== "finished" && <RunEnded end={item.finished.end} summary={item.finished.summary !== lastText?.text ? item.finished.summary : null} agent={agentLabel(item.agent)} />}
       {item.finished && !item.finished.ok && saysSignedOut(`${item.finished.summary ?? ""}\n${lastText?.type === "text" ? lastText.text : ""}`) && (
         <span className={styles.signIn}>
           <SignInButton agent={item.agent} primary />
         </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * How a run that did not finish ended, in the words every other place uses. Only a failure is red. What the agent said is
+ * quoted under a failure or an end nobody explained; a run you or Threadline stopped needs no excuse from the agent.
+ */
+function RunEnded({ end, summary, agent }: { end: Exclude<RunEnd, "finished">; summary: string | null; agent: string }) {
+  const t = useT(text);
+  const failed = end === "failed";
+  const said = summary && !saysLimitHit(summary) ? summary : null;
+  return (
+    <div className={styles.stopped} data-run-end={end}>
+      <span className={failed ? `${styles.system} ${styles.systemBad}` : styles.system}>
+        {failed && <Icon name="x" size={12} />}
+        <span className={styles.systemText}>{runEndText(end, "line")}</span>
+      </span>
+      {said && end !== "stopped" && (
+        <Quote label={end === "interrupted" ? t("why") : t("agentSaid", { agent })} title={said}>
+          {said}
+        </Quote>
       )}
     </div>
   );

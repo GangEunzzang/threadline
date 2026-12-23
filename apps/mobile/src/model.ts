@@ -1,4 +1,4 @@
-import type { Event, FeatureView, FileChange, Question, Say, StageId } from "@threadline/api-client";
+import type { Event, FeatureView, FileChange, Question, RunEnd, Say, StageId } from "@threadline/api-client";
 
 export type Tone = "working" | "you" | "bad" | "ok" | "idle";
 
@@ -12,6 +12,11 @@ export type Need =
   | { kind: "decide"; stage: StageId; say: Say }
   | { kind: "ready" };
 
+/** Why a run ended. An event from before the reason was recorded says only that it did not finish, never that it failed. */
+export function runEndOf(run: { ok: boolean; end?: RunEnd | null }): RunEnd {
+  return run.end ?? (run.ok ? "finished" : "unknown");
+}
+
 function stage(f: FeatureView, id: StageId) {
   return f.stages.find((s) => s.id === id);
 }
@@ -23,7 +28,7 @@ export function needOf(f: FeatureView): Need | null {
   if (stage(f, "spec")?.status === "needs_you") return { kind: "approve" };
   if (f.asked) return f.asked.kind === "question" ? { kind: "asked", text: f.asked.text } : { kind: "permission", text: f.asked.text };
   const build = stage(f, "build");
-  if (build?.status === "failed" && f.paused) return { kind: "limit", resets: f.paused.resets_ms };
+  if (f.paused && (build?.say.code === "limit_hit" || build?.status === "failed")) return { kind: "limit", resets: f.paused.resets_ms };
   for (const id of ["design", "build", "qa", "ship"] as StageId[]) {
     const s = stage(f, id);
     if (s?.status === "failed") return { kind: "failed", stage: id };
@@ -35,7 +40,7 @@ export function needOf(f: FeatureView): Need | null {
 export function toneOf(f: FeatureView): Tone {
   if (f.last_run?.running) return "working";
   const need = needOf(f);
-  if (need && (need.kind === "failed" || need.kind === "limit")) return "bad";
+  if (need && need.kind === "failed") return "bad";
   if (need) return "you";
   if (f.group === "shipped") return "ok";
   return "idle";
@@ -46,7 +51,7 @@ export type Row =
   | { kind: "agent"; key: string; agent: string; text: string; files: FileChange[]; steps: number; last: string | null }
   | { kind: "refused"; key: string; tool: string; target: string; rule: string; allowed: "once" | "always" | null }
   | { kind: "questions"; key: string; questions: Question[] }
-  | { kind: "end"; key: string; ok: boolean; ms: number; cost: number | null }
+  | { kind: "end"; key: string; ok: boolean; end: RunEnd; ms: number; cost: number | null }
   | { kind: "note"; key: string; note: NoteKind; vars: Record<string, string | number>; screen?: string };
 
 export type NoteKind = "specApproved" | "checksPassed" | "checksFailed" | "screenPassed" | "screenFailed" | "merged" | "prOpened" | "prMerged" | "prClosed" | "cleared" | "limit";
@@ -102,7 +107,7 @@ export function chatRows(events: Event[]): Row[] {
         if (k.questions.length > 0) rows.push({ kind: "questions", key, questions: k.questions });
         break;
       case "run_finished":
-        rows.push({ kind: "end", key, ok: k.ok, ms: k.duration_ms, cost: k.cost_usd });
+        rows.push({ kind: "end", key, ok: k.ok, end: runEndOf(k), ms: k.duration_ms, cost: k.cost_usd });
         reply = null;
         break;
       case "run_paused":

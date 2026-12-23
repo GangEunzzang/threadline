@@ -1,6 +1,7 @@
 import type { FeatureView, Say, StageView } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
 import stageSource from "../../../crates/tl-core/src/stage.rs?raw";
+import runEndSource from "../../../crates/tl-core/src/run_end.rs?raw";
 import companionSource from "../../../crates/tl-core/src/companion.rs?raw";
 import workerSource from "../public/sw.js?raw";
 import { errorText, sayText, statusText } from "./say";
@@ -56,6 +57,15 @@ describe("notifications", () => {
 
 describe("every code the daemon sends has phone copy", () => {
   const codes = (src: string) => [...src.matchAll(/Say::new\("(\w+)"\)/g)].map((m) => m[1] ?? "");
+
+  it("for how a run ended, in stage notes and notifications", () => {
+    const ended = [...runEndSource.matchAll(/=> "((?:build|run)_\w+)"/g)].map((m) => m[1] ?? "");
+    expect(ended).toEqual(expect.arrayContaining(["build_failed", "build_stopped", "build_interrupted", "build_ended", "run_failed", "run_interrupted", "run_ended"]));
+    const fns = [worker("ko-KR"), worker("en-US")];
+    const missing = ended.filter((c) => (c.startsWith("build_") ? c !== "build_finished" && (!sayText(say(c), "ko") || !sayText(say(c), "en")) : fns.some((f) => !f(say(c)))));
+    expect(missing).toEqual([]);
+    for (const c of ended.filter((c) => !c.endsWith("_failed") && c !== "build_finished")) expect(`${c.startsWith("build_") ? `${sayText(say(c), "ko")} ${sayText(say(c), "en")}` : fns.map((f) => f(say(c))).join(" ")}`).not.toMatch(/fail|실패/i);
+  });
 
   it("for stage notes", () => {
     const missing = codes(stageSource).filter((c) => !sayText(say(c, { n: "2", agent: "A", key: "B", target: "main" }), "ko") || !sayText(say(c, { n: "2" }), "en"));

@@ -130,7 +130,90 @@ export default {
       await t.tap(t.page.getByRole("button", { name: "Stop" }).first());
       const after = await t.idle(f.id, 10_000);
       if (after.last_run.ok !== false) throw new Error(`run ended with ok=${after.last_run.ok}`);
-      await t.see("The run stopped before finishing.");
+      await t.see("You stopped the run.");
+    });
+  },
+
+  "A run you stop is not a failure": async (t) => {
+    await t.open(t.fixture());
+    const main = t.page.locator("main");
+    const chat = t.page.getByRole("region", { name: /Chat with the agent|에이전트와 채팅/ });
+    const side = (name) => t.tap(t.page.locator("aside").getByRole("button", { name }).first());
+    const reads = async (where, id, wanted, never) => {
+      const row = main.locator("*").filter({ hasText: id }).filter({ hasText: wanted }).last();
+      await t.see(row, 15_000);
+      const said = (await row.innerText()).replace(/\s+/g, " ");
+      if (never.test(said)) throw new Error(`${where} says "${said}" about ${id}`);
+    };
+    let stopped;
+    let crashed;
+    await t.step("Stop a slow run with the Stop button", async () => {
+      stopped = await approved(t);
+      t.scenario([{ mode: "edit", match: "slowly", sleep_ms: 20_000, text: "Slow work done." }, { mode: "edit", match: "crash", error: true, edits: null, text: "Reading the cart.", result: "panic: index out of range" }]);
+      await t.say("Build the header count slowly");
+      await t.see(t.page.getByRole("button", { name: "Stop" }).first(), 15_000);
+      await t.until(async () => (await t.composer().inputValue()) === "", { what: "the message to be taken" });
+      await t.tap(t.page.getByRole("button", { name: "Stop" }).first());
+      const after = await t.idle(stopped.id, 15_000);
+      if (after.last_run.ok !== false || after.last_run.end !== "stopped") throw new Error(`the run ended as ${JSON.stringify({ ok: after.last_run.ok, end: after.last_run.end })}`);
+    });
+    await t.step("The feature says you stopped it: chat, tab, Build head and next step", async () => {
+      await t.see(chat.getByText("You stopped the run."));
+      const build = t.page.getByRole("tab", { name: /Build/ });
+      await t.see(build.getByText("You stopped the last run"));
+      await t.tap(build);
+      await t.see(/Claude Code · stopped after/);
+      await t.see(main.getByRole("status").getByText("Tell the agent how to go on"));
+      const said = await main.innerText();
+      if (/fail/i.test(said)) throw new Error(`the feature screen says failed after a Stop: ${said.split("\n").filter((l) => /fail/i.test(l)).join(" | ")}`);
+      if (await main.locator("[class*='mark_failed'], [class*='runBad'], [class*='systemBad']").count()) throw new Error("a red failed mark shows after a Stop");
+    });
+    await t.step("A second feature whose agent crashes", async () => {
+      crashed = await t.rpc("feature.create", { repo: t.repo, description: "Empty cart message\n\n## Done when\n- An empty cart says so\n" });
+      await t.rpc("spec.approve", { repo: t.repo, id: crashed.id });
+      await t.rpc("message.send", { repo: t.repo, id: crashed.id, text: "crash it", agent: null, allow_commands: null, attachments: [] });
+      const after = await t.idle(crashed.id, 15_000);
+      if (after.last_run.end !== "failed") throw new Error(`the crashed run ended as ${after.last_run.end}`);
+      await t.goFeature(crashed.id);
+      await t.see(chat.getByText("The run failed."));
+      await t.see(chat.getByRole("button", { name: /Claude Code said/ }).getByText("panic: index out of range"));
+      await t.see(t.page.getByRole("tab", { name: /Build/ }).getByText("Last run failed"));
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      await t.see(/Claude Code · failed after/);
+    });
+    await t.step("Features, All work and the Brief word each the same way", async () => {
+      for (const [where, open] of [["Features", () => t.nav("Features")], ["All work", () => side(/^All work/)], ["Brief", () => side(/^Brief/)]]) {
+        await open();
+        await reads(where, stopped.id, "You stopped the last run", /fail/i);
+        await reads(where, crashed.id, "Last run failed", /stopped the last run/);
+      }
+    });
+    await t.step("So does ⌘K", async () => {
+      await t.page.keyboard.press("ControlOrMeta+k");
+      const palette = t.page.getByRole("dialog", { name: "Command palette" });
+      await t.see(palette.getByRole("option", { name: new RegExp(stopped.id) }).getByText("You stopped the last run"));
+      await t.see(palette.getByRole("option", { name: new RegExp(crashed.id) }).getByText("Last run failed"));
+      await t.page.keyboard.press("Escape");
+    });
+    await t.step("Done lists the crash as a failed build and leaves out the run you stopped", async () => {
+      const done = await t.rpc("work.finished", { repo: t.repo });
+      const builds = done.filter((d) => d.kind === "build").map((d) => `${d.feature}:${d.end}`);
+      if (builds.join() !== `${crashed.id}:failed`) throw new Error(`Done holds ${builds.join(", ") || "no builds"}`);
+      await t.goFeature(crashed.id);
+      await t.more("Runs");
+      await t.see(t.page.getByRole("region", { name: "Runs" }).getByText("Failed", { exact: true }));
+      await t.goFeature(stopped.id);
+      await t.more("Runs");
+      await t.see(t.page.getByRole("region", { name: "Runs" }).getByText("Stopped", { exact: true }));
+    });
+    await t.step("In Korean, Solarized dark", async () => {
+      await t.lang("ko");
+      await t.theme("solarized-dark");
+      await t.see(chat.getByText("실행을 멈췄어요."));
+      await t.see(t.page.getByRole("tab", { name: /빌드/ }).getByText("마지막 실행을 멈췄어요"));
+      if (/실패/.test(await main.innerText())) throw new Error("the Korean feature screen says 실패 after a Stop");
+      await t.more("실행 기록");
+      await t.see(t.page.getByRole("region", { name: "실행 기록" }).getByText("멈춤", { exact: true }));
     });
   },
 
@@ -435,19 +518,19 @@ export default {
       if (await chat.getByText(EN).isVisible()) throw new Error("the English half is shown in a Korean window");
       await t.see(chat.getByText("원문 보기"));
     });
-    await t.step("A run that stops says so in a quiet line and quotes the agent", async () => {
+    await t.step("A run that fails says so in a muted line with a cross and quotes the agent", async () => {
       await t.rpc("message.send", { repo: t.repo, id: f.id, text: "break it", agent: null, allow_commands: null, attachments: [] });
       await t.idle(f.id);
-      const line = chat.getByText("끝나기 전에 멈췄어요.");
+      const line = chat.getByText("실행이 실패했어요.");
       await t.see(line);
       const colours = await line.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(document.documentElement).getPropertyValue("--tl-bad")]);
       const probe = await t.page.evaluate((c) => { const d = document.createElement("i"); d.style.color = c; document.body.append(d); const v = getComputedStyle(d).color; d.remove(); return v; }, colours[1]);
-      if (colours[0] === probe) throw new Error("the stopped line is a red sentence");
+      if (colours[0] === probe) throw new Error("the failed line is a red sentence");
       await t.see(chat.getByRole("button", { name: /Claude Code의 말/ }).getByText("connection reset by peer (os error 54)"));
     });
     await t.step("Solarized dark", async () => {
       await t.theme("solarized-dark");
-      await t.see(chat.getByText("끝나기 전에 멈췄어요."));
+      await t.see(chat.getByText("실행이 실패했어요."));
     });
   },
 

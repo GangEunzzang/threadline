@@ -3,7 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { call, type Finished, type LiveSession, type PingView } from "@threadline/api-client";
 import { Button, Icon, StateCard, StatusIcon } from "@threadline/ui";
 import { useState, type ReactNode } from "react";
-import { GateCard, headline, statusOf, type NeedTab } from "../../entities/feature";
+import { GateCard, headline, runEndOf, runEndText, statusOf, workFailed, type NeedTab } from "../../entities/feature";
 import { mapKey } from "../../entities/ia/useIa";
 import { useLiveSessions } from "../../entities/outside";
 import { PortsLink } from "../../entities/ports";
@@ -25,7 +25,7 @@ import styles from "./Brief.module.css";
 
 const text: Dict<
   | "goneLine" | "seeInWork" | "title" | "needOne" | "needMany" | "nothing" | "sub" | "subFirst" | "blockedSub" | "newFeature" | "dailyOn" | "dailyOff" | "changeOne" | "changeMany" | "repoOne" | "repoMany" | "markSeen" | "writeReport" | "needs" | "blocked" | "changed" | "noneNeeds" | "noneBlocked" | "noneChanged"
-  | "build_ok" | "build_bad" | "design_ok" | "design_bad" | "checks_ok" | "checks_bad" | "pr_opened" | "merged" | "pr_checks_ok" | "pr_checks_bad" | "map_run_ok" | "map_run_bad"
+  | "build_ok" | "design_ok" | "design_bad" | "checks_ok" | "checks_bad" | "pr_opened" | "merged" | "pr_checks_ok" | "pr_checks_bad" | "map_run_ok" | "map_run_bad"
   | "moved" | "mapUpdated" | "screensOne" | "screensMany" | "open" | "openPr" | "openMap" | "map" | "daily" | "dailyMeta" | "dailyAt" | "sendNow" | "sent"
   | "loadFailed" | "retry" | "slow" | "keys" | "caughtUp" | "caughtUpBody" | "allWork" | "more" | "less"
   | "outside" | "outsideTitle" | "out_working" | "out_waiting" | "openThread" | "openOutside"
@@ -60,7 +60,6 @@ const text: Dict<
     noneBlocked: "Nothing is blocked.",
     noneChanged: "Nothing changed since you last looked.",
     build_ok: "Build done",
-    build_bad: "Build failed",
     design_ok: "Designs ready",
     design_bad: "No designs",
     checks_ok: "Checks passed",
@@ -126,7 +125,6 @@ const text: Dict<
     noneBlocked: "막힌 일이 없어요.",
     noneChanged: "마지막 확인 이후 바뀐 것이 없어요.",
     build_ok: "빌드 완료",
-    build_bad: "빌드 실패",
     design_ok: "디자인 시안 도착",
     design_bad: "시안 없음",
     checks_ok: "점검 통과",
@@ -226,7 +224,7 @@ function ChangeRow({ change }: { change: Change }) {
     if (change.repo.path !== current?.path) setRepo(change.repo);
     go({ name: "map" });
   };
-  let icon: "done" | "failed" | "active" = "done";
+  let icon: "done" | "failed" | "active" | "needs_you" = "done";
   let label = "";
   let id = "";
   let title = "";
@@ -235,8 +233,18 @@ function ChangeRow({ change }: { change: Change }) {
   let action = t("openMap");
   if (change.kind === "finished") {
     const item = change.item;
-    icon = item.ok ? "done" : "failed";
-    label = item.kind === "pr_opened" ? t("pr_opened") : item.kind === "merged" ? t("merged") : t(`${item.kind}_${item.ok ? "ok" : "bad"}`);
+    const end = runEndOf(item);
+    icon = item.ok ? "done" : workFailed(item) ? "failed" : "needs_you";
+    label =
+      item.kind === "pr_opened"
+        ? t("pr_opened")
+        : item.kind === "merged"
+          ? t("merged")
+          : item.kind === "build"
+            ? item.ok
+              ? t("build_ok")
+              : runEndText(end && end !== "finished" ? end : "unknown", "build")
+            : t(`${item.kind}_${item.ok ? "ok" : "bad"}`);
     id = item.feature ?? t("map");
     title = item.title;
     detail = item.kind === "map_run" ? item.detail : item.kind === "pr_checks" && !item.ok ? item.detail : "";

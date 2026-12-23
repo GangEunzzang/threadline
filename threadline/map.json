@@ -918,6 +918,21 @@
               "command": "node apps/desktop/e2e/run.mjs workspace"
             },
             {
+              "name": "A run you stop is not a failure",
+              "steps": [
+                "Start a slow run and press Stop",
+                "Read the chat, the Build tab and the next step",
+                "Make a second feature whose agent crashes",
+                "Open Features, All work and the Brief",
+                "Open ⌘K",
+                "Open Runs on both",
+                "Korean, Solarized dark"
+              ],
+              "pass_when": "The run you stopped reads as stopped by you everywhere (chat, tab note, Build head, lists, palette, Runs), with no red mark and nothing saying failed, and is not in Done; the crashed run reads as failed in the same places and is in Done as a failed build",
+              "watch_out": "The two events differ only in `end`: both have ok false. An event from before `end` existed reads as ended early, which scripts/upgrade-check.mjs --fixture holds",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
               "name": "Pick the agent and model",
               "steps": [
                 "Open an approved feature",
@@ -1053,10 +1068,10 @@
                 "An agent answers in English, a rule, 'Korean translation:' and the same answer in Korean",
                 "Read the chat in English",
                 "Switch to Korean",
-                "Send a message whose run stops",
+                "Send a message whose run fails",
                 "Solarized dark"
               ],
-              "pass_when": "Only the half in the app's language shows, with the other behind Show original; a stopped run is a muted line with a red cross and the agent's own message as a labelled quote",
+              "pass_when": "Only the half in the app's language shows, with the other behind Show original; a failed run is a muted line with a red cross and the agent's own message as a labelled quote",
               "watch_out": "The two halves are one stored message, not two turns: the agent wrote both",
               "command": "node apps/desktop/e2e/run.mjs workspace"
             },

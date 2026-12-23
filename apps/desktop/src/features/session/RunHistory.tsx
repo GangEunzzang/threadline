@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { call, type FeatureView } from "@threadline/api-client";
 import { Badge, Button, Icon, StateCard } from "@threadline/ui";
 import { useState } from "react";
+import { runEndOf, runEndText } from "../../entities/feature";
 import { agentName } from "../../shared/agentName";
 import { withoutBlocks } from "../../shared/agentText";
 import { Markdown } from "../../shared/Markdown";
@@ -17,14 +18,14 @@ import { runSeq } from "./timeline";
 import styles from "./Session.module.css";
 
 const text: Dict<
-  "runs" | "empty" | "emptyBody" | "loading" | "running" | "done" | "failed" | "restore" | "checks" | "host" | "connect" | "connecting" | "said" | "all" | "less"
+  "runs" | "empty" | "emptyBody" | "loading" | "running" | "done" | "restore" | "checks" | "host" | "connect" | "connecting" | "said" | "all" | "less"
 > = {
   en: {
-    runs: "Runs", empty: "No runs yet", emptyBody: "Each time an agent works on this feature, the run shows up here with what it changed.", loading: "Loading runs…", running: "Running", done: "Finished", failed: "Failed",
+    runs: "Runs", empty: "No runs yet", emptyBody: "Each time an agent works on this feature, the run shows up here with what it changed.", loading: "Loading runs…", running: "Running", done: "Finished",
     restore: "Restore files…", checks: "Open checks", host: "Remote host · {host}", connect: "Reconnect", connecting: "Connecting…", said: "{agent} said", all: "Show all", less: "Show less",
   },
   ko: {
-    runs: "실행 기록", empty: "아직 실행 기록이 없어요", emptyBody: "에이전트가 이 기능에서 일할 때마다 무엇을 바꿨는지와 함께 여기에 쌓여요.", loading: "실행 기록 불러오는 중…", running: "실행 중", done: "완료", failed: "실패",
+    runs: "실행 기록", empty: "아직 실행 기록이 없어요", emptyBody: "에이전트가 이 기능에서 일할 때마다 무엇을 바꿨는지와 함께 여기에 쌓여요.", loading: "실행 기록 불러오는 중…", running: "실행 중", done: "완료",
     restore: "파일 복원…", checks: "점검 열기", host: "원격 호스트 · {host}", connect: "다시 연결", connecting: "연결 중…", said: "{agent}의 말", all: "전체 보기", less: "접기",
   },
 };
@@ -109,13 +110,15 @@ export function RunHistory({ repo, feature, onChecks }: { repo: string; feature:
               const run = event.kind;
               if (run.type !== "run_started") return null;
               const result = finished.get(run.run_id);
+              const end = runEndOf(result);
+              const ended = end && end !== "finished" ? end : null;
               const checkpoint = checkpoints.get(run.run_id);
               const seq = runSeq(run.run_id);
               const message = seq === null ? undefined : messages.get(seq);
               return (
                 <li key={event.seq} className={styles.runRow}>
                   <div>
-                    <strong>{agentName(run.agent)}</strong> <Badge tone={result ? (result.ok ? "ok" : "bad") : "accent"}>{t(result ? (result.ok ? "done" : "failed") : "running")}</Badge>
+                    <strong>{agentName(run.agent)}</strong> <Badge tone={result ? (ended === "failed" ? "bad" : ended ? "neutral" : "ok") : "accent"}>{!result ? t("running") : ended ? runEndText(ended, "badge") : t("done")}</Badge>
                     <p className={styles.runMeta}>
                       <span>{relativeTime(event.at_ms)}</span>
                       <Truncate middle className={styles.runBranch}>{run.branch}</Truncate>

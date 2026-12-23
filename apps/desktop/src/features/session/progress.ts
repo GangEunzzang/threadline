@@ -1,9 +1,10 @@
-import type { Event, FileChange } from "@threadline/api-client";
+import type { Event, FileChange, RunEnd } from "@threadline/api-client";
 import { parsePlan, type PlanItem } from "./timeline";
+import { runEndOf } from "../../entities/feature";
 import { shortPaths } from "../../entities/source";
 
 export type ProgressStep = { tool: string; target: string; at: number; ms: number | null };
-export type BuildRun = { id: string; agent: string; asked: string; started: number; ms: number | null; ok: boolean | null; plan: PlanItem[]; steps: ProgressStep[] };
+export type BuildRun = { id: string; agent: string; asked: string; started: number; ms: number | null; ok: boolean | null; end: RunEnd | null; plan: PlanItem[]; steps: ProgressStep[] };
 
 /** The build runs of a feature, oldest first: what was asked, the plan, and each step with how long it took. */
 export function buildRuns(events: Event[]): BuildRun[] {
@@ -12,7 +13,7 @@ export function buildRuns(events: Event[]): BuildRun[] {
   for (const e of events) {
     const k = e.kind;
     if (k.type === "message_sent") asked = k.text;
-    else if (k.type === "run_started" && (k.purpose ?? "build") === "build") runs.set(k.run_id, { id: k.run_id, agent: k.agent, asked, started: e.at_ms, ms: null, ok: null, plan: [], steps: [] });
+    else if (k.type === "run_started" && (k.purpose ?? "build") === "build") runs.set(k.run_id, { id: k.run_id, agent: k.agent, asked, started: e.at_ms, ms: null, ok: null, end: null, plan: [], steps: [] });
     else if (k.type === "agent_tool") {
       const run = runs.get(k.run_id);
       if (!run) continue;
@@ -27,6 +28,7 @@ export function buildRuns(events: Event[]): BuildRun[] {
       if (!run) continue;
       run.ms = k.duration_ms;
       run.ok = k.ok;
+      run.end = runEndOf(k);
       const last = run.steps[run.steps.length - 1];
       if (last && last.ms === null) last.ms = Math.max(0, e.at_ms - last.at);
     }

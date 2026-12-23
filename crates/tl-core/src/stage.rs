@@ -125,7 +125,7 @@ impl Stage for BuildStage {
         if !running && f.last_run_ok == Some(false) {
             match f.limit_paused {
                 Some(true) => return view(self.id(), StageStatus::Waiting, Say::new("limit_resumes"), t!("Hit the rate limit · goes on after the reset", "사용 한도 도달 · 초기화 후 재개")),
-                Some(false) => return view(self.id(), StageStatus::Failed, Say::new("limit_hit"), t!("Hit the rate limit", "사용 한도 도달")),
+                Some(false) => return view(self.id(), StageStatus::NeedsYou, Say::new("limit_hit"), t!("Hit the rate limit", "사용 한도 도달")),
                 None => {}
             }
         }
@@ -142,7 +142,11 @@ impl Stage for BuildStage {
             (false, false, _) => view(self.id(), StageStatus::Waiting, Say::new("waiting"), t!("Waiting", "대기 중이에요")),
             (_, true, _) => view(self.id(), StageStatus::Active, Say::new("build_working").with("agent", f.agent_label()), t!("{} working", "{}이(가) 작업하고 있어요", f.agent_label())),
             (true, false, None) => view(self.id(), StageStatus::NeedsYou, Say::new("build_ready"), t!("Ready · message the agent", "준비됐어요 · 에이전트에게 메시지를 보내 주세요")),
-            (_, false, Some(false)) => view(self.id(), StageStatus::Failed, Say::new("build_failed"), t!("Last run failed", "마지막 실행이 실패했어요")),
+            (_, false, Some(false)) => {
+                let end = f.last_run_end.unwrap_or(crate::event::RunEnd::Unknown);
+                let status = if end.failed() { StageStatus::Failed } else { StageStatus::NeedsYou };
+                view(self.id(), status, crate::run_end::stage_say(end), crate::run_end::stage_note(end))
+            }
             (_, false, Some(true)) if files > 0 => {
                 let changed = if files == 1 { t!("1 file changed", "파일 1개를 바꿨어요") } else { t!("{files} files changed", "파일 {files}개를 바꿨어요") };
                 let drafts = match f.drafts_changed {

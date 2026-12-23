@@ -23,6 +23,22 @@ describe("needOf", () => {
     expect(needOf(feature({ spec: "done", design: "done", build: "active" }))).toBeNull();
   });
 
+  it("waits on you after a run you stopped, without calling it a failure", () => {
+    useLang.getState().setPref("en");
+    const build = (status: string, code: string) => {
+      const f = feature({ spec: "done", design: "skipped", build: status }, { build_started: true });
+      f.stages[2] = { ...f.stages[2]!, say: { code, vars: {} } };
+      return needOf(f);
+    };
+    expect(build("needs_you", "build_stopped")).toMatchObject({ kind: "decide", text: "You stopped the last run", step: "Tell the agent how to go on", tab: "changes" });
+    expect(build("needs_you", "build_interrupted")).toMatchObject({ kind: "decide", text: "Threadline stopped the last run" });
+    expect(build("needs_you", "build_ended")).toMatchObject({ kind: "decide", text: "Last run ended early" });
+    expect(build("failed", "build_failed")).toMatchObject({ kind: "failed", text: "Last run failed" });
+    const limited = feature({ spec: "done", design: "skipped", build: "needs_you" }, { build_started: true, paused: { run_id: "r", resets_ms: null, resumes: false } as never });
+    limited.stages[2] = { ...limited.stages[2]!, say: { code: "limit_hit", vars: {} } };
+    expect(needOf(limited)).toMatchObject({ kind: "decide", text: "Hit the rate limit" });
+  });
+
   it("doesn't say ready to ship while done-when items are open", () => {
     useLang.getState().setPref("en");
     const f = feature({ spec: "done", design: "skipped", build: "done", qa: "done", ship: "needs_you" });

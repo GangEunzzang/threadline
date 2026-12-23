@@ -12,10 +12,11 @@ import { spend } from "./summary";
 import { AgentLimits, useRefreshUsage, useUsage } from "../../entities/usage";
 import { agentName } from "../../shared/agentName";
 import { SignInButton } from "../../entities/account";
+import { runEndOf, runEndText } from "../../entities/feature";
 
 const text: Dict<
   | "agents" | "workingOne" | "workingMany" | "noneWorking" | "started" | "stop" | "spendIn" | "version" | "installed" | "notInstalled" | "missing"
-  | "today" | "week" | "runs" | "spendHelp" | "recent" | "noRuns" | "running" | "done" | "failed" | "secs" | "mins"
+  | "today" | "week" | "runs" | "spendHelp" | "recent" | "noRuns" | "running" | "done" | "secs" | "mins"
   | "resources" | "build" | "design" | "specReview" | "specAsk" | "specCheck" | "docs" | "limits" | "refresh" | "limitsHelp" | "noAgents" | "compact"
   | "tidy" | "ruleSummary" | "ruleName" | "reportWording" | "reviewReply" | "docsAnswer" | "docsSort" | "agentTrial" | "byItself" | "repoWide"
 > = {
@@ -43,7 +44,6 @@ const text: Dict<
     noRuns: "No runs yet.",
     running: "Running",
     done: "Done",
-    failed: "Failed",
     secs: "{n}s",
     mins: "{n}m",
     build: "Build",
@@ -89,7 +89,6 @@ const text: Dict<
     noRuns: "아직 실행한 적이 없어요.",
     running: "실행 중",
     done: "완료",
-    failed: "실패",
     secs: "{n}초",
     mins: "{n}분",
     build: "빌드",
@@ -134,6 +133,12 @@ function RunText({ r, title, meta }: { r: RunRecord; title: string; meta: string
     </button>
   );
 }
+
+/** A run that is not ok ended for a reason; without one, nobody recorded why. */
+const ended = (r: RunRecord) => {
+  const end = runEndOf(r);
+  return end && end !== "finished" ? end : "unknown";
+};
 
 export function AgentsScreen({ repo }: { repo: RepoInfo }) {
   const t = useT(text);
@@ -258,7 +263,7 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
                   <RunText r={r} title={title(r)} meta={meta(r, relativeTime(r.started_ms))} />
                   <span className={styles.num}>{secs(r.duration_ms)}</span>
                   <span className={styles.num}>{r.cost_usd != null ? money(r.cost_usd) : ""}</span>
-                  <span className={r.ok === null ? styles.stateRun : r.ok ? styles.stateOk : styles.stateBad}>{r.ok === null ? t("running") : r.ok ? t("done") : t("failed")}</span>
+                  <span className={r.ok === null ? styles.stateRun : r.ok ? styles.stateOk : ended(r) === "failed" ? styles.stateBad : styles.stateEnded}>{r.ok === null ? t("running") : r.ok ? t("done") : runEndText(ended(r), "badge")}</span>
                 </div>
               )}
             />

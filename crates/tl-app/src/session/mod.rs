@@ -11,7 +11,7 @@ use tl_core::t;
 use crate::{App, AppError, AppResult};
 use std::sync::Arc;
 use tl_core::ports::{AgentDriver, AgentEvent, RunRequest};
-use tl_core::{EventKind, FeatureId, FeatureView, ModelChoice, RunId, RunPurpose, StageId, StageStatus, VariantTarget};
+use tl_core::{EventKind, FeatureId, FeatureView, ModelChoice, RunEnd, RunId, RunPurpose, StageId, StageStatus, VariantTarget};
 
 pub const DEFAULT_AGENT: &str = "claude_code";
 
@@ -475,7 +475,7 @@ impl App {
             stopped.remove(id);
         }
         let handle = driver.start(request, sink).inspect_err(|e| {
-            let _ = self.record(id, EventKind::RunFinished { run_id: run_id.clone(), ok: false, summary: Some(e.to_string()), duration_ms: 0, cost_usd: None });
+            let _ = self.record(id, EventKind::RunFinished { run_id: run_id.clone(), ok: false, summary: Some(e.to_string()), duration_ms: 0, cost_usd: None, end: Some(RunEnd::Failed) });
         })?;
         let view = self.load(id)?;
         if view.last_run.as_ref().is_some_and(|r| r.running && r.run_id == run_id)
@@ -632,7 +632,7 @@ impl App {
             return Ok(());
         }
         // A run started by an earlier daemon has no handle here; close it so the feature isn't stuck as running.
-        self.close_unowned_run(id, t!("Stopped. The agent was no longer running.", "멈췄어요. 에이전트가 더 이상 실행 중이 아니었어요."))?;
+        self.close_unowned_run(id, t!("Stopped. The agent was no longer running.", "멈췄어요. 에이전트가 더 이상 실행 중이 아니었어요."), RunEnd::Stopped)?;
         Ok(())
     }
 
@@ -641,20 +641,20 @@ impl App {
         let mut closed = 0;
         for id in self.inner.ports.store.feature_ids()? {
             let owned = self.inner.runs.lock().map(|r| r.contains_key(&id)).unwrap_or(true);
-            if !owned && self.close_unowned_run(&id, t!("Interrupted. Threadline restarted while this run was open.", "Threadline이 다시 시작돼서 멈췄어요."))? {
+            if !owned && self.close_unowned_run(&id, t!("Interrupted. Threadline restarted while this run was open.", "Threadline이 다시 시작돼서 멈췄어요."), RunEnd::Interrupted)? {
                 closed += 1;
             }
         }
         Ok(closed)
     }
 
-    fn close_unowned_run(&self, id: &FeatureId, summary: String) -> AppResult<bool> {
+    fn close_unowned_run(&self, id: &FeatureId, summary: String, end: RunEnd) -> AppResult<bool> {
         let feature = self.load(id)?;
         let Some(run) = feature.last_run.as_ref().filter(|r| r.running) else { return Ok(false) };
         if let Some(round) = feature.design.as_ref().and_then(|d| d.rounds.iter().find(|r| r.running)).map(|r| r.round) {
             self.record(id, EventKind::DesignRoundFinished { round, variants: Vec::new() })?;
         }
-        self.record(id, EventKind::RunFinished { run_id: run.run_id.clone(), ok: false, summary: Some(summary), duration_ms: 0, cost_usd: None })?;
+        self.record(id, EventKind::RunFinished { run_id: run.run_id.clone(), ok: false, summary: Some(summary), duration_ms: 0, cost_usd: None, end: Some(end) })?;
         Ok(true)
     }
 
@@ -700,7 +700,14 @@ impl App {
             } else {
                 None
             };
-            if self.record(id, EventKind::RunFinished { run_id: run_id.clone(), ok, summary, duration_ms, cost_usd }).is_ok()
+            let by_person = self.inner.stopped.lock().is_ok_and(|s| s.contains(id));
+            let end = match (ok, by_person, limited.is_some()) {
+                (true, _, _) => RunEnd::Finished,
+                (false, true, _) => RunEnd::Stopped,
+                (false, false, true) => RunEnd::Interrupted,
+                (false, false, false) => RunEnd::Failed,
+            };
+            if self.record(id, EventKind::RunFinished { run_id: run_id.clone(), ok, summary, duration_ms, cost_usd, end: Some(end) }).is_ok()
                 && let Some(snapshot) = output
             {
                 let _ = self.pin_worker_output(&snapshot);

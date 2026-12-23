@@ -341,6 +341,15 @@ describe("a chat that reads cleanly", () => {
     expect(items[1]?.files).toHaveLength(2);
   });
 
+  it("keeps why a run ended, and reads an event without a reason as unknown", () => {
+    const run = (n: number, end?: "stopped" | "failed") => [
+      ev({ type: "run_started", run_id: `FEAT-1-run-${n}`, agent: "claude_code", branch: "b", worktree: "/w", base: "c", purpose: "build" } as EventKind),
+      ev({ type: "run_finished", run_id: `FEAT-1-run-${n}`, ok: false, summary: null, duration_ms: 1, cost_usd: null, ...(end ? { end } : {}) } as EventKind),
+    ];
+    const items = buildTimeline([...run(1, "stopped"), ...run(2, "failed"), ...run(3)]);
+    expect(items.flatMap((i) => (i.kind === "agent" ? [i.finished?.end] : []))).toEqual(["stopped", "failed", "unknown"]);
+  });
+
   it("says a repeated system line once, with how many times", () => {
     const failed = (): Event => ev({ type: "checks_finished", ok: false, command: "npm test", output: "", duration_ms: 10 } as EventKind);
     const items = buildTimeline([failed(), failed(), ev({ type: "message_sent", text: "again" }), failed()]);

@@ -1,6 +1,6 @@
 import type { Event, EventKind, FeatureView } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { chatRows, needOf, toneOf } from "./model";
+import { chatRows, needOf, toneOf, runEndOf } from "./model";
 import { href, parse } from "./route";
 
 let seq = 0;
@@ -53,6 +53,9 @@ describe("needs", () => {
   it("reads failures and running agents", () => {
     expect(needOf(feature({ stages: [{ id: "build", status: "failed", note: "", say: { code: "build_failed", vars: {} } }] }))).toEqual({ kind: "failed", stage: "build" });
     expect(toneOf(feature({ stages: [{ id: "build", status: "failed", note: "", say: { code: "build_failed", vars: {} } }] }))).toBe("bad");
+    const stopped = feature({ stages: [{ id: "build", status: "needs_you", note: "", say: { code: "build_stopped", vars: {} } }] });
+    expect([needOf(stopped)?.kind, toneOf(stopped)]).toEqual(["decide", "you"]);
+    expect([runEndOf({ ok: false }), runEndOf({ ok: false, end: "stopped" }), runEndOf({ ok: true })]).toEqual(["unknown", "stopped", "finished"]);
     const running = feature({ last_run: { run_id: "r", agent: "codex", running: true, purpose: "build", session_id: null, branch: "", worktree: "", base: "", account: null, model: null } as unknown as FeatureView["last_run"] });
     expect(toneOf(running)).toBe("working");
     expect(toneOf(feature({ group: "shipped" }))).toBe("ok");

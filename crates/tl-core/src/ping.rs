@@ -176,6 +176,8 @@ pub fn waiting_on_you(view: &FeatureView) -> Option<(PingKind, String, String)> 
         PingKind::Failed
     } else {
         match stage.say.code.as_str() {
+            // Threadline ended the run, or nobody recorded why: worth a ping, in the stage's own neutral words. One you stopped is not.
+            "limit_hit" | "build_interrupted" | "build_ended" => PingKind::Failed,
             "spec_questions" | "build_asked" | "build_gate" | "build_permission" | "build_computer" => PingKind::Question,
             "spec_draft" => PingKind::Spec,
             "design_pick" => PingKind::Design,
@@ -190,7 +192,7 @@ pub fn waiting_on_you(view: &FeatureView) -> Option<(PingKind, String, String)> 
 pub fn can_ping(kind: &EventKind) -> bool {
     matches!(
         kind,
-        EventKind::RunFinished { .. }
+        EventKind::RunFinished { end: None | Some(crate::event::RunEnd::Finished | crate::event::RunEnd::Failed | crate::event::RunEnd::Interrupted | crate::event::RunEnd::Unknown), .. }
             | EventKind::RunPaused { .. }
             | EventKind::AgentAsked { .. }
             | EventKind::GateOpened { .. }

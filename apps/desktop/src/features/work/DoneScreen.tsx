@@ -3,7 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { call, type FeatureView, type Finished } from "@threadline/api-client";
 import { Button, Icon, StateCard, StatusIcon } from "@threadline/ui";
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { needOf, type NeedTab } from "../../entities/feature";
+import { needOf, runEndOf, runEndText, workFailed, type NeedTab } from "../../entities/feature";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
@@ -19,7 +19,7 @@ const text: Dict<
   | "failedSub" | "times" | "timesTitle"
   | "oneByOneN" | "oneByOne1" | "sub1" | "title" | "newOne" | "newMany" | "caughtUp" | "sub" | "show" | "unread" | "all" | "markAll" | "select" | "selectAll" | "selected"
   | "openPrs" | "ship" | "review" | "archive" | "clear" | "markUnread" | "open" | "openPr" | "archived" | "undo"
-  | "build_ok" | "build_bad" | "design_ok" | "design_bad" | "checks_ok" | "checks_bad" | "pr_opened" | "merged" | "pr_checks_ok" | "pr_checks_bad" | "map_run_ok" | "map_run_bad"
+  | "build_ok" | "design_ok" | "design_bad" | "checks_ok" | "checks_bad" | "pr_opened" | "merged" | "pr_checks_ok" | "pr_checks_bad" | "map_run_ok" | "map_run_bad"
   | "into" | "options" | "failing" | "emptyTitle" | "emptyBody" | "allWork" | "noneNew" | "showAll" | "loadFailed" | "retry" | "slow" | "keys" | "shipFailed" | "shipBlocked" | "repoMap" | "oneByOne"
 > = {
   en: {
@@ -50,7 +50,6 @@ const text: Dict<
     archived: "Archived {n}",
     undo: "Undo",
     build_ok: "Build done",
-    build_bad: "Build failed",
     design_ok: "Designs ready",
     design_bad: "No designs",
     checks_ok: "Checks passed",
@@ -108,7 +107,6 @@ const text: Dict<
     archived: "{n}개 보관함",
     undo: "되돌리기",
     build_ok: "빌드 완료",
-    build_bad: "빌드 실패",
     design_ok: "시안 도착",
     design_bad: "시안 없음",
     checks_ok: "점검 통과",
@@ -153,10 +151,18 @@ function useWhat() {
         return t("pr_opened");
       case "merged":
         return t("merged");
+      case "build":
+        return item.ok ? t("build_ok") : runEndText(buildEnd(item), "build");
       default:
         return t(`${item.kind}_${ok}`);
     }
   };
+}
+
+/** Why a build that is not ok ended; unknown when the run recorded no reason. */
+function buildEnd(item: Finished) {
+  const end = runEndOf(item);
+  return end && end !== "finished" ? end : "unknown";
 }
 
 function useDetail() {
@@ -189,7 +195,7 @@ function Row({ d, unread, selected, onSelect, onOpen, onUnread }: RowProps) {
       <input type="checkbox" className={styles.check} checked={selected} onChange={onSelect} aria-label={t("select", { what: name })} />
       <span className={unread ? styles.unreadDot : styles.readDot} role="img" aria-label={unread ? t("unread") : undefined} aria-hidden={!unread} />
       <button className={styles.doneOpen} data-nav onClick={onOpen} onKeyDown={keyDown} aria-label={`${what(item)}: ${name}`}>
-        <StatusIcon state={item.ok ? "done" : "failed"} progress={1} />
+        <StatusIcon state={item.ok ? "done" : workFailed(item) ? "failed" : "needs_you"} progress={1} />
         <span className={styles.id}>{item.feature ?? t("repoMap")}</span>
         <Truncate className={`${styles.name} ${unread ? styles.nameUnread : ""}`}>{item.title}</Truncate>
         {d.same.length > 0 && (
@@ -253,7 +259,7 @@ export function DoneScreen() {
   const sorted = collapseDone(sortDone(items));
   const keyOf = (d: DoneItem) => doneKey(d.repo.path, d.item);
   const isUnread = (d: DoneEntry) => isUnreadEntry({ since, marks }, d);
-  const failed = sorted.filter((d) => isUnread(d) && !d.item.ok).length;
+  const failed = sorted.filter((d) => isUnread(d) && workFailed(d.item)).length;
   const unreadCount = sorted.filter(isUnread).length;
   const units = doneUnits(sorted.filter(isUnread));
   const list = show === "unread" ? sorted.filter(isUnread) : sorted;

@@ -92,6 +92,7 @@ pub enum EventKind {
     /// The agent tried a tool its permissions don't cover. `rule` is what allowing it would add.
     ToolRefused { run_id: RunId, tool: String, target: String, rule: String },
     ToolAllowed { rule: String, always: bool },
+    /// `end` says why the run ended. Events written before it existed have none: read them with [`RunEnd::of`].
     RunFinished {
         run_id: RunId,
         ok: bool,
@@ -99,6 +100,9 @@ pub enum EventKind {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         duration_ms: u64,
         cost_usd: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        end: Option<RunEnd>,
     },
     /// The agent stopped because a plan limit ran out. With `resumes`, the run goes on by itself at `resets_ms`.
     RunPaused {
@@ -427,6 +431,39 @@ pub enum RunPurpose {
     Docs,
     /// The agent shrinks its own context (`/compact`).
     Compact,
+}
+
+/// Why a run ended. One place decides it, so every screen and notification can say the same thing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum RunEnd {
+    /// The agent finished its turn.
+    Finished,
+    /// The agent could not start, crashed or reported an error.
+    Failed,
+    /// The person stopped it: Stop, a hand-off, or a message that steers it.
+    Stopped,
+    /// Threadline ended it: it quit or restarted while the run was open, put the run to sleep, or a plan limit ran out.
+    Interrupted,
+    /// It ended without finishing and nothing recorded why: an event from before `end` existed. Never written.
+    Unknown,
+}
+
+impl RunEnd {
+    /// The reason an event carries, or the most that `ok` alone can say for an event written without one.
+    pub fn of(ok: bool, end: Option<RunEnd>) -> RunEnd {
+        match (end, ok) {
+            (Some(end), _) => end,
+            (None, true) => RunEnd::Finished,
+            (None, false) => RunEnd::Unknown,
+        }
+    }
+
+    /// Only a real failure is one. A run somebody stopped did not fail.
+    pub fn failed(self) -> bool {
+        self == RunEnd::Failed
+    }
 }
 
 fn yes() -> bool {

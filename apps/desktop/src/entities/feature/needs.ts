@@ -1,6 +1,7 @@
 import type { FeatureView } from "@threadline/api-client";
 import { tr, type Dict } from "../../shared/i18n";
 import { resetTime } from "../../shared/time";
+import { runEndOfStage, runEndText } from "./runEnd";
 
 export type NeedTab = "spec" | "design" | "changes" | "checks" | "ship";
 /**
@@ -11,9 +12,9 @@ export type Need = { kind: "approve" | "decide" | "failed" | "ready"; text: stri
 
 const text: Dict<
   | "specWaiting" | "approveSpec" | "specEmpty" | "writeSpec" | "answerOne" | "answerMany" | "answer" | "noDesigns" | "openDesign" | "designsReady" | "pickDesign" | "designOrSkip" | "decide"
-  | "runFailed" | "replyInChat" | "tellAgent" | "writeInChat" | "startBuilding" | "checksFailed" | "seeChecks" | "runChecksOn" | "runChecks"
+  | "replyInChat" | "tellAgent" | "writeInChat" | "startBuilding" | "checksFailed" | "seeChecks" | "runChecksOn" | "runChecks"
   | "readyToShip" | "shipIt" | "seeLeft" | "limitHit" | "limitResets" | "asked" | "permission" | "computer" | "ciFailed" | "seePr" | "prClosed" | "gate"
-  | "stepAnswerOne" | "stepAnswerMany" | "stepSpecEmpty" | "stepSpecWaiting" | "stepNoDesigns" | "stepDesigns" | "stepRunFailed" | "stepChecksFailed" | "stepCiFailed" | "stepPrClosed" | "stepShip" | "stepRunChecks"
+  | "stepAnswerOne" | "stepAnswerMany" | "stepSpecEmpty" | "stepSpecWaiting" | "stepNoDesigns" | "stepDesigns" | "stepRunFailed" | "stepChecksFailed" | "stepCiFailed" | "stepPrClosed" | "stepShip" | "stepRunChecks" | "stepGoOn"
 > = {
   en: {
     specWaiting: "Spec waiting for your approval",
@@ -29,7 +30,6 @@ const text: Dict<
     pickDesign: "Pick a design",
     designOrSkip: "Design it, or skip to build",
     decide: "Decide",
-    runFailed: "Last run failed",
     replyInChat: "Reply in chat",
     tellAgent: "Tell the agent what to build",
     writeInChat: "Write in chat",
@@ -56,7 +56,8 @@ const text: Dict<
     stepSpecWaiting: "Read the spec and approve it",
     stepNoDesigns: "Ask for the designs again",
     stepDesigns: "Pick a design",
-    stepRunFailed: "See why the run stopped and ask again",
+    stepRunFailed: "See why the run failed and ask again",
+    stepGoOn: "Tell the agent how to go on",
     stepChecksFailed: "Fix the checks that failed",
     stepCiFailed: "Look at the CI checks that failed",
     stepPrClosed: "Reopen the pull request or open a new one",
@@ -77,7 +78,6 @@ const text: Dict<
     pickDesign: "시안 고르기",
     designOrSkip: "디자인하거나 빌드로 넘어가요",
     decide: "정하기",
-    runFailed: "마지막 실행이 실패했어요",
     replyInChat: "채팅으로 답하기",
     tellAgent: "에이전트에게 만들 걸 알려 주세요",
     writeInChat: "채팅에 쓰기",
@@ -104,7 +104,8 @@ const text: Dict<
     stepSpecWaiting: "스펙을 읽고 승인해 주세요",
     stepNoDesigns: "디자인 시안을 다시 요청해 주세요",
     stepDesigns: "디자인 시안을 골라 주세요",
-    stepRunFailed: "멈춘 이유를 보고 다시 요청해 주세요",
+    stepRunFailed: "실패한 이유를 보고 다시 요청해 주세요",
+    stepGoOn: "어떻게 이어갈지 알려 주세요",
     stepChecksFailed: "실패한 점검을 고쳐 주세요",
     stepCiFailed: "PR에서 실패한 CI를 확인해 주세요",
     stepPrClosed: "PR을 다시 열거나 새로 열어 주세요",
@@ -147,11 +148,13 @@ export function needOf(f: FeatureView): Need | null {
   if (design?.status === "needs_you") {
     return f.design ? { kind: "decide", text: t("designsReady"), step: t("stepDesigns"), action: t("pickDesign"), tab: "design" } : { kind: "decide", text: t("designOrSkip"), action: t("decide"), tab: "design" };
   }
-  if (build?.status === "failed" && f.paused) {
+  if (f.paused && (build?.say?.code === "limit_hit" || build?.status === "failed")) {
     const text = f.paused.resets_ms != null ? t("limitResets", { time: resetTime(f.paused.resets_ms) }) : t("limitHit");
-    return { kind: "failed", text, action: t("replyInChat"), tab: "changes", chat: true };
+    return { kind: "decide", text, action: t("replyInChat"), tab: "changes", chat: true };
   }
-  if (build?.status === "failed") return { kind: "failed", text: t("runFailed"), step: t("stepRunFailed"), action: t("replyInChat"), tab: "changes", chat: true };
+  if (build?.status === "failed") return { kind: "failed", text: runEndText("failed", "state"), step: t("stepRunFailed"), action: t("replyInChat"), tab: "changes", chat: true };
+  const ended = build?.status === "needs_you" ? runEndOfStage(build.say?.code) : null;
+  if (ended) return { kind: "decide", text: runEndText(ended, "state"), step: t("stepGoOn"), action: t("replyInChat"), tab: "changes", chat: true };
   if (build?.status === "needs_you") {
     return f.build_started
       ? { kind: "decide", text: build.note, action: t("writeInChat"), tab: "changes", chat: true }
