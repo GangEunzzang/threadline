@@ -5,4 +5,4 @@ export type MachineStats = { chip: string, cores: number,
 /**
  * Share of the whole Mac's CPU in use, 0 to 100.
  */
-cpu: number, memory_total: number, memory_used: number, pressure: Pressure, disk_free: number | null, };
+cpu: number, memory_total: number, memory_used: number, pressure: Pressure, disk_free: number | null, disk_total: number | null, };

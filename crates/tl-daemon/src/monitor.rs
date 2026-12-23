@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
-use tl_core::resources::{memory_view, own_processes, parse_ps_named, MemoryView, parse_df, parse_ps, parse_vm_stat, state_for, FolderUsage, MachineStats, Pressure, ProcSample, ProcTree, ResourceItem, ResourceKind, ResourcesView};
+use tl_core::resources::{memory_view, own_processes, parse_ps_named, MemoryView, parse_df, parse_df_total, parse_ps, parse_vm_stat, state_for, FolderUsage, MachineStats, Pressure, ProcSample, ProcTree, ResourceItem, ResourceKind, ResourcesView};
 
 /// Every 2 s while the Resources screen is open, every 15 s otherwise.
 const FAST: Duration = Duration::from_secs(2);
@@ -58,6 +58,7 @@ fn sample(data_dir: &Path) -> Sample {
         let (chip, cores, memory_total) = hardware().clone();
         let level = run("sysctl", &["-n", "kern.memorystatus_vm_pressure_level"]).and_then(|t| t.trim().parse().ok()).unwrap_or(1);
         let total_cpu: f32 = procs.iter().map(|p| p.cpu).sum();
+        let df = run("df", &["-kP", &data_dir.to_string_lossy()]);
         MachineStats {
             chip,
             cores,
@@ -65,7 +66,8 @@ fn sample(data_dir: &Path) -> Sample {
             memory_total,
             memory_used: run("vm_stat", &[]).and_then(|t| parse_vm_stat(&t)).unwrap_or(0),
             pressure: Pressure::from_level(level),
-            disk_free: run("df", &["-kP", &data_dir.to_string_lossy()]).and_then(|t| parse_df(&t)),
+            disk_free: df.as_deref().and_then(parse_df),
+            disk_total: df.as_deref().and_then(parse_df_total),
         }
     });
     Sample { procs, machine, at: now_ms() }
