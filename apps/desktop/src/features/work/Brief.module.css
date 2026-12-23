@@ -12,7 +12,7 @@
 .row:hover { background: var(--tl-hover); }
 .open { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; }
 .open:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: -2px; border-radius: var(--tl-radius-sm); }
-.label { flex: none; width: 112px; font-size: var(--tl-size-meta); color: var(--tl-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.label { flex: none; max-width: 140px; font-size: var(--tl-size-meta); color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .id { flex: none; width: 60px; font-family: var(--tl-mono); font-size: var(--tl-size-meta); color: var(--tl-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .name { flex: 1 1 200px; min-width: 0; font-weight: var(--tl-weight-medium); color: var(--tl-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .what { flex: 0 4 auto; max-width: 300px; min-width: 0; font-size: var(--tl-size-meta); color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }

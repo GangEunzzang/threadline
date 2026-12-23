@@ -152,7 +152,7 @@ It fails on a page error too (`page errors:` in the output), not only on a faile
 
 ### Layout guard
 
-`node apps/desktop/e2e/run.mjs layout` runs the crawler in Korean on a generated big backend (`e2e/lib/bigrepo.mjs`: 42 domains, 1,051 endpoints, 67 docs with long Korean titles, a 104-message chat) and on the sparse Expo fixture, in two windows: 1728×1084 in the light theme, pressing every tab and filter, then 1440×900 in Solarized dark, opening every page once. It walks every sidebar page, the features, every page of Settings (from Settings' own list, so a new page is walked too), a domain's page, and every generated reference and wiki page, and measures every state it reaches:
+`node apps/desktop/e2e/run.mjs layout` runs the crawler in Korean on a generated big backend (`e2e/lib/bigrepo.mjs`: 42 domains, 1,051 endpoints, 67 docs with long Korean titles, a 104-message chat) and on the sparse Expo fixture, in four windows: 1728×1084 in the light theme, pressing every tab and filter, then 1440×900 in Solarized dark, 1280×800 in dark and 1024×768 in light, opening every page once (the two narrow ones open one generated page of each kind instead of all of them). It walks every sidebar page, the features, every page of Settings (from Settings' own list, so a new page is walked too), a domain's page, and every generated reference and wiki page, and measures every state it reaches:
 
 | Rule | Fails on |
 |---|---|
