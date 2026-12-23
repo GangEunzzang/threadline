@@ -508,6 +508,10 @@ fn drafted_journeys_run_and_a_broken_screen_fails_its_own_at_the_step_that_broke
     assert!(!broken.passed());
     let failed: Vec<(&str, &str)> = broken.steps.iter().filter(|s| s.status == tl_core::evidence::StepStatus::Fail).map(|s| (s.name.as_str(), s.detail.as_str())).collect();
     assert_eq!((failed, broken.exit_code, broken.output.trim()), (vec![("Press 결제하기", "No 결제하기 button on cart.html")], Some(1), "1 of 2 steps failed"));
+    w.write("e2e/run.sh", &RUNNER.replace("  exit 1\n", ""));
+    let lenient = ran(&w, "cart");
+    assert_eq!((lenient.exit_code, lenient.passed()), (Some(0), false), "a failed step fails the run, whatever the command exits with");
+    w.write("e2e/run.sh", RUNNER);
     assert!(ran(&w, "home").passed(), "the other screen isn't touched by it");
     assert_eq!((health(&w, "home"), health(&w, "cart")), (Health::Passing, Health::Failing));
     assert_eq!(marks(&w)["cart"].1, 1, "a failing run doesn't clear what changed the screen");
