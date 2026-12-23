@@ -80,7 +80,7 @@ export default {
       await t.tap(t.page.getByRole("region", { name: "Endpoints", exact: true }).getByRole("button", { name: /\/api\/v1\/staff\/invoices\/\{invoice_id\}\/send/ }));
     });
     await t.step("Called by: the Invoice screen of the web app, with file and line", async () => {
-      const called = t.page.getByRole("complementary", { name: "POST /api/v1/staff/invoices/{invoice_id}/send" }).getByRole("region", { name: "Called by" });
+      const called = t.page.getByRole("group", { name: "POST /api/v1/staff/invoices/{invoice_id}/send" }).getByRole("region", { name: "Called by" });
       await t.see(called.getByText("Invoice", { exact: true }), 20_000);
       await t.see(called.getByText("Screen", { exact: true }));
       await t.see(called.getByText(`${c.name} · src/api/invoices.ts:21`));
@@ -89,7 +89,7 @@ export default {
     await shots(t, "endpoint-called-by");
     await t.step("A call no screen reaches is listed as a module", async () => {
       await t.tap(t.page.getByRole("region", { name: "Endpoints", exact: true }).getByRole("button", { name: /^POST \/api\/v1\/staff\/invoices(?!\/)/ }).first());
-      const called = t.page.getByRole("complementary", { name: "POST /api/v1/staff/invoices" }).getByRole("region", { name: "Called by" });
+      const called = t.page.getByRole("group", { name: "POST /api/v1/staff/invoices" }).getByRole("region", { name: "Called by" });
       await t.see(called.getByText("invoices", { exact: true }), 20_000);
       await t.see(called.getByText("Module", { exact: true }));
     });
