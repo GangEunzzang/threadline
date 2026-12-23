@@ -271,7 +271,7 @@ export type RewoundItem = { kind: "rewound"; key: string; seq: number; to: strin
 export type ComputerAskItem = { kind: "computer_ask"; key: string; seq: number; app: string; answer: null | "once" | "always" | "deny" };
 
 export type Item =
-  | { kind: "user"; key: string; seq: number; text: string; at: number; handoff?: boolean; edits?: { option: string; count: number }; note?: { label: string; detail?: string } }
+  | { kind: "user"; key: string; seq: number; text: string; at: number; handoff?: boolean; edits?: { option: string; count: number }; note?: { label: string; detail?: string }; times?: number }
   | { kind: "system"; key: string; seq: number; text: string; tone: "ok" | "bad" | "neutral"; feature?: string; times?: number }
   | AgentItem
   | CompactItem
@@ -789,12 +789,16 @@ export function buildTimeline(events: Event[]): Item[] {
   return out;
 }
 
-/** The same system line twice in a row is one line that says how many times. */
+/** The same system line twice in a row is one line that says how many times; so is a message Threadline sent for the person twice. */
 function sayOnce(items: Item[]): Item[] {
   const out: Item[] = [];
   for (const item of items) {
     const before = out[out.length - 1];
     if (item.kind === "system" && before?.kind === "system" && before.text === item.text && before.tone === item.tone && before.feature === item.feature) {
+      before.times = (before.times ?? 1) + 1;
+      continue;
+    }
+    if (item.kind === "user" && item.note && before?.kind === "user" && before.note && before.text === item.text) {
       before.times = (before.times ?? 1) + 1;
       continue;
     }

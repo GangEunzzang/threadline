@@ -1027,10 +1027,24 @@
               "steps": [
                 "A Claude run with a weekly limit and an hour-long cache",
                 "Drag the chat to its narrowest at 1440 and 1180",
-                "Dark mode"
+                "Dark mode",
+                "Hover the plan limit beside Send"
               ],
-              "pass_when": "Send stays inside the composer and the model picker isn't cut",
+              "pass_when": "Send stays inside the composer and the model picker isn't cut; the plan limit names its window (never a bare percent) and its hover lists each window with when it resets",
               "watch_out": "The meters drop their text before anything is clipped",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
+              "name": "An answer in two languages shows one",
+              "steps": [
+                "An agent answers in English, a rule, 'Korean translation:' and the same answer in Korean",
+                "Read the chat in English",
+                "Switch to Korean",
+                "Send a message whose run stops",
+                "Solarized dark"
+              ],
+              "pass_when": "Only the half in the app's language shows, with the other behind Show original; a stopped run is a muted line with a red cross and the agent's own message as a labelled quote",
+              "watch_out": "The two halves are one stored message, not two turns: the agent wrote both",
               "command": "node apps/desktop/e2e/run.mjs workspace"
             },
             {

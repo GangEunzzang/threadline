@@ -15,13 +15,18 @@
 .skeleton { height: 34px; border-radius: var(--tl-radius-control); background: var(--tl-soft); animation: fade 1.2s ease-in-out infinite; }
 @keyframes fade { 50% { opacity: 0.5; } }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
-.chip { flex: none; max-width: 220px; padding: 2px 8px; border-radius: var(--tl-radius-lg); background: var(--tl-soft); color: var(--tl-sub); font-size: var(--tl-size-meta); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chipWrap { position: relative; flex: none; display: inline-flex; min-width: 0; }
+.chip { flex: none; height: 22px; padding: 0 var(--tl-space-4); border: 0; border-radius: 999px; background: var(--tl-soft); color: var(--tl-sub); font: inherit; font-size: var(--tl-size-meta); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: default; }
+.chip:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 1px; }
 .chipHigh, .chipFull { color: var(--tl-ink); }
 .chipHigh::before, .chipFull::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--tl-you); vertical-align: 1px; }
 .chipFull::before { background: var(--tl-bad); }
+.chipPop { display: none; position: absolute; z-index: 30; right: 0; bottom: calc(100% + var(--tl-space-4)); width: 264px; padding: var(--tl-space-5); border-radius: var(--tl-radius-card); background: var(--tl-raised); box-shadow: var(--tl-shadow-pop); text-align: left; white-space: normal; }
+.chipWrap:hover .chipPop, .chipWrap:focus-within .chipPop { display: block; }
+.chipPopTitle { display: block; font-size: var(--tl-size-body); font-weight: var(--tl-weight-strong); color: var(--tl-ink); }
 @container composer (max-width: 430px) {
   .chipRest { display: none; }
 }
-@container composer (max-width: 360px) {
-  .chipLabel { display: none; }
+@container composer (max-width: 340px) {
+  .chipWord { display: none; }
 }

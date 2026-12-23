@@ -23,7 +23,7 @@ const text: Dict<
 > = {
   en: {
     terminal: "Terminal",
-    runsInFolder: "Runs in the {branch} folder.",
+    runsInFolder: "Runs in this feature’s folder.",
     runsInRepo: "Runs in the repository.",
     continue: "Continue this chat here",
     continueTitle: "Opens this agent session in a pane, so you can keep talking to it in its own terminal",
@@ -60,7 +60,7 @@ const text: Dict<
   },
   ko: {
     terminal: "터미널",
-    runsInFolder: "{branch} 기능 폴더에서 실행해요",
+    runsInFolder: "이 기능의 폴더에서 실행해요",
     runsInRepo: "저장소에서 실행해요",
     continue: "여기서 대화 이어 가기",
     continueTitle: "이 에이전트 세션을 창으로 열기",
@@ -205,7 +205,9 @@ export function TerminalPanel({ repo, feature, onOpenFile, onOpenUrl, onToChat }
       <div className={styles.head}>
         <div className={styles.headText}>
           <h2 className={styles.title}>{t("terminal")}</h2>
-          <span className={styles.sub}>{feature.last_run ? t("runsInFolder", { branch: feature.last_run.branch }) : t("runsInRepo")}</span>
+          <span className={styles.sub} title={feature.last_run?.branch}>
+            {feature.last_run ? t("runsInFolder") : t("runsInRepo")}
+          </span>
         </div>
         <span className={styles.headActions}>
           {empty && <QuickMenu repo={repo} feature={feature.id} open={commandsOpen} onOpen={setCommandsOpen} onRun={runQuick} />}

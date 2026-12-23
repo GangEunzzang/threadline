@@ -347,6 +347,12 @@ describe("a chat that reads cleanly", () => {
     expect(items.map((i) => (i.kind === "system" ? (i.times ?? 1) : i.kind))).toEqual([2, "user", 1]);
   });
 
+  it("says a message Threadline sent twice in a row once", () => {
+    const draft = (): Event => ev({ type: "message_sent", text: "Draft the spec from my request." });
+    const items = buildTimeline([draft(), draft(), ev({ type: "message_sent", text: "again" }), ev({ type: "message_sent", text: "again" })]);
+    expect(items.map((i) => (i.kind === "user" ? (i.times ?? 1) : i.kind))).toEqual([2, 1, 1]);
+  });
+
   it("repeats the done-when count only when it changes", () => {
     const report = (status: "done" | "todo"): Event => ev({ type: "criteria_report", purpose: "build", items: [{ id: "", criterion: "x", status, note: "" }] });
     const lines = buildTimeline([report("todo"), ev({ type: "message_sent", text: "go" }), report("todo"), ev({ type: "message_sent", text: "go" }), report("done")]).filter((i) => i.kind === "system");
