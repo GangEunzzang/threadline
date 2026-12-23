@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { bigRepoFiles } from "../lib/bigrepo.mjs";
 import { git } from "../lib/repo.mjs";
@@ -274,6 +274,8 @@ export default {
       };
       add("api/payments/payout.py", 'from fastapi import APIRouter\n\nfrom app.auth.dependencies import CurrentStaff\n\nrouter = APIRouter(prefix="/api/v1/staff/payouts", tags=["staff-payouts"])\n\n\n@router.post("")\nasync def start_payout(staff: CurrentStaff) -> dict[str, bool]:\n    return {"ok": True}\n');
       add("app/payments/entity/payout.py", 'from sqlalchemy.orm import Mapped, mapped_column\n\nfrom core.database import Base\n\n\nclass PayoutEntity(Base):\n    __tablename__ = "payouts"\n\n    id: Mapped[int] = mapped_column(primary_key=True)\n');
+      const routers = readFileSync(join(repo, "api/router.py"), "utf8");
+      add("api/router.py", `${routers.replace("from api.payments.staff", "from api.payments.payout import router as payout_router\nfrom api.payments.staff")}    app.include_router(payout_router)\n`);
       git(repo, "add", "-A");
       git(repo, "commit", "-q", "-m", "Add payouts");
       await t.rpc("map.follow", { repo: t.repo });

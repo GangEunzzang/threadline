@@ -109,6 +109,14 @@ jobs:
         run: |
           find packages/api-client/src/generated -type f -delete
           cargo test --workspace --exclude threadline-desktop --no-fail-fast
+      # Two readings of the same code that share nothing with the map's: a plain search, and the frameworks themselves.
+      - name: The map against a second method, and against the frameworks' own routes
+        run: |
+          python3 -m venv "$RUNNER_TEMP/oracle"
+          "$RUNNER_TEMP/oracle/bin/pip" install -q --disable-pip-version-check -r crates/tl-project/tests/corpus/oracle-requirements.txt
+          export PATH="$RUNNER_TEMP/oracle/bin:$PATH"
+          python3 crates/tl-project/tests/corpus/oracle.py
+          DOMAINS_BIN=target/debug/examples/domains node apps/desktop/e2e/realuse/crosscheck.mjs --app app.main:app
       - name: Generated TypeScript types are up to date
         run: |
           git add -N packages/api-client/src/generated

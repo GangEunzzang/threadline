@@ -545,6 +545,7 @@ export type Results = {
   "rules.get": RulesView;
   "rules.read": string;
   "rules.consent": RulesView;
+  "rules.consent_all": RulesView;
   "rules.dismiss": RulesView;
   "rules.repoint": RulesView;
   "rules.settle": FeatureView;

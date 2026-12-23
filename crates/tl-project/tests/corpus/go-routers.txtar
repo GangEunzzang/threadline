@@ -84,10 +84,14 @@ package main
 
 import "github.com/gofiber/fiber/v2"
 
+const (
+	base  = "/v1" // 버전
+	shopsPath = base + "/shops"
+)
+
 func main() {
 	app := fiber.New()
-	v1 := app.Group("/v1", logger)
-	shops := v1.Group("/shops")
+	shops := app.Group(shopsPath, logger)
 	shops.Get("/", listShops)
 	shops.Post("/:shopID/open", requireStaff, openShop)
 	app.Listen(":3000")
