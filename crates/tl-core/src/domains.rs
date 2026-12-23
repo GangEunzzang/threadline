@@ -1142,6 +1142,11 @@ fn bare_subject(title: &str) -> &str {
     }
 }
 
+/// How many rows `fold_work` makes of these titles: the one count of a domain's work, for its card, its page and the list.
+pub fn work_rows<'a>(titles: impl Iterator<Item = &'a str>) -> u32 {
+    titles.map(bare_subject).collect::<BTreeSet<_>>().len() as u32
+}
+
 /// One row per change: a squashed commit and the branch commit it came from are the same work, and the pull request is said once.
 pub fn fold_work(work: Vec<DomainWork>) -> Vec<DomainWork> {
     let mut out: Vec<DomainWork> = Vec::new();
@@ -1845,7 +1850,9 @@ mod tests {
     #[test]
     fn a_squashed_commit_and_its_branch_commit_are_one_row_of_work() {
         let w = |commit: &str, title: &str, pr: Option<u32>| DomainWork { commit: commit.into(), title: title.into(), pr, ..DomainWork::default() };
-        let got = fold_work(vec![w("aaa1111", "Add bulk export of orders (ABC-123) (#41)", Some(41)), w("bbb2222", "Add bulk export of orders (ABC-123)", None), w("ccc3333", "Fix the date column", None), w("ddd4444", "Fix the date column (#39)", Some(39))]);
+        let all = vec![w("aaa1111", "Add bulk export of orders (ABC-123) (#41)", Some(41)), w("bbb2222", "Add bulk export of orders (ABC-123)", None), w("ccc3333", "Fix the date column", None), w("ddd4444", "Fix the date column (#39)", Some(39))];
+        assert_eq!(work_rows(all.iter().map(|w| w.title.as_str())), 2, "the count is the number of rows the list makes");
+        let got = fold_work(all);
         assert_eq!(got.iter().map(|x| (x.commit.as_str(), x.title.as_str(), x.pr)).collect::<Vec<_>>(), vec![("aaa1111", "Add bulk export of orders (ABC-123)", Some(41)), ("ccc3333", "Fix the date column", Some(39))]);
     }
 

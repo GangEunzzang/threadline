@@ -132,9 +132,10 @@ export default {
 
   "A large backend's map folds and finds and caps": async (t) => {
     const many = Array.from({ length: 40 }, (_, i) => `@router.get("/reports/weekly-summary-${i + 1}")\ndef read_weekly_summary_${i + 1}_sales_orders() -> dict:\n    return {}\n`).join("\n\n");
+    const base = bigRepoFiles();
     const files = {
-      ...bigRepoFiles(),
-      "app/sales_orders/reports_router.py": `from fastapi import APIRouter\n\nrouter = APIRouter()\n\n\n${many}`,
+      ...base,
+      "app/sales_orders/router.py": `${base["app/sales_orders/router.py"]}\n\n${many}`,
       "threadline/config.json": { agent: "claude_code", docs_drafts: false },
     };
     for (let i = 1; i <= 14; i++) files[`tests/sales_orders/test_sales_orders_weekly_summary_${i}.py`] = "def test_ok():\n    assert True\n";
@@ -236,6 +237,7 @@ export default {
       const head = await work.locator("[data-count-of]").innerText();
       const total = await work.locator("[data-count-list]").getAttribute("data-count-total");
       if (head !== "111" || total !== "111") throw new Error(`the head says ${head} over ${total} rows`);
+      await t.see(t.page.getByText(/커밋 111개/));
       if ((await work.getByRole("listitem").count()) !== 9) throw new Error("recent work isn't cut at eight rows");
       for (const more of ["40개 더 보기", "40개 더 보기", "23개 더 보기"]) await t.tap(work.getByRole("button", { name: more }));
       await t.until(async () => (await work.getByRole("listitem").count()) === 112, { what: "all 111 rows and the fold button" });
