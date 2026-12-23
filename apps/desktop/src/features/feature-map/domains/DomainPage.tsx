@@ -517,7 +517,7 @@ export function DomainScreen({ repo, id, method, path }: { repo: RepoInfo; id: s
             )}
           </Page>
         </div>
-        {open && <EndpointPanel key={`${open.method} ${open.path}`} repo={repo.path} method={open.method} path={open.path} onClose={() => setOpen(null)} />}
+        {open && <EndpointPanel key={`${open.method} ${open.path}`} repo={repo.path} domain={id} method={open.method} path={open.path} onClose={() => setOpen(null)} />}
         {!open && peek && (
           <SidePanel title={peek.path.split("/").pop() ?? peek.path} onClose={() => setPeek(null)} className={styles.panel}>
             <div className={styles.panelBody}>

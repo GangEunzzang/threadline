@@ -20,8 +20,8 @@ import { Ask } from "./Ask";
 import { ChangeReview } from "./ChangeReview";
 import { agentName } from "../../shared/agentName";
 import { DocInfo } from "./DocInfo";
-import { DocMarkdown, longDocHeadings, needInDoc, type DocContext } from "./DocMarkdown";
-import { Outline, OutlineFold, useOutline } from "./Outline";
+import { DocMarkdown, needInDoc, type DocContext } from "./DocMarkdown";
+import { createOutline, Outline, OutlineFold, OutlineWatcher } from "./Outline";
 import { DocsHealth } from "./DocsHealth";
 import { DocsNav, type NavMode } from "./DocsNav";
 import { useKindLabel } from "./kinds";
@@ -214,8 +214,8 @@ const text: Dict<
     reviewMenu: "살펴볼 문서",
     more: "더 보기",
     tidy: "정리",
-    countsNotion: "Notion {n}",
-    countsConfluence: "Confluence {n}",
+    countsNotion: "Notion {n}개",
+    countsConfluence: "Confluence {n}개",
     metaShow: "저장소 메타 보기",
     notion: "Notion",
     fromNotion: "Notion에서 가져왔어요. Notion에서 수정하면 다음 동기화 때 반영돼요.",
@@ -370,8 +370,7 @@ function highlight(pane: HTMLElement | null, root: HTMLElement | null, query: st
 }
 
 /** The doc as it reads, worked out once per text: a re-render of the screen around it costs nothing. */
-const DocText = memo(function DocText({ text: raw, title, ctx, marks, onToggleTask }: { text: string; title: string; ctx: DocContext; marks?: (raw: string) => ReactNode; onToggleTask?: (n: number) => void }) {
-  const source = useMemo(() => withTitle(docBody(raw), title), [raw, title]);
+const DocText = memo(function DocText({ source, ctx, marks, onToggleTask }: { source: string; ctx: DocContext; marks?: (raw: string) => ReactNode; onToggleTask?: (n: number) => void }) {
   return <DocMarkdown source={source} ctx={ctx} marks={marks} variant="page" onToggleTask={onToggleTask} />;
 });
 
@@ -444,11 +443,6 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   const searchRef = useRef<HTMLInputElement>(null);
   const articleRef = useRef<HTMLElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
-  const [pane, setPane] = useState<HTMLDivElement | null>(null);
-  const paneAt = useCallback((el: HTMLDivElement | null) => {
-    paneRef.current = el;
-    setPane(el);
-  }, []);
   const { map, features } = useIa(repo.path);
 
   const all = useMemo(() => docs.data?.docs ?? [], [docs.data]);
@@ -624,18 +618,15 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
     reveal(paneRef.current, found ? root?.querySelector(`[id="${CSS.escape(found)}"]`) : null);
   }, []);
 
-  const reading = !change && !showHealth && view !== "ask" && !showDb;
   const body = useMemo(() => (typeof shown === "string" && !notionDoc && !confluenceDoc ? withTitle(docBody(shown), title) : null), [shown, title, notionDoc, confluenceDoc]);
-  const longHeads = useMemo(() => (body !== null && !isEditing ? longDocHeadings(body) : null), [body, isEditing]);
-  const outline = useOutline(pane, longHeads, path ?? "", reading && !!path);
-  const { pick } = outline;
+  const [outline] = useState(createOutline);
   const jump = useCallback(
     (id: string) => {
-      const el = pick(id);
+      const el = outline.pick(id);
       if (el?.isConnected) reveal(paneRef.current, el);
       else scrollTo(id);
     },
-    [pick, scrollTo],
+    [outline, scrollTo],
   );
 
   const ctx: DocContext = useMemo(
@@ -1024,20 +1015,25 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               )}
             </span>
           )}
-          <span className={styles.stripTotal}>{counts}</span>
-          {notionOn && notion.data && notion.data.docs.length > 0 && (
-            <button
-              className={styles.stripItem}
-              title={t("notionJump")}
-              onClick={() => {
-                setQuery("");
-                setFilter("all");
-                setNotionJump((n) => n + 1);
-              }}
-            >
-              {t("countsNotion", { n: notion.data.docs.length })}
-            </button>
-          )}
+          <span className={styles.stripTotal}>
+            {counts}
+            {notionOn && notion.data && notion.data.docs.length > 0 && (
+              <>
+                {" · "}
+                <button
+                  className={styles.stripLink}
+                  title={t("notionJump")}
+                  onClick={() => {
+                    setQuery("");
+                    setFilter("all");
+                    setNotionJump((n) => n + 1);
+                  }}
+                >
+                  {t("countsNotion", { n: notion.data.docs.length })}
+                </button>
+              </>
+            )}
+          </span>
           {docs.data?.reading_code && (
             <span className={styles.stripBusy} role="status" title={t("readingCodeHelp")}>
               <span className={styles.spin} aria-hidden />
@@ -1141,7 +1137,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
             />
             </div>
           </aside>
-          <div ref={paneAt} className={styles.main}>
+          <div ref={paneRef} className={styles.main}>
             {view === "ask" ? (
               <div className={styles.docGrid}>
                 <div className={styles.article}>
@@ -1152,7 +1148,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               <div className={styles.docGrid}>
                 <div className={styles.article}>
                 {error && <Notice onDismiss={clearErrors}>{error.message}</Notice>}
-                <DocsHealth check={check.data ?? null} checking={check.isFetching} score={score} docs={counted} drafts={drafts} busy={actions.gap.isPending} onOpen={(p) => open(p)} onDraft={(area, need) => actions.gap.mutate({ area, need })} onUpdate={(p) => actions.update.mutate(p)} onStop={(id) => stop.mutate(id)} onTidy={() => setTidying(true)} />
+                <DocsHealth check={check.data ?? null} checking={check.isFetching} score={score} docs={all} outside={all.length - counted.length} drafts={drafts} busy={actions.gap.isPending} onOpen={(p) => open(p)} onDraft={(area, need) => actions.gap.mutate({ area, need })} onUpdate={(p) => actions.update.mutate(p)} onStop={(id) => stop.mutate(id)} onTidy={() => setTidying(true)} />
                 </div>
               </div>
             ) : showDb ? (
@@ -1212,7 +1208,8 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                     )}
                   </div>
                 )}
-                <OutlineFold rows={outline.rows} active={outline.active} onPick={jump} />
+                {!change && <OutlineWatcher store={outline} pane={paneRef} source={isEditing ? null : body} docKey={path ?? ""} />}
+                {!change && <OutlineFold store={outline} onPick={jump} />}
                 {path && !change && !(asPage && page.data && (notionDoc?.state === "current" || waiting) && notionDoc?.state !== "changed_in_notion") && <NotionDocCard repo={repo.path} view={notion.data} path={path} />}
                 {asPage && waiting && notion.data?.issue?.kind === "read_only" && (
                   <NotionIssueCard issue={notion.data.issue} integration={notion.data.connection.integration} busy={notion.data.pushing || notionActions.push.isPending} onConnect={() => go({ name: "settings", at: "notion" })} onRetry={() => notionActions.push.mutate()} />
@@ -1365,7 +1362,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                     ))}
                   </div>
                 ) : isEditing && path && typeof shown === "string" ? (
-                  <Suspense fallback={<DocText text={shown} title={title} ctx={ctx} />}>
+                  <Suspense fallback={<DocText source={body ?? shown} ctx={ctx} />}>
                     <DocEditor
                       key={path}
                       repo={repo.path}
@@ -1383,7 +1380,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                   </Suspense>
                 ) : typeof shown === "string" ? (
                   <div className={clickToEdit ? styles.editableDoc : undefined} onClick={clickToEdit ? startEdit : undefined}>
-                    <DocText text={shown} title={title} ctx={ctx} marks={marks} onToggleTask={editable ? tickTask : undefined} />
+                    <DocText source={body ?? shown} ctx={ctx} marks={marks} onToggleTask={editable ? tickTask : undefined} />
                   </div>
                 ) : (
                   exists &&
@@ -1406,7 +1403,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               </article>
               {entry && !change && (
                 <DocInfo
-                  outline={<Outline rows={outline.rows} active={outline.active} onPick={jump} />}
+                  outline={<Outline store={outline} onPick={jump} />}
                   doc={entry}
                   map={map}
                   features={features}

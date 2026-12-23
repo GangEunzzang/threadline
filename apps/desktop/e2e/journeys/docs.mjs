@@ -271,7 +271,7 @@ export default {
       const reply = docsBlock([{ path: "docs/account/how-to.md", reason: "Account had no how-to", content: "# How to see past orders\n\n1. Sign in.\n2. Open Order history.\n" }]);
       t.scenario([{ mode: "plan", match: "\"Account\" area", text: reply, result: reply }]);
       const account = t.page.getByRole("region", { name: "Gaps" }).getByRole("listitem", { name: /^Account: \d+ of 100/ });
-      await t.tap(account.locator("div").filter({ hasText: "No how-to" }).getByRole("button", { name: "Draft this" }));
+      await t.tap(account.getByRole("button", { name: "Draft how-to" }));
       await t.see(t.page.getByRole("button", { name: /docs\/account\/how-to\.md/ }).first(), 30_000);
       const prompt = t.calls("claude").map((c) => c.prompt ?? "").find((p) => p.includes('"Account" area')) ?? "";
       if (!prompt.includes("src/account") || !prompt.includes("how-to page")) throw new Error("the round wasn't scoped to the area's code and gap");
@@ -324,7 +324,7 @@ export default {
       await t.tap(t.page.getByRole("button", { name: /^Docs health \d+ of 100/ }));
       const gaps = t.page.getByRole("region", { name: "Gaps" });
       await t.see(gaps.getByRole("listitem", { name: /^Missions: \d+ of 100/ }));
-      await t.see(gaps.getByRole("button", { name: "Draft this" }).first());
+      await t.see(gaps.getByRole("button", { name: /^Draft / }).first());
       if (await t.page.getByRole("button", { name: "API reference", exact: true }).count()) throw new Error("an empty reference page was generated for an app without an API");
     });
     await t.step("Dark", async () => {
@@ -552,7 +552,7 @@ export default {
       t.scenario([{ mode: "plan", match: "Write the prose of the wiki page", text: reply, result: reply }]);
       await t.tap(t.page.getByRole("button", { name: /^Docs health \d+ of 100/ }));
       const row = t.page.getByRole("region", { name: "Gaps" }).getByRole("listitem", { name: /^Health: / });
-      await t.tap(row.getByRole("button", { name: "Draft this" }).first());
+      await t.tap(row.getByRole("button", { name: /^Draft (this|overview)$/ }).first());
       await t.see(t.page.getByRole("button", { name: /threadline\/wiki\/health\.md/ }).first(), 30_000);
     });
     await t.step("A shop with screens and a sparse app get one too", async () => {
@@ -904,7 +904,7 @@ export default {
       await t.see(editor.getByText("Generated · kept current from the code"));
       await t.page.keyboard.press(`${mod}+a`);
       await t.page.keyboard.press("Backspace");
-      await t.see(editor.getByRole("cell", { name: "/returns" }));
+      await t.see(editor.getByRole("listitem").filter({ hasText: "/returns" }).first());
       const kept = GUIDE.slice(GUIDE.indexOf("<!-- threadline:generated:start"), GUIDE.indexOf("<!-- threadline:generated:end -->") + 33);
       if (!file().includes(kept)) throw new Error("the generated section changed");
     });
@@ -1211,6 +1211,77 @@ export default {
       await t.open(t.repo, { name: "docs", path: area.path });
       await t.see(rows.first(), 30_000);
       await fits("wiki");
+    });
+  },
+
+  "Docs counts agree": async (t) => {
+    const main = t.page.locator("main");
+    const num = (s) => Number(String(s).replaceAll(",", ""));
+    let score;
+    await t.step("A backend with 42 domains and 100+ docs", async () => {
+      await t.open(t.fixture("bigco", { files: bigRepoFiles() }), { name: "docs" });
+      await t.until(
+        async () => {
+          const v = await t.rpc("docs.get", { repo: t.repo });
+          score = v.score;
+          return !v.reading_code && v.wiki.length > 0 && v.generated.length > 0;
+        },
+        { timeout: 90_000, what: "the reference pages and the wiki" }, // why: the daemon reads 1,051 routes and writes 43 reference pages and the wiki before the counts settle
+      );
+      await t.page.reload();
+    });
+    await t.step("The strip and the health view count the same docs", async () => {
+      const strip = t.page.getByRole("toolbar", { name: "Docs health" });
+      await t.see(strip.getByText(/^[\d,]+ docs$/), 60_000); // why: the first read of a 113-doc list with its score on a shared runner
+      const total = num((await strip.getByText(/^[\d,]+ docs$/).textContent()).split(" ")[0]);
+      await t.tap(strip.getByRole("button", { name: /^Docs health \d+ of 100/ }));
+      await t.see(main.getByRole("heading", { name: "Docs health" }));
+      const line = await main.getByTestId("docs-unscored").textContent();
+      const some = /^([\d,]+) of ([\d,]+) docs are scored/.exec(line);
+      const all = /^All ([\d,]+) docs are scored/.exec(line);
+      if (!some && !all) throw new Error(`the health view doesn't say how many docs it scores: ${line}`);
+      const scored = num((some ?? all)[1]);
+      if (num((some ?? all)[some ? 2 : 1]) !== total) throw new Error(`the strip says ${total} docs, the health view: ${line}`);
+      const parts = main.getByRole("region", { name: "Breakdown" });
+      for (const part of ["Freshness", "Copies", "Orphans"]) {
+        const text = await parts.getByRole("listitem").filter({ hasText: part }).textContent();
+        const of = /of ([\d,]+) scored docs/.exec(text);
+        if (!of || num(of[1]) !== scored) throw new Error(`${part} counts other docs than the ${scored} scored: ${text}`);
+      }
+    });
+    await t.step("What is scored is called what the Map calls it", async () => {
+      if (score.source !== "domains") throw new Error(`expected domains, got ${score.source}`);
+      await t.see(main.getByText(`Scored per domain, ${score.areas.length} domains`));
+      await t.see(main.getByRole("region", { name: "Breakdown" }).getByText(new RegExp(`of ${score.areas.length} domains have`)));
+    });
+    await t.step("Every gap row has its own action and every dot its number", async () => {
+      const areas = main.getByRole("region", { name: "Gaps" }).getByRole("listitem");
+      await t.see(areas.first());
+      const n = await areas.count();
+      if (n > 9) throw new Error(`${n} rows mounted in a list capped at 8`);
+      for (let i = 0; i < Math.min(n, 8); i++) {
+        const names = await areas.nth(i).getByRole("button").evaluateAll((list) => list.map((b) => b.textContent.trim()).filter((x) => /^Draft/.test(x)));
+        if (new Set(names).size !== names.length) throw new Error(`an area repeats an action: ${names.join(", ")}`);
+        if (names.length && !/\d+ of 100/.test(await areas.nth(i).textContent())) throw new Error("an area's dot has no score beside it");
+      }
+    });
+    await t.step("The wiki overview counts domains and areas apart", async () => {
+      const domains = await t.rpc("domains.get", { repo: t.repo });
+      await t.tap(main.getByRole("tab", { name: "Wiki" }));
+      await t.tap(main.getByRole("region", { name: "Start here" }).getByRole("button").first());
+      const glance = main.getByRole("table").first();
+      await t.see(glance.getByRole("columnheader", { name: "값" }), 30_000);
+      const cells = await glance.getByRole("row").evaluateAll((rows) => rows.map((r) => [...r.children].map((c) => c.textContent.trim())));
+      const count = cells.find((r) => r[0] === "도메인")?.[1];
+      const total = domains.areas.reduce((sum, a) => sum + a.domains.length, 0);
+      if (num(count) !== total) throw new Error(`the wiki says ${count} domains, the Map has ${total}`);
+      if (cells.some((r) => r[0] === "영역" && num(r[1]) === total && domains.areas.length !== total)) throw new Error("domains are still counted as areas");
+      if (cells[0].some((c) => c === "")) throw new Error("the table has an empty header cell");
+    });
+    await t.step("Korean, dark", async () => {
+      await t.lang("ko");
+      await t.theme("dark");
+      await t.see(main.getByRole("tab", { name: "위키" }), 60_000); // why: changing the theme reloads the page and the 113-doc list with it
     });
   },
 };

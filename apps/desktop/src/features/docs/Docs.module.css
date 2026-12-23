@@ -110,6 +110,9 @@ li[aria-expanded="false"] > .folder .chev { transform: none; }
 .page { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; position: relative; }
 .strip { flex: none; display: flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 12px; border-bottom: 1px solid var(--tl-line); background: var(--tl-panel); }
 .stripTotal { min-width: 0; padding: 0 8px; font-size: var(--tl-size-meta); color: var(--tl-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stripLink { padding: 0; border: 0; border-radius: var(--tl-radius-sm); background: none; color: inherit; font: inherit; cursor: pointer; }
+.stripLink:hover { color: var(--tl-ink); text-decoration: underline; }
+.stripLink:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 2px; }
 .stripCount { font-size: var(--tl-size-micro); font-weight: var(--tl-weight-medium); color: var(--tl-muted); }
 .menuWrap { position: relative; display: inline-flex; flex: none; }
 .moreButton { width: var(--tl-control); padding: 0; }
@@ -277,9 +280,10 @@ code.ref { display: block; overflow: hidden; text-overflow: ellipsis; white-spac
 .areas > :last-child { border-bottom: 0; }
 .areas > li:not(.area) { padding: var(--tl-space-2) var(--tl-space-3); }
 .areaName { flex: 0 0 34%; min-width: 0; display: flex; align-items: center; gap: var(--tl-space-4); font-weight: var(--tl-weight-medium); color: var(--tl-ink); }
-.areaScore { flex: none; width: 48px; text-align: right; font-size: var(--tl-size-meta); color: var(--tl-muted); white-space: nowrap; }
+.areaScore { flex: none; width: 64px; display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--tl-space-3); font-size: var(--tl-size-meta); color: var(--tl-muted); white-space: nowrap; }
 .gapRow { display: flex; align-items: center; gap: 12px; min-height: 32px; }
 .gapText { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: var(--tl-size-meta); color: var(--tl-sub); overflow: hidden; }
+.gapLabel { flex: none; white-space: nowrap; }
 .gapDocs { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
 .gapDoc { max-width: 200px; height: 22px; padding: 0 6px; border: 0; border-radius: var(--tl-radius-sm); background: var(--tl-soft); color: var(--tl-sub); font: inherit; font-size: var(--tl-size-micro); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .gapDoc:hover { color: var(--tl-ink); background: var(--tl-hover); }

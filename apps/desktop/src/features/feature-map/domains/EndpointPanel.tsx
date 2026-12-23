@@ -10,10 +10,10 @@ import { domainText } from "./domainText";
 import styles from "./Domains.module.css";
 
 /** One endpoint: where it is handled, who may call it, what it takes and returns, and what calls it. */
-export function EndpointPanel({ repo, method, path, onClose }: { repo: string; method: string; path: string; onClose: () => void }) {
+export function EndpointPanel({ repo, domain, method, path, onClose }: { repo: string; domain: string; method: string; path: string; onClose: () => void }) {
   const t = useT(domainText);
   const go = useRoute((s) => s.go);
-  const detail = useEndpoint(repo, method, path);
+  const detail = useEndpoint(repo, domain, method, path);
   const [at, setAt] = useState<{ path: string; line: number } | null>(null);
   const e = detail.data?.endpoint;
   const shown = at ?? (e ? { path: e.file, line: e.line } : null);

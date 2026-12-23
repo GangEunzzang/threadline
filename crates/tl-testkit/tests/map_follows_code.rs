@@ -182,6 +182,12 @@ impl World {
             assert_eq!((page.endpoints.total, page.tables.len() as u32, page.jobs.len() as u32, page.docs.len() as u32), (c.endpoints, c.tables, c.jobs, c.docs), "{}", c.name);
             assert_eq!((page.card.commits, page.card.fresh), (c.commits, c.fresh), "{}", c.name);
         }
+        for d in &followed.details {
+            for e in &d.endpoints {
+                let opened = self.app.endpoint_detail(&e.method, &e.path, Some(&d.id)).expect("opens");
+                assert_eq!((opened.domain.as_str(), &opened.endpoint), (d.id.as_str(), e), "what the palette lists is what opens");
+            }
+        }
         assert_eq!(self.git(&["status", "--porcelain"]), "", "following leaves nothing uncommitted");
     }
 }
@@ -262,9 +268,18 @@ fn a_moved_file_and_an_edit_inside_a_handler_change_no_endpoint() {
     w.follow();
     assert_eq!(w.since(&before), Vec::<String>::new());
     assert_eq!(w.view().updates.len(), updates, "nothing to review");
-    let e = w.app.endpoint_detail("GET", "/orders").expect("opens").endpoint;
+    let e = w.app.endpoint_detail("GET", "/orders", None).expect("opens").endpoint;
     assert_eq!(e.file, "app/orders/http.py", "and it opens where it is now");
-    assert!(w.app.endpoint_detail("GET", "/orders/{id}").expect("opens").docs.iter().any(|d| d.path == "docs/orders.md"), "its doc still points at it");
+    assert!(w.app.endpoint_detail("GET", "/orders/{id}", None).expect("opens").docs.iter().any(|d| d.path == "docs/orders.md"), "its doc still points at it");
+    w.check_against_a_first_reading();
+}
+
+#[test]
+fn two_services_that_answer_the_same_path_each_open_their_own() {
+    let service = |file: &str| format!("from fastapi import FastAPI\n\napp = FastAPI()\n\n\n@app.get(\"/status\")\ndef {file}_status(): ...\n\n\n@app.get(\"/items/{{{file}_id}}\")\ndef {file}_item(): ...\n");
+    let (billing, stock) = (service("billing"), service("stock"));
+    let w = World::new(&[("requirements.txt", "fastapi\n"), ("services/billing/app/main.py", &billing), ("services/stock/app/main.py", &stock), ("services/billing/app/invoices/router.py", "x = 1\n"), ("services/stock/app/shelves/router.py", "x = 1\n")]);
+    assert_eq!(w.view().endpoints, 4, "{:?}", w.held());
     w.check_against_a_first_reading();
 }
 

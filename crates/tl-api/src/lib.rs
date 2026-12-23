@@ -861,7 +861,15 @@ pub enum Request {
     },
     /// One endpoint by method and full path.
     #[serde(rename = "domains.endpoint")]
-    DomainsEndpoint { repo: String, method: String, path: String },
+    DomainsEndpoint {
+        repo: String,
+        method: String,
+        path: String,
+        /// The domain it was listed under: two services of one repository may both answer `GET /health`.
+        #[serde(default)]
+        #[ts(optional)]
+        domain: Option<String>,
+    },
     /// The lines of a repository file around a line: a handler, an entity or a task.
     #[serde(rename = "domains.source")]
     DomainsSource { repo: String, path: String, line: u32 },
