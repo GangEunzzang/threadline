@@ -1,6 +1,6 @@
 import { Lexer, type Tokens } from "marked";
 import { describe, expect, it } from "vitest";
-import { loneToken, routesOf } from "./tableLayout";
+import { fieldsOf, loneToken, routesOf } from "./tableLayout";
 
 const table = (md: string) => Lexer.lex(md).find((t) => t.type === "table") as Tokens.Table;
 
@@ -31,5 +31,18 @@ describe("routesOf", () => {
     expect(routesOf(table("| Name | Type |\n|---|---|\n| `id` | `int` |\n"))).toBeNull();
     expect(routesOf(table("| Method | Path |\n|---|---|\n| GET | [/a](#a) |\n| sometimes | [/b](#b) |\n"))).toBeNull();
     expect(routesOf(table("| Method | Path |\n|---|---|\n| GET | [/a](#a) |\n| `POST /b` | x |\n"))).toBeNull();
+  });
+});
+
+describe("fieldsOf", () => {
+  it("reads names, types and what else is known from an Attributes table", () => {
+    const f = fieldsOf(table("| Column | Type | Attributes |\n|---|---|---|\n| `id` | `Integer` | `PK` |\n| `note` | `String(200)` | |\n| `user_id` | `Integer` | `FK` → [users.id](accounts.md#users) · `nullable` |\n"));
+    expect(f?.rows.map((r) => [r.name, r.kind, r.facts?.text ?? null])).toEqual([["id", "Integer", "`PK`"], ["note", "String(200)", null], ["user_id", "Integer", "`FK` → [users.id](accounts.md#users) · `nullable`"]]);
+    expect(fieldsOf(table("| 컬럼 | 타입 | 속성 |\n|---|---|---|\n| `id` | `int` | `PK` |\n"))?.rows).toHaveLength(1);
+  });
+  it("is null for any other table", () => {
+    expect(fieldsOf(table("| Name | Type | Notes |\n|---|---|---|\n| `id` | `int` | The key |\n"))).toBeNull();
+    expect(fieldsOf(table("| Column | Type | Attributes |\n|---|---|---|\n| the id | `int` | |\n"))).toBeNull();
+    expect(fieldsOf(table("| Column | Type |\n|---|---|\n| `id` | `int` |\n"))).toBeNull();
   });
 });

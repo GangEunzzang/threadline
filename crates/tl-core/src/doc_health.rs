@@ -292,7 +292,15 @@ impl<'a> LinkTargets<'a> {
         }
         let mut set: HashSet<&str> = files.iter().map(String::as_str).collect();
         set.extend(docs.iter().map(|(p, _)| *p));
-        LinkTargets { files: set, dirs, anchors: docs.iter().map(|(p, t)| (*p, anchors(t))).collect() }
+        let mut by_doc: HashMap<&str, HashSet<String>> = docs.iter().map(|(p, t)| (*p, anchors(t))).collect();
+        // A long reference page is split into parts; a link to a heading it used to hold still lands, on the part that holds it now.
+        for (part, _) in docs.iter().filter(|(p, _)| crate::reference::is_part_path(p)) {
+            let Some(parent) = part.rsplit_once('/').map(|(dir, _)| format!("{dir}.md")) else { continue };
+            let Some(whole) = set.get(parent.as_str()).copied() else { continue };
+            let ids = by_doc.get(part).cloned().unwrap_or_default();
+            by_doc.entry(whole).or_default().extend(ids);
+        }
+        LinkTargets { files: set, dirs, anchors: by_doc }
     }
 
     /// The file a relative link means, trying the extensions and index pages docs sites leave out.
@@ -612,10 +620,12 @@ pub fn score(input: ScoreInputs) -> DocsScore {
     } else {
         coverage_sum / input.areas.len() as f64
     };
-    let n = prose.len() as u32;
+    // The parts of a split reference page are one document, counted once as the page they belong to.
+    let whole: Vec<&&DocEntry> = prose.iter().filter(|d| !crate::reference::is_part_path(&d.path)).collect();
+    let n = whole.len() as u32;
     let weak = |pts: f64, of: u32| ((1.0 - pts) * f64::from(of)).round() as u32;
-    let stale = prose.iter().filter(|d| d.stale.is_some() || d.stale_pins > 0).count() as u32;
-    let dupes = prose.iter().filter(|d| d.dup_of.is_some()).count() as u32;
+    let stale = whole.iter().filter(|d| d.stale.is_some() || d.stale_pins > 0).count() as u32;
+    let dupes = whole.iter().filter(|d| d.dup_of.is_some()).count() as u32;
     let cov_of = input.areas.len().max(1) as u32;
     let parts = vec![
         PartScore { part: ScorePart::Coverage, points: (f64::from(ScorePart::Coverage.weight()) * coverage).round() as u8, weight: ScorePart::Coverage.weight(), bad: weak(coverage, cov_of), of: cov_of },
@@ -751,4 +761,20 @@ mod tests {
         let d = DocEntry { path: "docs/orders.md".into(), title: "Orders".into(), ..DocEntry::default() };
         assert!(belongs(&d, &areas[1]));
     }
+    #[test]
+    fn a_split_page_counts_once_and_keeps_the_anchors_of_its_parts() {
+        let docs = vec![doc("docs/guide.md", Some(Purpose::HowTo), &[]), doc("threadline/reference/database.md", Some(Purpose::Reference), &[]), doc("threadline/reference/database/orders.md", Some(Purpose::Reference), &[]), doc("threadline/reference/database/users.md", Some(Purpose::Reference), &[])];
+        let texts = vec![
+            ("docs/guide.md".to_string(), "# Guide\n\nSee [orders](../threadline/reference/database.md#orders) and [nothing](../threadline/reference/database.md#gone).\n".to_string()),
+            ("threadline/reference/database.md".to_string(), "# Database\n\n- [orders](database/orders.md#orders)\n".to_string()),
+            ("threadline/reference/database/orders.md".to_string(), "# Database · orders\n\n## orders\n".to_string()),
+            ("threadline/reference/database/users.md".to_string(), "# Database · users\n\n## users\n".to_string()),
+        ];
+        let files: Vec<String> = Vec::new();
+        let s = score(ScoreInputs { docs: &docs, texts: &texts, files: &files, areas: &[], source: "folders", listed: &HashSet::new() });
+        assert_eq!(s.broken.iter().map(|b| b.target.as_str()).collect::<Vec<_>>(), vec!["../threadline/reference/database.md#gone"], "a heading that moved to a part still resolves");
+        let of = |p: ScorePart| s.parts.iter().find(|x| x.part == p).map(|x| x.of);
+        assert_eq!((of(ScorePart::Freshness), of(ScorePart::Duplicates), of(ScorePart::Orphans)), (Some(2), Some(2), Some(2)), "two documents, however many parts");
+    }
+
 }
