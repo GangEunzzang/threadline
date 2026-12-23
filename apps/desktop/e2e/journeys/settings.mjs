@@ -315,7 +315,7 @@ export default {
         }
         if (bad.length) throw new Error(bad.join("\n"));
         if (SHOTS) {
-          for (const [file, view] of [["agent-tools", { name: "agent-tools" }], ["resources", { name: "resources" }], ["ports", { name: "ports" }]]) {
+          for (const [file, view] of [["agent-tools", { name: "agent-tools" }], ["resources", { name: "resources" }], ["ports", { name: "ports" }], ["automations", { name: "automations" }]]) {
             await t.page.evaluate(([repo, v]) => localStorage.setItem(`threadline.view.${repo}`, JSON.stringify(v)), [t.repo, view]);
             await t.page.reload();
             await t.see(t.page.locator("main h1").first(), 15_000);
@@ -412,6 +412,39 @@ export default {
       await t.page.keyboard.press("Escape");
       await t.until(async () => (await t.page.getByRole("dialog").count()) === 0, { what: "the dialog to close" });
       if (!(await focused()).endsWith("ready")) throw new Error(`focus went to ${await focused()}`);
+    });
+  },
+
+  "Shortcuts are grouped by where they apply": async (t) => {
+    const groups = () => t.page.locator("[data-shortcut-group]");
+    await t.step("Shortcuts: one block per place, none longer than 30 rows, no row outside a block", async () => {
+      await t.open(t.fixture(), { name: "shortcuts" });
+      await t.see(t.page.getByRole("table", { name: "Shortcuts" }));
+      const sizes = await groups().evaluateAll((els) => els.map((el) => ({ name: el.getAttribute("aria-label"), rows: el.querySelectorAll("[role=row]").length - 1 })));
+      if (sizes.length < 5) throw new Error(`only ${sizes.length} groups`);
+      const long = sizes.filter((g) => g.rows > 30 || g.rows < 1);
+      if (long.length) throw new Error(`groups out of bounds: ${long.map((g) => `${g.name} ${g.rows}`).join(", ")}`);
+      const loose = await t.page.getByRole("table", { name: "Shortcuts" }).evaluate((table) => [...table.querySelectorAll("[role=row]")].filter((r) => !r.closest("[role=rowgroup]") && !r.querySelector("[role=columnheader]")).length);
+      if (loose) throw new Error(`${loose} rows sit outside a group`);
+    });
+    await t.step("The keys line up across the groups, and the place is said once: in the group's head", async () => {
+      const lefts = await t.page.locator("[data-shortcut-group] [role=row] > [role=cell]:last-child").evaluateAll((els) => [...new Set(els.filter((el) => !el.closest("[role=row]").querySelector("[role=rowheader]")).map((el) => Math.round(el.getBoundingClientRect().left)))]);
+      if (lefts.length !== 1) throw new Error(`the keys start at ${lefts.join(", ")}`);
+      if (await t.page.getByRole("columnheader", { name: "Where" }).count()) throw new Error("the place is still a column");
+    });
+    await t.step("Search narrows across groups and drops the empty ones", async () => {
+      await t.page.getByRole("textbox", { name: "Find a shortcut" }).fill("palette");
+      await t.until(async () => (await groups().count()) === 1, { what: "one group left" });
+      await t.see(groups().getByText("Command palette", { exact: true }));
+      await t.page.getByRole("textbox", { name: "Find a shortcut" }).fill("zzzz");
+      await t.see("No shortcut matches “zzzz”.");
+      if (await groups().count()) throw new Error("an empty group stays");
+    });
+    await t.step("Korean, Solarized dark", async () => {
+      await t.lang("ko");
+      await t.theme("solarized-dark");
+      await t.see(groups().first());
+      if (SHOTS) await t.page.screenshot({ path: join(SHOTS, "shortcuts-solarized-dark.png") });
     });
   },
 

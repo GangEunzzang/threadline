@@ -8,7 +8,7 @@ import { ScreenHeader } from "../../shared/ScreenHeader";
 import styles from "./Shortcuts.module.css";
 
 const text: Dict<
-  | "settings" | "shortcuts" | "help" | "find" | "action" | "where" | "keys" | "press" | "taken" | "takenFixed" | "reserved" | "needsModifier" | "replace"
+  | "settings" | "shortcuts" | "help" | "find" | "action" | "keys" | "press" | "taken" | "takenFixed" | "reserved" | "needsModifier" | "replace"
   | "cancel" | "reset" | "resetAll" | "copy" | "copied" | "off" | "none" | "fixed" | "changeLabel" | "resetLabel"
   | "presets" | "default" | "vscode" | "vim"
 > = {
@@ -18,7 +18,6 @@ const text: Dict<
     help: "Click a shortcut, then press the keys you want. Backspace turns it off.",
     find: "Find a shortcut",
     action: "Action",
-    where: "Where",
     keys: "Keys",
     press: "Press new keys…",
     taken: "{keys} is “{other}”. Replace it?",
@@ -44,10 +43,9 @@ const text: Dict<
   ko: {
     settings: "설정",
     shortcuts: "단축키",
-    help: "단축키를 누른 뒤 원하는 키 조합 입력. Backspace는 끄기.",
+    help: "바꿀 단축키를 누른 뒤 새 키 조합을 눌러 주세요. Backspace를 누르면 꺼져요.",
     find: "단축키 찾기",
     action: "동작",
-    where: "위치",
     keys: "키",
     press: "새 키 입력…",
     taken: "{keys}은(는) “{other}” 단축키. 바꿀까요?",
@@ -103,6 +101,12 @@ export function ShortcutsScreen() {
     if (!q) return COMMANDS;
     return COMMANDS.filter((cmd) => `${c(cmd.id)} ${c(cmd.scope)} ${showKeys(bindingOf(cmd.id, overrides))}`.toLowerCase().includes(q));
   }, [query, overrides, c]);
+
+  const groups = useMemo(() => {
+    const by = new Map<CommandDef["scope"], CommandDef[]>();
+    for (const cmd of rows) by.set(cmd.scope, [...(by.get(cmd.scope) ?? []), cmd]);
+    return [...by];
+  }, [rows]);
 
   const stop = () => {
     setRecordingId(null);
@@ -161,9 +165,6 @@ export function ShortcutsScreen() {
       <div key={cmd.id} className={`${styles.row} ${isRecording || conflict ? styles.rowOn : ""}`} role="row">
         <span role="cell" className={styles.action}>
           {c(cmd.id)}
-        </span>
-        <span role="cell" className={styles.where}>
-          {c(cmd.scope)}
         </span>
         <span role="cell" className={styles.keysCell}>
           {cmd.fixed ? (
@@ -243,10 +244,21 @@ export function ShortcutsScreen() {
           <div className={styles.table} role="table" aria-label={t("shortcuts")}>
             <div className={styles.headRow} role="row">
               <span role="columnheader">{t("action")}</span>
-              <span role="columnheader">{t("where")}</span>
               <span role="columnheader">{t("keys")}</span>
             </div>
-            {rows.map(row)}
+            {groups.map(([scope, list]) => (
+              <div key={scope} role="rowgroup" aria-label={c(scope)} className={styles.group} data-shortcut-group={scope}>
+                <div className={styles.groupHead} role="row">
+                  <span role="rowheader" className={styles.groupName}>
+                    {c(scope)}
+                  </span>
+                  <span role="cell" className={styles.groupCount}>
+                    {list.length}
+                  </span>
+                </div>
+                {list.map(row)}
+              </div>
+            ))}
             {rows.length === 0 && <p className={styles.none}>{t("none", { query })}</p>}
           </div>
           <div className={styles.foot}>

@@ -6,6 +6,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Changed
 
+- **Shortcuts are grouped by where they apply**: the 93 rows of one table are now a block per place (Anywhere, Feature, Composer, Design editor …) with the place as the block's head instead of a column on every row; search keeps only the blocks with a match.
 - **One left edge on every list page**: pages that scroll and pages that don't used to start 5px apart, because only the scrolling ones lost 10px to the scrollbar. Every list and Settings scroller now keeps its (transparent) scrollbar track.
 - **Resources and the status row agree about memory**: Resources shows "Memory is getting tight" only when Threadline holds something it could stop or put to sleep, the rule the sidebar already used; otherwise it is a quiet note under Memory. The disk card has a meter like CPU and memory, and removing a feature folder is **Remove folder** as a quiet button, the same words as in Settings.
 - The status row's accessible name is the line it shows ("2 agents ready"), and Ports' empty state reads as a sentence in Korean.

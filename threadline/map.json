@@ -4831,6 +4831,18 @@
               "pass_when": "Every list page's headline starts at the same x, every Settings page's too, and each page's scroller always keeps its scrollbar track so a scrollbar never moves it",
               "watch_out": "WebKit reserves nothing for scrollbar-gutter while scrollbars are styled, so the scrollers use overflow-y: scroll",
               "command": "node apps/desktop/e2e/run.mjs settings"
+            },
+            {
+              "name": "Shortcuts are grouped by where they apply",
+              "steps": [
+                "Open Shortcuts",
+                "Compare where the keys start in every group",
+                "Search for palette, then for something that matches nothing",
+                "Switch to Korean and Solarized dark"
+              ],
+              "pass_when": "Every shortcut sits in a block named for where it applies, no block holds more than 30 rows, the keys start at one x across blocks, the place is no longer a column, and search keeps only the blocks with a match",
+              "watch_out": "A group's first row is its head",
+              "command": "node apps/desktop/e2e/run.mjs settings"
             }
           ]
         },
