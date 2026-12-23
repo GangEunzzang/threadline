@@ -48,7 +48,9 @@
 .statusItem svg, .statusNote svg { color: var(--tl-muted); flex: none; }
 .statusItem .statusDot { margin: 0 3px; }
 .statusNote { color: var(--tl-muted); }
-.statusItemText { flex: 1; min-width: 0; }
+.statusItemText { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.statusMetric { display: inline-block; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.statusMetric:not(:last-child)::after { content: "·"; margin: 0 var(--tl-space-3); color: var(--tl-muted); }
 .panel { flex: 1; min-width: 0; margin: 8px 8px 8px 0; background: var(--tl-panel); border-radius: var(--tl-radius-lg); box-shadow: var(--tl-shadow); display: flex; flex-direction: column; overflow: hidden; }
 .banner { display: flex; align-items: center; gap: 8px; padding: 6px 16px; background: var(--tl-sunken); color: var(--tl-ink); font-size: var(--tl-size-meta); border-bottom: 1px solid var(--tl-line); }
 .banner::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--tl-you); }

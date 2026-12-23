@@ -14,6 +14,16 @@ export default {
       const text = await pill(t).innerText();
       if (!/CPU|Memory|memory/.test(text) || !/\d+(\.\d+)? (KB|MB|GB)/.test(text)) throw new Error(`pill says "${text}"`);
     });
+    await t.step("In Korean the CPU figure stays on one line", async () => {
+      await t.lang("ko");
+      await t.tap(t.page.locator("aside").getByRole("button", { name: /준비됐어요$/ }));
+      const cpu = t.page.getByRole("dialog", { name: "상태" }).getByText(/^CPU \d+(\.\d+)?%$/);
+      await t.see(cpu, 15_000);
+      const lines = await cpu.evaluate((el) => el.getClientRects().length);
+      if (lines !== 1) throw new Error(`the CPU figure wraps over ${lines} lines`);
+      await t.lang("en");
+      await t.tap(t.page.locator("aside").getByRole("button", { name: /ready$/ }));
+    });
     await t.step("Click it", async () => {
       await t.tap(pill(t));
       await t.see(t.page.getByRole("heading", { name: "Resources" }).first());

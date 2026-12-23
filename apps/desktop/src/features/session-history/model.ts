@@ -10,8 +10,8 @@ export function placeOf(row: SessionRow): Place {
   const o = row.summary.origin.toLowerCase();
   if (o === "cli" || o === "codex_cli_rs" || o === "codex-tui" || o === "codex_tui") return "terminal";
   if (o.includes("vscode") || o.includes("cursor")) return "vscode";
-  if (o.startsWith("sdk") || o === "codex_exec") return "script";
-  if (o === "orca") return "orca";
+  if (o.includes("orca")) return "orca";
+  if (o.includes("sdk") || o === "codex_exec") return "script";
   return "other";
 }
 
@@ -26,8 +26,55 @@ export function folderOf(row: SessionRow, repo: string): string {
   return cwd;
 }
 
-export function filterRows(rows: SessionRow[], where: Where, agent: AgentFilter): SessionRow[] {
-  return rows.filter((r) => (where === "all" || (where === "threadline") === r.started_here) && (agent === "any" || r.summary.agent === agent));
+/** Sessions a tool started for itself (tidy suggestions, naming a chat) stay out unless `system` asks for them. */
+export function filterRows(rows: SessionRow[], where: Where, agent: AgentFilter, system = false): SessionRow[] {
+  return rows.filter((r) => (system || !r.summary.system) && (where === "all" || (where === "threadline") === r.started_here) && (agent === "any" || r.summary.agent === agent));
+}
+
+/** A model id as a name: `claude-opus-4-5-20251101` reads "Claude Opus 4.5", `gpt-5.5-codex` reads "GPT-5.5 Codex". */
+export function modelLabel(id: string): string {
+  const parts = id.trim().replace(/[-@]\d{8}$/, "").replace(/\[.*\]$/, "").split("-").filter(Boolean);
+  if (parts.length < 2) return id.trim();
+  const word = (w: string) => (w.length <= 3 && !/\d/.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1));
+  const out: string[] = [];
+  for (const part of parts) {
+    const last = out[out.length - 1];
+    if (/^\d+$/.test(part) && last && /^\d+(\.\d+)*$/.test(last)) out[out.length - 1] = `${last}.${part}`;
+    else if (/^\d/.test(part) && last && /^[A-Z]{2,3}$/.test(last)) out[out.length - 1] = `${last}-${part}`;
+    else out.push(/^\d/.test(part) ? part : word(part));
+  }
+  return out.join(" ");
+}
+
+export type TextPart = { kind: "text"; text: string } | { kind: "code"; lang: string; text: string; lines: number };
+
+/** More lines than this and a code block starts folded. */
+export const FOLD_LINES = 8;
+
+/** An agent's reply as prose and its long code blocks, so a wall of JSON folds away. A reply that is nothing but JSON is one block. */
+export function replyParts(text: string): TextPart[] {
+  const whole = text.trim();
+  const code = (lang: string, body: string): TextPart => ({ kind: "code", lang, text: body, lines: body.split("\n").length });
+  if (/^[[{]/.test(whole) && /[\]}]$/.test(whole)) {
+    try {
+      JSON.parse(whole);
+      return [code("json", whole)];
+    } catch {
+      // Not JSON after all; it reads as prose.
+    }
+  }
+  const out: TextPart[] = [];
+  const fence = /^```([\w+-]*)[^\n]*\n([\s\S]*?)\n```[ \t]*$/gm;
+  let at = 0;
+  for (let m = fence.exec(text); m; m = fence.exec(text)) {
+    const body = m[2] ?? "";
+    if (body.split("\n").length <= FOLD_LINES) continue;
+    if (text.slice(at, m.index).trim()) out.push({ kind: "text", text: text.slice(at, m.index) });
+    out.push(code(m[1] ?? "", body));
+    at = m.index + m[0].length;
+  }
+  if (text.slice(at).trim() || out.length === 0) out.push({ kind: "text", text: text.slice(at) });
+  return out;
 }
 
 export type Scope = "repo" | "all";

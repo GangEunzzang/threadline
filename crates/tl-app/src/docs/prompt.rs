@@ -76,8 +76,9 @@ pub fn sort(docs: &[(&DocEntry, &str)], map: &tl_core::map::FeatureMap) -> Strin
         })
         .collect::<Vec<_>>()
         .join("\n\n");
+    let opener = tl_core::system_text::DOCS_SORT_OPENER;
     format!(
-        "Sort these project docs. For each, pick one type: guide, reference, spec, decision, runbook, changelog, agent or meta \
+        "{opener} For each, pick one type: guide, reference, spec, decision, runbook, changelog, agent or meta \
          (meta is repository housekeeping such as licenses and contribution rules). Pick the map area it is about, if any, from the list, \
          and write a one-sentence summary. Do not change any files.\n\n\
          Map areas:\n{areas}\n\n\

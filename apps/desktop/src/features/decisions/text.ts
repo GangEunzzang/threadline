@@ -2,7 +2,7 @@ import type { Dict } from "../../shared/i18n";
 
 export const text: Dict<
   | "decisions" | "count" | "countOne" | "loading" | "loadFailed" | "retry"
-  | "caught" | "caughtHint" | "from" | "edit" | "doneEditing" | "dismiss" | "keep" | "writesTo" | "writesPrivate"
+  | "caught" | "caughtHint" | "from" | "edit" | "doneEditing" | "dismiss" | "keep" | "caughtHintPrivate" | "question"
   | "fieldTitle" | "fieldContext" | "fieldDecision" | "fieldConsequences" | "fieldArea" | "fieldSupersedes" | "noArea" | "nothing"
   | "search" | "allAreas" | "all" | "accepted" | "proposed" | "superseded" | "deprecated" | "rejected" | "statusFilter"
   | "emptyTitle" | "emptyHelp" | "noMatch" | "clear" | "undated"
@@ -17,14 +17,14 @@ export const text: Dict<
     loadFailed: "The decisions couldn't be read",
     retry: "Try again",
     caught: "Caught in your work",
-    caughtHint: "Decisions said in sessions, spec answers and pull requests. Nothing is written until you keep one.",
+    caughtHint: "Said in sessions, spec answers and pull requests. One you keep is written to {dir}; nothing is written before that.",
+    caughtHintPrivate: "Said in sessions, spec answers and pull requests. One you keep stays on this Mac; nothing is written before that.",
+    question: "Question",
     from: "{kind} · {from}",
     edit: "Edit",
     doneEditing: "Done",
-    dismiss: "Dismiss",
+    dismiss: "Don’t keep",
     keep: "Keep as a decision",
-    writesTo: "Goes into {dir}",
-    writesPrivate: "Kept on this Mac",
     fieldTitle: "Title",
     fieldContext: "Context",
     fieldDecision: "Decision",
@@ -68,14 +68,14 @@ export const text: Dict<
     loadFailed: "결정을 읽지 못했어요",
     retry: "다시 시도",
     caught: "작업 중에 나온 결정",
-    caughtHint: "세션, 스펙 답변, PR에서 나온 결정. 남기기 전에는 아무것도 쓰지 않아요.",
+    caughtHint: "세션, 스펙 답변, PR에서 나왔어요. 남기면 {dir}에 기록하고, 그 전에는 아무것도 쓰지 않아요.",
+    caughtHintPrivate: "세션, 스펙 답변, PR에서 나왔어요. 남기면 이 Mac에만 기록하고, 그 전에는 아무것도 쓰지 않아요.",
+    question: "질문",
     from: "{kind} · {from}",
     edit: "수정",
     doneEditing: "완료",
-    dismiss: "닫기",
+    dismiss: "남기지 않기",
     keep: "결정으로 남기기",
-    writesTo: "{dir}에 저장",
-    writesPrivate: "이 Mac에만 저장",
     fieldTitle: "제목",
     fieldContext: "배경",
     fieldDecision: "결정",

@@ -13,7 +13,7 @@ import { usePopover } from "../shared/usePopover";
 import styles from "./Shell.module.css";
 
 const text: Dict<
-  | "starting" | "looking" | "ready" | "noAgent" | "awake" | "awakeTitle" | "usage" | "usageTitle" | "warn" | "critical" | "warnShort" | "criticalShort"
+  | "starting" | "looking" | "ready" | "noAgent" | "awake" | "awakeTitle" | "usage" | "usageMemory" | "usageCpu" | "usageTitle" | "warn" | "critical" | "warnShort" | "criticalShort"
   | "status" | "macTight" | "macShort" | "agentsTitle" | "termWorking" | "termWaiting" | "termBoth" | "termTitle"
   | "outWorking" | "outWaiting" | "outBoth" | "outTitle"
 > = {
@@ -25,6 +25,8 @@ const text: Dict<
     awake: "Keeping the Mac awake",
     awakeTitle: "Change in Settings → This Mac",
     usage: "Threadline uses {memory} · CPU {cpu}",
+    usageMemory: "Threadline {memory}",
+    usageCpu: "CPU {cpu}",
     usageTitle: "What Threadline is using. Open Resources.",
     warn: "Mac memory tight · Threadline {memory}",
     critical: "Mac out of memory · Threadline {memory}",
@@ -51,6 +53,8 @@ const text: Dict<
     awake: "잠자기 방지 중",
     awakeTitle: "설정 → 이 Mac에서 바꿀 수 있어요",
     usage: "Threadline 사용량 {memory} · CPU {cpu}",
+    usageMemory: "Threadline {memory}",
+    usageCpu: "CPU {cpu}",
     usageTitle: "Threadline 자원 사용량 · 리소스 열기",
     warn: "Mac 메모리 부족 직전 · Threadline {memory}",
     critical: "Mac 메모리 부족 · Threadline {memory}",
@@ -149,7 +153,10 @@ export function StatusRow({ connection }: { connection: Connection }) {
           {usageLine && (
             <button className={styles.statusItem} onClick={open(() => go({ name: "resources" }))} title={t("usageTitle")}>
               <Icon name="gauge" size={12} />
-              <span className={styles.statusItemText}>{usageLine}</span>
+              <span className={styles.statusItemText}>
+                <span className={styles.statusMetric}>{t("usageMemory", { memory })}</span>
+                <span className={styles.statusMetric}>{t("usageCpu", { cpu: res ? cpu(res.cpu) : "" })}</span>
+              </span>
             </button>
           )}
           {quietPressure && (
