@@ -38,7 +38,8 @@ export default {
   "Set up environments": async (t) => {
     await t.open(t.fixture(), { name: "releases" });
     await t.step("No environments yet", async () => {
-      await t.see("Release with your own deploy commands");
+      await t.see(t.page.getByRole("heading", { name: "Releases", level: 1 }));
+      await t.see(t.page.getByRole("heading", { name: "No environments yet" }));
     });
     await t.step("Go to Repository setup", async () => {
       await t.tap(t.page.getByRole("button", { name: "Set up environments" }));

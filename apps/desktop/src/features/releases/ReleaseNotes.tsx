@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import styles from "./ReleaseNotes.module.css";
+import page from "./Releases.module.css";
 
 const text: Dict<
   | "title" | "help" | "since" | "sinceHint" | "draft" | "drafting" | "again" | "from" | "fromStart" | "counts" | "nothing" | "nothingSince" | "notes" | "write" | "writeNew" | "writing" | "written" | "discard"
@@ -12,7 +13,7 @@ const text: Dict<
 > = {
   en: {
     title: "Release notes",
-    help: "Drafted from what shipped since the last tag: shipped features, collected work that landed, and other commits. You review them before anything is written.",
+    help: "Drafted from what shipped since the last tag. You review them before anything is written.",
     since: "Since tag",
     sinceHint: "Newest tag",
     draft: "Draft notes",
@@ -38,7 +39,7 @@ const text: Dict<
   },
   ko: {
     title: "릴리스 노트",
-    help: "마지막 태그 뒤에 출시된 것으로 만들어요. 출시한 기능, 반영된 수집 작업, 그 밖의 커밋이에요. 쓰기 전에 확인해요.",
+    help: "마지막 태그 뒤에 출시된 것으로 초안을 만들어요. 쓰기 전에 확인할 수 있어요.",
     since: "기준 태그",
     sinceHint: "가장 최근 태그",
     draft: "노트 만들기",
@@ -77,16 +78,18 @@ export function ReleaseNotes({ repo }: { repo: string }) {
   const count = (k: NoteKind) => d?.items.filter((i) => i.kind === k).length ?? 0;
   const error = draft.error ?? write.error;
   return (
-    <section className={styles.notes} aria-label={t("title")}>
-      <div className={styles.head}>
-        <span className={styles.headText}>
-          <h2 className={styles.title}>{t("title")}</h2>
-          <p className={styles.help}>{t("help")}</p>
+    <section className={page.card} aria-label={t("title")}>
+      <div className={page.cardHead}>
+        <span className={page.cardText}>
+          <h2 className={page.cardTitle}>{t("title")}</h2>
+          <p className={page.cardHelp}>{t("help")}</p>
         </span>
-        <input className={styles.since} value={since} placeholder={t("sinceHint")} aria-label={t("since")} spellCheck={false} onChange={(e) => setSince(e.target.value)} />
-        <Button disabled={draft.isPending} onClick={() => draft.mutate()}>
-          {draft.isPending ? t("drafting") : d ? t("again") : t("draft")}
-        </Button>
+        <span className={page.cardTools}>
+          <input className={styles.since} value={since} placeholder={t("sinceHint")} aria-label={t("since")} spellCheck={false} onChange={(e) => setSince(e.target.value)} />
+          <Button disabled={draft.isPending} onClick={() => draft.mutate()}>
+            {draft.isPending ? t("drafting") : d ? t("again") : t("draft")}
+          </Button>
+        </span>
       </div>
       {error && <Notice onDismiss={() => (draft.reset(), write.reset())}>{error.message}</Notice>}
       {write.data && notes === null && (

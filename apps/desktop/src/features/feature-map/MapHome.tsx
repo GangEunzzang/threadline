@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { call, type RepoInfo } from "@threadline/api-client";
 import { useT } from "../../shared/i18n";
 import { ScreenHeader } from "../../shared/ScreenHeader";
+import { Page, Segmented } from "../../shared/ui";
 import { useDomains } from "./domains/api";
 import { DomainMap } from "./domains/DomainMap";
 import { domainText } from "./domains/domainText";
@@ -23,18 +24,20 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
       <>
         <ScreenHeader crumbs={[{ label: t("map") }]} />
         <div className={styles.layout}>
-          <div className={styles.page} aria-busy="true">
-            <p className={styles.muted} role="status">
-              {t("reading")}
-            </p>
-            <ul className={styles.grid} aria-hidden>
-              {[0, 1, 2].map((i) => (
-                <li key={i} className={styles.cardSkeleton}>
-                  <span className={styles.bar} />
-                  <span className={`${styles.bar} ${styles.barShort}`} />
-                </li>
-              ))}
-            </ul>
+          <div className={styles.scroll} aria-busy="true">
+            <Page>
+              <p className={styles.muted} role="status">
+                {t("reading")}
+              </p>
+              <ul className={styles.grid} aria-hidden>
+                {[0, 1, 2].map((i) => (
+                  <li key={i} className={styles.cardSkeleton}>
+                    <span className={styles.bar} />
+                    <span className={`${styles.bar} ${styles.barShort}`} />
+                  </li>
+                ))}
+              </ul>
+            </Page>
           </div>
         </div>
       </>
@@ -44,13 +47,15 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
   const tab = mode === "both" ? (saved ?? (hasScreens ? "screens" : "domains")) : "domains";
   const tabs =
     mode === "both" ? (
-      <span className={styles.segment} role="tablist" aria-label={t("which")}>
-        {(["screens", "domains"] as const).map((id) => (
-          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? styles.segOn : styles.seg} onClick={() => setTab(repo.path, id)}>
-            {t(id)}
-          </button>
-        ))}
-      </span>
+      <Segmented
+        label={t("which")}
+        value={tab}
+        onChange={(id) => setTab(repo.path, id)}
+        options={[
+          { value: "screens", label: t("screens") },
+          { value: "domains", label: t("domains") },
+        ]}
+      />
     ) : undefined;
   return tab === "screens" ? <ScreenMap repo={repo} tabs={tabs} /> : <DomainMap repo={repo} tabs={tabs} view={domains.data} />;
 }

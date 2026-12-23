@@ -12,6 +12,7 @@ type Key =
   | "signIn" | "signInGithub" | "use" | "setUp" | "reconnect" | "disconnect" | "paste" | "hidePaste" | "expired" | "off"
   | "viaBrowser" | "viaCli" | "viaEnv" | "viaKey" | "viaGh"
   | "waiting" | "waitingCode" | "copyCode" | "copied" | "openAgain" | "cancel"
+  | "checking" | "unknown" | "retry"
   | "server" | "continue" | "regTitle" | "regOpen" | "regCallback" | "regScopes" | "copy" | "clientId" | "clientSecret" | "saveSignIn" | "regOnce"
   | `reg_${Service}`;
 
@@ -38,6 +39,9 @@ const text: Dict<Key> = {
     copied: "Copied",
     openAgain: "Open the page again",
     cancel: "Cancel",
+    checking: "Checking the sign-in…",
+    unknown: "Couldn’t check the sign-in",
+    retry: "Try again",
     server: "Server",
     continue: "Continue",
     regTitle: "Register Threadline with {service} once",
@@ -79,6 +83,9 @@ const text: Dict<Key> = {
     copied: "복사됨",
     openAgain: "페이지 다시 열기",
     cancel: "취소",
+    checking: "로그인 상태 확인하는 중…",
+    unknown: "로그인 상태를 확인하지 못했어요",
+    retry: "다시 시도",
     server: "서버",
     continue: "계속",
     regTitle: "{service}에 Threadline 한 번 등록",
@@ -106,14 +113,16 @@ export function useConnections() {
   return useQuery({ queryKey: connectionsKey, queryFn: () => call("connect.list"), staleTime: 15_000 });
 }
 
-/** The row's leading mark: the account's picture, or two letters. */
-export function ConnectMark({ connection, fallback }: { connection: Connection | undefined; fallback: string }) {
+/** The row's leading mark: the account's picture, its initials, or the fallback letters when there are any. */
+export function ConnectMark({ connection, fallback }: { connection: Connection | undefined; fallback?: string }) {
   const [broken, setBroken] = useState(false);
   const avatar = connection?.state !== "off" ? connection?.account?.avatar : null;
   if (avatar && !broken) return <img className={styles.avatar} src={avatar} alt="" onError={() => setBroken(true)} />;
+  const letters = connection?.account && connection.state !== "off" ? initials(connection.account.name) : fallback;
+  if (!letters) return null;
   return (
     <span className={styles.mark} aria-hidden="true">
-      {connection?.account && connection.state !== "off" ? initials(connection.account.name) : fallback}
+      {letters}
     </span>
   );
 }
@@ -133,8 +142,8 @@ export function useConnectLine() {
 
 type Props = {
   connection: Connection | undefined;
-  /** Two letters shown when there's no account picture. */
-  mark: string;
+  /** Two letters shown when there's no account picture; without them a signed-out row has no tile. */
+  mark?: string;
   title: ReactNode;
   /** The line under the title when no account is signed in. */
   meta: string;
@@ -217,7 +226,7 @@ export function ConnectBlock({ connection: c, mark, title, meta, paste, refresh 
   if (!c)
     return (
       <div className={styles.row}>
-        <span className={styles.mark} aria-hidden="true">{mark}</span>
+        {mark && <span className={styles.mark} aria-hidden="true">{mark}</span>}
         <span className={styles.rowText}>
           <span className={styles.rowTitle}>{title}</span>
           <span className={styles.rowMeta}>{meta}</span>
@@ -371,10 +380,25 @@ export function ConnectBlock({ connection: c, mark, title, meta, paste, refresh 
   );
 }
 
-/** A service's sign-in row on its own, for screens outside Settings such as Bots. */
-export function ServiceConnect({ service, paste, refresh }: { service: Service; paste?: Props["paste"]; refresh?: Props["refresh"] }) {
+/** A service's sign-in row on its own, for screens outside Settings such as Bots. Nothing when the service has no sign-in. */
+export function ServiceConnect({ service, title, paste, refresh }: { service: Service; title?: ReactNode; paste?: Props["paste"]; refresh?: Props["refresh"] }) {
   const t = useT(text);
   const connections = useConnections();
-  const name = SERVICE_LABEL[service];
-  return <ConnectBlock connection={connections.data?.find((c) => c.service === service)} mark={name.slice(0, 2)} title={name} meta={t("off")} paste={paste} refresh={refresh} />;
+  const shown = title ?? SERVICE_LABEL[service];
+  const connection = connections.data?.find((c) => c.service === service);
+  if (connection) return <ConnectBlock connection={connection} title={shown} meta={t("off")} paste={paste} refresh={refresh} />;
+  if (connections.data) return null;
+  return (
+    <div className={styles.row} data-service={service}>
+      <span className={styles.rowText}>
+        <span className={styles.rowTitle}>{shown}</span>
+        <span className={styles.rowMeta} role="status">{connections.isError ? t("unknown") : t("checking")}</span>
+      </span>
+      {connections.isError && (
+        <span className={styles.actions}>
+          <Button disabled={connections.isFetching} onClick={() => void connections.refetch()}>{t("retry")}</Button>
+        </span>
+      )}
+    </div>
+  );
 }

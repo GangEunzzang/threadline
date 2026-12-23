@@ -1,17 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type TidyProposal, type TidyView } from "@threadline/api-client";
 import { Button, Icon, StateCard, type IconName } from "@threadline/ui";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { ago } from "../../shared/time";
+import { CappedList, Dialog } from "../../shared/ui";
 import { grouped, reviewState, type TidyOp } from "./model";
 import styles from "./Tidy.module.css";
 
 type Key =
-  | "tidy" | "tidying" | "one" | "many" | "title" | "help" | "map" | "domains" | "docs" | "accept" | "reject" | "acceptAll" | "close" | "again" | "looking" | "lookingLong"
+  | "tidy" | "tidying" | "one" | "many" | "acceptAllN" | "title" | "help" | "map" | "domains" | "docs" | "accept" | "reject" | "acceptAll" | "close" | "again" | "looking" | "lookingLong"
   | "emptyTitle" | "emptyBody" | "neverTitle" | "neverBody" | "start" | "failedTitle" | "retry" | "noAgentTitle" | "noAgentBody" | "openAgents" | "noMapTitle" | "noMapBody" | "openMap"
   | "applied" | "appliedSkipped" | "ran" | "moving" | TidyOp;
 
@@ -21,6 +22,7 @@ const text: Dict<Key> = {
     tidying: "Tidying…",
     one: "1 suggestion",
     many: "{n} suggestions",
+    acceptAllN: "Accept all {n}",
     title: "Tidy suggestions",
     help: "Proposed by the agent after reading the map, the docs and the code. Nothing changes until you accept; accepted changes are committed.",
     map: "Map",
@@ -71,8 +73,9 @@ const text: Dict<Key> = {
     tidying: "정리하는 중…",
     one: "제안 1개",
     many: "제안 {n}개",
+    acceptAllN: "{n}개 모두 수락",
     title: "정리 제안",
-    help: "에이전트가 지도·문서·코드를 읽고 낸 제안. 수락하기 전에는 아무것도 바뀌지 않고, 수락한 변경은 커밋",
+    help: "에이전트가 지도, 문서, 코드를 읽고 낸 제안이에요. 수락하기 전에는 아무것도 바뀌지 않고, 수락하면 커밋돼요.",
     map: "지도",
     docs: "문서",
     accept: "수락",
@@ -85,12 +88,12 @@ const text: Dict<Key> = {
     emptyTitle: "정리할 곳 없음",
     emptyBody: "이름과 묶음이 괜찮아요. 새 화면과 문서는 알아서 다시 살펴봐요.",
     neverTitle: "지도와 문서 정리",
-    neverBody: "에이전트가 더 나은 이름, 상세 화면 묶기, 영역 합치기, 문서 종류 바로잡기를 제안해요. 하나씩 수락하거나 거절",
+    neverBody: "에이전트가 더 나은 이름, 상세 화면 묶기, 영역 합치기, 문서 종류 바로잡기를 제안해요. 하나씩 수락하거나 거절할 수 있어요.",
     start: "정리할 곳 찾기",
     failedTitle: "이번에는 제안 없음",
     retry: "다시 시도",
     noAgentTitle: "정리할 에이전트 없음",
-    noAgentBody: "Claude Code나 Codex를 설치하고 한 번 로그인해 주세요. 정리는 이 저장소에서 읽기 전용으로 실행",
+    noAgentBody: "Claude Code나 Codex를 설치하고 한 번 로그인해 주세요. 정리는 이 저장소를 읽기만 해요.",
     openAgents: "에이전트 설정",
     noMapTitle: "아직 지도 없음",
     noMapBody: "먼저 지도를 만들면 이름과 묶음도 정리할 수 있어요.",
@@ -170,11 +173,11 @@ export function TidyButton({ repo, onOpen }: { repo: string; onOpen: () => void 
   const v = useTidy(repo).data;
   const n = v?.proposals.length ?? 0;
   return (
-    <Button kind="ghost" icon={n > 0 ? undefined : <Icon name="tidy" size={14} />} onClick={onOpen} aria-label={n > 0 ? `${t("tidy")} · ${t.plural(n, "one", "many")}` : t("tidy")}>
+    <Button kind="ghost" icon={<Icon name="tidy" size={14} />} onClick={onOpen}>
       {n > 0 ? (
         <span className={styles.count}>
+          {t("tidy")} · {t.plural(n, "one", "many")}
           <span className={styles.countDot} aria-hidden />
-          {t.plural(n, "one", "many")}
         </span>
       ) : v?.running ? (
         t("tidying")
@@ -188,6 +191,7 @@ export function TidyButton({ repo, onOpen }: { repo: string; onOpen: () => void 
 function Row({ p, busy, onAccept, onReject }: { p: TidyProposal; busy: boolean; onAccept: () => void; onReject: () => void }) {
   const t = useT(text);
   const op = p.change.op;
+  const moves = p.also.length > 0 && (op === "split_area" || op === "split_domain" || op === "merge_domains");
   return (
     <li className={styles.row}>
       <span className={styles.rowIcon} aria-hidden>
@@ -196,26 +200,27 @@ function Row({ p, busy, onAccept, onReject }: { p: TidyProposal; busy: boolean; 
       <div className={styles.rowText}>
         <div className={styles.rowHead}>
           <span className={styles.op}>{t(op)}</span>
-          <span className={styles.subject} title={p.subject}>
-            {p.subject}
-          </span>
-          {"path" in p.change && (
-            <span className={styles.path} title={p.change.path}>
-              {p.change.path}
+          {p.subject !== p.before && (
+            <span className={styles.subject} title={p.subject}>
+              {p.subject}
             </span>
           )}
-        </div>
-        <div className={styles.change}>
-          <span className={styles.before} title={p.before}>
-            {p.before}
+          <span className={styles.change}>
+            <span className={styles.before} title={p.before}>
+              {p.before}
+            </span>
+            <Icon name="arrowRight" size={12} />
+            <span className={styles.after} title={p.after}>
+              {p.after}
+            </span>
           </span>
-          <Icon name="send" size={12} />
-          <span className={styles.after} title={p.after}>
-            {p.after}
-          </span>
         </div>
-        {p.also.length > 0 && (op === "split_area" || op === "split_domain" || op === "merge_domains") && <div className={styles.reason}>{t("moving", { names: p.also.join(", ") })}</div>}
-        {p.reason && <div className={styles.reason}>{p.reason}</div>}
+        {"path" in p.change && (
+          <div className={styles.path} title={p.change.path}>
+            {p.change.path}
+          </div>
+        )}
+        {(moves || p.reason) && <div className={styles.reason}>{[moves ? t("moving", { names: p.also.join(", ") }) : "", p.reason].filter(Boolean).join(" · ")}</div>}
       </div>
       <span className={styles.rowActions}>
         <Button kind="ghost" disabled={busy} onClick={onReject} aria-label={`${t("reject")}: ${t(op)} ${p.subject}`}>
@@ -249,8 +254,6 @@ function Skeleton() {
 export function TidyReview({ repo, from, onClose }: { repo: string; from: "map" | "docs"; onClose: () => void }) {
   const t = useT(text);
   const go = useRoute((s) => s.go);
-  const ref = useRef<HTMLDialogElement>(null);
-  const id = useId();
   const tidy = useTidy(repo);
   const actions = useTidyActions(repo);
   const [long, setLong] = useState(false);
@@ -258,9 +261,6 @@ export function TidyReview({ repo, from, onClose }: { repo: string; from: "map" 
   const state = reviewState(v);
   const busy = actions.accept.isPending || actions.reject.isPending;
   const noAgent = v !== undefined && !v.agent_ready;
-  useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal();
-  }, []);
   useEffect(() => {
     if (state !== "running") return;
     const timer = setTimeout(() => setLong(true), 2000);
@@ -277,21 +277,34 @@ export function TidyReview({ repo, from, onClose }: { repo: string; from: "map" 
     actions.run.mutate();
   };
   const leave = (to: "agents" | "map") => {
-    ref.current?.close();
+    onClose();
     go({ name: to });
   };
+  const waiting = state === "list" || state === "empty" || state === "failed";
   return (
-    <dialog ref={ref} className={styles.dialog} onClose={onClose} aria-labelledby={id}>
-      <header className={styles.head}>
-        <span className={styles.headText}>
-          <h2 id={id} className={styles.title}>
-            {t("title")}
-          </h2>
-          <p className={styles.help}>{t("help")}</p>
-        </span>
-        <Button kind="ghost" aria-label={t("close")} title={t("close")} icon={<Icon name="x" size={14} />} onClick={() => ref.current?.close()} />
-      </header>
+    <Dialog
+      title={t("title")}
+      width="large"
+      onClose={onClose}
+      note={v?.ran_ms ? t("ran", { when: ago(v.ran_ms) }) : undefined}
+      footer={
+        <>
+          {waiting && !noAgent && (
+            <Button kind="ghost" icon={<Icon name="reload" size={14} />} disabled={actions.run.isPending || v?.running} onClick={again}>
+              {v?.running ? t("tidying") : t("again")}
+            </Button>
+          )}
+          {all.length > 1 && (
+            <Button disabled={busy} onClick={() => actions.accept.mutate(all.map((p) => p.id))}>
+              {t("acceptAllN", { n: all.length })}
+            </Button>
+          )}
+          {all.length <= 1 && <Button onClick={onClose}>{t("close")}</Button>}
+        </>
+      }
+    >
       <div className={styles.body}>
+        <p className={styles.help}>{t("help")}</p>
         {error && <Notice onDismiss={() => [actions.run, actions.accept, actions.reject].forEach((m) => m.reset())}>{error.message}</Notice>}
         {done && !busy && (
           <p className={styles.done} role="status">
@@ -340,29 +353,16 @@ export function TidyReview({ repo, from, onClose }: { repo: string; from: "map" 
               {t(g.group)}
               <span className={styles.groupCount}>{g.items.length}</span>
             </h3>
-            <ul className={styles.list}>
-              {g.items.map((p) => (
-                <Row key={p.id} p={p} busy={busy} onAccept={() => actions.accept.mutate([p.id])} onReject={() => actions.reject.mutate([p.id])} />
-              ))}
-            </ul>
+            <CappedList
+              className={styles.list}
+              items={g.items}
+              limit={8}
+              step={20}
+              render={(p) => <Row key={p.id} p={p} busy={busy} onAccept={() => actions.accept.mutate([p.id])} onReject={() => actions.reject.mutate([p.id])} />}
+            />
           </section>
         ))}
       </div>
-      <footer className={styles.foot}>
-        <span className={styles.footNote}>{v?.ran_ms ? t("ran", { when: ago(v.ran_ms) }) : ""}</span>
-        {(state === "list" || state === "empty" || state === "failed") && !noAgent && (
-          <Button kind="ghost" icon={<Icon name="reload" size={14} />} disabled={actions.run.isPending || v?.running} onClick={again}>
-            {v?.running ? t("tidying") : t("again")}
-          </Button>
-        )}
-        {all.length > 0 ? (
-          <Button kind="primary" disabled={busy} onClick={() => actions.accept.mutate(all.map((p) => p.id))}>
-            {t("acceptAll")}
-          </Button>
-        ) : (
-          <Button onClick={() => ref.current?.close()}>{t("close")}</Button>
-        )}
-      </footer>
-    </dialog>
+    </Dialog>
   );
 }
