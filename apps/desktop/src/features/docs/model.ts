@@ -354,6 +354,16 @@ export function draftArea(doc: string | null | undefined): string | null {
   return doc?.startsWith("area:") ? doc.slice(5) : null;
 }
 
+/** Where a heading a page used to hold went, when the page now only links to it: `[orders](database/sales.md#orders)` on a split reference page. */
+export function movedAnchor(text: string, path: string, anchor: string): { path: string; anchor: string } | null {
+  const id = slugify(anchor);
+  for (const m of text.matchAll(/\]\(([^)\s]+#[^)\s]+)\)/g)) {
+    const target = resolveLink(path, m[1] ?? "");
+    if (target.kind === "doc" && target.path !== path && target.anchor && slugify(target.anchor) === id) return { path: target.path, anchor: target.anchor };
+  }
+  return null;
+}
+
 /** How many docs the score counts: the freshness part is measured over every scored doc. */
 export function scoredDocs(score: DocsScore): number {
   return score.parts.find((p) => p.part === "freshness")?.of ?? 0;

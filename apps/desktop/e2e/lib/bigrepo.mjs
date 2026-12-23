@@ -147,6 +147,44 @@ export function bigRepoFiles() {
   return files;
 }
 
+const LEDGERS = ["settlement", "inventory", "membership", "delivery", "campaign", "attendance", "payroll", "consultation", "reservation", "partner", "survey", "catalog"];
+
+/**
+ * A data layer as wide as a large real one, for the database reference: 12 folders of 36 models (432 tables) with long
+ * names, Korean column comments, keys that point across folders, and temporary tables declared without a model.
+ *   t.fixture("bigco", { files: { ...bigRepoFiles(), ...bigDatabaseFiles() } })
+ */
+export function bigDatabaseFiles() {
+  const files = {};
+  const table = (area, i) => `${area}_adjustment_approval_history_${String(i).padStart(2, "0")}`;
+  LEDGERS.forEach((area, a) => {
+    const next = LEDGERS[(a + 1) % LEDGERS.length];
+    const lines = ["from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, MetaData, Numeric, String, Table", "", "from app.tables import Base", ""];
+    for (let i = 0; i < 36; i++) {
+      lines.push(
+        "",
+        `class ${pascal(table(area, i))}(Base):`,
+        `    __tablename__ = "${table(area, i)}"`,
+        "",
+        `    id = Column(Integer, primary_key=True, comment="기본 키")`,
+        `    ${next}_reference_id = Column(Integer, ForeignKey("${table(next, i)}.id"), nullable=False, comment="다음 원장의 같은 순번 행")`,
+        `    external_settlement_reference_code = Column(String(64), unique=True, nullable=False, comment="외부 정산 시스템의 참조 코드")`,
+        `    approval_state = Column(String(20), nullable=False, default="waiting", comment="승인 상태: waiting, approved, rejected")`,
+        `    adjusted_amount_including_tax = Column(Numeric(18, 4), nullable=True, comment="세금을 포함한 조정 금액")`,
+        `    last_modified_by_operator_account_identifier = Column(String(80), nullable=True, comment="마지막으로 고친 운영자 계정")`,
+        `    is_archived = Column(Boolean, nullable=False, default=False)`,
+        `    approved_at = Column(DateTime, nullable=True)`,
+        "",
+      );
+    }
+    files[`app/${area}_ledger/__init__.py`] = "";
+    files[`app/${area}_ledger/models.py`] = lines.join("\n");
+    files[`app/${area}_ledger/repository.py`] = `from sqlalchemy import Column, Integer, MetaData, String, Table\n\n# 조회 조건을 임시 테이블에 담아 조인한다\n${area.toUpperCase()}_PICKED_ROWS = Table(\n    "#${area}_picked_rows",\n    MetaData(),\n    Column("row_id", Integer, primary_key=True),\n    Column("reason", String(40)),\n)\n`;
+  });
+  files["docs/data-layer-notes-for-the-settlement-ledgers.md"] = `# 정산 원장 데이터 구조 메모\n\n조정 이력은 [${table("settlement", 0)}](../threadline/reference/database.md#${table("settlement", 0)}) 테이블에서 시작합니다.\n`;
+  return files;
+}
+
 export const BIG = { domains: DOMAINS.length, endpoints: DOMAINS.length * VERBS.length + 1, docs: Object.keys(bigRepoFiles()).filter((p) => p.startsWith("docs/")).length + 1 };
 
 const LONG_TITLES = [
