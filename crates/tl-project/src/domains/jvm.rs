@@ -99,7 +99,7 @@ fn consts(src: &Sources) -> HashMap<String, String> {
     for _ in 0..4 {
         for (class, name, expr) in &joined {
             let made = value(expr, &Consts { all: &out, own: class });
-            if made.contains(|c| c == '{') && split_top(expr, b'+').iter().any(|p| str_lit(p).is_none() && value(p, &Consts { all: &out, own: class }).starts_with('{')) {
+            if made.contains('{') && split_top(expr, b'+').iter().any(|p| str_lit(p).is_none() && value(p, &Consts { all: &out, own: class }).starts_with('{')) {
                 continue;
             }
             out.insert(format!("{class}.{name}"), made.clone());
