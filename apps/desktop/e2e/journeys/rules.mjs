@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { correctionSessions, fakeHome, homeOf, rulesRepo } from "../lib/rules.mjs";
+import { bigHome, correctionSessions, fakeHome, homeOf, rulesRepo } from "../lib/rules.mjs";
 import { collectWithHooks } from "../lib/outside.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
@@ -25,39 +25,53 @@ export { env } from "../lib/rules.mjs";
 const docsBlock = (changes) => "Drafted from the code.\n\n```docs\n" + JSON.stringify(changes) + "\n```";
 const group = (t, name) => t.page.getByRole("region", { name, exact: true });
 const row = (t, name, title) => group(t, name).getByRole("button", { name: title });
+const own = (t) => t.page.getByRole("region", { name: "Your agent setup", exact: true });
+const consent = (t) => t.page.getByRole("region", { name: "Read rule documents outside this repository?" });
+/** The person's own setup is folded until asked for. */
+async function openOwn(t) {
+  const head = own(t).getByRole("button", { name: /^Your agent setup/ });
+  if ((await head.getAttribute("aria-expanded")) !== "true") await t.tap(head);
+}
 
 export default {
   "Rules by layer with consent": async (t) => {
     fakeHome(homeOf(t.work, t.name));
     await t.open(rulesRepo(t), { name: "features" });
-    await t.step("Sidebar → Rules lists every layer", async () => {
+    await t.step("Sidebar → Rules lists the repository's rules first", async () => {
       await t.tap(t.page.getByRole("complementary", { name: "Main" }).getByRole("button", { name: /^Rules/ }));
-      await t.see(row(t, "Global", "Global bootstrap"));
+      await t.see(t.page.getByRole("heading", { name: "Rules", level: 1 }));
       await t.see(row(t, "Team", "Parcel API guide"));
       await t.see(row(t, "Team", "Agent rules"));
       await t.see(row(t, "Personal", "My local setup"));
       await t.see(row(t, "Skills", "send-message"));
-      await t.see(row(t, "Skills", /ship.*Global/));
       await t.see(row(t, "Subagents", "reviewer"));
       await t.see(row(t, "Commands", "ship"));
+    });
+    await t.step("Your own setup is folded and says it is no part of the repository", async () => {
+      await t.see(own(t).getByText("Personal · not part of this repository"));
+      if (await group(t, "Global").count()) throw new Error("the person's own files show before the section is opened");
+      await openOwn(t);
+      await t.see(row(t, "Global", "Global bootstrap"));
+      await t.see(own(t).getByRole("region", { name: "Skills", exact: true }).getByRole("button", { name: /^ship/ }));
     });
     await t.step("Key rules and where they apply show per file", async () => {
       await t.see(row(t, "Team", "Parcel API guide").getByText(/Layers/));
       await t.see(row(t, "Skills", "send-message").getByText("Notification", { exact: true }));
       await t.see(row(t, "Personal", "My local setup").getByText("Everywhere"));
     });
-    await t.step("The vault outside the repository waits for an answer", async () => {
-      const card = t.page.getByRole("region", { name: "Read ~/vault?" });
-      await t.see(card.getByText("~/vault/harness/_bootstrap.md"));
-      await t.see(card.getByText(/never read/));
+    await t.step("The vault outside the repository waits for one answer", async () => {
+      await t.see(consent(t).getByText("Rule files point to 2 documents in 1 folder outside this repository."));
+      await t.see(consent(t).getByText(/never read/));
+      await t.tap(consent(t).getByRole("button", { name: "Show the folder" }));
+      await t.see(consent(t).getByText("~/vault", { exact: true }));
       const view = await t.rpc("rules.get", { repo: t.repo });
       if (view.files.some((f) => f.path.includes("vault"))) throw new Error("a vault file was read before consent");
-      const outside = t.page.getByRole("region", { name: "Outside the repository" });
+      const outside = own(t).getByRole("region", { name: "Outside the repository" });
       await t.see(outside.getByText("~/vault/harness/_secrets"));
       await t.see(outside.getByText("Never read", { exact: true }));
     });
     await t.step("Allow reading", async () => {
-      await t.tap(t.page.getByRole("button", { name: "Allow reading" }));
+      await t.tap(consent(t).getByRole("button", { name: "Allow", exact: true }));
       await t.tap(group(t, "Global").getByRole("button", { name: "3 documents these point to" }));
       await t.see(row(t, "Global", /^Bootstrap/));
       await t.see(row(t, "Global", "Notification decisions"));
@@ -65,7 +79,7 @@ export default {
       const read = view.files.map((f) => f.path);
       if (read.some((p) => p.includes("_secrets"))) throw new Error(`a secrets file was read: ${read.join(", ")}`);
       if (!view.secrets.some((s) => s.text === "~/vault/harness/_secrets/connections.md")) throw new Error("the secrets file a vault doc links to isn't listed as never read");
-      await t.see(t.page.getByRole("region", { name: "Outside the repository" }).getByRole("button", { name: "Stop reading" }));
+      await t.see(own(t).getByRole("region", { name: "Outside the repository" }).getByRole("button", { name: /^Stop reading/ }));
     });
     await t.step("Open a rule and follow what it points to", async () => {
       await t.tap(row(t, "Team", "Parcel API guide"));
@@ -115,6 +129,69 @@ export default {
       await t.see(/FEAT-1 will settle this/);
       const f = await t.rpc("feature.get", { repo: t.repo, id: "FEAT-1" });
       if (!f.spec.includes("Never write commit messages in Korean") || !f.spec.includes("Only change `AGENTS.md`")) throw new Error(`the feature doesn't quote the lines: ${f.spec}`);
+    });
+  },
+
+  "A large personal setup stays out of the way": async (t) => {
+    bigHome(homeOf(t.work, t.name));
+    await t.open(rulesRepo(t), { name: "rules" });
+    const waiting = () => t.page.getByRole("region", { name: "To settle", exact: true });
+    await t.step("One card asks about every folder, and the badge counts what the page lists", async () => {
+      await t.see(consent(t).getByText(/Rule files point to \d+ documents in \d+ folders outside this repository\./));
+      if ((await consent(t).count()) !== 1) throw new Error("more than one consent card");
+      await t.see(waiting().getByRole("heading", { name: "To settle" }));
+      await t.see(t.page.getByLabel("4 to settle in rules"));
+      const cards = await waiting().getByRole("region").count();
+      if (cards !== 4) throw new Error(`the badge says 4 and the page lists ${cards}`);
+    });
+    await t.step("Token and key files and placeholder paths are never offered", async () => {
+      const view = await t.rpc("rules.get", { repo: t.repo });
+      const asked = view.asks.flatMap((a) => [a.folder, ...a.pointers.map((p) => p.text)]);
+      const bad = asked.filter((p) => /token|\.pem|\.json|oauth|pricing|service_account|[<>{}]|\.cache|_secrets/.test(p));
+      if (bad.length) throw new Error(`asked to read: ${bad.join(", ")}`);
+      if (view.findings.some((f) => /oauth|\.pem|<|pricing/.test(f.target ?? ""))) throw new Error("a pointer that is never followed is reported as broken");
+      if (new Set(view.secrets.map((s) => s.text)).size !== view.secrets.length) throw new Error("the never-read list repeats a path");
+    });
+    await t.step("The folders are a short list behind a disclosure", async () => {
+      await t.tap(consent(t).getByRole("button", { name: /^Show the \d+ folders$/ }));
+      const rows = await consent(t).getByRole("list", { name: "Folders outside this repository" }).getByRole("listitem").count();
+      if (rows !== 6) throw new Error(`${rows} rows: five folders and one "Show more" were expected`);
+      await t.see(consent(t).getByRole("button", { name: "Show 20 more" }));
+    });
+    await t.step("The repository's rules come first and your own stay folded", async () => {
+      await t.see(row(t, "Team", "Parcel API guide"));
+      if ((await t.page.getByRole("region", { name: "Skills", exact: true }).count()) !== 1) throw new Error("the person's skills are on the page before the section is opened");
+      await t.see(own(t).getByText(/Skills 91 · Subagents 30 · Commands 20/));
+    });
+    await t.step("Opened, each group shows twelve rows and the rest on request", async () => {
+      await openOwn(t);
+      const skills = own(t).getByRole("region", { name: "Skills", exact: true });
+      await t.see(skills.getByRole("button", { name: /^audit-helper-10/ }));
+      const rows = await skills.getByRole("listitem").count();
+      if (rows !== 13) throw new Error(`${rows} rows in a group of 91: twelve and one "Show more" were expected`);
+      await t.see(own(t).getByRole("region", { name: "Between your own files" }).getByRole("button", { name: /^Show \d+ more$/ }));
+    });
+    await t.step("Korean sentences take the particle the file name needs", async () => {
+      await t.lang("ko");
+      await t.see(t.page.getByRole("region", { name: "AGENTS.md가 없는 파일을 가리켜요" }));
+      await t.see(t.page.getByRole("region", { name: "CLAUDE.md와 AGENTS.md의 지시가 반대예요" }));
+      const text = await t.page.locator("body").innerText();
+      const raw = text.match(/이\(가\)|을\(를\)|은\(는\)|와\(과\)|\(으\)로/);
+      if (raw) throw new Error(`an unresolved particle: ${raw[0]}`);
+      await t.lang("en");
+    });
+    await t.step("Not now leaves the folders unread and the badge follows", async () => {
+      await t.tap(consent(t).getByRole("button", { name: "Not now" }));
+      await consent(t).waitFor({ state: "detached" });
+      await t.see(t.page.getByLabel("3 to settle in rules"));
+      await openOwn(t);
+      await t.see(own(t).getByRole("region", { name: "Outside the repository" }).getByRole("button", { name: /^Ask again/ }).first());
+      const view = await t.rpc("rules.get", { repo: t.repo });
+      if (view.asks.length || view.allowed.length || !view.refused.length) throw new Error(JSON.stringify({ asks: view.asks.length, allowed: view.allowed, refused: view.refused.length }));
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.see(row(t, "Team", "Parcel API guide"));
     });
   },
 
@@ -292,6 +369,7 @@ export default {
       if (!ship.changed_ms || ship.changed_ms < Date.now() - 86_400_000) throw new Error(`changed ${new Date(ship.changed_ms ?? 0).toISOString()}, the file's own time, not its commit`);
     });
     await t.step("A user-level file says Threadline runs don't load it", async () => {
+      await openOwn(t);
       await t.see(row(t, "Global", "Global bootstrap").getByText("Not in Threadline runs"));
       if (await row(t, "Team", "Parcel API guide").getByText("Not in Threadline runs").count()) throw new Error("a repository file is marked as not loaded");
       await t.tap(row(t, "Global", "Global bootstrap"));

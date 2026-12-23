@@ -151,8 +151,7 @@ impl App {
         })
     }
 
-    /// Answers a consent card: `Some(true)` allows reading the folder, `Some(false)` refuses it, `None` forgets the answer.
-    pub fn rules_consent(&self, folder: &str, allow: Option<bool>) -> AppResult<RulesView> {
+    fn consent_folder(&self, folder: &str) -> AppResult<String> {
         let folder = folder.trim().trim_end_matches('/').to_string();
         let roots = self.roots();
         let abs = roots.abs(&folder);
@@ -162,6 +161,12 @@ impl App {
         if folder.is_empty() || abs == "/" || roots.home.as_deref() == Some(abs.as_str()) || !(folder.starts_with("~/") || folder.starts_with('/')) {
             return Err(AppError::Rejected(t!("Pick one folder outside the repository, not the whole home folder.", "홈 폴더 전체가 아니라 저장소 밖의 폴더 하나를 골라 주세요.")));
         }
+        Ok(folder)
+    }
+
+    /// Answers a consent card: `Some(true)` allows reading the folder, `Some(false)` refuses it, `None` forgets the answer.
+    pub fn rules_consent(&self, folder: &str, allow: Option<bool>) -> AppResult<RulesView> {
+        let folder = self.consent_folder(folder)?;
         self.save_rules_local(|l| {
             l.allowed.retain(|f| *f != folder);
             l.refused.retain(|f| *f != folder);
@@ -170,6 +175,24 @@ impl App {
                 Some(false) => l.refused.push(folder),
                 None => {}
             }
+        })?;
+        self.rules_view()
+    }
+
+    /// One answer for the folders the grouped consent card listed. Only folders that are waiting for an answer take it.
+    pub fn rules_consent_all(&self, folders: &[String], allow: bool) -> AppResult<RulesView> {
+        let waiting: Vec<String> = self.rules_built().asks.iter().map(|a| a.folder.clone()).collect();
+        let mut answered = Vec::new();
+        for f in folders {
+            let folder = self.consent_folder(f)?;
+            if waiting.contains(&folder) && !answered.contains(&folder) {
+                answered.push(folder);
+            }
+        }
+        self.save_rules_local(|l| {
+            l.allowed.retain(|f| !answered.contains(f));
+            l.refused.retain(|f| !answered.contains(f));
+            if allow { l.allowed.extend(answered) } else { l.refused.extend(answered) }
         })?;
         self.rules_view()
     }
