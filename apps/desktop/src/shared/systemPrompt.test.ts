@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { useLang } from "./i18n";
-import { classifyPrompt, firstOwnMessage, isSystemPrompt } from "./systemPrompt";
+import { classifyPrompt, firstOwnMessage, isSystemPrompt, sentLabel } from "./systemPrompt";
 
 afterEach(() => useLang.setState({ lang: "en" }));
 
@@ -29,6 +29,14 @@ describe("classifyPrompt", () => {
   it("says it in the app's language", () => {
     useLang.setState({ lang: "ko" });
     expect(classifyPrompt("Draft the spec from my request.")?.label).toBe("에이전트에게 스펙 초안을 요청했어요");
+  });
+
+  it("names what a built prompt asked for, by the kind the transcript gives", () => {
+    useLang.setState({ lang: "ko" });
+    expect(sentLabel("spec_draft")).toBe("에이전트에게 스펙 초안을 요청했어요");
+    expect(sentLabel("build")).toBe("에이전트에게 빌드를 요청했어요");
+    useLang.setState({ lang: "en" });
+    expect(sentLabel("wrapped")).toBe("Instructions Threadline added");
   });
 
   it("leaves what a person typed alone", () => {

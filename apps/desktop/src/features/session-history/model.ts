@@ -31,6 +31,38 @@ export function filterRows(rows: SessionRow[], where: Where, agent: AgentFilter,
   return rows.filter((r) => (system || !r.summary.system) && (where === "all" || (where === "threadline") === r.started_here) && (agent === "any" || r.summary.agent === agent));
 }
 
+/** One line of the list: a session, or several that started with the same words. */
+export type RowGroup = { key: string; rows: SessionRow[] };
+
+/**
+ * Sessions that start with the same words from the same agent are one line with a count, where the newest of them was.
+ * A feature's chat is always its own line.
+ */
+export function groupSame(rows: SessionRow[]): RowGroup[] {
+  const out: RowGroup[] = [];
+  const at = new Map<string, RowGroup>();
+  for (const r of rows) {
+    const own = `${r.summary.agent}:${r.summary.id}`;
+    const title = r.summary.title.trim();
+    if (r.feature || (!title && !r.summary.system)) {
+      out.push({ key: own, rows: [r] });
+      continue;
+    }
+    const same = `${r.summary.agent}|${r.summary.system ?? ""}|${r.summary.system ? "" : title}`;
+    const group = at.get(same);
+    if (group) group.rows.push(r);
+    else {
+      const made = { key: own, rows: [r] };
+      at.set(same, made);
+      out.push(made);
+    }
+  }
+  return out;
+}
+
+/** How many lines of the list are mounted before "Show n more". */
+export const PAGE = 50;
+
 /** A model id as a name: `claude-opus-4-5-20251101` reads "Claude Opus 4.5", `gpt-5.5-codex` reads "GPT-5.5 Codex". */
 export function modelLabel(id: string): string {
   const parts = id.trim().replace(/[-@]\d{8}$/, "").replace(/\[.*\]$/, "").split("-").filter(Boolean);

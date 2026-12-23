@@ -3,4 +3,4 @@
 /**
  * What a session that no person started was for.
  */
-export type SystemRun = "tidy" | "docs_sort" | "docs_answer" | "rule_summary" | "rule_name" | "report_wording" | "review_reply" | "agent_trial" | "naming";
+export type SystemRun = "tidy" | "docs_sort" | "docs_answer" | "rule_summary" | "rule_name" | "report_wording" | "review_reply" | "agent_trial" | "naming" | "feature_step" | "docs_draft" | "rules_draft";

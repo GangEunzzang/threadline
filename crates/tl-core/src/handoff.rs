@@ -351,9 +351,9 @@ mod tests {
     fn a_recap_carries_the_conversation_from_before_the_thread() {
         use crate::session::{SessionTurn, TurnRole};
         let earlier = vec![
-            SessionTurn { role: TurnRole::User, text: "Why is stock cached 60 s?".into() },
-            SessionTurn { role: TurnRole::Tool, text: "shell rg cache".into() },
-            SessionTurn { role: TurnRole::Agent, text: "Because of the CDN.".into() },
+            SessionTurn::new(TurnRole::User, "Why is stock cached 60 s?".into()),
+            SessionTurn::new(TurnRole::Tool, "shell rg cache".into()),
+            SessionTurn::new(TurnRole::Agent, "Because of the CDN.".into()),
         ];
         let text = recap_with(&[], &earlier).expect("a recap");
         assert!(text.contains("- Me: Why is stock cached 60 s?"));
