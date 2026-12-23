@@ -402,8 +402,13 @@ export default {
     });
     await t.step("Nothing that takes keyboard focus is invisible while it has it", async () => {
       await t.page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });
+      // Focus arrives by the keyboard first, the way the first step showed (Enter, then Esc gives the row back with its ring): what is focused from there on counts as keyboard focus in every engine, also where Tab moves nothing.
       await status().focus();
-      await t.page.keyboard.press(`Shift+${TAB}`);
+      await t.page.keyboard.press("Enter");
+      await t.see(t.page.getByRole("dialog", { name: "Status" }));
+      await t.page.keyboard.press("Escape");
+      await t.until(async () => (await t.page.getByRole("dialog", { name: "Status" }).count()) === 0, { what: "the details to close" });
+      if (!(await ring())) throw new Error("the status row has no ring after Esc");
       const hidden = await t.page.evaluate(() => {
         const out = [];
         for (const el of document.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")) {
