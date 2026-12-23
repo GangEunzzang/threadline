@@ -75,3 +75,58 @@ export function correctionSessions(home, cwd) {
     writeFileSync(join(dir, `${id}.jsonl`), lines.join("\n") + "\n");
   }
 }
+
+const TOOLS = ["lint", "deploy", "search", "charts", "mail", "notes", "review", "export", "images", "audit", "backlog", "billing"];
+
+/**
+ * A person's own agent setup the size of a real one: about 90 skills, 30 subagents and 20 commands, memory notes,
+ * and pointers of every kind a skill file holds: token and key files, tool caches, placeholder paths, files that are
+ * gone, and a few real documents in two folders outside the repository.
+ */
+export function bigHome(home, { skills = 90, agents = 30, commands = 20, notes = 18 } = {}) {
+  fakeHome(home);
+  const files = {
+    "handbook/.git/HEAD": "ref: refs/heads/main\n",
+    "handbook/review.md": "# Review handbook\n\n- Always read the diff before the description.\n- Never approve a change without a test.\n",
+    "handbook/release.md": "# Release handbook\n\n- Always tag a release from main.\n",
+    "handbook/_secrets/tokens.md": "token: not-a-real-secret\n",
+  };
+  const pointers = (i) => {
+    const tool = `${TOOLS[i % TOOLS.length]}-${i}`;
+    return [
+      `- Sign in with the token in \`~/.config/${tool}/oauth_token\`.`,
+      `- The service account is \`~/.config/${tool}/service_account.json\` and the key is \`~/.ssh/${tool}.pem\`.`,
+      `- Prices are cached in \`~/.${tool}/pricing.json\`; downloads go to \`~/.cache/${tool}/downloads\`.`,
+      `- One profile per customer: \`~/.${tool}/profiles/<slug>.md\`, copied from \`~/.${tool}/profiles/default.md\`.`,
+      `- New skills start from \`~/.claude/skills/<skill-name>/SKILL.md\`.`,
+      i % 9 === 0 ? "- The review rules are in `~/handbook/review.md`." : "",
+      i % 14 === 0 ? "- Releases follow `~/handbook/release.md`; credentials are in `~/handbook/_secrets/tokens.md`." : "",
+      i % 5 === 0 ? `- See [the reference](references/${tool}-guide.md) first.` : "",
+    ].filter(Boolean);
+  };
+  for (let i = 0; i < skills; i++) {
+    const name = `${TOOLS[i % TOOLS.length]}-helper-${String(i + 1).padStart(2, "0")}`;
+    files[`.claude/skills/${name}/SKILL.md`] = `---\nname: ${name}\ndescription: Helps with ${TOOLS[i % TOOLS.length]} work, number ${i + 1}.\n---\n\n# ${name}\n\n- Always check the result before reporting.\n${pointers(i).join("\n")}\n`;
+  }
+  for (let i = 0; i < agents; i++) {
+    const name = `${TOOLS[i % TOOLS.length]}-agent-${String(i + 1).padStart(2, "0")}`;
+    files[`.claude/agents/${name}.md`] = `---\nname: ${name}\ndescription: Does the ${TOOLS[i % TOOLS.length]} part of a task.\n---\n\n- Always hand back a short summary.\n- Tokens live in \`~/.config/${name}/token.json\`.\n`;
+  }
+  for (let i = 0; i < commands; i++) {
+    const name = `${TOOLS[i % TOOLS.length]}-${String(i + 1).padStart(2, "0")}`;
+    files[`.claude/commands/${name}.md`] = `---\ndescription: Runs the ${TOOLS[i % TOOLS.length]} routine.\n---\n\nRun the routine, then report.\n`;
+  }
+  const memory = [];
+  for (let i = 0; i < notes; i++) {
+    const name = `reference_${TOOLS[i % TOOLS.length]}_access_${i + 1}.md`;
+    memory.push(`- [${TOOLS[i % TOOLS.length]} access ${i + 1}](${name})`);
+    files[`.claude/memory/${name}`] = `# ${TOOLS[i % TOOLS.length]} access ${i + 1}\n\n- The connection recipe is in \`~/vault/harness/_secrets/connections.md\`.\n- The key is \`~/.ssh/shared.pem\`.\n`;
+  }
+  files[".claude/memory/MEMORY.md"] = `# Memory\n\n${memory.join("\n")}\n`;
+  for (const [p, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(home, p)), { recursive: true });
+    writeFileSync(join(home, p), text);
+  }
+  const global = join(home, ".claude", "CLAUDE.md");
+  writeFileSync(global, `# Global bootstrap\n\n> A pointer. The rules live in the vault.\n\n| # | Doc | What |\n|---|---|---|\n| 1 | \`~/vault/harness/_bootstrap.md\` | Global rules |\n| 2 | \`~/vault/projects/_index.md\` | Project entry points |\n\n## Absolute rules\n\n- No **AI signature** in commit messages\n- Always write commit messages in Korean.\n- Reusable secrets are kept in \`~/vault/harness/_secrets/\`\n- Keep code comments minimal\n- Memory: [MEMORY.md](memory/MEMORY.md)\n`);
+}

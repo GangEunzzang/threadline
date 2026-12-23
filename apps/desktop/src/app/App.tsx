@@ -30,6 +30,7 @@ import { useGuide } from "../shared/guide";
 import { useRepoHealth } from "../shared/repoHealth";
 import { RepoUnavailablePage } from "../shared/RepoUnavailable";
 import { keys } from "../shared/queryKeys";
+import { rulesWaiting as waitingInRules } from "../shared/ruleCounts";
 import { GLOBAL_VIEWS, useRoute, type View } from "../shared/route";
 import { useSessionJump } from "../shared/sessionJump";
 import { CommandPalette } from "./CommandPalette";
@@ -119,7 +120,7 @@ function Screens() {
     enabled: !!repo && connected && ready,
     staleTime: 30_000,
   });
-  const rulesWaiting = (rules.data?.asks.length ?? 0) + (rules.data?.findings.length ?? 0);
+  const rulesWaiting = waitingInRules(rules.data);
   const needsYou = useNeedsYouCount(connected);
   const anyFeature = useAnyFeature(connected);
   const setGuideAuto = useGuide((s) => s.setAuto);

@@ -31,3 +31,4 @@
 .kv { display: inline-flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .value { font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-ink); user-select: all; word-break: break-all; }
 .pasteLink { align-self: flex-start; font-size: var(--tl-size-meta); }
+.skeleton { height: 40px; margin: 8px 0; border-radius: var(--tl-radius-control); background: var(--tl-soft); }

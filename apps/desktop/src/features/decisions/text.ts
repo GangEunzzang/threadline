@@ -2,12 +2,12 @@ import type { Dict } from "../../shared/i18n";
 
 export const text: Dict<
   | "decisions" | "count" | "countOne" | "loading" | "loadFailed" | "retry"
-  | "caught" | "caughtHint" | "from" | "edit" | "doneEditing" | "dismiss" | "keep" | "caughtHintPrivate" | "question"
+  | "caught" | "caughtHint" | "edit" | "doneEditing" | "dismiss" | "keep" | "caughtHintPrivate" | "question"
   | "fieldTitle" | "fieldContext" | "fieldDecision" | "fieldConsequences" | "fieldArea" | "fieldSupersedes" | "noArea" | "nothing"
   | "search" | "allAreas" | "all" | "accepted" | "proposed" | "superseded" | "deprecated" | "rejected" | "statusFilter"
   | "emptyTitle" | "emptyHelp" | "noMatch" | "clear" | "undated"
   | "context" | "decision" | "consequences" | "supersedesLabel" | "supersededBy" | "openInDocs" | "markDeprecated" | "markAccepted"
-  | "spec" | "session" | "feature" | "pull_request"
+  | "caught_spec" | "caught_session" | "caught_feature" | "caught_pull_request" | "quoted_spec" | "quoted_session" | "quoted_feature" | "quoted_pull_request"
 > = {
   en: {
     decisions: "Decisions",
@@ -20,7 +20,6 @@ export const text: Dict<
     caughtHint: "Said in sessions, spec answers and pull requests. One you keep is written to {dir}; nothing is written before that.",
     caughtHintPrivate: "Said in sessions, spec answers and pull requests. One you keep stays on this Mac; nothing is written before that.",
     question: "Question",
-    from: "{kind} · {from}",
     edit: "Edit",
     doneEditing: "Done",
     dismiss: "Don’t keep",
@@ -55,10 +54,14 @@ export const text: Dict<
     openInDocs: "Open in Docs",
     markDeprecated: "Mark deprecated",
     markAccepted: "Mark accepted",
-    spec: "Spec answer",
-    session: "Session",
-    feature: "Feature chat",
-    pull_request: "Pull request",
+    caught_spec: "An answer picked for a spec question",
+    caught_session: "Decided in a session",
+    caught_feature: "Decided in a feature chat",
+    caught_pull_request: "Decided in a pull request",
+    quoted_spec: "From the spec, as it was written",
+    quoted_session: "From the session, as it was said",
+    quoted_feature: "From the chat, as it was said",
+    quoted_pull_request: "From the pull request, as it was written",
   },
   ko: {
     decisions: "결정",
@@ -71,7 +74,6 @@ export const text: Dict<
     caughtHint: "세션, 스펙 답변, PR에서 나왔어요. 남기면 {dir}에 기록하고, 그 전에는 아무것도 쓰지 않아요.",
     caughtHintPrivate: "세션, 스펙 답변, PR에서 나왔어요. 남기면 이 Mac에만 기록하고, 그 전에는 아무것도 쓰지 않아요.",
     question: "질문",
-    from: "{kind} · {from}",
     edit: "수정",
     doneEditing: "완료",
     dismiss: "남기지 않기",
@@ -106,9 +108,13 @@ export const text: Dict<
     openInDocs: "문서에서 열기",
     markDeprecated: "폐기로 표시",
     markAccepted: "채택으로 표시",
-    spec: "스펙 답변",
-    session: "세션",
-    feature: "기능 대화",
-    pull_request: "PR",
+    caught_spec: "스펙 질문에 고른 답",
+    caught_session: "세션에서 정한 것",
+    caught_feature: "기능 대화에서 정한 것",
+    caught_pull_request: "PR에서 정한 것",
+    quoted_spec: "스펙에 적힌 그대로",
+    quoted_session: "세션에서 말한 그대로",
+    quoted_feature: "대화에서 말한 그대로",
+    quoted_pull_request: "PR에 적힌 그대로",
   },
 };

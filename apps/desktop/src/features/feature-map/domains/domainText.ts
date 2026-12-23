@@ -6,6 +6,7 @@ export const domainText: Dict<
   | "noneTitle" | "noneBody" | "showAll" | "new" | "freshOne" | "freshMany" | "noDocsYet" | "covered" | "staleOne" | "staleMany" | "emptyDomain" | "lastChanged" | "quiet"
   | "updatedOne" | "updatedMany" | "fromOne" | "fromCommitOne" | "fromCommitMany" | "review" | "hide" | "dismiss" | "added" | "removed" | "changedKind" | "sumNew" | "sumGone" | "sumChanged" | "more" | "in"
   | "endpoints" | "search" | "method" | "allMethods" | "noMatch" | "clear" | "showMore" | "of" | "guarded" | "specOnly" | "unlisted" | "data" | "noTables" | "columnOne" | "columnMany" | "relations" | "relationsMore"
+  | "summaryAreas" | "areaOne" | "areaMany" | "rulesElsewhereOne" | "rulesElsewhereMany" | "openRules" | "workCapped"
   | "touches" | "touchedBy" | "docs" | "noDocsBody" | "older" | "mentions" | "rules" | "rulesBody" | "global" | "team" | "personal" | "work" | "noWork" | "threads" | "tests" | "noTests" | "testsMore" | "jobs" | "calls" | "task" | "cron" | "consumer"
   | "rename" | "save" | "cancel" | "name" | "moveTo" | "locked" | "unlock" | "folders" | "close" | "handler" | "source" | "loading" | "models" | "request" | "response" | "notFound" | "mentionedIn"
   | "guard" | "calledBy" | "callersNone" | "siblings" | "open" | "backToMap" | "tidyHint"
@@ -33,6 +34,13 @@ export const domainText: Dict<
     testOne: "{n} test file",
     testMany: "{n} test files",
     summary: "{endpoints} · {tables} · read from {frameworks}",
+    summaryAreas: "{areas} · {endpoints} · {tables} · read from {frameworks}",
+    areaOne: "{n} area",
+    areaMany: "{n} areas",
+    rulesElsewhereOne: "{n} rule that applies everywhere is in Rules.",
+    rulesElsewhereMany: "{n} rules that apply everywhere are in Rules.",
+    openRules: "Open Rules",
+    workCapped: "The latest {n} are listed.",
     all: "All",
     changed: "Changed in 30 days",
     noDocs: "No docs",
@@ -111,7 +119,7 @@ export const domainText: Dict<
     older: "Older than the code",
     mentions: "{n} mentioned",
     rules: "Rules",
-    rulesBody: "No instruction file covers these folders.",
+    rulesBody: "No rule is only about this domain’s folders.",
     global: "Global",
     team: "Team",
     personal: "Personal",
@@ -173,6 +181,13 @@ export const domainText: Dict<
     testOne: "테스트 파일 {n}개",
     testMany: "테스트 파일 {n}개",
     summary: "{endpoints} · {tables} · {frameworks} 코드에서 읽음",
+    summaryAreas: "{areas} · {endpoints} · {tables} · {frameworks} 코드에서 읽음",
+    areaOne: "영역 {n}개",
+    areaMany: "영역 {n}개",
+    rulesElsewhereOne: "어디에나 적용되는 규칙 {n}개는 규칙에서 볼 수 있어요.",
+    rulesElsewhereMany: "어디에나 적용되는 규칙 {n}개는 규칙에서 볼 수 있어요.",
+    openRules: "규칙 열기",
+    workCapped: "최근 {n}개만 보여요.",
     all: "전체",
     changed: "최근 30일 변경",
     noDocs: "문서 없음",
@@ -251,7 +266,7 @@ export const domainText: Dict<
     older: "코드보다 오래됨",
     mentions: "{n}개 언급",
     rules: "규칙",
-    rulesBody: "이 폴더에 적용되는 지침 파일이 없어요.",
+    rulesBody: "이 도메인의 폴더만 다루는 규칙은 없어요.",
     global: "전역",
     team: "팀",
     personal: "개인",

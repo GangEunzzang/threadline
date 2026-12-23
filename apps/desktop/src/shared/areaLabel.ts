@@ -42,7 +42,29 @@ export function areaLabel(name: string, lang: Lang): string {
   return (areaNames[lang] as Record<string, string>)[name] ?? name;
 }
 
-/** Areas in the order every screen lists them: by the name on screen in the app's language, with Other last. */
+/** Whether Threadline gave the area its name (Accounts and access, Platform, Other …), so the name follows the app's language. */
+export function isBuiltinArea(name: string): boolean {
+  return name in areaNames.en;
+}
+
+/** Whether an area's name is a word taken from the code (a folder, a service, the word several domains start with): one token, not a phrase someone wrote. */
+export function isCodeArea(name: string): boolean {
+  return !isBuiltinArea(name) && /^[A-Za-z][\w.-]*$/.test(name);
+}
+
+/** Which kind of name an area has, in the order the kinds are listed: Threadline's own, one a person wrote, one from the code, the catch-all. */
+export const areaKind = (name: string): 0 | 1 | 2 | 3 => (name === "Other" ? 3 : isBuiltinArea(name) ? 0 : isCodeArea(name) ? 2 : 1);
+const rank = areaKind;
+
+/**
+ * The one order every list of areas uses: Threadline's own groups by their name in the app's language, then names people wrote,
+ * then names taken from the code, and Other last. So a list never alternates between languages.
+ */
 export function compareAreas(a: string, b: string, lang: Lang): number {
-  return Number(a === "Other") - Number(b === "Other") || areaLabel(a, lang).localeCompare(areaLabel(b, lang), lang);
+  return rank(a) - rank(b) || areaLabel(a, lang).localeCompare(areaLabel(b, lang), lang);
+}
+
+/** Area names (or things that have one) in the shared order. */
+export function sortAreas<T>(items: readonly T[], name: (item: T) => string, lang: Lang): T[] {
+  return [...items].sort((a, b) => compareAreas(name(a), name(b), lang));
 }

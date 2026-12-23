@@ -1,0 +1,56 @@
+Expo Router in a monorepo: tabs with Korean titles, a stack inside a tab, a modal, a not-found screen, an API route and a
+backend beside the app.
+-- package.json --
+{ "private": true, "workspaces": ["mobile"] }
+-- mobile/package.json --
+{ "name": "mobile", "dependencies": { "expo-router": "4", "expo": "52" } }
+-- mobile/app/_layout.tsx --
+export default function Root() {
+  return (
+    <Stack>
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="scan" options={{ presentation: "modal", title: "바코드 찍기 📷" }} />
+    </Stack>
+  );
+}
+-- mobile/app/(tabs)/_layout.tsx --
+export default function TabsLayout() {
+  return (
+    <Tabs>
+      <Tabs.Screen name="index" options={{ title: "오늘" }} />
+      <Tabs.Screen name="stock" options={{ title: "재고 (매장)" }} />
+    </Tabs>
+  );
+}
+-- mobile/app/(tabs)/index.tsx --
+export default function Today() { return <View />; }
+-- mobile/app/(tabs)/stock/_layout.tsx --
+export default function StockLayout() { return <Stack />; }
+-- mobile/app/(tabs)/stock/index.tsx --
+export default function Stock() { return <View />; }
+-- mobile/app/(tabs)/stock/[sku].tsx --
+export default function StockItem() { return <View />; }
+-- mobile/app/scan.tsx --
+export default function Scan() { return <Camera />; }
+-- mobile/app/+not-found.tsx --
+export default function NotFound() { return <View />; }
+-- mobile/app/hello+api.ts --
+export function GET() { return Response.json({}); }
+-- server/requirements.txt --
+fastapi
+-- server/main.py --
+from fastapi import FastAPI
+
+app = FastAPI()
+
+
+@app.get("/stock/{sku}")
+def read_stock(sku: str) -> dict:
+    return {}
+-- expect --
+frameworks FastAPI
+GET /stock/{sku} | server/main.py | read_stock
+screen / | mobile/app/(tabs)/index.tsx | 오늘
+screen /stock | mobile/app/(tabs)/stock/index.tsx | 재고 (매장)
+screen /stock/[sku] | mobile/app/(tabs)/stock/[sku].tsx |  |  | /stock
+screen /scan | mobile/app/scan.tsx | 바코드 찍기 📷

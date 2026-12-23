@@ -1,8 +1,6 @@
 import type { AreaHealth, DocEntry, DocKind, DocsScore, GapKind, NavItem, PendingDocChange, Purpose } from "@threadline/api-client";
 import { Lexer, type Token, type Tokens } from "marked";
 import { KINDS } from "../../entities/ia";
-import { compareAreas } from "../../shared/areaLabel";
-import type { Lang } from "../../shared/i18n";
 
 export type TreeNode = { kind: "folder"; name: string; path: string; children: TreeNode[] } | { kind: "doc"; name: string; doc: DocEntry };
 
@@ -400,14 +398,13 @@ export function wikiName(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1).replace(/\.[a-z]+$/i, "");
 }
 
-/** The wiki's overview and tour first, then its area pages under their groups, groups in the Map's order. */
-export function wikiGroups<P extends { kind: string; group: string }>(pages: P[], lang: Lang = "en"): { start: P[]; groups: { name: string; pages: P[] }[] } {
+/** The wiki's overview and tour first, then its area pages under their groups, in the order they were written. */
+export function wikiGroups<P extends { kind: string; group: string }>(pages: P[]): { start: P[]; groups: { name: string; pages: P[] }[] } {
   const groups: { name: string; pages: P[] }[] = [];
   for (const p of pages.filter((p) => p.kind === "area")) {
     const g = groups.find((g) => g.name === p.group);
     if (g) g.pages.push(p);
     else groups.push({ name: p.group, pages: [p] });
   }
-  groups.sort((a, b) => Number(a.name === "") - Number(b.name === "") || Number(a.name === "Screens") - Number(b.name === "Screens") || compareAreas(a.name, b.name, lang));
   return { start: pages.filter((p) => p.kind !== "area"), groups };
 }

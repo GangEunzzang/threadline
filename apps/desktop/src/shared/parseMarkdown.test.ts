@@ -12,6 +12,15 @@ describe("markdown", () => {
     ]);
   });
 
+  it("reads a link as its label, with brackets in the address, and leaves a task box alone", () => {
+    expect(parseInline("See [the `guide`](https://example.com/a_(b)) now")).toEqual([
+      { kind: "text", text: "See " },
+      { kind: "link", text: "the guide", href: "https://example.com/a_(b)" },
+      { kind: "text", text: " now" },
+    ]);
+    expect(parseInline("`[a](b)` and [ ] (later)")).toEqual([{ kind: "code", text: "[a](b)" }, { kind: "text", text: " and [ ] (later)" }]);
+  });
+
   it("splits paragraphs, lists, rules and code fences", () => {
     const blocks = parseMarkdown("Done.\n\n- one\n- two\n\n---\n```js\nx()\n```\n<b>raw</b>");
     expect(blocks.map((b) => b.kind)).toEqual(["p", "ul", "hr", "code", "p"]);

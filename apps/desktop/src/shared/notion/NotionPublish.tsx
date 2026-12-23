@@ -12,13 +12,14 @@ import { PublishPreview } from "./PublishPreview";
 import styles from "./Notion.module.css";
 
 const text: Dict<
-  | "title" | "help" | "review" | "publishing" | "off" | "noPlace" | "choose" | "change" | "counts" | "countsOne" | "switch" | "pickTitle" | "sync" | "syncOn" | "syncOff"
+  | "title" | "help" | "needKind" | "review" | "publishing" | "off" | "noPlace" | "choose" | "change" | "counts" | "countsOne" | "switch" | "pickTitle" | "sync" | "syncOn" | "syncOff"
   | "waitTitle" | "waitTitleOne" | "waitBody" | "waitReview" | "last" | "lastFailed" | "look" | "inNotion" | "here" | "gone" | "see" | "update" | "forget" | "open"
   | `kind_${PublishKind}` | `about_${PublishKind}`
 > = {
   en: {
     title: "Publish to Notion",
     help: "Each kind of doc is off until you switch it on. Nothing is written before you review the plan and confirm, and pages Threadline didn’t create are never touched.",
+    needKind: "Switch on a kind of doc first.",
     review: "Review and publish",
     publishing: "Publishing…",
     off: "Off",
@@ -60,6 +61,7 @@ const text: Dict<
   ko: {
     title: "Notion에 게시",
     help: "문서 종류마다 켜기 전에는 꺼져 있어요. 계획을 검토하고 확인하기 전에는 아무것도 쓰지 않고, Threadline이 만들지 않은 문서는 건드리지 않아요.",
+    needKind: "문서 종류를 먼저 켜 주세요.",
     review: "검토 후 게시",
     publishing: "게시 중…",
     off: "꺼짐",
@@ -133,7 +135,8 @@ export function NotionPublish({ repo, view }: { repo: string; view: NotionView }
     <section className={styles.section} aria-label={t("title")}>
       <div className={styles.sectionHead}>
         <h2 className={styles.sectionTitle}>{t("title")}</h2>
-        <Button kind={anyOn ? "primary" : "secondary"} disabled={!anyOn || view.publishing || view.syncing} onClick={() => setPreview({ paths: null })}>
+        {!anyOn && <span className={styles.help}>{t("needKind")}</span>}
+        <Button disabled={!anyOn || view.publishing || view.syncing} title={anyOn ? undefined : t("needKind")} onClick={() => setPreview({ paths: null })}>
           {view.publishing ? t("publishing") : t("review")}
         </Button>
       </div>
@@ -146,7 +149,7 @@ export function NotionPublish({ repo, view }: { repo: string; view: NotionView }
           tone="you"
           title={t.plural(view.waiting.length, "waitTitleOne", "waitTitle")}
           actions={
-            <Button kind="primary" disabled={view.publishing} onClick={() => setPreview({ paths: view.waiting })}>
+            <Button disabled={view.publishing} onClick={() => setPreview({ paths: view.waiting })}>
               {t("waitReview")}
             </Button>
           }

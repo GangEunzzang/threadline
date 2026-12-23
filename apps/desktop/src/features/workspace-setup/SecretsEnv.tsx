@@ -9,7 +9,7 @@ import styles from "./SecretsEnv.module.css";
 const text: Dict<
   | "intro" | "files" | "noFiles" | "fileVars" | "useFile" | "onePassword" | "opReady" | "opSignedOut" | "opMissing"
   | "vars" | "none" | "name" | "value" | "secretValue" | "reference" | "add" | "keychain" | "plain" | "op" | "file"
-  | "remove" | "replaced" | "missing" | "markSecret" | "markPlain" | "hidden" | "never" | "loading" | "keep" | "source"
+  | "remove" | "replaced" | "missing" | "markSecret" | "markPlain" | "hidden" | "never" | "loading" | "keep" | "source" | "newVar"
   | "doppler" | "dopplerReady" | "dopplerSignedOut" | "dopplerMissing" | "dopplerRef" | "agents" | "giveAgents" | "keepAgents"
 > = {
   en: {
@@ -42,7 +42,8 @@ const text: Dict<
     never: "Secrets are masked in run logs, deploy logs, the terminal and chat.",
     loading: "Loading…",
     keep: "Leave empty to keep the stored value",
-    source: "Where the value comes from",
+    source: "Kept in",
+    newVar: "Add a variable",
     doppler: "Doppler",
     dopplerReady: "Signed in. doppler:// references are read when a command starts.",
     dopplerSignedOut: "Installed, not signed in. Run doppler login in a terminal.",
@@ -53,17 +54,17 @@ const text: Dict<
     keepAgents: "Keep {name} from agents",
   },
   ko: {
-    intro: "Threadline이 실행하는 미리보기, 점검, 사용 흐름, 배포에 넣을 변수. 에이전트에는 표시한 것만 전달",
+    intro: "Threadline이 실행하는 미리보기, 점검, 사용 흐름, 배포에 넣을 변수예요. 에이전트에는 표시한 것만 전달해요.",
     files: ".env 파일",
-    noFiles: "저장소 맨 위에 .env 파일 없음",
+    noFiles: "저장소 맨 위에 .env 파일이 없어요.",
     fileVars: "변수 {n}개",
     useFile: "{name} 불러오기",
     onePassword: "1Password",
-    opReady: "로그인됨. 명령 시작 시 op:// 참조를 읽음",
-    opSignedOut: "설치됨, 로그인 안 됨. 터미널에서 op signin 실행",
-    opMissing: "op:// 참조를 쓰려면 1Password CLI(op) 설치 필요",
+    opReady: "로그인돼 있어요. 명령을 시작할 때 op:// 참조를 읽어요.",
+    opSignedOut: "설치돼 있지만 로그인하지 않았어요. 터미널에서 op signin을 실행해 주세요.",
+    opMissing: "op:// 참조를 쓰려면 1Password CLI(op)를 설치해 주세요.",
     vars: "변수",
-    none: "아직 변수 없음",
+    none: "아직 변수가 없어요.",
     name: "이름",
     value: "값",
     secretValue: "비밀 값",
@@ -79,14 +80,15 @@ const text: Dict<
     markSecret: "{name} 숨기기",
     markPlain: "{name} 보이기",
     hidden: "숨김",
-    never: "비밀 값은 실행 로그, 배포 로그, 터미널, 채팅에서 가려짐",
+    never: "비밀 값은 실행 로그, 배포 로그, 터미널, 채팅에서 가려져요.",
     loading: "불러오는 중…",
-    keep: "비워 두면 저장된 값 유지",
-    source: "값 출처",
+    keep: "비워 두면 저장된 값을 그대로 써요",
+    source: "보관 위치",
+    newVar: "변수 추가",
     doppler: "Doppler",
-    dopplerReady: "로그인됨. 명령 시작 시 doppler:// 참조를 읽음",
-    dopplerSignedOut: "설치됨, 로그인 안 됨. 터미널에서 doppler login 실행",
-    dopplerMissing: "doppler:// 참조를 쓰려면 Doppler CLI 설치 필요",
+    dopplerReady: "로그인돼 있어요. 명령을 시작할 때 doppler:// 참조를 읽어요.",
+    dopplerSignedOut: "설치돼 있지만 로그인하지 않았어요. 터미널에서 doppler login을 실행해 주세요.",
+    dopplerMissing: "doppler:// 참조를 쓰려면 Doppler CLI를 설치해 주세요.",
     dopplerRef: "doppler://project/config/NAME",
     agents: "에이전트",
     giveAgents: "{name} 에이전트에 전달",
@@ -163,15 +165,23 @@ export function SecretsEnv({ repo }: { repo: string }) {
             onAgents={(on) => change.mutate(() => call("env.agents", { repo, name: r.name, on }))}
           />
         ))}
-        <span className={styles.addRow}>
-          <input className={styles.input} value={name} onChange={(e) => setName(e.target.value.toUpperCase())} placeholder="STRIPE_SECRET_KEY" spellCheck={false} aria-label={t("name")} />
-          <select className={styles.select} value={source} onChange={(e) => setSource(e.target.value as EnvSource)} aria-label={t("source")}>
+        <div className={styles.addRow} role="group" aria-label={t("newVar")}>
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>{t("name")}</span>
+          <input className={styles.input} value={name} onChange={(e) => setName(e.target.value.toUpperCase())} placeholder="STRIPE_SECRET_KEY" spellCheck={false} />
+          </label>
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>{t("source")}</span>
+          <select className={styles.select} value={source} onChange={(e) => setSource(e.target.value as EnvSource)}>
             {SOURCES.map((s) => (
               <option key={s} value={s}>
                 {sourceLabel(t, s)}
               </option>
             ))}
           </select>
+          </label>
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>{source === "keychain" ? t("secretValue") : t("value")}</span>
           <input
             className={styles.input}
             type={source === "keychain" ? "password" : "text"}
@@ -183,15 +193,15 @@ export function SecretsEnv({ repo }: { repo: string }) {
                 add();
               }
             }}
-            placeholder={source === "one_password" ? t("reference") : source === "doppler" ? t("dopplerRef") : source === "keychain" ? (v.rows.some((r) => r.name === name.trim() && r.source === "keychain") ? t("keep") : t("secretValue")) : t("value")}
+            placeholder={source === "one_password" ? t("reference") : source === "doppler" ? t("dopplerRef") : source === "keychain" ? (v.rows.some((r) => r.name === name.trim() && r.source === "keychain") ? t("keep") : undefined) : t("value")}
             spellCheck={false}
             autoComplete="off"
-            aria-label={source === "keychain" ? t("secretValue") : t("value")}
           />
+          </label>
           <Button onClick={add} disabled={!name.trim() || change.isPending}>
             {t("add")}
           </Button>
-        </span>
+        </div>
       </div>
       {change.error && <Notice onDismiss={() => change.reset()}>{change.error.message}</Notice>}
       <span className={styles.meta}>{t("never")}</span>

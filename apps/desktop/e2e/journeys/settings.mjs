@@ -1,4 +1,6 @@
 import { costlyFeature } from "../lib/costs.mjs";
+import { bigRepo } from "../lib/bigrepo.mjs";
+import { seed as seedNotion, startNotion, TOKEN as NOTION_TOKEN } from "../fakes/notion.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -12,8 +14,17 @@ const TOOLS_JOURNEYS = ["Tools for agents: one server for several agents", "Tool
 /** The tools journeys get a home folder of their own, with fake agent settings, so no other journey sees them. */
 const toolsHome = (work, journey) => join(work, "tools-home", String(TOOLS_JOURNEYS.indexOf(journey)));
 
+const KOREAN_WALK = "Every page in Korean: no destructive primary";
+/** Where the walk keeps a picture of every page (SETTINGS_SHOTS=<folder>); SETTINGS_FIXTURE=bigco walks the big backend instead of the sparse app. */
+const SHOTS = process.env.SETTINGS_SHOTS;
+const notion = await startNotion();
+
 export const env = ({ work, journey, dataDir }) => {
   if (journey === CRASH_JOURNEY) crashDirs.set(journey, seedCrashes(dataDir));
+  if (journey === KOREAN_WALK) {
+    crashDirs.set(journey, seedCrashes(dataDir));
+    return { THREADLINE_NOTION_BASE: notion.url, THREADLINE_OAUTH_PORT: "0" };
+  }
   if (!TOOLS_JOURNEYS.includes(journey)) return {};
   const home = toolsHome(work, journey);
   mkdirSync(home, { recursive: true });
@@ -81,6 +92,9 @@ function seedCrashes(dataDir) {
   put(now - 500_000, "daemon", "panic", "the list had no first entry", "0: frame");
   return dir;
 }
+
+/** Labels that take something away: never on a filled button. */
+const DESTRUCTIVE = /연결 끊기|연결 해제|삭제|지우기|제거|초기화|Disconnect|Delete|Remove|Clear|Reset|Sign out|로그아웃/;
 
 const section = (t, name) => t.page.getByRole("heading", { name, exact: true }).first();
 
@@ -258,6 +272,224 @@ export default {
     });
   },
 
+  [KOREAN_WALK]: async (t) => {
+    const fixture = process.env.SETTINGS_FIXTURE === "bigco" ? "bigco" : "pocket";
+    await t.step("A repository with Notion connected and crash reports, in Korean", async () => {
+      if (fixture === "bigco") await bigRepo(t, { chat: 1 });
+      else await t.open(t.fixture("pocket"));
+      const ids = seedNotion(notion);
+      const c = await t.rpc("notion.connect", { token: NOTION_TOKEN });
+      if (c.state !== "connected") throw new Error(JSON.stringify(c));
+      await t.rpc("notion.pick", { repo: t.repo, ids: [ids.handbook] });
+      await t.lang("ko");
+      await t.nav("설정");
+    });
+    for (const [width, height, theme] of [[1440, 900, "solarized-dark"], [1728, 1084, "light"]]) {
+      await t.step(`${width}×${height}, ${theme}: no page has a filled button that disconnects, deletes or clears`, async () => {
+        await t.page.setViewportSize({ width, height });
+        await t.theme(theme);
+        const names = await pages(t).getByRole("button").filter({ has: t.page.locator("svg") }).allInnerTexts();
+        if (names.length !== PAGES.length) throw new Error(`${names.length} pages in the list`);
+        const bad = [];
+        for (const [i, raw] of names.entries()) {
+          const name = raw.trim();
+          await t.tap(pages(t).getByRole("button", { name, exact: true }));
+          await t.see(title(t, name));
+          await t.until(() => t.page.locator("main").evaluate((m) => ![...m.querySelectorAll("[aria-hidden]")].some((el) => /skeleton/i.test(String(el.className)) && el.checkVisibility()) && !/확인 중…|불러오는 중…/.test(m.textContent ?? "")), { what: `${name} to finish loading` });
+          const found = await t.page.locator("main").evaluate((main) => {
+            const filled = [...main.querySelectorAll("button")].filter((b) => /(^|\s)_?primary_/.test(typeof b.className === "string" ? b.className : "") && b.checkVisibility());
+            return filled.map((b) => (b.textContent ?? "").trim());
+          });
+          for (const label of found) if (DESTRUCTIVE.test(label)) bad.push(`${name}: "${label}"`);
+          if (found.length > 1) bad.push(`${name}: ${found.length} primary buttons (${found.join(", ")})`);
+          if (SHOTS) {
+            mkdirSync(SHOTS, { recursive: true });
+            await t.page.screenshot({ path: join(SHOTS, `${fixture}-${width}-${theme}-${String(i + 1).padStart(2, "0")}.png`), fullPage: false });
+            const scroller = t.page.locator("main [data-settings-body]");
+            if ((await scroller.count()) && (await scroller.evaluate((el) => el.scrollHeight > el.clientHeight + 40))) {
+              await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+              await t.page.screenshot({ path: join(SHOTS, `${fixture}-${width}-${theme}-${String(i + 1).padStart(2, "0")}b.png`) });
+              await scroller.evaluate((el) => el.scrollTo(0, 0));
+            }
+          }
+        }
+        if (bad.length) throw new Error(bad.join("\n"));
+        if (SHOTS) {
+          for (const [file, view] of [["agent-tools", { name: "agent-tools" }], ["resources", { name: "resources" }], ["ports", { name: "ports" }], ["automations", { name: "automations" }]]) {
+            await t.page.evaluate(([repo, v]) => localStorage.setItem(`threadline.view.${repo}`, JSON.stringify(v)), [t.repo, view]);
+            await t.page.reload();
+            await t.see(t.page.locator("main h1").first(), 15_000);
+            await t.page.waitForLoadState("networkidle");
+            await t.page.screenshot({ path: join(SHOTS, `${fixture}-${width}-${theme}-${file}.png`) });
+          }
+          await t.nav("저장소 설정");
+          const secrets = t.page.getByRole("group", { name: "변수 추가" });
+          await secrets.scrollIntoViewIfNeeded();
+          await t.page.screenshot({ path: join(SHOTS, `${fixture}-${width}-${theme}-repo-setup-secrets.png`) });
+          await t.nav("설정");
+        }
+      });
+    }
+  },
+
+  "Keyboard in the sidebar and the shortcuts dialog": async (t) => {
+    const focused = () => t.page.evaluate(() => {
+      const el = document.activeElement;
+      return el ? `${el.tagName.toLowerCase()}|${el.getAttribute("aria-label") ?? (el.textContent ?? "").trim().slice(0, 40)}` : "";
+    });
+    const ring = () => t.page.evaluate(() => {
+      const el = document.activeElement;
+      return !!el && el.matches(":focus-visible") && getComputedStyle(el).outlineStyle !== "none";
+    });
+    const status = () => t.page.locator("aside").getByRole("button", { name: /^\d+ agents ready$/ });
+    // why: the app's window turns on tab-to-links, which makes Tab stop at every control; the test build of WebKit has it off, where Option+Tab does the same.
+    const TAB = process.env.E2E_BROWSER === "webkit" ? "Alt+Tab" : "Tab";
+    await t.step("Open the status details and press Esc: focus is back on the status row, with its ring", async () => {
+      await t.open(t.fixture());
+      await t.see(status(), 15_000);
+      await status().focus();
+      await t.page.keyboard.press("Enter");
+      await t.see(t.page.getByRole("dialog", { name: "Status" }));
+      await t.page.keyboard.press("Escape");
+      await t.until(async () => (await t.page.getByRole("dialog", { name: "Status" }).count()) === 0, { what: "the details to close" });
+      if (!(await focused()).endsWith("ready")) throw new Error(`focus went to ${await focused()}`);
+      if (!(await ring())) throw new Error("the status row has focus but no ring");
+    });
+    await t.step("A mouse click on the status row draws no ring", async () => {
+      await t.page.locator("main").click({ position: { x: 400, y: 400 } });
+      await t.tap(status());
+      const drawn = await status().evaluate((el) => el.matches(":focus-visible"));
+      await t.tap(status());
+      if (drawn) throw new Error("a click left a focus ring on the status row");
+    });
+    await t.step("Shift+Tab walks back up the sidebar and Tab comes down the same way, never stuck", async () => {
+      await status().focus();
+      const up = [];
+      for (let i = 0; i < 8; i++) {
+        await t.page.keyboard.press(`Shift+${TAB}`);
+        up.push(await focused());
+        if (!(await ring())) throw new Error(`no focus ring on ${up.at(-1)}`);
+      }
+      if (new Set(up).size !== up.length) throw new Error(`Shift+Tab stopped moving: ${up.join(" → ")}`);
+      const inSidebar = await t.page.evaluate(() => !!document.activeElement?.closest("aside"));
+      if (!inSidebar) throw new Error(`Shift+Tab left the sidebar early: ${up.join(" → ")}`);
+      const down = [];
+      for (let i = 0; i < 8; i++) {
+        await t.page.keyboard.press(TAB);
+        down.push(await focused());
+      }
+      if (!down.at(-1).endsWith("ready")) throw new Error(`Tab didn't come back to the status row: ${down.join(" → ")}`);
+      if (JSON.stringify(down.slice(0, -1)) !== JSON.stringify(up.slice(0, -1).reverse())) throw new Error(`Tab and Shift+Tab disagree: ${up.join(" → ")} / ${down.join(" → ")}`);
+    });
+    await t.step("Nothing that takes keyboard focus is invisible while it has it", async () => {
+      await t.page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });
+      await status().focus();
+      await t.page.keyboard.press(`Shift+${TAB}`);
+      const hidden = await t.page.evaluate(() => {
+        const out = [];
+        for (const el of document.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")) {
+          if (el.tabIndex < 0 || el.disabled || el.closest("[inert], [aria-hidden=true]") || !el.checkVisibility()) continue;
+          el.focus();
+          if (document.activeElement !== el) continue;
+          const r = el.getBoundingClientRect();
+          const seen = el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && r.width >= 4 && r.height >= 4 && !/rect\(0|inset\(50%\)|inset\(100%\)/.test(getComputedStyle(el).clip + getComputedStyle(el).clipPath);
+          if (!seen) out.push(`${el.tagName.toLowerCase()} "${el.getAttribute("aria-label") ?? (el.textContent ?? "").trim().slice(0, 30)}" ${Math.round(r.width)}×${Math.round(r.height)}`);
+        }
+        return out;
+      });
+      if (hidden.length) throw new Error(`focusable but invisible: ${hidden.join(" | ")}`);
+    });
+    await t.step("⌘/ opens the shortcuts: Close has a ring from the keyboard and Esc gives focus back", async () => {
+      await status().focus();
+      await t.page.keyboard.press("ControlOrMeta+/");
+      const dialog = t.page.getByRole("dialog");
+      await t.see(dialog);
+      const close = dialog.getByRole("button", { name: "Close" }).first();
+      await t.see(close);
+      for (let i = 0; i < 12 && !(await close.evaluate((el) => el === document.activeElement)); i++) await t.page.keyboard.press(TAB);
+      if (!(await close.evaluate((el) => el === document.activeElement))) throw new Error("Tab never reaches Close");
+      if (!(await ring())) throw new Error("Close has focus but no ring");
+      await t.page.keyboard.press("Escape");
+      await t.until(async () => (await t.page.getByRole("dialog").count()) === 0, { what: "the dialog to close" });
+      if (!(await focused()).endsWith("ready")) throw new Error(`focus went to ${await focused()}`);
+    });
+  },
+
+  "Shortcuts are grouped by where they apply": async (t) => {
+    const groups = () => t.page.locator("[data-shortcut-group]");
+    await t.step("Shortcuts: one block per place, none longer than 30 rows, no row outside a block", async () => {
+      await t.open(t.fixture(), { name: "shortcuts" });
+      await t.see(t.page.getByRole("table", { name: "Shortcuts" }));
+      const sizes = await groups().evaluateAll((els) => els.map((el) => ({ name: el.getAttribute("aria-label"), rows: el.querySelectorAll("[role=row]").length - 1 })));
+      if (sizes.length < 5) throw new Error(`only ${sizes.length} groups`);
+      const long = sizes.filter((g) => g.rows > 30 || g.rows < 1);
+      if (long.length) throw new Error(`groups out of bounds: ${long.map((g) => `${g.name} ${g.rows}`).join(", ")}`);
+      const loose = await t.page.getByRole("table", { name: "Shortcuts" }).evaluate((table) => [...table.querySelectorAll("[role=row]")].filter((r) => !r.closest("[role=rowgroup]") && !r.querySelector("[role=columnheader]")).length);
+      if (loose) throw new Error(`${loose} rows sit outside a group`);
+    });
+    await t.step("The keys line up across the groups, and the place is said once: in the group's head", async () => {
+      const lefts = await t.page.locator("[data-shortcut-group] [role=row] > [role=cell]:last-child").evaluateAll((els) => [...new Set(els.filter((el) => !el.closest("[role=row]").querySelector("[role=rowheader]")).map((el) => Math.round(el.getBoundingClientRect().left)))]);
+      if (lefts.length !== 1) throw new Error(`the keys start at ${lefts.join(", ")}`);
+      if (await t.page.getByRole("columnheader", { name: "Where" }).count()) throw new Error("the place is still a column");
+    });
+    await t.step("Search narrows across groups and drops the empty ones", async () => {
+      await t.page.getByRole("textbox", { name: "Find a shortcut" }).fill("palette");
+      await t.until(async () => (await groups().count()) === 1, { what: "one group left" });
+      await t.see(groups().getByText("Command palette", { exact: true }));
+      await t.page.getByRole("textbox", { name: "Find a shortcut" }).fill("zzzz");
+      await t.see("No shortcut matches “zzzz”.");
+      if (await groups().count()) throw new Error("an empty group stays");
+    });
+    await t.step("Korean, Solarized dark", async () => {
+      await t.lang("ko");
+      await t.theme("solarized-dark");
+      await t.see(groups().first());
+      if (SHOTS) await t.page.screenshot({ path: join(SHOTS, "shortcuts-solarized-dark.png") });
+    });
+  },
+
+  "One left edge on every list page": async (t) => {
+    const LIST = [{ name: "brief" }, { name: "work" }, { name: "features" }, { name: "releases" }, { name: "ports" }, { name: "sessions" }, { name: "automations" }, { name: "resources" }, { name: "agents" }];
+    const NARROW = ["general", "notifications", "usage", "notion", "diagnostics"];
+    // why: WebKit reserves no gutter for `scrollbar-gutter: stable` while scrollbars are styled, so the scrollers always show their (transparent) track instead.
+    const edge = async (view) => {
+      await t.page.evaluate(([repo, v]) => localStorage.setItem(`threadline.view.${repo}`, JSON.stringify(v)), [t.repo, view]);
+      await t.page.reload();
+      const h1 = t.page.locator("main h1").first();
+      await h1.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {
+        throw new Error(`${view.name} has no headline`);
+      });
+      return h1.evaluate((el) => {
+        let p = el.parentElement;
+        while (p && !/(auto|scroll)/.test(getComputedStyle(p).overflowY)) p = p.parentElement;
+        return { left: Math.round(el.getBoundingClientRect().left * 2) / 2, always: !!p && getComputedStyle(p).overflowY === "scroll" };
+      });
+    };
+    await t.step("A repository with a feature", async () => {
+      await t.open(t.fixture());
+      await t.rpc("feature.create", { repo: t.repo, description: "Bulk export of orders\nExport every order of a month as one file." });
+    });
+    for (const [width, height] of [[1440, 900], [1728, 1084]]) {
+      await t.step(`${width}×${height}: list pages share one left edge and keep room for the scrollbar`, async () => {
+        await t.page.setViewportSize({ width, height });
+        const seen = [];
+        for (const view of LIST) seen.push({ view: view.name, ...(await edge(view)) });
+        const lefts = new Set(seen.map((s) => s.left));
+        if (lefts.size !== 1) throw new Error(`left edges differ: ${seen.map((s) => `${s.view} ${s.left}`).join(", ")}`);
+        const loose = seen.filter((s) => !s.always);
+        if (loose.length) throw new Error(`a scrollbar would move the page on: ${loose.map((s) => s.view).join(", ")}`);
+      });
+      await t.step(`${width}×${height}: Settings pages share one left edge, short or long`, async () => {
+        const seen = [];
+        for (const at of NARROW) seen.push({ view: at, ...(await edge({ name: "settings", at })) });
+        const lefts = new Set(seen.map((s) => s.left));
+        if (lefts.size !== 1) throw new Error(`left edges differ: ${seen.map((s) => `${s.view} ${s.left}`).join(", ")}`);
+        const loose = seen.filter((s) => !s.always);
+        if (loose.length) throw new Error(`a scrollbar would move the page on: ${loose.map((s) => s.view).join(", ")}`);
+      });
+    }
+  },
+
   [CRASH_JOURNEY]: async (t) => {
     const dir = crashDirs.get(CRASH_JOURNEY);
     const left = () => readdirSync(dir).filter((f) => f.endsWith(".json"));
@@ -273,8 +505,18 @@ export default {
       if (await t.page.getByText(/stopped responding for \d+ s/).count()) throw new Error("single freezes are listed outside their row");
     });
     await t.step("Errors that differ only in a number are one row; the service's crash is its own", async () => {
-      await t.see(group("Error: TypeError: rows[0] has no title").getByText(/^Window · 2 times · last/));
-      await t.see(group("Crash: the list had no first entry").getByText(/^Background service · /));
+      await t.see(group("The window hit an error").getByText(/^Window · 2 times · last/));
+      await t.see(group("The background service stopped").getByText(/^Background service · /));
+    });
+    await t.step("The program's own message is quoted under the title, folded, never the title", async () => {
+      const crash = group("The background service stopped");
+      const titles = await t.page.locator("[data-crash-group] [data-crash-title]").allInnerTexts();
+      if (titles.some((x) => /no first entry|TypeError/.test(x))) throw new Error(`a raw message is a title: ${titles.join(" | ")}`);
+      const fold = crash.getByRole("button", { name: "Show the technical detail" });
+      if ((await fold.getAttribute("aria-expanded")) !== "false") throw new Error("the technical detail starts open");
+      await t.tap(fold);
+      await t.see(crash.locator("pre").getByText("the list had no first entry", { exact: true }));
+      await t.tap(fold);
     });
     await t.step("Show: the report as it would be sent, and each time, five at first", async () => {
       const freezes = group("The window stopped responding");
@@ -289,12 +531,13 @@ export default {
     await t.step("Korean: a freeze reads in Korean", async () => {
       await t.lang("ko");
       await t.see(title(t, "진단"));
+      await t.see(group("백그라운드 서비스가 멈췄어요").getByRole("button", { name: "기술 정보 보기" }));
       await t.see(group("창이 응답하지 않았어요").getByText(/^창 · 30회 · 마지막 \d+분 전 · 가장 길게 33초$/));
       await t.lang("en");
       await t.see(title(t, "Diagnostics"));
     });
     await t.step("Delete on the errors' row removes both files", async () => {
-      await t.tap(group("Error: TypeError").getByRole("button", { name: "Delete these 2 reports" }));
+      await t.tap(group("The window hit an error").getByRole("button", { name: "Delete these 2 reports" }));
       await t.until(() => left().length === 31, { what: "31 files left" });
       await t.see(t.page.getByRole("status").filter({ hasText: "31 reports" }));
     });
@@ -402,10 +645,17 @@ export default {
     });
     await t.step("Add SHOP_REGION as a plain value", async () => {
       await t.page.getByLabel("Name", { exact: true }).fill("shop_region");
-      await t.page.getByLabel("Where the value comes from").selectOption("plain");
+      await t.page.getByLabel("Kept in").selectOption("plain");
       await t.page.getByLabel("Value", { exact: true }).fill("eu-west");
       await t.tap(t.page.getByRole("listitem").filter({ hasText: "Secrets and" }).getByRole("button", { name: "Add", exact: true }));
       await t.see(t.page.getByRole("button", { name: "Remove SHOP_REGION" }));
+    });
+    await t.step("Each input of the new variable has its label above it, not only a placeholder", async () => {
+      const group = t.page.getByRole("group", { name: "Add a variable" });
+      const labels = await group.locator("label > span").allInnerTexts();
+      if (JSON.stringify(labels) !== JSON.stringify(["Name", "Kept in", "Value"])) throw new Error(`labels are ${labels.join(", ")}`);
+      const above = await group.locator("label").evaluateAll((els) => els.every((el) => el.firstElementChild.getBoundingClientRect().bottom <= el.lastElementChild.getBoundingClientRect().top + 1));
+      if (!above) throw new Error("a label is not above its input");
     });
     await t.step("It's kept in the app's data, not the repository", async () => {
       const saved = await t.rpc("env.get", { repo: t.repo });
@@ -430,7 +680,7 @@ export default {
     });
     await t.step("Add SHOP_TOKEN as a keychain secret", async () => {
       await t.page.getByLabel("Name", { exact: true }).fill("shop_token");
-      await t.page.getByLabel("Where the value comes from").selectOption("keychain");
+      await t.page.getByLabel("Kept in").selectOption("keychain");
       await t.page.getByLabel("Secret value", { exact: true }).fill("tok-e2e-123");
       await t.tap(t.page.getByRole("listitem").filter({ hasText: "Secrets and" }).getByRole("button", { name: "Add", exact: true }));
       await t.see(t.page.getByRole("button", { name: "Remove SHOP_TOKEN" }));

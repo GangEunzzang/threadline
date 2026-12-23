@@ -1,3 +1,5 @@
 .tag { flex: none; height: 20px; padding: 0 8px; border-radius: 999px; background: var(--tl-soft); color: var(--tl-sub); font-size: var(--tl-size-micro); font-weight: var(--tl-weight-strong); display: inline-flex; align-items: center; }
 .more { padding: 4px 0 12px; font-size: var(--tl-size-meta); }
-.rule { flex: 1; min-width: 0; font-family: var(--tl-mono); font-size: var(--tl-size-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rule { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--tl-space-4); color: var(--tl-sub); }
+.rule > :first-child { flex: none; }
+.ruleValue { min-width: 0; padding: 1px 6px; border-radius: var(--tl-radius-sm); background: var(--tl-soft); color: var(--tl-ink); font-family: var(--tl-mono); font-size: var(--tl-size-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

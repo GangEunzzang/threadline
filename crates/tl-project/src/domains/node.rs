@@ -18,10 +18,10 @@ const IMPLICIT: &str = "";
 const UNNAMED: &str = "default#";
 
 #[derive(Clone, Debug)]
-struct JsImport {
-    module: String,
+pub(crate) struct JsImport {
+    pub module: String,
     /// `default`, `*` or the exported name.
-    name: String,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -91,7 +91,7 @@ fn import_lines(text: &str) -> Vec<String> {
 }
 
 /// What a file exports from other modules, by the name it gives it.
-fn passed_on(text: &str) -> Vec<(String, JsImport)> {
+pub(crate) fn passed_on(text: &str) -> Vec<(String, JsImport)> {
     let mut out = Vec::new();
     for line in import_lines(text) {
         let Some((what, module)) = line.strip_prefix("export ").and_then(|l| l.rsplit_once(" from ")).and_then(|(w, m)| Some((w.trim().to_string(), str_lit(m.trim_end_matches(';'))?))) else { continue };
@@ -110,7 +110,7 @@ fn passed_on(text: &str) -> Vec<(String, JsImport)> {
 }
 
 /// `const PREFIX = "/v1"` across the files, without the names two files give different values.
-fn path_consts<'a>(texts: impl Iterator<Item = &'a str>) -> HashMap<String, String> {
+pub(crate) fn path_consts<'a>(texts: impl Iterator<Item = &'a str>) -> HashMap<String, String> {
     let mut out: HashMap<String, String> = HashMap::new();
     let mut clashing: Vec<String> = Vec::new();
     for line in texts.flat_map(str::lines).filter(|l| l.contains("\"/") || l.contains("'/") || l.contains("`/")) {
@@ -132,7 +132,7 @@ fn path_consts<'a>(texts: impl Iterator<Item = &'a str>) -> HashMap<String, Stri
 
 /// A path as the code writes it: a literal, a template with constants in it, a constant, or pieces joined with `+`.
 /// A constant nobody gives a value shows by its name.
-fn path_value(expr: &str, consts: &HashMap<String, String>) -> Option<String> {
+pub(crate) fn path_value(expr: &str, consts: &HashMap<String, String>) -> Option<String> {
     let parts = split_top(expr, b'+');
     if parts.len() > 1 {
         return parts.iter().map(|p| path_value(p, consts)).collect();

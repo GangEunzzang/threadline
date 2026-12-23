@@ -3,7 +3,7 @@ import { RunHistory } from "../features/session";
 import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureId, type FeatureView, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { IssueBadge } from "../entities/linear";
 import { GateCard, isDesignDraft, needOf, useInbox, usePins } from "../entities/feature";
 import { BehindBar, ChangesPanel, ChatColumn, type BuildView, HandoffButton, HandoffDialog, SessionSide, useFeature, useSessionPanel, useSessionSide } from "../features/session";
@@ -497,6 +497,10 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
       }
     },
   });
+  const sideOpen = !!side;
+  useLayoutEffect(() => {
+    toolRef.current?.scrollTo(0, 0);
+  }, [active, shown, sideOpen]);
   const reviewing = !shown && !side && active === "changes";
   const editingDesign = designEditing && !shown && !side && active === "design";
   const chatHidden = wide && (reviewing || (!shown && !side && (active === "spec" || active === "design")));

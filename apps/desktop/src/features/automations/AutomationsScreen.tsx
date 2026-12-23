@@ -125,15 +125,18 @@ export function AutomationsScreen({ repo }: { repo: RepoInfo }) {
     setVersion((n) => n + 1);
   };
 
+  const newButton = (
+    <Button kind={empty ? "primary" : "ghost"} icon={<Icon name="plus" size={14} />} onClick={startNew}>
+      {t("new")}
+    </Button>
+  );
+
   return (
     <div className={screenStyles.body}>
       <ScreenHeader
         crumbs={[{ label: t("automations") }]}
-        right={
-          <Button kind={empty ? "primary" : "ghost"} icon={<Icon name="plus" size={14} />} onClick={startNew}>
-            {t("new")}
-          </Button>
-        }
+        tools={empty ? undefined : newButton}
+        primary={empty ? newButton : undefined}
       />
       <div className={styles.split}>
         <div className={styles.list}>

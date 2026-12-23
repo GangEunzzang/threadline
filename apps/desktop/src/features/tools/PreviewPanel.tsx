@@ -80,7 +80,7 @@ const text: Dict<
     annotateHint: "Click an element to pin a note to it. Esc to stop.",
   },
   ko: {
-    setupTitle: "미리보기 설정 없음",
+    setupTitle: "미리보기 설정이 없어요",
     setupBefore: "저장소 설정에 앱을 띄우는 명령(예: ",
     setupAfter: ")과 주소를 넣어 주세요. 이 기능 폴더에서 실행해서 에이전트가 바꾼 결과를 바로 볼 수 있어요.",
     sub: "이 기능 폴더에서 띄운 내 앱",

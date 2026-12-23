@@ -921,6 +921,9 @@ pub enum Request {
     /// Answers a consent card for a folder outside the repository: allow, refuse, or forget the answer (null). Only ever sent when the person pressed it.
     #[serde(rename = "rules.consent")]
     RulesConsent { repo: String, folder: String, #[serde(default)] allow: Option<bool> },
+    /// The same answer for every folder on the grouped consent card, as the person saw them listed.
+    #[serde(rename = "rules.consent_all")]
+    RulesConsentAll { repo: String, folders: Vec<String>, allow: bool },
     #[serde(rename = "rules.dismiss")]
     RulesDismiss { repo: String, id: String },
     /// Points a broken pointer at the file it most likely means.

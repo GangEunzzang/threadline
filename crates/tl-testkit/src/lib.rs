@@ -31,6 +31,15 @@ impl Clock for FixedClock {
     }
 }
 
+/// Waits for something another thread brings about, and says what it waited for when it never comes.
+pub fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while !done() {
+        assert!(std::time::Instant::now() < until, "timed out waiting for {what}");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 #[derive(Default)]
 pub struct MemorySpecs(pub Mutex<Vec<(FeatureId, String)>>);
 

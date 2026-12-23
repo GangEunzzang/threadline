@@ -1,4 +1,5 @@
 import { shot } from "../lib/doneWhen.mjs";
+import { linesOf } from "../lib/readingDocs.mjs";
 
 const DRAFT = "Let customers remove an item\nA remove button on each cart line.";
 
@@ -236,9 +237,10 @@ export default {
       await t.tap(t.page.getByRole("tab", { name: /Spec/ }));
       await t.see(t.page.getByRole("heading", { name: "Who it's for" }));
     });
-    await t.step("The rail shows done-when, decisions and versions", async () => {
+    await t.step("The rail shows done-when status and versions, not a second copy of the list", async () => {
       const rail = t.page.getByRole("complementary", { name: "About this spec" });
-      await t.see(rail.getByText("A product with fewer than 5 left says how many are left"));
+      await t.see(rail.getByText("No report yet."));
+      if (await rail.getByText("A product with fewer than 5 left says how many are left").count()) throw new Error("the rail repeats the document's done-when list");
       await t.see(rail.getByText("History"));
       await t.see(rail.getByText("Approved").first());
     });
@@ -253,6 +255,22 @@ export default {
       await t.lang("ko");
       await t.theme("dark");
       await t.see(t.page.getByText("이력").first());
+    });
+    await t.step("A Korean spec breaks between words, and its links open instead of showing their marks", async () => {
+      const prose = "지점마다 실사 결과를 따로 보내서 본사가 차이를 찾는 데 이틀이 걸리고, 어느 쪽 수치가 맞는지 확인할 방법이 없어서 같은 품목을 두 번 세는 일이 자주 생깁니다. 이 기능은 차이가 큰 품목만 모아서 다시 세도록 요청할 수 있게 합니다.";
+      const k = await t.rpc("feature.create", { repo: t.repo, description: "지점별 재고 차이 비교" });
+      await t.rpc("spec.edit", { repo: t.repo, id: k.id, body: `# 지점별 재고 차이 비교\n\n## Problem\n${prose}\n\n순서는 [실사 안내](https://example.com/guide)에 있습니다.\n\n## Done when\n- 지점별 차이를 한 번에 돌려준다\n` });
+      await t.rpc("spec.approve", { repo: t.repo, id: k.id });
+      await t.goFeature(k.id);
+      await t.tap(t.page.getByRole("tab", { name: /스펙/ }));
+      const link = t.page.getByRole("link", { name: "실사 안내" });
+      await t.see(link);
+      const { full, split } = await t.page.evaluate(linesOf, "article p");
+      if (!full.length) throw new Error("the spec's text wasn't found");
+      if (split.length) throw new Error(`a Korean word is cut between lines: ${split[0]}`);
+      await t.tap(link);
+      const opened = await t.page.evaluate(() => window.__tl.opened.at(-1)?.url);
+      if (opened !== "https://example.com/guide") throw new Error(`opened ${opened}`);
     });
   },
 

@@ -59,11 +59,22 @@ pub struct WikiScreen {
     pub journeys: Vec<String>,
 }
 
+/// What a wiki page is about, which is also the word its counts and headings use.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WikiPart {
+    Domain,
+    /// An area of the screen map.
+    Area,
+    #[default]
+    Folder,
+}
+
 /// One part of the code a page is about: a map area, a backend domain, or a folder.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WikiArea {
     pub slug: String,
     pub name: String,
+    pub part: WikiPart,
     pub group: String,
     /// Folders and files that make it up.
     pub dirs: Vec<String>,
@@ -158,6 +169,7 @@ pub fn areas(map: &FeatureMap, domains: Option<&Assembled>, files: &[String], do
             out.push(WikiArea {
                 slug: name_it(&d.name, &mut taken),
                 name: d.name.clone(),
+                part: WikiPart::Domain,
                 group: area.name.clone(),
                 dirs: d.dirs.clone(),
                 endpoints: detail.endpoints,
@@ -184,6 +196,7 @@ pub fn areas(map: &FeatureMap, domains: Option<&Assembled>, files: &[String], do
         out.push(WikiArea {
             slug: name_it(&a.name, &mut taken),
             name: a.name.clone(),
+            part: WikiPart::Area,
             group: if both { "Screens".into() } else { String::new() },
             screens: a.screens.iter().map(|s| WikiScreen { name: s.name.clone(), route: s.route.clone(), file: s.files.first().cloned(), journeys: s.journeys.iter().map(|j| j.name.clone()).collect() }).collect(),
             docs: docs_for(&a.name, &dirs, docs),
@@ -712,9 +725,70 @@ pub fn group_label(name: &str) -> String {
         "Platform" => "플랫폼",
         "Other" => "기타",
         "Domains" => "도메인",
+        "Screens" => "화면",
         other => other,
     }
     .to_string()
+}
+
+/// Whether a group's name is one Threadline gives itself (and so follows the page's language), not one taken from the code.
+pub fn builtin_group(name: &str) -> bool {
+    matches!(name, "Accounts and access" | "Messaging" | "Billing and sales" | "Scheduling" | "Content" | "Inventory and delivery" | "Insights" | "People" | "Marketing" | "Learning" | "Support" | "Data" | "Platform" | "Other" | "Domains" | "Screens")
+}
+
+/// A group's name in a table cell: Threadline's own names as words, a name taken from the code as code.
+fn group_cell(name: &str) -> String {
+    if builtin_group(name) || name.contains(char::is_whitespace) { cell(&group_label(name)) } else { code(name) }
+}
+
+/// The words for what the wiki's pages are about: domains on a backend, areas of the screen map, code folders, or areas when they are mixed.
+struct Words {
+    /// "Domains", "도메인".
+    title: String,
+    /// "Domain", "도메인": a table's first column.
+    column: String,
+    /// "domain", "도메인".
+    one: String,
+    /// "domains", "도메인".
+    many: String,
+}
+
+fn words(areas: &[WikiArea]) -> Words {
+    let all = |p: WikiPart| !areas.is_empty() && areas.iter().all(|a| a.part == p);
+    let (title, column, one, many) = if all(WikiPart::Domain) {
+        (t!("Domains", "도메인"), t!("Domain", "도메인"), t!("domain", "도메인"), t!("domains", "도메인"))
+    } else if all(WikiPart::Folder) {
+        (t!("Code folders", "코드 폴더"), t!("Folder", "폴더"), t!("folder", "폴더"), t!("folders", "폴더"))
+    } else {
+        (t!("Areas", "영역"), t!("Area", "영역"), t!("area", "영역"), t!("areas", "영역"))
+    };
+    Words { title, column, one, many }
+}
+
+/// A Korean word with the particle its last letter takes: `josa("영역", "과", "와")` → `영역과`, `폴더와`.
+fn josa(word: &str, closed: &str, open: &str) -> String {
+    let last = word.chars().last().map(|c| c as u32).filter(|c| (0xAC00..=0xD7A3).contains(c));
+    format!("{word}{}", if last.is_some_and(|c| (c - 0xAC00) % 28 == 0) { open } else { closed })
+}
+
+/// What the wiki covers, each kind under its own word: (label, count).
+pub fn part_counts(areas: &[WikiArea]) -> Vec<(String, usize)> {
+    let n = |p: WikiPart| areas.iter().filter(|a| a.part == p).count();
+    let domains = n(WikiPart::Domain);
+    let groups = areas.iter().filter(|a| a.part == WikiPart::Domain).map(|a| a.group.as_str()).collect::<BTreeSet<_>>().len();
+    let mut out = Vec::new();
+    if domains > 0 {
+        out.push((t!("Domains", "도메인"), domains));
+        if groups > 1 {
+            out.push((t!("Areas", "영역"), groups));
+        }
+        out.push((t!("Screen areas", "화면 영역"), n(WikiPart::Area)));
+    } else {
+        out.push((t!("Areas", "영역"), n(WikiPart::Area)));
+    }
+    out.push((t!("Code folders", "코드 폴더"), n(WikiPart::Folder)));
+    out.retain(|(_, n)| *n > 0);
+    out
 }
 
 /// A count as people write it: `12,218`.
@@ -743,7 +817,7 @@ fn render_area(index: usize, input: &WikiInputs, links: &BTreeMap<(usize, usize)
 
     out.push_str(&t!("## At a glance\n\n| What | Value |\n|---|---|\n", "## 한눈에 보기\n\n| 항목 | 값 |\n|---|---|\n"));
     if !area.group.is_empty() {
-        out.push_str(&format!("| {} | {} |\n", t!("Group", "묶음"), cell(&group_label(&area.group))));
+        out.push_str(&format!("| {} | {} |\n", t!("Group", "묶음"), group_cell(&area.group)));
     }
     out.push_str(&format!("| {} | {} |\n", t!("Code", "코드"), if area.dirs.is_empty() { "—".to_string() } else { area.dirs.iter().take(6).map(|d| code(d)).collect::<Vec<_>>().join(", ") }));
     out.push_str(&format!("| {} | {} |\n", t!("Source files", "소스 파일"), num(source)));
@@ -793,12 +867,13 @@ fn render_area(index: usize, input: &WikiInputs, links: &BTreeMap<(usize, usize)
     }
 
     let near: Vec<(&(usize, usize), &Link)> = links.iter().filter(|((a, b), _)| *a == index || *b == index).collect();
-    out.push_str(&t!("\n## How it talks to other areas\n\n", "\n## 다른 영역과의 관계\n\n"));
+    let w = words(input.areas);
+    out.push_str(&t!("\n## How it talks to other {}\n\n", "\n## 다른 {}의 관계\n\n", if crate::i18n::korean() { josa(&w.many, "과", "와") } else { w.many.clone() }));
     if near.is_empty() && area.calls.is_empty() {
-        out.push_str(&t!("Nothing in its code imports another area, and no other area imports it.\n", "이 영역의 코드는 다른 영역을 import하지 않고, 다른 영역도 이 영역을 import하지 않아요.\n"));
+        out.push_str(&if crate::i18n::korean() { format!("이 {0}의 코드는 다른 {1} import하지 않고, 다른 {0}도 이 {1} import하지 않아요.\n", w.one, josa(&w.one, "을", "를")) } else { format!("Nothing in its code imports another {0}, and no other {0} imports it.\n", w.one) });
     }
     if !near.is_empty() {
-        out.push_str(&t!("| Area | Direction | How |\n|---|---|---|\n", "| 영역 | 방향 | 방식 |\n|---|---|---|\n"));
+        out.push_str(&t!("| {} | Direction | How |\n|---|---|---|\n", "| {} | 방향 | 방식 |\n|---|---|---|\n", w.column));
         for ((a, b), l) in &near {
             let (other, dir) = if *a == index { (*b, t!("uses", "사용함")) } else { (*a, t!("used by", "사용됨")) };
             out.push_str(&format!("| [{}]({}.md) | {dir} | {} |\n", cell(&input.areas[other].name), input.areas[other].slug, cell(&link_note(l))));
@@ -824,7 +899,7 @@ fn render_area(index: usize, input: &WikiInputs, links: &BTreeMap<(usize, usize)
 
     out.push_str(&t!("\n## Tests\n\n", "\n## 테스트\n\n"));
     if area.tests.is_empty() {
-        out.push_str(&t!("No test files were found for this area.\n", "이 영역의 테스트 파일을 찾지 못했어요.\n"));
+        out.push_str(&t!("No test files were found for this {}.\n", "이 {}의 테스트 파일을 찾지 못했어요.\n", w.one));
     } else {
         for t in area.tests.iter().take(MAX_LISTED) {
             out.push_str(&format!("- {}\n", file_link(t, 0)));
@@ -841,7 +916,7 @@ fn render_area(index: usize, input: &WikiInputs, links: &BTreeMap<(usize, usize)
 
     out.push_str(&t!("\n## Docs\n\n", "\n## 문서\n\n"));
     if area.docs.is_empty() {
-        out.push_str(&t!("No hand-written doc covers this area yet.\n", "아직 이 영역을 다루는 직접 쓴 문서가 없어요.\n"));
+        out.push_str(&t!("No hand-written doc covers this {} yet.\n", "아직 이 {} 다루는 직접 쓴 문서가 없어요.\n", if crate::i18n::korean() { josa(&w.one, "을", "를") } else { w.one.clone() }));
     } else {
         for (p, t) in &area.docs {
             out.push_str(&format!("- [{}]({})\n", cell(t), rel(p)));
@@ -887,23 +962,19 @@ fn render_overview(input: &WikiInputs, links: &BTreeMap<(usize, usize), Link>) -
         out.push_str(&format!("| {} | {} |\n", t!("Frameworks", "프레임워크"), cell(&input.frameworks.join(", "))));
     }
     let count = |f: &dyn Fn(&WikiArea) -> usize| input.areas.iter().map(f).sum::<usize>();
-    let domains: Vec<&WikiArea> = input.areas.iter().filter(|a| !a.group.is_empty() && a.group != "Screens").collect();
-    let groups: BTreeSet<&str> = domains.iter().map(|a| a.group.as_str()).collect();
-    // With a domain map, what the Map calls an area is a group of domains: the same words here, so the two screens agree.
-    let named = if groups.iter().all(|g| *g == "Domains") { 0 } else { groups.len() };
-    let units = if domains.is_empty() { vec![(t!("Areas", "영역"), input.areas.len())] } else { vec![(t!("Domains", "도메인"), domains.len()), (t!("Areas", "영역"), named + (input.areas.len() - domains.len()))] };
-    for (name, n) in units.into_iter().chain([(t!("Screens", "화면"), count(&|a| a.screens.len())), (t!("Endpoints", "엔드포인트"), count(&|a| a.endpoints.len())), (t!("Tables", "테이블"), count(&|a| a.tables.len())), (t!("Files", "파일"), input.files.len())]) {
+    let w = words(input.areas);
+    let mut rows = part_counts(input.areas);
+    rows.extend([(t!("Screens", "화면"), count(&|a| a.screens.len())), (t!("Endpoints", "엔드포인트"), count(&|a| a.endpoints.len())), (t!("Tables", "테이블"), count(&|a| a.tables.len())), (t!("Files", "파일"), input.files.len())]);
+    for (name, n) in rows {
         if n > 0 {
             out.push_str(&format!("| {name} | {} |\n", num(n)));
         }
     }
-    let unit = if domains.is_empty() { t!("Areas", "영역") } else { t!("Domains", "도메인") };
-    out.push_str(&t!("\nNew here? Follow [the tour](tour.md).\n\n## {unit}\n\n", "\n처음이라면 [코드 둘러보기](tour.md)부터 따라가 보세요.\n\n## {unit}\n\n"));
+    out.push_str(&t!("\nNew here? Follow [the tour](tour.md).\n\n## {}\n\n", "\n처음이라면 [코드 둘러보기](tour.md)부터 따라가 보세요.\n\n## {}\n\n", w.title));
     if input.areas.is_empty() {
         out.push_str(&t!("No areas yet: the map has no screens, and no endpoints, tables or code folders were found.\n", "아직 영역이 없어요. 지도에 화면이 없고 엔드포인트, 테이블, 코드 폴더도 찾지 못했어요.\n"));
     } else {
-        let column = if domains.is_empty() { t!("Area", "영역") } else if named == 0 { t!("Domain", "도메인") } else { t!("Area · domain", "영역 · 도메인") };
-        out.push_str(&t!("| {column} | What is in it | Code |\n|---|---|---|\n", "| {column} | 들어 있는 것 | 코드 |\n|---|---|---|\n"));
+        out.push_str(&t!("| {} | What is in it | Code |\n|---|---|---|\n", "| {} | 들어 있는 것 | 코드 |\n|---|---|---|\n", w.column));
         let grouped = input.areas.iter().any(|a| a.group != input.areas[0].group);
         for a in input.areas {
             let mut has = Vec::new();
@@ -912,15 +983,15 @@ fn render_overview(input: &WikiInputs, links: &BTreeMap<(usize, usize), Link>) -
                     has.push(t!("{} {}", "{1} {0}개", num(n), if crate::i18n::korean() { ko } else if n == 1 { one } else { many }));
                 }
             }
-            let name = if a.group.is_empty() || !grouped { cell(&a.name) } else { format!("{} · {}", cell(&group_label(&a.group)), cell(&a.name)) };
+            let name = if a.group.is_empty() || !grouped { cell(&a.name) } else { format!("{} · {}", group_cell(&a.group), cell(&a.name)) };
             out.push_str(&format!("| [{name}]({}.md) | {} | {} |\n", a.slug, if has.is_empty() { t!("code", "코드") } else { has.join(", ") }, a.dirs.iter().take(2).map(|d| code(d)).collect::<Vec<_>>().join(", ")));
         }
     }
     let all: BTreeSet<usize> = (0..input.areas.len()).collect();
-    out.push_str(&t!("\n## How the areas depend on each other\n\n", "\n## 영역 사이의 의존 관계\n\n"));
+    out.push_str(&t!("\n## How the {} depend on each other\n\n", "\n## {} 사이의 의존 관계\n\n", w.many));
     match areas_chart(input.areas, links, &all, None) {
-        Some(chart) => out.push_str(&t!("An arrow points from the area that imports to the one it uses.\n\n{chart}", "화살표는 import하는 영역에서 쓰이는 영역을 가리켜요.\n\n{chart}")),
-        None => out.push_str(&t!("No area imports another, as far as the imports say.\n", "import로 보면 다른 영역을 쓰는 영역이 없어요.\n")),
+        Some(chart) => out.push_str(&if crate::i18n::korean() { format!("화살표는 import하는 {}에서 쓰이는 {} 가리켜요.\n\n{chart}", w.one, josa(&w.one, "을", "를")) } else { format!("An arrow points from the {} that imports to the one it uses.\n\n{chart}", w.one) }),
+        None => out.push_str(&if crate::i18n::korean() { format!("import로 보면 다른 {} 쓰는 {} 없어요.\n", josa(&w.one, "을", "를"), josa(&w.one, "이", "가")) } else { format!("No {} imports another, as far as the imports say.\n", w.one) }),
     }
     let tables: Vec<&Table> = input.areas.iter().flat_map(|a| a.tables.iter()).collect();
     if let Some(chart) = er(&tables, input.scan) {
@@ -958,11 +1029,12 @@ pub fn reading_order(areas: &[WikiArea], links: &BTreeMap<(usize, usize), Link>)
 }
 
 fn render_tour(input: &WikiInputs, links: &BTreeMap<(usize, usize), Link>) -> String {
+    let w = words(input.areas);
     let mut steps: Vec<String> = Vec::new();
     if let Some(readme) = input.docs.iter().find(|d| d.path.to_ascii_lowercase().starts_with("readme.")) {
         steps.push(t!("**Start with the README.** [{}]({}) says what the project is for and how to run it.", "**README부터 읽어요.** [{}]({})에 이 프로젝트가 무엇을 하고 어떻게 실행하는지 있어요.", cell(&readme.title), rel(&readme.path)));
     }
-    steps.push(t!("**See the whole picture.** [Architecture overview](index.md) lists the areas, how they depend on each other and the data model.", "**전체 그림을 봐요.** [아키텍처 개요](index.md)에 영역과 의존 관계, 데이터 모델이 있어요."));
+    steps.push(t!("**See the whole picture.** [Architecture overview](index.md) lists the {}, how they depend on each other and the data model.", "**전체 그림을 봐요.** [아키텍처 개요](index.md)에 {} 의존 관계, 데이터 모델이 있어요.", if crate::i18n::korean() { josa(&w.many, "과", "와") } else { w.many.clone() }));
     let firsts: Vec<&WikiDoc> = input.docs.iter().filter(|d| d.tutorial && !d.generated && !d.path.to_ascii_lowercase().starts_with("readme.")).take(3).collect();
     if !firsts.is_empty() {
         steps.push(format!("**{}** {}", t!("Get it running.", "직접 실행해 봐요."), firsts.iter().map(|d| format!("[{}]({})", cell(&d.title), rel(&d.path))).collect::<Vec<_>>().join(", ")));
@@ -975,9 +1047,9 @@ fn render_tour(input: &WikiInputs, links: &BTreeMap<(usize, usize), Link>) -> St
         let why = if !leans.is_empty() {
             t!("It builds on {}.", "{} 위에 만들어졌어요.", leans.join(", "))
         } else if users > 0 {
-            t!("{users} other {} lean on it, so it comes early.", "다른 영역 {users}곳이 기대고 있어서 먼저 읽어요.{}", if crate::i18n::korean() { "" } else if users == 1 { "area" } else { "areas" })
+            t!("{users} other {} lean on it, so it comes early.", "다른 {} {users}곳이 기대고 있어서 먼저 읽어요.", if users == 1 { &w.one } else { &w.many })
         } else {
-            t!("It stands on its own.", "다른 영역과 따로 서 있어요.")
+            if crate::i18n::korean() { format!("다른 {} 따로 서 있어요.", josa(&w.one, "과", "와")) } else { "It stands on its own.".to_string() }
         };
         steps.push(format!("**[{}]({}.md).** {why}{}", cell(&a.name), a.slug, entry.map(|e| t!(" Open {e} first.", " {e}부터 열어 보세요.")).unwrap_or_default()));
     }
@@ -1133,30 +1205,11 @@ mod tests {
         assert_eq!(flow("o/router.py", &edges, &|f| f.starts_with("o/")), ["o/router.py", "o/service.py", "o/repo.py"]);
     }
 
-    #[test]
-    fn the_overview_counts_domains_and_areas_the_way_the_map_does() {
-        let (mut areas, all, edges) = sample();
-        let mut billing = area("Billing", &["app/billing"]);
-        billing.group = "Sales".into();
-        areas.push(billing);
-        let scan = ReferenceScan::default();
-        let input = WikiInputs { name: "shop", areas: &areas, files: &all, edges: &edges, scan: &scan, docs: &[], frameworks: &[] };
-        let body = render_overview(&input, &area_links(&areas, &edges));
-        assert!(body.contains("| Domains | 3 |") && body.contains("| Areas | 2 |"), "three domains in two areas: {body}");
-        assert!(body.contains("\n## Domains\n") && body.contains("| Area · domain | What is in it | Code |"), "{body}");
-        assert!(body.contains("| What | Value |"), "no empty header cell: {body}");
-        for a in &mut areas {
-            a.group = String::new();
-        }
-        let input = WikiInputs { name: "shop", areas: &areas, files: &all, edges: &edges, scan: &scan, docs: &[], frameworks: &[] };
-        let body = render_overview(&input, &area_links(&areas, &edges));
-        assert!(body.contains("| Areas | 3 |") && !body.contains("Domains") && body.contains("\n## Areas\n"), "without a domain map they are areas: {body}");
-    }
-
     fn sample() -> (Vec<WikiArea>, Vec<String>, Vec<(String, String)>) {
         let all = files(&["README.md", "app/orders/router.py", "app/orders/service.py", "app/orders/models.py", "app/users/models.py", "tests/orders/test_orders.py"]);
         let mut orders = area("Orders", &["app/orders"]);
-        orders.group = "Sales".into();
+        orders.group = "Sales and billing".into();
+        orders.part = WikiPart::Domain;
         orders.endpoints = vec![Endpoint { method: "POST".into(), path: "/orders".into(), file: "app/orders/router.py".into(), line: 12, handler: "create_order".into(), ..Default::default() }];
         orders.tables = vec![Table { name: "orders".into(), entity: "Order".into(), file: "app/orders/models.py".into(), line: 5, columns: 2, relations: vec![Relation { to: "User".into(), kind: RelationKind::BelongsTo }] }];
         orders.tests = files(&["tests/orders/test_orders.py"]);
@@ -1164,6 +1217,7 @@ mod tests {
         orders.docs = vec![("docs/orders.md".into(), "Orders | guide".into())];
         let mut users = area("Users", &["app/users"]);
         users.group = "Accounts".into();
+        users.part = WikiPart::Domain;
         users.tables = vec![Table { name: "users".into(), entity: "User".into(), file: "app/users/models.py".into(), line: 3, ..Default::default() }];
         let edges = vec![("app/orders/router.py".to_string(), "app/orders/service.py".to_string()), ("app/orders/service.py".to_string(), "app/orders/models.py".to_string()), ("app/orders/models.py".to_string(), "app/users/models.py".to_string())];
         (vec![orders, users], all, edges)
@@ -1177,7 +1231,12 @@ mod tests {
         let pages = render(&WikiInputs { name: "acme", areas: &areas, files: &all, edges: &edges, scan: &scan, docs: &docs, frameworks: &["FastAPI".to_string()] });
         assert_eq!(pages.iter().map(|p| p.path.as_str()).collect::<Vec<_>>(), ["threadline/wiki/index.md", "threadline/wiki/tour.md", "threadline/wiki/orders.md", "threadline/wiki/users.md"]);
         let overview = &pages[0].body;
-        assert!(overview.contains("| [Sales · Orders](orders.md) | 1 endpoint, 1 table | `app/orders` |"), "{overview}");
+        assert!(overview.contains("| [Sales and billing · Orders](orders.md) | 1 endpoint, 1 table | `app/orders` |"), "{overview}");
+        assert!(overview.contains("| Domains | 2 |\n| Areas | 2 |") && overview.contains("## Domains\n\n| Domain |") && overview.contains("## How the domains depend on each other"), "counts and headings name what is counted: {overview}");
+        let korean = crate::i18n::in_language(true, || render_overview(&WikiInputs { name: "acme", areas: &areas, files: &all, edges: &edges, scan: &scan, docs: &docs, frameworks: &[] }, &area_links(&areas, &edges)));
+        assert!(korean.contains("| 도메인 | 2 |\n| 영역 | 2 |") && korean.contains("## 도메인 사이의 의존 관계") && !korean.contains("영역 사이"), "{korean}");
+        assert_eq!((josa("영역", "과", "와"), josa("폴더", "과", "와"), josa("도메인", "을", "를")), ("영역과".to_string(), "폴더와".to_string(), "도메인을".to_string()));
+        assert_eq!(crate::i18n::in_language(true, || (group_cell("Platform"), group_cell("crm"))), ("플랫폼".to_string(), "`crm`".to_string()), "Threadline's own group names follow the language; a name from the code is code");
         assert!(overview.contains("flowchart LR") && overview.contains("a0 --> a1"), "{overview}");
         assert!(overview.contains("erDiagram") && overview.contains("orders }o--|| users : \"belongs to\""), "{overview}");
         let tour = &pages[1].body;
