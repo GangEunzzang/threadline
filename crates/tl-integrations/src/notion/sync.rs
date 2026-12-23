@@ -531,6 +531,19 @@ fn read(client: &Client, state: &mut NotionState, shelf: &dyn Shelf, head: &str,
     Ok(report)
 }
 
+/// How a doc read from Notion stands, for showing: changed here when its text is no longer what was read.
+/// While a sync runs it writes a page's text before it saves that page's hash, so the comparison waits for the sync to end;
+/// otherwise every page the sync just read again would show as changed here until it was done.
+pub fn shown(doc: &NotionDoc, local: Option<&str>, syncing: bool) -> NotionSync {
+    if syncing || matches!(doc.state, NotionSync::ChangedInNotion | NotionSync::Gone) {
+        return doc.state;
+    }
+    match local {
+        Some(text) if text_hash(text) == doc.hash => NotionSync::Current,
+        _ => NotionSync::ChangedHere,
+    }
+}
+
 /// Both versions of a doc whose page changed in Notion.
 pub fn diff(state: &NotionState, shelf: &dyn Shelf, path: &str) -> Option<NotionDiff> {
     let (title, url) = match state.docs.values().find(|d| d.path == path) {

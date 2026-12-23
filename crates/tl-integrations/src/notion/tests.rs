@@ -544,6 +544,47 @@ fn a_database_notion_wont_give_is_named_and_the_pages_after_it_are_still_read() 
 }
 
 #[test]
+fn walking_untouched_pages_again_never_marks_them_as_changed_here() {
+    let (fake, client) = setup();
+    let (root, child, ds, row) = workspace(&fake);
+    let mut state = picked(&root, &ds);
+    let shelf = MemShelf::default();
+    sync::sync(&client, &mut state, &shelf, "abc1234", T0).expect("sync");
+    // As an older build left them: read by an older reader, and one page's text written the way that build wrote it.
+    let path = state.docs[&child].path.clone();
+    let older = format!("{}\nA line the older build added.\n", shelf.read(&path).expect("text"));
+    shelf.write(&path, &older).expect("write");
+    for d in state.docs.values_mut() {
+        d.walk = 0;
+    }
+    state.docs.get_mut(&child).expect("child").hash = text_hash(&older);
+    let before = state.clone();
+
+    sync::sync(&client, &mut state, &shelf, "abc1234", LATER).expect("sync");
+    for (id, d) in &state.docs {
+        let text = shelf.read(&d.path);
+        assert_eq!((d.state, sync::shown(d, text.as_deref(), false)), (NotionSync::Current, NotionSync::Current), "{} shows as changed here though nobody touched it", d.title);
+        assert!(shelf.read(&sync::theirs_path(&d.path)).is_none(), "{id} waits for a choice nobody has to make");
+    }
+    assert!(!shelf.read(&path).expect("text").contains("older build"), "the text is as Notion has it now");
+
+    // Half way through that sync the new text is written and the old hash still saved: nothing is called changed until the sync ends.
+    let half = &before.docs[&child];
+    let now = shelf.read(&path);
+    assert_eq!(sync::shown(half, now.as_deref(), true), NotionSync::Current);
+    assert_eq!(sync::shown(half, now.as_deref(), false), NotionSync::ChangedHere, "which is what the list showed while the sync ran");
+
+    // A page someone did change here is still said to be changed, and a full walk leaves their text alone.
+    let mine = format!("{}\nMy own note.\n", shelf.read(&state.docs[&row].path).expect("text"));
+    shelf.write(&state.docs[&row].path, &mine).expect("write");
+    sync::sync_all(&client, &mut state, &shelf, "abc1234", LATER + 60 * 60_000).expect("sync");
+    let d = &state.docs[&row];
+    assert_eq!((d.state, sync::shown(d, shelf.read(&d.path).as_deref(), false)), (NotionSync::ChangedHere, NotionSync::ChangedHere));
+    assert_eq!(shelf.read(&d.path).as_deref(), Some(mine.as_str()));
+    assert_eq!(state.docs.values().filter(|d| d.state != NotionSync::Current).count(), 1);
+}
+
+#[test]
 fn a_page_more_levels_down_than_a_sync_follows_is_named() {
     let (fake, client) = setup();
     let (root, deep) = {
