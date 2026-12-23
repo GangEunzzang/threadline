@@ -208,6 +208,7 @@ export function docBody(source: string): string {
   let text = source.replace(/^\uFEFF/, "");
   const fm = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/.exec(text);
   if (fm) text = text.slice(fm[0].length);
+  if (!/^(?:import|export)\s|^\s*<\/?[A-Z]|\{\/\*|^\s{4,}\|/m.test(text)) return text;
   let fence = false;
   let depth = 0;
   const out: string[] = [];

@@ -285,6 +285,7 @@ Rules:
 - A generated reference or wiki page takes the whole pane (`data-doc-width="full"`), because its tables need it; everything written to be read keeps the text column.
 - A jump (outline, link, search) leaves 52px above the heading so the sticky bar of a Notion page or the editor never covers it.
 - The outline of a doc that mounts in pieces comes from its source (`longDocHeadings`), so it is complete before the doc is; it never makes a piece mount early.
+- Following the reader costs nothing but the outline: its state lives in its own store (`createOutline`), so passing a heading never draws the screen, the nav or the doc again.
 
 ## Shared UI
 

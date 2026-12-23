@@ -904,7 +904,7 @@ export default {
       await t.see(editor.getByText("Generated · kept current from the code"));
       await t.page.keyboard.press(`${mod}+a`);
       await t.page.keyboard.press("Backspace");
-      await t.see(editor.getByRole("cell", { name: "/returns" }));
+      await t.see(editor.getByRole("listitem").filter({ hasText: "/returns" }).first());
       const kept = GUIDE.slice(GUIDE.indexOf("<!-- threadline:generated:start"), GUIDE.indexOf("<!-- threadline:generated:end -->") + 33);
       if (!file().includes(kept)) throw new Error("the generated section changed");
     });
