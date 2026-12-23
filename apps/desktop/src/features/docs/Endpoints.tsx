@@ -10,7 +10,7 @@ const text: Dict<"more" | "shown"> = {
   ko: { more: "{n}개 더 보기", shown: "엔드포인트 {total}개 중 {shown}개" },
 };
 
-const FIRST = 60;
+const FIRST = 30;
 const STEP = 300;
 
 type Props = {
@@ -51,7 +51,7 @@ export function Endpoints({ routes, rows, label, inline, link }: Props) {
                   const lone = loneToken(c.tokens);
                   const name = lone && <Truncate middle>{lone.text}</Truncate>;
                   return (
-                    <span key={j} className={styles.cell}>
+                    <span key={j} className={styles.cell} data-quoted={lone ? undefined : ""}>
                       {!lone ? inline(c.tokens) : lone.kind === "link" && lone.href ? link(lone.href, lone.title ?? lone.text, name) : <code className={styles.name}>{name}</code>}
                     </span>
                   );

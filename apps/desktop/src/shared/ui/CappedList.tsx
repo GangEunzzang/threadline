@@ -19,12 +19,15 @@ type Props<T> = {
   label?: string;
   /** Names the count this list is the rows of: the element that shows the number carries `data-count-of` with the same name, and the layout guard holds the two together. */
   countOf?: string;
+  /** The index of an item that must be on screen (the current one): the cut moves past it. */
+  reveal?: number;
 };
 
 /** A list that may be long: the first `limit` items, then "Show n more". Nothing past the cut is mounted. */
-export function CappedList<T>({ items, limit = 8, step, render, as: Tag = "ul", className, label, countOf }: Props<T>) {
+export function CappedList<T>({ items, limit = 8, step, render, as: Tag = "ul", className, label, countOf, reveal = -1 }: Props<T>) {
   const t = useT(text);
-  const [shown, setShown] = useState(limit);
+  const [asked, setShown] = useState(limit);
+  const shown = Math.max(asked, reveal + 1);
   const rest = items.length - shown;
   const Row = Tag === "div" ? "div" : "li";
   return (
