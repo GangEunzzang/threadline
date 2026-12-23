@@ -5,7 +5,7 @@
 .item { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
 .text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .tool { font-weight: var(--tl-weight-strong); overflow-wrap: anywhere; }
-.target { font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.target { composes: truncate from "../../shared/ui/ui.module.css"; font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-sub); }
 .actions { align-self: flex-start; display: flex; flex-wrap: wrap; gap: 6px; }
 .allowed { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; font-size: var(--tl-size-meta); color: var(--tl-sub); }
 .allowed svg { color: var(--tl-ok); }

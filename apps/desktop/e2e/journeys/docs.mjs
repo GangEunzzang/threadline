@@ -5,6 +5,7 @@ import { richShop } from "../lib/rich.mjs";
 import { execFile } from "node:child_process";
 import { BIN, mcp } from "../lib/cli.mjs";
 import { BIG, bigRepoFiles } from "../lib/bigrepo.mjs";
+import { linesOf, READING, readingFiles } from "../lib/readingDocs.mjs";
 
 /** A hand-written doc as long as the longest generated ones: an index table of every section, then a section each with a table and a code block. */
 function longDoc(sections) {
@@ -29,6 +30,16 @@ async function longestStall(page, act) {
   });
   await act();
   return page.evaluate(() => (clearInterval(window.__stallTimer), Math.round(window.__stall.max)));
+}
+
+/** One group of 120 endpoints with long paths and long summaries, the shape that used to push the summary column off the page. */
+function wideGroup() {
+  const lines = ["from fastapi import APIRouter", "", 'router = APIRouter(prefix="/ledger-entries", tags=["ledger_entries"])', ""];
+  for (let i = 1; i <= 120; i++) {
+    const method = ["get", "post", "put", "patch", "delete"][i % 5];
+    lines.push("", `@router.${method}("/settlement-periods/{period_id}/adjustments/{adjustment_id}/approval-steps/step-${i}")`, `def approval_step_${i}(period_id: int, adjustment_id: int) -> dict:`, `    """정산 기간의 조정 내역 ${i}번째 승인 단계를 확인하고, 담당자에게 알림을 보낸 뒤 변경 이력을 남깁니다."""`, `    return {"step": ${i}}`, "");
+  }
+  return lines.join("\n");
 }
 
 // why: the harness serves an unminified development build on shared CI runners, where the same work takes several times longer than in the app; the page this guards used to block for seconds.
@@ -467,7 +478,7 @@ export default {
     await t.step("An area page from the code", async () => {
       await t.tap(page("Orders"));
       await t.see(t.page.getByRole("heading", { name: "Entry points" }));
-      await t.see(t.page.getByRole("cell", { name: "POST /orders", exact: true }));
+      await t.see(t.page.getByRole("list", { name: "Endpoint, Handler, Where" }).getByRole("listitem").filter({ hasText: "POST" }).filter({ hasText: "create_order" }));
       await t.see(t.page.getByRole("heading", { name: "Main flow" }));
       await t.see(t.page.getByRole("heading", { name: "Data it owns" }));
       await t.see(t.page.getByRole("heading", { name: "How it talks to other domains" }));
@@ -518,7 +529,7 @@ export default {
       await t.page.reload();
       await t.tap(tab());
       await t.tap(page("Orders"));
-      await t.see(t.page.getByRole("cell", { name: "DELETE /orders/{order_id}", exact: true }), 15_000);
+      await t.see(t.page.getByRole("list", { name: "Endpoint, Handler, Where" }).getByRole("listitem").filter({ hasText: "DELETE" }).filter({ hasText: "/orders/{order_id}" }), 15_000);
       await t.see("Ask before changing refunds.");
     });
     await t.step("Text about code that changed is flagged", async () => {
@@ -1018,6 +1029,188 @@ export default {
       await t.lang("ko");
       await t.theme("dark");
       await t.see(main.getByRole("heading", { name: "API · accounts", level: 1 }));
+    });
+  },
+
+  "Read long documents": async (t) => {
+    const article = t.page.getByRole("article");
+    const outline = t.page.getByRole("complementary", { name: "About this doc" }).getByRole("navigation", { name: "On this page" });
+    const current = () => outline.locator('[aria-current="location"]').innerText();
+    const sideways = () => t.page.evaluate(() => {
+      const pane = document.querySelector("article").closest('[class*="main"]');
+      return Math.max(pane.scrollWidth - pane.clientWidth, document.documentElement.scrollWidth - window.innerWidth);
+    });
+    const go = async (doc) => {
+      await t.page.evaluate(([repo, path]) => localStorage.setItem(`threadline.view.${repo}`, JSON.stringify({ name: "docs", path })), [t.repo, doc.path]);
+      await t.page.reload();
+      await t.see(article.getByRole("heading", { name: doc.title, level: 1 }), 30_000);
+      const over = await sideways();
+      if (over > 0) throw new Error(`${doc.path} makes the page ${over}px wider than its pane`);
+    };
+    /** Full lines of the doc's paragraphs hold between `min` and `max` characters and never end inside a Korean word. */
+    const measured = async (min, max) => {
+      const { full, split } = await t.page.evaluate(linesOf);
+      if (split.length) throw new Error(`a Korean word is cut between lines: ${split[0]}`);
+      if (full.length < 4) throw new Error(`only ${full.length} full lines to measure`);
+      const average = Math.round(full.reduce((a, b) => a + b, 0) / full.length);
+      if (average < min || average > max) throw new Error(`a line holds ${average} characters (${min} to ${max} reads well)`);
+    };
+    await t.step("A long Korean doc: a line is easy to follow and no word is cut", async () => {
+      await t.open(t.fixture("bigco", { files: readingFiles() }), { name: "docs", path: READING.korean.path });
+      await go(READING.korean);
+      await measured(45, 70);
+      const gaps = await article.getByRole("heading", { level: 2 }).nth(1).evaluate((h) => {
+        const box = h.getBoundingClientRect();
+        return { above: box.top - h.previousElementSibling.getBoundingClientRect().bottom, below: h.nextElementSibling.getBoundingClientRect().top - box.bottom };
+      });
+      if (gaps.above < gaps.below * 2) throw new Error(`a heading sits ${gaps.above}px below what came before and ${gaps.below}px above its own text`);
+    });
+    await t.step("On this page follows the reader and takes them to a heading", async () => {
+      await t.see(outline);
+      await t.until(async () => (await current()) === "1. 배경과 목표", { what: "the first heading to be marked" });
+      await article.getByRole("heading", { name: "3. 전체 흐름", exact: true }).evaluate((h) => {
+        const pane = h.closest('[class*="main"]');
+        pane.scrollTop += h.getBoundingClientRect().top - pane.getBoundingClientRect().top - 60;
+      });
+      await t.until(async () => (await current()) === "3. 전체 흐름", { what: "the outline to follow the scroll" });
+      await t.tap(outline.getByRole("button", { name: "5. 되돌리는 방법", exact: true }));
+      const heading = article.getByRole("heading", { name: "5. 되돌리는 방법", exact: true });
+      await t.until(async () => (await heading.boundingBox()).y < 200, { what: "the heading picked to be at the top" });
+      if ((await current()) !== "5. 되돌리는 방법") throw new Error(`the outline marks ${await current()}`);
+    });
+    await t.step("A link inside the doc lands on its heading", async () => {
+      await article.getByRole("link", { name: "용어 정리", exact: true }).click();
+      const heading = article.getByRole("heading", { name: "2. 용어 정리", exact: true });
+      await t.until(async () => (await heading.boundingBox()).y < 200, { what: "the heading linked to" });
+    });
+    await t.step("Wide tables scroll inside themselves and say there is more", async () => {
+      await go(READING.tables);
+      const wide = article.getByRole("group", { name: "Table" });
+      if ((await wide.count()) !== 1) throw new Error(`${await wide.count()} tables scroll; only the nine-column one is wider than the text`);
+      await wide.scrollIntoViewIfNeeded();
+      await t.until(async () => (await wide.getAttribute("data-more")) === "end", { what: "the right edge to fade" });
+      await wide.evaluate((el) => (el.scrollLeft = el.scrollWidth));
+      await t.until(async () => (await wide.getAttribute("data-more")) === "start", { what: "the left edge to fade once at the end" });
+      const cell = await wide.getByRole("cell", { name: "중앙 물류센터 1층" }).evaluate((el) => Math.round(el.getBoundingClientRect().height));
+      if (cell > 64) throw new Error(`a row of short values is ${cell}px tall`);
+      if ((await sideways()) > 0) throw new Error("the page scrolls sideways with the table");
+    });
+    await t.step("Code says its language, and a long block starts folded", async () => {
+      await go(READING.code);
+      await t.see(article.getByText("json", { exact: true }));
+      const more = article.getByRole("button", { name: "Show all 137 lines" });
+      const block = () => more.or(article.getByRole("button", { name: "Show fewer lines" })).locator("xpath=..").evaluate((el) => Math.round(el.getBoundingClientRect().height));
+      if ((await block()) > 520) throw new Error(`the folded block is ${await block()}px tall`);
+      await t.tap(more);
+      await t.until(async () => (await block()) > 2000, { what: "the block to open" });
+      await t.tap(article.getByRole("button", { name: "Show fewer lines" }));
+      await t.until(async () => (await block()) < 520, { what: "the block to fold" });
+    });
+    await t.step("An English README", async () => {
+      await go(READING.readme);
+      await measured(65, 105);
+    });
+    await t.step("Solarized dark, in Korean", async () => {
+      await t.lang("ko");
+      await t.theme("solarized-dark");
+      await t.see(t.page.getByRole("navigation", { name: "이 문서의 목차" }).getByRole("button", { name: "Getting started" }));
+    });
+    await t.step("A narrow window keeps the outline above the doc", async () => {
+      await t.page.setViewportSize({ width: 1180, height: 800 });
+      const fold = article.getByRole("navigation", { name: "이 문서의 목차" });
+      await t.tap(fold.getByRole("button", { name: /^이 문서의 목차/ }));
+      await t.tap(fold.getByRole("button", { name: "Configuration", exact: true }));
+      const heading = article.getByRole("heading", { name: "Configuration" });
+      await t.until(async () => (await heading.boundingBox()).y < 200, { what: "the heading picked" });
+      if ((await sideways()) > 0) throw new Error("the page scrolls sideways");
+    });
+  },
+  "Read a short README": async (t) => {
+    await t.step("The title is the first thing under the doc's path", async () => {
+      await t.open(t.fixture("pocket"), { name: "docs", path: "README.md" });
+      const title = t.page.getByRole("article").getByRole("heading", { name: "Pocket", level: 1 });
+      await t.see(title);
+      const from = await title.evaluate((h) => h.getBoundingClientRect().top - h.closest('[class*="main"]').getBoundingClientRect().top);
+      if (from > 90) throw new Error(`the title starts ${Math.round(from)}px down the pane`);
+    });
+    await t.step("Two headings don't need an outline, and the properties stay beside the doc", async () => {
+      await t.see(t.page.getByRole("complementary", { name: "About this doc" }).getByRole("button", { name: "Change type" }));
+      if (await t.page.getByRole("navigation", { name: "On this page" }).count()) throw new Error("an outline of two headings");
+    });
+  },
+  "Endpoints as a list in the reference": async (t) => {
+    const group = "threadline/reference/api/ledger-entries.md";
+    const main = t.page.locator("main");
+    const list = main.locator("[data-doc-endpoints]").first();
+    const rows = list.getByRole("listitem");
+    /** Every mounted row: its height, whether its path is one line, and whether anything sticks out of the list. */
+    const measure = () =>
+      list.evaluate((el) => ({
+        over: el.scrollWidth - el.clientWidth,
+        tallest: Math.max(...[...el.children].map((r) => r.getBoundingClientRect().height)),
+        paths: Math.max(...[...el.children].map((r) => r.children[1]?.getBoundingClientRect().height ?? 0)),
+        outside: [...el.querySelectorAll("*")].filter((n) => n.getBoundingClientRect().right > el.getBoundingClientRect().right + 1).length,
+      }));
+    const fits = async (what) => {
+      const m = await measure();
+      if (m.over > 1 || m.outside > 0) throw new Error(`${what}: the list runs ${m.over}px past its pane (${m.outside} elements outside)`);
+      if (m.paths > 24) throw new Error(`${what}: a path wraps (${m.paths}px tall)`);
+      if (m.tallest > 110) throw new Error(`${what}: a row is ${m.tallest}px tall`);
+    };
+    await t.step("A backend whose biggest group has 120 endpoints", async () => {
+      const files = bigRepoFiles();
+      files["app/ledger_entries/__init__.py"] = "";
+      files["app/ledger_entries/router.py"] = wideGroup();
+      files["app/main.py"] += "\nfrom app.ledger_entries.router import router as ledger_entries\n\napp.include_router(ledger_entries)\n";
+      await t.open(t.fixture("bigco", { files }), { name: "docs" });
+      await t.until(
+        async () => {
+          const v = await t.rpc("docs.get", { repo: t.repo });
+          return !v.reading_code && v.wiki.length > 0 && v.docs.some((d) => d.path === group);
+        },
+        { timeout: 90_000, what: "the reference pages and the wiki" }, // why: the daemon reads 1,171 routes and writes 44 reference pages and the wiki before the group exists
+      ); // why: the daemon reads 1,171 routes and writes 44 reference pages before the group exists
+      await t.open(t.repo, { name: "docs", path: group });
+      await t.see(main.getByRole("heading", { name: "API · ledger_entries", level: 1 }), 60_000); // why: the first read of a 115-doc list on a shared runner takes most of this
+    });
+    await t.step("One row per endpoint: method, whole path, summary", async () => {
+      await t.see(rows.first());
+      if ((await main.getByRole("table").count()) > 0 && (await main.getByRole("columnheader", { name: "Summary" }).count()) > 0) throw new Error("the endpoints are still a table");
+      const first = rows.first();
+      await t.see(first.getByText("/ledger-entries/settlement-periods/{period_id}/adjustments/{adjustment_id}/approval-steps/step-1", { exact: true }).or(first.locator('[title$="/approval-steps/step-1"]')).first());
+      await t.see(first.getByText(/승인 단계를 확인하고/));
+      await fits("1440");
+    });
+    await t.step("Sixty rows, then the rest when asked", async () => {
+      if ((await rows.count()) !== 60) throw new Error(`${await rows.count()} rows mounted, expected 60`);
+      await t.see(main.getByText(/^60 of 120 (rows|endpoints)$/));
+      await t.tap(main.getByRole("button", { name: /^Show 60 more/ }));
+      await t.until(async () => (await rows.count()) === 120, { what: "all 120 rows" });
+      await fits("120 rows");
+    });
+    await t.step("A path links to its endpoint further down", async () => {
+      const path = await rows.nth(1).locator("[title]").first().getAttribute("title");
+      await t.tap(rows.nth(1).getByRole("link"));
+      await t.until(async () => ((await main.getByRole("heading", { name: new RegExp(`${path.split("/").pop()}$`) }).first().boundingBox())?.y ?? 9999) < 400, { what: `the heading of ${path} in view` });
+    });
+    await t.step("Narrow and wide windows, Korean, dark", async () => {
+      const size = t.page.viewportSize();
+      await t.lang("ko");
+      await t.theme("dark");
+      for (const [w, h] of [[1024, 800], [1728, 1084]]) {
+        await t.page.setViewportSize({ width: w, height: h });
+        await t.see(rows.first());
+        await fits(String(w));
+      }
+      if (size) await t.page.setViewportSize(size);
+    });
+    await t.step("A wiki page lists its entry points the same way", async () => {
+      await t.lang("en");
+      const v = await t.rpc("docs.get", { repo: t.repo });
+      const area = v.wiki.find((w) => w.kind === "area" && w.path.endsWith("/ledger-entries.md") || w.kind === "area" && w.title === "ledger_entries") ?? v.wiki.find((w) => w.kind === "area");
+      await t.open(t.repo, { name: "docs", path: area.path });
+      await t.see(rows.first(), 30_000);
+      await fits("wiki");
     });
   },
 };

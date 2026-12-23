@@ -164,7 +164,7 @@ pub(crate) fn read(path: &Path) -> Result<String, String> {
 }
 
 pub(crate) fn unreadable(path: &Path, e: &str) -> String {
-    t!("Couldn't read {path}: {e}. Threadline won't change it.", "{path}를 읽지 못했어요: {e}. 바꾸지 않아요.", path = path.display(), e = e)
+    t!("Couldn't read {path}: {e}. Threadline won't change it.", "{path}을(를) 읽지 못했어요: {e}. 바꾸지 않아요.", path = path.display(), e = e)
 }
 
 pub(crate) fn write(path: &Path, before: &str, after: &str) -> Result<(), String> {

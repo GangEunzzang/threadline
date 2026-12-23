@@ -20,7 +20,7 @@ impl App {
         let layout = self.inner.ports.vcs.layout(&self.inner.repo)?;
         let folders = partial_folders(folders, &layout);
         if let Some(missing) = folders.iter().find(|f| !layout.folders.iter().any(|c| c.path == **f)) {
-            return Err(AppError::Rejected(t!("{missing} isn't a folder in this repository.", "{missing}은 이 저장소에 없는 폴더예요.")));
+            return Err(AppError::Rejected(t!("{missing} isn't a folder in this repository.", "{missing}은(는) 이 저장소에 없는 폴더예요.")));
         }
         if folders == feature.partial_checkout {
             return Ok(feature);

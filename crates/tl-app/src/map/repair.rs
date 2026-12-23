@@ -213,3 +213,14 @@ impl App {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_repair_prompt_is_recognised_as_threadlines() {
+        use tl_core::system_text::{sent_prompt, SentPrompt};
+        let screen = super::MapScreen { id: "cart".into(), name: "Cart".into(), route: "/cart".into(), ..Default::default() };
+        let text = super::prompt(&screen, &super::MapRun::default(), &[], "", false);
+        assert_eq!(sent_prompt(&text).map(|s| s.kind), Some(SentPrompt::JourneyRepair));
+    }
+}

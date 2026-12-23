@@ -46,7 +46,7 @@ const text: Dict<
     mine: "내 편집",
     theirs: "Confluence · v{n}",
     open: "Confluence에서 열기",
-    keep: "내 것을 v{n}으로 저장",
+    keep: "내 것을 v{n}(으)로 저장",
     take: "상대 버전 가져오기",
     close: "계속 편집",
     keepHelp: "내 것을 저장하면 다음 버전에서 상대의 글을 대체해요. 상대 버전은 페이지 기록에 남아요.",

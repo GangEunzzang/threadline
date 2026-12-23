@@ -435,6 +435,14 @@ export default {
       await t.see(gate.getByLabel("Done", { exact: true }));
       await t.see(t.page.getByRole("tab", { name: /Ship/ }).getByText("Ready to ship"));
     });
+    await t.step("Runs quotes what the agent said, without the block it wrote for Threadline", async () => {
+      await t.more("Runs");
+      const runs = t.page.getByRole("region", { name: "Runs" });
+      await t.see(runs.getByText("Claude Code said"));
+      await t.see(runs.getByRole("columnheader", { name: "Scope" }));
+      const said = await runs.innerText();
+      for (const raw of ["```", "criteria", '"status"', "| Run |"]) if (said.includes(raw)) throw new Error(`the run's answer shows ${raw}`);
+    });
     await t.step("Dark mode", async () => {
       await t.theme("dark");
       await t.tap(t.page.getByRole("tab", { name: /Build/ }));

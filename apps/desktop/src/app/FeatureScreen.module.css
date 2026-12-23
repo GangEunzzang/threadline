@@ -28,7 +28,7 @@
 .mark_failed { background: var(--tl-bad); color: var(--tl-accent-ink); box-shadow: none; }
 .mark_skipped { background: transparent; color: var(--tl-muted); box-shadow: inset 0 0 0 1.5px var(--tl-line-strong); }
 .stepText { display: flex; flex-direction: column; min-width: 0; }
-.stepName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stepName { composes: truncate from "../shared/ui/ui.module.css"; }
 .stepLabel { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; font-weight: var(--tl-weight-medium); color: var(--tl-ink); }
 .step:not(.stepOn) .stepLabel { color: var(--tl-sub); }
 .stepNote { font-size: var(--tl-size-micro); font-weight: var(--tl-weight-medium); line-height: 1.3; color: var(--tl-muted); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow-wrap: break-word; }

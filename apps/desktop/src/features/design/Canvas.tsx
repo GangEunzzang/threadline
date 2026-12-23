@@ -96,7 +96,7 @@ const text: Dict<
     option: "시안 {letter}",
     history: "{key} 버전",
     current: "v{n} · 최신",
-    viewing: "v{n}을 보는 중. 핀과 승인은 최신 버전 기준.",
+    viewing: "v{n}을(를) 보는 중. 핀과 승인은 최신 버전 기준.",
     backToCurrent: "최신으로",
     pinPlaceholder: "여기서 무엇을 바꿀까요?",
     save: "핀 꽂기",

@@ -142,7 +142,7 @@ const text: Dict<
     send: "돌려보내기",
     sending: "보내는 중…",
     cancel: "취소",
-    sentBack: "{id}를 에이전트에게 돌려보냄",
+    sentBack: "{id}을(를) 에이전트에게 돌려보냄",
     approved: "{n}개 확인함으로 표시",
     shipped: "PR {n}개 열림",
     keys: "J K 이동 · A 승인 · R 돌려보내기 · X 선택",
