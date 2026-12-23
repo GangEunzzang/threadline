@@ -113,6 +113,8 @@ function Menu({ label, current, items, onPick, disabled, hint }: { label: string
 
 type Props = {
   doc: DocEntry;
+  /** What the doc is made of, above its properties. */
+  outline?: ReactNode;
   map: MapView | undefined;
   features: FeatureView[];
   busy: boolean;
@@ -127,7 +129,7 @@ type Props = {
 };
 
 /** The doc's properties beside it: its type, area, the screens and features it covers, the files it points at. */
-export function DocInfo({ doc, map, features, busy, onFile, onScreen, onFeature, footer, generated, regenerating, onRegenerate }: Props) {
+export function DocInfo({ doc, outline, map, features, busy, onFile, onScreen, onFeature, footer, generated, regenerating, onRegenerate }: Props) {
   const t = useT(text);
   const kindLabel = useKindLabel();
   const purposeLabel = usePurposeLabel();
@@ -138,6 +140,8 @@ export function DocInfo({ doc, map, features, busy, onFile, onScreen, onFeature,
   return (
     <aside className={styles.rail} aria-label={t("about")}>
       <div className={styles.railBody}>
+      {outline}
+      <div className={styles.railProps}>
       {doc.generated && (
         <div className={styles.propBlock} title={t("generatedHelp")}>
           <span className={styles.propLabel}>{t("generated")}</span>
@@ -244,6 +248,7 @@ export function DocInfo({ doc, map, features, busy, onFile, onScreen, onFeature,
         <span className={styles.propValue}>{doc.changed_ms ? ago(doc.changed_ms) : t("unknown")}</span>
       </div>
       {footer}
+      </div>
       </div>
     </aside>
   );
