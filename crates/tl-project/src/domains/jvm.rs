@@ -13,7 +13,8 @@ const MODIFIERS: &[&str] = &["public", "private", "protected", "static", "final"
 /// Annotations in a stretch of code, as (name, arguments, offset).
 fn annotations(text: &str) -> Vec<(&str, &str, usize)> {
     let mut out = Vec::new();
-    for (at, _) in text.match_indices('@') {
+    let quoted = Quoted::of(text);
+    for (at, _) in text.match_indices('@').filter(|(at, _)| !quoted.holds(*at)) {
         if text[..at].ends_with(|c: char| is_ident(c)) {
             continue;
         }
@@ -28,8 +29,22 @@ fn annotations(text: &str) -> Vec<(&str, &str, usize)> {
     out
 }
 
+/// String constants by `Class.NAME` and, for a name one class has, by `NAME`; `own` is the class of the file being read.
+struct Consts<'a> {
+    all: &'a HashMap<String, String>,
+    own: &'a str,
+}
+
+impl Consts<'_> {
+    fn get(&self, expr: &str) -> Option<&String> {
+        let name = last_ident(expr);
+        let owner = expr.trim().strip_suffix(name).and_then(|o| o.strip_suffix('.')).map(last_ident);
+        owner.and_then(|o| self.all.get(&format!("{o}.{name}"))).or_else(|| self.all.get(&format!("{}.{name}", self.own))).or_else(|| self.all.get(name))
+    }
+}
+
 /// A string as an annotation writes it: a literal, a constant, or pieces joined with `+`.
-fn value(expr: &str, consts: &HashMap<String, String>) -> String {
+fn value(expr: &str, consts: &Consts) -> String {
     let parts = split_top(expr, b'+');
     if parts.len() > 1 {
         return parts.iter().map(|p| value(p, consts)).collect();
@@ -37,12 +52,12 @@ fn value(expr: &str, consts: &HashMap<String, String>) -> String {
     let expr = expr.trim();
     str_lit(expr).unwrap_or_else(|| {
         let name = last_ident(expr);
-        consts.get(name).cloned().unwrap_or_else(|| if name.is_empty() { String::new() } else { format!("{{{name}}}") })
+        consts.get(expr).cloned().unwrap_or_else(|| if name.is_empty() { String::new() } else { format!("{{{name}}}") })
     })
 }
 
 /// The paths of a mapping annotation: its `value` or `path`, one or several.
-fn mapping_paths(args: &str, consts: &HashMap<String, String>) -> Vec<String> {
+fn mapping_paths(args: &str, consts: &Consts) -> Vec<String> {
     let parts = split_top(args, b',');
     let named = kwarg(&parts, "value").or_else(|| kwarg(&parts, "path"));
     let first = parts.first().copied().filter(|p| {
@@ -60,35 +75,52 @@ fn mapping_paths(args: &str, consts: &HashMap<String, String>) -> Vec<String> {
 }
 
 fn consts(src: &Sources) -> HashMap<String, String> {
-    let mut out = HashMap::new();
-    for (_, text) in src.of(JVM) {
-        for line in text.lines().filter(|l| l.contains("\"/") && (l.contains("static final String") || l.contains("const val"))) {
+    let mut out: HashMap<String, String> = HashMap::new();
+    let mut clashing: Vec<String> = Vec::new();
+    for (rel, text) in src.of(JVM).filter(|(rel, _)| !super::is_test(rel)) {
+        let interface = text.contains("interface ");
+        for line in text.lines().filter(|l| l.contains('"') && (l.contains("static final String") || l.contains("const val") || interface && l.trim_start().starts_with("String "))) {
             let Some((left, right)) = line.split_once('=') else { continue };
             let name = last_ident(left.trim().split(':').next().unwrap_or_default());
             if let Some(v) = str_lit(right.trim().trim_end_matches(';')).filter(|_| !name.is_empty()) {
-                out.entry(name.to_string()).or_insert(v);
+                if out.get(name).is_some_and(|old| *old != v) {
+                    clashing.push(name.to_string());
+                }
+                out.insert(format!("{}.{name}", class_of(rel)), v.clone());
+                out.insert(name.to_string(), v);
             }
         }
     }
+    out.retain(|k, _| !clashing.contains(k));
     out
 }
 
-/// `server.servlet.context-path` from the application's properties or YAML.
-fn context_path(src: &Sources) -> String {
+fn class_of(rel: &str) -> &str {
+    file_name(rel).split('.').next().unwrap_or_default()
+}
+
+/// The folder a module's `src/main` sits in.
+fn module_of(rel: &str) -> &str {
+    rel.find("src/main/").map(|i| &rel[..i]).unwrap_or_default()
+}
+
+/// `server.servlet.context-path` from each module's properties or YAML, by the module's folder.
+fn context_paths(src: &Sources) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
     for name in ["application.properties", "application.yml", "application.yaml"] {
-        for (_, text) in src.named(name) {
+        for (rel, text) in src.named(name) {
             for line in text.lines() {
                 let t = line.trim();
                 if let Some(v) = t.strip_prefix("server.servlet.context-path").or_else(|| t.strip_prefix("context-path")).or_else(|| t.strip_prefix("server.servlet.contextPath")) {
                     let v = v.trim_start_matches([' ', '=', ':']).trim().trim_matches(['"', '\'']);
-                    if v.starts_with('/') {
-                        return v.to_string();
+                    if v.starts_with('/') && !out.iter().any(|(m, _)| m == module_of(rel)) {
+                        out.push((module_of(rel).to_string(), v.to_string()));
                     }
                 }
             }
         }
     }
-    String::new()
+    out
 }
 
 /// Who may call it, from security annotations.
@@ -125,8 +157,9 @@ fn method(body: &str, from: usize, kotlin: bool) -> Option<(String, &str, Option
     (!name.is_empty()).then_some((name, params, returns))
 }
 
-fn body_param(params: &str, kotlin: bool) -> Option<String> {
-    let param = split_top(params, b',').into_iter().find(|p| p.contains("@RequestBody"))?;
+fn body_param(params: &str, kotlin: bool, jaxrs: bool) -> Option<String> {
+    // JAX-RS reads the body into the one parameter that carries no annotation.
+    let param = split_top(params, b',').into_iter().find(|p| if jaxrs { !p.contains('@') } else { p.contains("@RequestBody") })?;
     let t = if kotlin {
         param.rsplit_once(':').map(|(_, t)| t.trim())?
     } else {
@@ -141,6 +174,8 @@ struct Class<'a> {
     name: &'a str,
     /// Annotations and modifiers before the `class` keyword.
     head: &'a str,
+    /// What it extends and implements, as written.
+    above: &'a str,
     /// Constructor parameters and body.
     inner: &'a str,
     at: usize,
@@ -166,23 +201,26 @@ fn classes(text: &str) -> Vec<Class<'_>> {
                 Some((_, e)) => e,
                 None => continue,
             };
+            let mut above = &text[after..open];
             if text[open..].starts_with('(')
                 && let Some(brace) = text[end..].find('{').filter(|i| !text[end..end + i].contains('\n') || text[end..end + i].trim().starts_with([':', ')']) || text[end..end + i].trim().is_empty())
                 && let Some((_, e)) = balanced(text, end + brace)
             {
+                above = &text[end..end + brace];
                 end = e;
             }
-            out.push(Class { name, head: &text[head_at..at], inner: &text[open..end], at, inner_at: open });
+            out.push(Class { name, head: &text[head_at..at], above, inner: &text[open..end], at, inner_at: open });
         }
     }
     out
 }
 
-fn controller(rel: &str, class: &Class, base: &str, consts: &HashMap<String, String>, starts: &[usize], out: &mut Found) {
+/// `served_by` is the mapping of the controller that implements an interface with the routes, when the interface has none.
+fn controller(rel: &str, class: &Class, base: &str, served_by: Option<&[String]>, consts: &Consts, starts: &[usize], out: &mut Found) {
     let kotlin = rel.ends_with(".kt");
     let head = annotations(class.head);
     let jaxrs = head.iter().any(|(n, _, _)| *n == "Path") && !head.iter().any(|(n, _, _)| *n == "RestController" || *n == "Controller");
-    let class_paths: Vec<String> = head.iter().find(|(n, _, _)| *n == if jaxrs { "Path" } else { "RequestMapping" }).map(|(_, args, _)| mapping_paths(args, consts)).unwrap_or_else(|| vec![String::new()]);
+    let class_paths: Vec<String> = head.iter().find(|(n, _, _)| *n == if jaxrs { "Path" } else { "RequestMapping" }).map(|(_, args, _)| mapping_paths(args, consts)).or_else(|| served_by.map(<[String]>::to_vec)).unwrap_or_else(|| vec![String::new()]);
     let class_auth = guards(&head);
     let body = class.inner;
     let found = annotations(body);
@@ -228,7 +266,7 @@ fn controller(rel: &str, class: &Class, base: &str, consts: &HashMap<String, Str
                     }
                 }
                 for m in &methods {
-                    out.endpoints.push(Endpoint { method: m.clone(), path: path.clone(), file: rel.to_string(), line: line_at(starts, class.inner_at + at), handler: format!("{}.{handler}", class.name), auth: auth.clone(), request: body_param(params, kotlin), response: returns.clone(), ..Endpoint::default() });
+                    out.endpoints.push(Endpoint { method: m.clone(), path: path.clone(), file: rel.to_string(), line: line_at(starts, class.inner_at + at), handler: format!("{}.{handler}", class.name), auth: auth.clone(), request: body_param(params, kotlin, jaxrs), response: returns.clone(), ..Endpoint::default() });
                 }
             }
         }
@@ -308,22 +346,40 @@ pub(crate) fn draft(src: &Sources, out: &mut Found) {
         return;
     }
     let consts = consts(src);
-    let context = context_path(src);
+    let contexts = context_paths(src);
+    // Interfaces that carry the mappings of the controllers implementing them.
+    let mut implemented: HashMap<String, Vec<String>> = HashMap::new();
+    for (rel, text) in src.of(JVM).filter(|(rel, text)| !super::is_test(rel) && text.contains("Controller")) {
+        for class in classes(text) {
+            let head = annotations(class.head);
+            if !head.iter().any(|(n, _, _)| *n == "RestController" || *n == "Controller") {
+                continue;
+            }
+            let own = head.iter().find(|(n, _, _)| *n == "RequestMapping").map(|(_, args, _)| mapping_paths(args, &Consts { all: &consts, own: class_of(rel) })).unwrap_or_else(|| vec![String::new()]);
+            for parent in class.above.split(|c: char| !is_ident(c)).filter(|p| camel(p)) {
+                implemented.entry(parent.to_string()).or_insert_with(|| own.clone());
+            }
+        }
+    }
     let app_path = src.of(JVM).find_map(|(_, text)| text.find("@ApplicationPath(").and_then(|at| balanced(text, at + 16)).and_then(|(inner, _)| str_lit(inner)));
     for (rel, text) in src.of(JVM) {
         if super::is_test(rel) {
             continue;
         }
-        let interesting = ["Controller", "@Path(", "@Entity"].iter().any(|m| text.contains(m));
+        let context = contexts.iter().filter(|(m, _)| rel.starts_with(m.as_str())).max_by_key(|(m, _)| m.len()).map(|(_, c)| c.clone()).unwrap_or_default();
+        let consts = Consts { all: &consts, own: class_of(rel) };
+        let interesting = ["Controller", "@Path(", "@Entity", "Mapping"].iter().any(|m| text.contains(m));
         if interesting {
             let starts = line_starts(text);
             for class in classes(text) {
                 let head = annotations(class.head);
                 let has = |name: &str| head.iter().any(|(n, _, _)| *n == name);
                 if has("RestController") || has("Controller") {
-                    controller(rel, &class, &context, &consts, &starts, out);
+                    controller(rel, &class, &context, None, &consts, &starts, out);
+                } else if !has("FeignClient") && let Some(by) = implemented.get(class.name) {
+                    controller(rel, &class, &context, Some(by), &consts, &starts, out);
                 } else if has("Path") {
-                    controller(rel, &class, &join(&context, app_path.as_deref().unwrap_or_default()), &consts, &starts, out);
+                    controller(rel, &class, &join(&context, app_path.as_deref().unwrap_or_default()), None, &consts, &starts, out);
                 }
                 if has("Entity") {
                     entity(rel, &class, &starts, out);

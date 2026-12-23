@@ -32,12 +32,19 @@ const MAX_REFS: usize = 40;
 pub(crate) struct Sources {
     files: Vec<(String, String)>,
     index: HashMap<String, usize>,
+    /// Python files as written, for the docstrings their code was read without.
+    written: HashMap<String, String>,
 }
 
 impl Sources {
-    fn new(files: Vec<(String, String)>) -> Self {
+    fn new(files: Vec<(String, String)>, written: HashMap<String, String>) -> Self {
         let index = files.iter().enumerate().map(|(i, (rel, _))| (rel.clone(), i)).collect();
-        Self { files, index }
+        Self { files, index, written }
+    }
+
+    /// A file with its comments and docstrings, at the same offsets.
+    pub(crate) fn written(&self, rel: &str) -> Option<&str> {
+        self.written.get(rel).map(String::as_str).or_else(|| self.get(rel))
     }
 
     /// Files with one of the extensions, in path order.
@@ -219,6 +226,7 @@ pub fn scan(repo: &Path, scope: &ScanScope) -> DomainScan {
     let mut folders: BTreeMap<String, u32> = BTreeMap::new();
     let mut tests = Vec::new();
     let mut files = Vec::new();
+    let mut written = HashMap::new();
     for rel in &rels {
         let code = CODE.contains(&ext(rel));
         if code && is_test(rel) {
@@ -236,11 +244,21 @@ pub fn scan(repo: &Path, scope: &ScanScope) -> DomainScan {
         if fs::metadata(&path).is_ok_and(|m| m.len() <= limit)
             && let Ok(text) = fs::read_to_string(&path)
         {
-            let commented = ["js", "ts", "mjs", "cjs", "java", "kt", "go"].contains(&ext(rel));
-            files.push((rel.clone(), if commented { text::without_comments(&text) } else { text }));
+            let code = match ext(rel) {
+                "js" | "ts" | "mjs" | "cjs" | "java" | "kt" | "go" => text::without_comments(&text),
+                "py" => {
+                    let code = text::python_code(&text);
+                    if code != text {
+                        written.insert(rel.clone(), text);
+                    }
+                    code
+                }
+                _ => text,
+            };
+            files.push((rel.clone(), code));
         }
     }
-    let src = Sources::new(files);
+    let src = Sources::new(files, written);
     let mut found = Found::default();
     python::draft(&src, &mut found);
     django::draft(&src, &mut found);
@@ -250,6 +268,9 @@ pub fn scan(repo: &Path, scope: &ScanScope) -> DomainScan {
     jvm::draft(&src, &mut found);
     rails::draft(&src, &mut found);
     golang::draft(&src, &mut found);
+    for e in &mut found.endpoints {
+        e.path = text::plain_params(&e.path);
+    }
     openapi::reconcile(&src, &mut found);
     let cap = |len: usize, max: usize, truncated: &mut bool| {
         *truncated |= len > max;

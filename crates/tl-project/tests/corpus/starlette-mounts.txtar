@@ -1,0 +1,62 @@
+Starlette: routes in lists, a mount with its own list, a mounted application from another file, a WebSocket, a class
+endpoint, and a comment that ends in a closing bracket.
+-- requirements.txt --
+starlette
+-- app.py --
+from starlette.applications import Starlette
+from starlette.routing import Mount, Route, WebSocketRoute
+
+from files import files_app
+from views import Account, home, invoice, invoices, live
+
+routes = [
+    Route("/", home),
+    Mount(
+        "/billing",
+        routes=[
+            # 1) 목록
+            Route("/invoices", invoices, methods=["GET", "POST"]),
+            Route("/invoices/{invoice_id:int}", endpoint=invoice),
+        ],
+    ),
+    Route("/account", Account),
+    WebSocketRoute("/live", live),
+    Mount("/files", app=files_app),
+]
+
+app = Starlette(debug=True, routes=routes)
+-- files.py --
+from starlette.applications import Starlette
+from starlette.routing import Route
+
+from views import read_file
+
+files_app = Starlette(routes=[Route("/{path:path}", read_file)])
+-- views.py --
+from starlette.endpoints import HTTPEndpoint
+from starlette.responses import PlainTextResponse
+
+
+async def home(request): ...
+async def invoices(request): ...
+async def invoice(request): ...
+async def live(websocket): ...
+async def read_file(request): ...
+
+
+class Account(HTTPEndpoint):
+    async def get(self, request):
+        return PlainTextResponse("계정")
+
+    async def put(self, request):
+        return PlainTextResponse("저장")
+-- expect --
+frameworks Starlette
+GET / | app.py | home
+GET /billing/invoices | app.py | invoices
+POST /billing/invoices | app.py | invoices
+GET /billing/invoices/{invoice_id} | app.py | invoice
+GET /account | app.py | Account
+PUT /account | app.py | Account
+WS /live | app.py | live
+GET /files/{path} | files.py | read_file
