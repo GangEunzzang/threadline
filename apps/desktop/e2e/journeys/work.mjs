@@ -125,10 +125,15 @@ export default {
     await t.step("Write a report from All work: done, in progress and next, by issue", async () => {
       await openReport(t);
       await t.see(doc(t).getByRole("heading", { level: 1, name: /^Work report · / }), 15_000);
-      const text = await doc(t).innerText();
-      for (const part of ["3 pull requests merged", "1 open", "Done", "ENG-41 Bulk export of orders", "Orders can be exported as CSV from a new route. The column order is fixed.", "#11", "#12", "ENG-52 fix: round order totals", "#13", "Straight on main", "In progress", `${feature.id} Add a health endpoint`, "A health endpoint answers ok for the load balancer.", "ENG-41 Retry failed exports", "#14", "Next", "#14 is open and its checks fail (unit)."]) {
-        if (!text.includes(part)) throw new Error(`the report lacks "${part}":\n${text}`);
-      }
+      // The report fills in as the features, the collected threads and the pull requests arrive: read it once all of it is there.
+      const parts = ["3 pull requests merged", "1 open", "Done", "ENG-41 Bulk export of orders", "Orders can be exported as CSV from a new route. The column order is fixed.", "#11", "#12", "ENG-52 fix: round order totals", "#13", "Straight on main", "In progress", `${feature.id} Add a health endpoint`, "A health endpoint answers ok for the load balancer.", "ENG-41 Retry failed exports", "#14", "Next", "#14 is open and its checks fail (unit)."];
+      let text = "";
+      await t.until(async () => {
+        text = await doc(t).innerText();
+        return parts.every((part) => text.includes(part));
+      }, { what: "the report to hold every part" }).catch(() => {
+        throw new Error(`the report lacks ${parts.filter((part) => !text.includes(part)).map((part) => `"${part}"`).join(", ")}:\n${text}`);
+      });
       if (text.includes("## ") || text.includes("**")) throw new Error("Markdown marks show in the preview");
       if ((text.match(/Bulk export of orders/g) ?? []).length !== 2) throw new Error("ENG-41 is listed once, with its pull request under it");
     });
