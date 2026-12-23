@@ -11,13 +11,13 @@ import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
 import { relativeTime } from "../../shared/time";
 import { KeysHint, Page, PageTitle, Segmented, Toolbar, Truncate } from "../../shared/ui";
 import { useAllFeatures, useDoneItems } from "./data";
-import { collapseDone, doneKey, entryKeys, isUnreadEntry, sortDone, useDoneInbox, type DoneEntry, type DoneItem } from "./model";
+import { collapseDone, doneKey, doneUnits, entryKeys, isUnreadEntry, sortDone, useDoneInbox, type DoneEntry, type DoneItem } from "./model";
 import { moveFocus, useOpenFeature, useSlow } from "./WorkScreen";
 import styles from "./Work.module.css";
 
 const text: Dict<
   | "failedSub" | "times" | "timesTitle"
-  | "title" | "newOne" | "newMany" | "caughtUp" | "sub" | "show" | "unread" | "all" | "markAll" | "select" | "selectAll" | "selected"
+  | "oneByOneN" | "title" | "newOne" | "newMany" | "caughtUp" | "sub" | "show" | "unread" | "all" | "markAll" | "select" | "selectAll" | "selected"
   | "openPrs" | "ship" | "review" | "archive" | "clear" | "markUnread" | "open" | "openPr" | "archived" | "undo"
   | "build_ok" | "build_bad" | "design_ok" | "design_bad" | "checks_ok" | "checks_bad" | "pr_opened" | "merged" | "pr_checks_ok" | "pr_checks_bad" | "map_run_ok" | "map_run_bad"
   | "into" | "options" | "failing" | "emptyTitle" | "emptyBody" | "allWork" | "noneNew" | "showAll" | "loadFailed" | "retry" | "slow" | "keys" | "shipFailed" | "shipBlocked" | "repoMap" | "oneByOne"
@@ -76,6 +76,7 @@ const text: Dict<
     shipBlocked: "{id} can’t open a pull request: {reason}",
     repoMap: "Map",
     oneByOne: "Review one by one",
+    oneByOneN: "Review one by one · {n} features",
   },
   ko: {
     title: "끝난 작업",
@@ -131,6 +132,7 @@ const text: Dict<
     shipBlocked: "{id} PR을 열 수 없어요: {reason}",
     repoMap: "지도",
     oneByOne: "하나씩 검토",
+    oneByOneN: "하나씩 검토 · 기능 {n}개",
   },
 };
 
@@ -249,6 +251,7 @@ export function DoneScreen() {
   const isUnread = (d: DoneEntry) => isUnreadEntry({ since, marks }, d);
   const failed = sorted.filter((d) => isUnread(d) && !d.item.ok).length;
   const unreadCount = sorted.filter(isUnread).length;
+  const units = doneUnits(sorted.filter(isUnread));
   const list = show === "unread" ? sorted.filter(isUnread) : sorted;
   const selected = list.filter((d) => picked.has(keyOf(d)));
   const pending = loads.some((l) => l.pending && !l.error);
@@ -325,7 +328,7 @@ export function DoneScreen() {
             <>
               {sorted.some((d) => d.item.feature) && (
                 <Button kind="ghost" icon={<Icon name="eyes" size={14} />} onClick={() => go({ name: "review" })}>
-                  {t("oneByOne")}
+                  {units.features > 0 ? t("oneByOneN", { n: units.features }) : t("oneByOne")}
                 </Button>
               )}
               <Button kind="ghost" icon={<Icon name="check" size={14} />} disabled={unreadCount === 0} onClick={() => reviewAll()}>

@@ -15,19 +15,20 @@ import { ScreenHeader } from "../../shared/ScreenHeader";
 import { relativeTime, ago } from "../../shared/time";
 import { Page, Segmented, Truncate } from "../../shared/ui";
 import { useAllFeatures, useDoneItems } from "./data";
-import { doneKey, isUnreadDone, useDoneInbox, type DoneItem } from "./model";
+import { collapseDone, doneKey, doneUnits, isUnreadDone, isUnreadEntry, sortDone, useDoneInbox, type DoneItem } from "./model";
 import { afterPack, approveKind, besidePack, packsOf, type Pack } from "./packs";
 import { useOpenFeature } from "./WorkScreen";
 import styles from "./Review.module.css";
 
 const text: Dict<
-  | "crit_done" | "crit_partial" | "crit_open" | "done" | "title" | "toReview" | "all" | "show" | "select" | "selectAll" | "selected" | "approveN" | "clear" | "approve" | "approveShip" | "sendBack"
+  | "units" | "crit_done" | "crit_partial" | "crit_open" | "done" | "title" | "toReview" | "all" | "show" | "select" | "selectAll" | "selected" | "approveN" | "clear" | "approve" | "approveShip" | "sendBack"
   | "asked" | "changes" | "filesOne" | "filesMany" | "root" | "screens" | "noScreens" | "noMap" | "replay" | "noReplay" | "checks" | "pr"
   | "checksNone" | "checksRunning" | "checksPassed" | "checksFailed" | "checksStale" | "screenChecks" | "ciFailing" | "prOpen" | "prMerged" | "prClosed" | "noPr" | "noPrReady"
   | "openPr" | "openFeature" | "reviewed" | "noteLabel" | "notePlaceholder" | "send" | "sending" | "cancel" | "sentBack" | "approved" | "shipped" | "keys"
   | "emptyTitle" | "emptyBody" | "allCaught" | "showAll" | "backToDone" | "loading" | "shipBlocked" | "failed" | "slow" | "from"
 > = {
   en: {
+    units: "{runs} finished in {features} features",
     crit_done: "Met",
     crit_partial: "Partly",
     crit_open: "Not yet",
@@ -92,6 +93,7 @@ const text: Dict<
     from: "{repo} · finished {when}",
   },
   ko: {
+    units: "끝난 작업 {runs}개 · 기능 {features}개",
     crit_done: "충족",
     crit_partial: "일부",
     crit_open: "아직",
@@ -368,6 +370,7 @@ export function ReviewScreen() {
   const [show, setShow] = useState<Show>("unread");
   const unread = (d: DoneItem) => isUnreadDone({ since, marks }, doneKey(d.repo.path, d.item), d.item.at_ms);
   const all = packsOf(items, unread);
+  const units = doneUnits(collapseDone(sortDone(items)).filter((e) => isUnreadEntry({ since, marks }, e)));
   const list = show === "unread" ? all.filter((p) => p.unread) : all;
   const [current, setCurrent] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -523,6 +526,7 @@ export function ReviewScreen() {
                 onChange={() => setPicked(selected.length === list.length ? new Set() : new Set(list.map((p) => p.id)))}
               />
             </div>
+            {units.runs > 0 && <p className={styles.railUnits}>{t("units", units)}</p>}
             {pending && !anyLoaded && (
               <div className={styles.skeleton} aria-label={t("loading")}>
                 <span className={styles.skeletonBar} />

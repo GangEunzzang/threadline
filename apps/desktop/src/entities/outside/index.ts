@@ -14,10 +14,13 @@ export function useThreads(repo: string, enabled = true) {
   return useQuery({ queryKey: keys.threads(repo), queryFn: () => call("threads.list", { repo }), enabled, staleTime: 15_000, refetchInterval: 20_000 });
 }
 
-/** Collected threads of several repositories at once, in the order given. */
+/**
+ * Collected threads of several repositories at once, in the order given.
+ * The sidebar's count keeps this list in the cache from the start, so a screen that opens later asks again rather than show what was read before anything was collected.
+ */
 export function useThreadsOf(repos: RepoInfo[], enabled = true) {
   return useQueries({
-    queries: repos.map((repo) => ({ queryKey: keys.threads(repo.path), queryFn: () => call("threads.list", { repo: repo.path }), enabled, staleTime: 15_000, refetchInterval: 20_000 })),
+    queries: repos.map((repo) => ({ queryKey: keys.threads(repo.path), queryFn: () => call("threads.list", { repo: repo.path }), enabled, staleTime: 15_000, refetchInterval: 20_000, refetchOnMount: "always" as const })),
     combine: (results) => results.map((r, i) => ({ repo: repos[i] as RepoInfo, data: r.data, pending: r.isPending })),
   });
 }
