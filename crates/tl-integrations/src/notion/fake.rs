@@ -88,6 +88,17 @@ impl World {
         id
     }
 
+    /// A page that sits inside a block of another page (a column, a toggle) and names that block as its parent, as Notion does.
+    pub fn add_page_in(&mut self, title: &str, block: &str, markdown: &str) -> String {
+        let id = self.add_page(title, json!({ "type": "block_id", "block_id": block }), markdown);
+        self.blocks.insert(format!("ref-{id}"), json!({ "object": "block", "id": id, "type": "child_page", "has_children": true, "child_page": { "title": title } }));
+        self.kids.entry(block.to_string()).or_default().push(format!("ref-{id}"));
+        if let Some(b) = self.blocks.get_mut(block) {
+            b["has_children"] = true.into();
+        }
+        id
+    }
+
     pub fn add_source(&mut self, title: &str) -> String {
         let (ds, db) = (self.id("d"), self.id("b"));
         self.sources.insert(ds.clone(), (title.to_string(), db));

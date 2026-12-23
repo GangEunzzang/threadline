@@ -457,6 +457,72 @@ fn pages_inside_columns_and_toggles_and_linked_pages_are_found() {
 }
 
 #[test]
+fn every_sub_page_in_every_column_is_read_also_when_the_first_has_pages_of_its_own() {
+    let (fake, client) = setup();
+    let top = json!({ "type": "workspace", "workspace": true });
+    let (wiki, all) = {
+        let mut w = fake.0.lock().expect("w");
+        let wiki = w.add_page("Product wiki", top, "Start here.\n");
+        let empty = || json!({ "type": "column", "column": { "children": [{ "type": "paragraph", "paragraph": { "rich_text": [] } }] } });
+        let list = w.insert(&wiki, &json!({ "type": "column_list", "column_list": { "children": [empty(), empty()] } }), None, 0).expect("columns");
+        let columns = w.top_ids(&list);
+        let mut all = Vec::new();
+        for title in ["Billing", "Search", "Exports"] {
+            all.push(w.add_page_in(title, &columns[0], "Text.\n"));
+        }
+        for title in ["Accounts", "Reports"] {
+            all.push(w.add_page_in(title, &columns[1], "Text.\n"));
+        }
+        for title in ["Invoices", "Refunds"] {
+            all.push(w.add_page(title, json!({ "type": "page_id", "page_id": all[0] }), "Text.\n"));
+        }
+        for title in ["Glossary", "Changelog"] {
+            all.push(w.add_page(title, json!({ "type": "page_id", "page_id": wiki }), "Text.\n"));
+        }
+        (wiki, all)
+    };
+    let mut state = NotionState { sources: vec![NotionPlace { id: wiki.clone(), kind: NotionKind::Page, title: "Product wiki".into(), url: String::new() }], ..NotionState::default() };
+    let shelf = MemShelf::default();
+    sync::sync(&client, &mut state, &shelf, "abc1234", T0).expect("sync");
+    let missing: Vec<&String> = all.iter().filter(|id| !state.docs.contains_key(*id)).collect();
+    assert!(missing.is_empty() && state.docs.len() == 10, "not read: {missing:?} of {:?}", state.docs.values().map(|d| d.title.as_str()).collect::<Vec<_>>());
+    assert!(state.skipped.is_empty(), "{:?}", state.skipped);
+    let asked = |id: &String| fake.0.lock().expect("w").log.iter().position(|l| l.contains(&format!("pages/{id}"))).expect("asked for");
+    assert!(asked(&all[4]) < asked(&all[5]), "the second column's pages are read before the first sub-page's own pages");
+
+    // One sub-page left out by choice and one Notion stops sharing: each is named with its reason, and the others still come in.
+    state.excluded = vec![all[3].clone()];
+    fake.0.lock().expect("w").hidden.push(all[4].clone());
+    sync::sync_all(&client, &mut state, &shelf, "abc1234", LATER).expect("sync");
+    assert_eq!(state.docs.len(), 8);
+    let noted: Vec<(Option<&str>, &str, tl_core::notion::NotionSkip)> = state.skipped.iter().map(|s| (s.title.as_deref(), s.from.as_str(), s.reason)).collect();
+    assert_eq!(noted, vec![(Some("Accounts"), "Product wiki", tl_core::notion::NotionSkip::LeftOut), (Some("Reports"), "Product wiki", tl_core::notion::NotionSkip::NotShared)]);
+    assert!(state.skipped[1].line().starts_with("Reports (under Product wiki) · Notion says it isn't shared with the integration"), "{}", state.skipped[1].line());
+    sync::sync(&client, &mut state, &shelf, "abc1234", LATER + 60 * 60_000).expect("sync");
+    assert_eq!(state.skipped.len(), 2, "a quick sync over unchanged pages still says what isn't read, by title");
+    assert!(state.skipped.iter().all(|s| s.title.is_some()));
+}
+
+#[test]
+fn a_page_more_levels_down_than_a_sync_follows_is_named() {
+    let (fake, client) = setup();
+    let (root, deep) = {
+        let mut w = fake.0.lock().expect("w");
+        let root = w.add_page("Handbook", json!({ "type": "workspace", "workspace": true }), "Text.\n");
+        let mut at = root.clone();
+        for title in ["One", "Two", "Three", "Four"] {
+            at = w.add_page(title, json!({ "type": "page_id", "page_id": at }), "Text.\n");
+        }
+        (root, at)
+    };
+    let mut state = NotionState { sources: vec![NotionPlace { id: root, kind: NotionKind::Page, title: "Handbook".into(), url: String::new() }], ..NotionState::default() };
+    let shelf = MemShelf::default();
+    sync::sync(&client, &mut state, &shelf, "abc1234", T0).expect("sync");
+    assert_eq!(state.docs.len(), 4);
+    assert_eq!(state.skipped.iter().map(|s| (s.id.as_str(), s.title.as_deref(), s.from.as_str(), s.reason)).collect::<Vec<_>>(), vec![(deep.as_str(), Some("Four"), "Three", tl_core::notion::NotionSkip::TooDeep)]);
+}
+
+#[test]
 fn mentions_and_links_to_notion_pages_in_the_text_lead_to_those_pages() {
     let id = "1f2e3d4c-5b6a-7988-1f2e-3d4c5b6a7988";
     let blocks = json!([

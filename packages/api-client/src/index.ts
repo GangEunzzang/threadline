@@ -693,6 +693,8 @@ export type { NotionDiff } from "./generated/NotionDiff";
 export type { NotionDoc } from "./generated/NotionDoc";
 export type { NotionFound } from "./generated/NotionFound";
 export type { NotionShared } from "./generated/NotionShared";
+export type { NotionSkip } from "./generated/NotionSkip";
+export type { NotionSkipped } from "./generated/NotionSkipped";
 export type { NotionSharedItem } from "./generated/NotionSharedItem";
 export type { NotionIssue } from "./generated/NotionIssue";
 export type { NotionItem } from "./generated/NotionItem";

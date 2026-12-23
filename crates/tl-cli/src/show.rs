@@ -560,6 +560,11 @@ pub fn notion_status(v: &serde_json::Value, repo: Option<&str>) -> String {
         } else {
             format!("{reads}: {} · {} pages as docs", names.join(", "), v["docs"].as_array().map(Vec::len).unwrap_or(0))
         });
+        let skipped: Vec<tl_core::notion::NotionSkipped> = serde_json::from_value(v["skipped"].clone()).unwrap_or_default();
+        if !skipped.is_empty() {
+            out.push(format!("Found but not read: {}", skipped.len()));
+            out.extend(skipped.iter().map(|s| format!("  {}", s.line())));
+        }
         for d in v["docs"].as_array().into_iter().flatten().filter(|d| d["state"] != "current") {
             out.push(format!("  {} · {}", d["path"].as_str().unwrap_or_default(), d["state"].as_str().unwrap_or_default().replace('_', " ")));
         }

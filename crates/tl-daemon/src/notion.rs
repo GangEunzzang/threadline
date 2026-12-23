@@ -126,6 +126,7 @@ impl NotionDesk {
             last_publish: state.last_publish,
             databases: state.databases.into_values().collect(),
             pushing,
+            skipped: state.skipped,
         }
     }
 
@@ -268,7 +269,17 @@ impl NotionDesk {
             Ok(_) => state.issue.clone(),
             Err(f) => Some(self.issue_of(&f)),
         };
+        // The log says what a sync did and what it left, so a page that didn't come in can be traced.
+        let repo = app.repo().display().to_string();
+        eprintln!("threadline-daemon: notion: {repo}: {} sync read {} pages and {} databases from {} sources", if full { "full" } else { "quick" }, state.docs.len(), state.databases.len(), state.sources.len());
+        for s in &state.skipped {
+            eprintln!("threadline-daemon: notion: {repo}: not read: {}", s.line());
+        }
+        if let Some(i) = &issue {
+            eprintln!("threadline-daemon: notion: {repo}: stopped: {}", i.message);
+        }
         let mut saved = app.notion_state();
+        saved.skipped = state.skipped;
         saved.docs = state.docs;
         saved.databases = state.databases;
         saved.published = state.published;

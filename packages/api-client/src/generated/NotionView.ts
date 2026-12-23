@@ -6,6 +6,7 @@ import type { NotionIssue } from "./NotionIssue";
 import type { NotionKindView } from "./NotionKindView";
 import type { NotionPlace } from "./NotionPlace";
 import type { NotionPublished } from "./NotionPublished";
+import type { NotionSkipped } from "./NotionSkipped";
 import type { PublishResult } from "./PublishResult";
 
 /**
@@ -27,4 +28,8 @@ keep_in_sync: boolean, waiting: Array<string>, publishing: boolean, last_publish
 /**
  * Edits made here are being sent to Notion right now.
  */
-pushing: boolean, };
+pushing: boolean, 
+/**
+ * What the last sync found below a picked page and didn't read, with why.
+ */
+skipped: Array<NotionSkipped>, };

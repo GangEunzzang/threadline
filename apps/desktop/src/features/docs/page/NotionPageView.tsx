@@ -97,6 +97,8 @@ export function NotionPageView({ repo, page, workspace, open, scrollTo, right, c
       pathOf: (id) => page.pages[id],
       databaseOf: (id) => page.databases[id],
       titleOf: (id) => read?.docs.find((d) => d.page === id)?.title ?? read?.databases.find((d) => d.database === id)?.title,
+      integration: read?.connection.integration,
+      skipOf: (id) => read?.skipped.find((s) => s.id === id || s.id === `db:${id}`),
       openPath: open.openPath,
       openDatabase: open.openDatabase,
       scrollTo,

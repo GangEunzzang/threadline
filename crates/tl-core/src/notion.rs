@@ -116,6 +116,50 @@ pub struct NotionConnection {
     pub issue: Option<NotionIssue>,
 }
 
+/// Why a page a picked page leads to wasn't read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum NotionSkip {
+    /// Unticked when choosing what to read.
+    LeftOut,
+    /// Notion says it isn't shared with the integration, or it was deleted.
+    NotShared,
+    /// More levels below a picked page than a sync follows.
+    TooDeep,
+    /// The sync had read as many pages as it reads at most.
+    Limit,
+    Trashed,
+}
+
+/// A page or database found below a picked page and not read, with the reason.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct NotionSkipped {
+    pub id: String,
+    /// Its title when the page that leads to it says one.
+    pub title: Option<String>,
+    /// The title of the page that leads to it.
+    pub from: String,
+    pub reason: NotionSkip,
+    /// What Notion answered, when it turned the page down.
+    pub detail: Option<String>,
+}
+
+impl NotionSkipped {
+    /// One line for the command line and the log.
+    pub fn line(&self) -> String {
+        let why = match self.reason {
+            NotionSkip::LeftOut => "left out when choosing what to read".to_string(),
+            NotionSkip::NotShared => format!("Notion says it isn't shared with the integration{}", self.detail.as_deref().map(|d| format!(" ({d})")).unwrap_or_default()),
+            NotionSkip::TooDeep => format!("more than {DEPTH} levels below a picked page; pick it on its own"),
+            NotionSkip::Limit => format!("a sync reads {MAX_PAGES} pages at most"),
+            NotionSkip::Trashed => "in Notion's trash".to_string(),
+        };
+        format!("{} (under {}) · {why}", self.title.as_deref().unwrap_or(&self.id), self.from)
+    }
+}
+
 /// A page or database shared with the integration, placed under the shared page or database it sits in. A database's rows are counted, not listed.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -575,6 +619,9 @@ pub struct NotionView {
     pub databases: Vec<NotionDbRef>,
     /// Edits made here are being sent to Notion right now.
     pub pushing: bool,
+    /// What the last sync found below a picked page and didn't read, with why.
+    #[serde(default)]
+    pub skipped: Vec<NotionSkipped>,
 }
 
 /// What a repository remembers about Notion on this Mac.
@@ -606,6 +653,9 @@ pub struct NotionState {
     /// Pages and databases below a picked one that the person left out; a sync never reads them.
     #[serde(default)]
     pub excluded: Vec<String>,
+    /// What the last sync found below a picked page and didn't read.
+    #[serde(default)]
+    pub skipped: Vec<NotionSkipped>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

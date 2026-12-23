@@ -13,7 +13,7 @@ const serverFor = async (journey) => {
   if (!servers.has(journey)) servers.set(journey, await startNotion());
   return servers.get(journey);
 };
-for (const name of ["Connect Notion with a token", "Read Notion pages as docs", "Notion on a repository with few docs", "Fix what stops Notion", "Sign in to Notion with a public integration", "Publish docs to Notion with a preview", "A page changed in Notion", "Publish from a repository with few docs", "Read a Notion page as a page", "A Notion database on a repository with few docs", "Edit a Notion page in place", "Edit a Notion row on a repository with few docs", "Docs and Notion in one place", "New page on a repository with few docs", "First Notion connect reads what was shared", "First Notion connect on a repository with few docs", "Notion connected with nothing shared yet", "Pages a wiki links to come with it"]) await serverFor(name);
+for (const name of ["Connect Notion with a token", "Read Notion pages as docs", "Notion on a repository with few docs", "Fix what stops Notion", "Sign in to Notion with a public integration", "Publish docs to Notion with a preview", "A page changed in Notion", "Publish from a repository with few docs", "Read a Notion page as a page", "A Notion database on a repository with few docs", "Edit a Notion page in place", "Edit a Notion row on a repository with few docs", "Docs and Notion in one place", "New page on a repository with few docs", "First Notion connect reads what was shared", "First Notion connect on a repository with few docs", "Notion connected with nothing shared yet", "Pages a wiki links to come with it", "Sub-pages in every column and why one isn’t read"]) await serverFor(name);
 
 export const env = ({ journey }) => ({ THREADLINE_NOTION_BASE: servers.get(journey)?.url ?? "http://127.0.0.1:9", THREADLINE_OAUTH_PORT: "0" });
 
@@ -257,9 +257,9 @@ async function firstConnect(t, fixture, shot) {
     await t.see(glossary);
     await t.tap(main.getByText("Older pages"));
     for (const title of ["Billing", "Search", "Archive", "Glossary"]) if (await main.getByRole("button", { name: title, exact: true }).isDisabled()) throw new Error(`${title} is a dead button`);
-    for (const [name, id] of [[/^Accounts and servers\s*Open in Notion$/, ids.accounts], [/^A page in Notion\s*Open in Notion$/, ids.secret]]) {
+    for (const [name, id, why] of [[/^Accounts and servers\s*Open in Notion$/, ids.accounts, "Left out when you chose what to read."], [/^A page in Notion\s*Open in Notion$/, ids.secret, "Notion says it isn’t shared with Threadline docs."]]) {
       const link = main.getByRole("button", { name });
-      if (!(await link.getAttribute("title"))?.startsWith("Not read here")) throw new Error(`${name} doesn't say why it isn't here`);
+      if (!(await link.getAttribute("title"))?.startsWith(why)) throw new Error(`${name} doesn't say why it isn't here: ${await link.getAttribute("title")}`);
       await t.tap(link);
       const opened = await t.page.evaluate(() => window.__tl.opened.at(-1)?.url);
       if (opened !== `https://www.notion.so/${id.replaceAll("-", "")}`) throw new Error(`opened ${opened}`);
@@ -361,6 +361,68 @@ function rewriteState(t, mine, change) {
 }
 
 export default {
+  "Sub-pages in every column and why one isn’t read": async (t) => {
+    const notion = await serverFor(t.name);
+    const wiki = notion.page("Product wiki", [b.p("Start here."), b.columns([b.h(3, "Areas")], [b.h(3, "More")])]);
+    const [left, right] = notion.children(notion.children(wiki).find((k) => k.type === "column_list").id).map((c) => c.id);
+    const first = ["Billing", "Search", "Exports"].map((title) => notion.page(title, [b.p(`About ${title.toLowerCase()}.`)], { inside: left }));
+    const second = ["Accounts", "Reports"].map((title) => notion.page(title, [b.p(`About ${title.toLowerCase()}.`)], { inside: right }));
+    for (const title of ["Invoices", "Refunds"]) notion.page(title, [b.p("Text.")], { page: first[0] });
+    for (const title of ["Glossary", "Changelog"]) notion.page(title, [b.p("Text.")], { page: wiki });
+    const tree = t.page.getByRole("region", { name: "Notion", exact: true });
+    const main = t.page.getByRole("article");
+    const read = (n) => t.until(async () => {
+      const v = await view(t);
+      return !v.syncing && v.docs.length === n && v;
+    }, { what: `${n} pages to be read` });
+    await t.step("A wiki with three sub-pages in one column and two in the other, the first with pages of its own: all ten pages are read", async () => {
+      await t.open(t.fixture("pocket"));
+      await connect(t);
+      await t.rpc("notion.sources", { repo: t.repo, sources: [{ id: wiki, kind: "page", title: "Product wiki", url: "" }] });
+      const v = await read(10);
+      if (v.skipped.length) throw new Error(JSON.stringify(v.skipped));
+      await t.nav("Docs");
+      await t.see(tree.getByText("10 pages"));
+      for (const title of ["Billing", "Search", "Exports", "Accounts", "Reports", "Glossary", "Changelog"]) await t.see(tree.getByRole("button", { name: title, exact: true }));
+      const order = notion.seen.map((r) => r.path);
+      if (order.indexOf(`pages/${second[1]}`) > order.findIndex((path) => path.startsWith("pages/") && notion.titleOf(path.slice(6)) === "Invoices")) throw new Error("the second column waited for the first sub-page's own pages");
+    });
+    await t.step("One page is left out by choice and Notion stops sharing another: Settings, the page and the command line each say which and why", async () => {
+      await openPane(t);
+      await t.tap(t.page.getByRole("button", { name: "Choose pages" }));
+      await t.tap(chooser(t).getByRole("button", { name: "Show the pages under Product wiki" }));
+      await t.tap(chooser(t).getByRole("checkbox", { name: "Accounts", exact: true }));
+      notion.hide(second[1]);
+      await t.tap(chooser(t).getByRole("button", { name: "Read 9 pages" }));
+      const v = await read(8);
+      if (v.skipped.map((x) => `${x.title}:${x.reason}`).sort().join() !== "Accounts:left_out,Reports:not_shared") throw new Error(JSON.stringify(v.skipped));
+      const list = t.page.getByRole("group", { name: "2 pages found under these and not read" });
+      await list.scrollIntoViewIfNeeded();
+      await t.see(list.locator('[data-skipped="left_out"]').getByText("In Product wiki · Left out when you chose what to read. Tick it under Choose pages to read it."));
+      await t.see(list.locator('[data-skipped="not_shared"]').getByText(/^In Product wiki · Notion says it isn’t shared with Threadline docs\./));
+      await shots(t, "skipped");
+      const status = (await tl(t, "", ["notion", "status"])).out;
+      if (!status.includes("Found but not read: 2") || !status.includes("Accounts (under Product wiki) · left out when choosing what to read") || !/Reports \(under Product wiki\) · Notion says it isn't shared with the integration/.test(status)) throw new Error(status);
+      const logged = readdirSync(t.work).filter((f) => f.endsWith("-daemon.log")).some((f) => readFileSync(join(t.work, f), "utf8").includes("not read: Reports (under Product wiki)"));
+      if (!logged) throw new Error("the log doesn't say which page wasn't read");
+      await t.nav("Docs");
+      await t.tap(tree.getByRole("button", { name: "Product wiki", exact: true }));
+      const hint = await main.getByRole("button", { name: /^Reports/ }).getAttribute("title");
+      if (!hint?.startsWith("Notion says it isn’t shared with Threadline docs.")) throw new Error(`the link says: ${hint}`);
+      const left = await main.getByRole("button", { name: /^Accounts/ }).getAttribute("title");
+      if (!left?.startsWith("Left out when you chose what to read.")) throw new Error(`the link says: ${left}`);
+    });
+    await t.step("In Korean the reasons read in Korean", async () => {
+      await t.lang("ko");
+      await t.nav("설정");
+      const list = t.page.getByRole("group", { name: "이 문서들 아래에서 찾았지만 읽지 않은 문서 2개" });
+      await list.scrollIntoViewIfNeeded();
+      await t.see(list.getByText(/읽을 문서를 고를 때 뺀 문서예요\./));
+      await t.see(list.getByText(/Notion이 Threadline docs와\(과\) 공유되지 않았다고 해요\./));
+      await shots(t, "skipped-ko");
+      await t.lang("en");
+    });
+  },
   "Pages a wiki links to come with it": async (t) => {
     const notion = await serverFor(t.name);
     const billing = notion.page("Billing", [b.p("How invoices are made.")]);
@@ -448,6 +510,7 @@ export default {
       for (const id of Object.values(ids)) notion.show(id);
       await t.tap(t.page.getByRole("region", { name: "Notion is connected, but no page is shared with it yet" }).getByRole("button", { name: "Check again" }));
       const card = t.page.getByRole("region", { name: "Notion is connected · 5 pages and 2 databases shared" });
+      await t.see(card.getByText("Nothing is read until you choose. Only the pages you tick come into Docs and are shown to agents."));
       await t.tap(card.getByRole("button", { name: "Choose what to read" }));
       await t.tap(chooser(t).getByRole("button", { name: "Read 5 pages" }));
       await t.see(tree.getByText("5 pages"), 30_000);
