@@ -3083,6 +3083,20 @@
               "pass_when": "Opening, typing and jumping never block the page's main thread past the budget, only a few screens of the doc are mounted, the far section is in view, and the API reference is an index that links to a page per group",
               "watch_out": "The budget is measured as the longest stretch the main thread could not run a timer, not as elapsed time.",
               "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Endpoints as a list in the reference",
+              "steps": [
+                "Open a backend whose biggest API group has 120 endpoints with long paths and long summaries",
+                "Sidebar → Docs → API reference → that group",
+                "Show 60 more",
+                "Click a path",
+                "Resize to 1024 and 1728, switch to Korean and dark",
+                "Open a wiki area page"
+              ],
+              "pass_when": "Each endpoint is one row with its method, its whole path on one line and its summary; nothing runs past the pane at any width, 60 rows are mounted until the rest is asked for, and a path jumps to its endpoint",
+              "watch_out": "The summary sits beside the path only when the list is at least 640px wide; under that it goes under the path, so rows are taller in a narrow pane.",
+              "command": "node apps/desktop/e2e/run.mjs docs --journey \"Endpoints as a list in the reference\""
             }
           ]
         },
