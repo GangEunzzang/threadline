@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 use tl_core::device::{self, DeviceInfo, DevicePlatform, UiNode};
@@ -143,7 +144,9 @@ impl Tools {
     pub fn screenshot(&self, d: &DeviceInfo, scratch: &Path) -> Result<Vec<u8>, String> {
         match d.platform {
             DevicePlatform::Ios => {
-                let file = scratch.join(format!("{}.jpg", d.id));
+                // The live picture and an agent may both ask at once: each has a file of its own.
+                static NEXT: AtomicUsize = AtomicUsize::new(0);
+                let file = scratch.join(format!("{}-{}.jpg", d.id, NEXT.fetch_add(1, Ordering::Relaxed)));
                 let path = file.to_string_lossy().into_owned();
                 self.simctl(&["io", &d.id, "screenshot", "--type=jpeg", &path], QUICK)?;
                 let bytes = std::fs::read(&file).map_err(|e| format!("The screenshot couldn't be read: {e}"))?;
@@ -283,5 +286,34 @@ impl Tools {
             DevicePlatform::Ios => device::ios_tree(&text(self.idb(d, &["ui", "describe-all", "--json"])?)),
             DevicePlatform::Android => device::android_tree(&text(self.adb(d, &["exec-out", "uiautomator", "dump", "/dev/tty"], QUICK)?)),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    /// Stands in for `xcrun simctl io <id> screenshot --type=jpeg <file>`: no picture is done until all four are taken.
+    const XCRUN: &str = "#!/bin/sh\necho $$ > \"$6\"\necho $$ >> \"$(dirname \"$0\")/taken\"\nuntil [ \"$(wc -l < \"$(dirname \"$0\")/taken\")\" -ge 4 ]; do sleep 0.01; done\n";
+
+    #[test]
+    fn screenshots_taken_at_once_each_get_their_own_picture() {
+        let dir = std::env::temp_dir().join(format!("tl-device-shots-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("folder");
+        let xcrun = dir.join("xcrun");
+        std::fs::write(&xcrun, XCRUN).expect("script");
+        std::fs::set_permissions(&xcrun, std::fs::Permissions::from_mode(0o755)).expect("runs");
+        let tools = Tools { xcrun: Some(xcrun), ..Tools::default() };
+        let phone = device::parse_simulators("== Devices ==\n-- iOS 26.0 --\n    iPhone 17 (0E6F1B1C-6C1B-4B7E-9C55-2D1A7E0F4A11) (Booted) \n").pop().expect("a simulator");
+        let shots: Vec<Vec<u8>> = std::thread::scope(|s| {
+            let asked: Vec<_> = (0..4).map(|_| s.spawn(|| tools.screenshot(&phone, &dir))).collect();
+            asked.into_iter().map(|t| t.join().expect("ends").expect("a picture")).collect()
+        });
+        let own: std::collections::BTreeSet<&Vec<u8>> = shots.iter().collect();
+        assert_eq!(own.len(), 4);
+        assert!(!std::fs::read_dir(&dir).expect("folder").flatten().any(|f| f.path().extension().is_some_and(|e| e == "jpg")), "and none is left behind");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
