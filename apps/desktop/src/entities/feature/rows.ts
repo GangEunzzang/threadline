@@ -110,10 +110,15 @@ export function inProgress(rows: WorkRow[], threads: WorkThread[]): number {
 }
 
 const URGENCY: Record<Who, number> = { you: 0, running: 1, queued: 2, idle: 3, done: 4 };
+const ASKED: Record<Need["kind"], number> = { decide: 0, ready: 1, approve: 2, failed: 3 };
 
-/** The one order of feature rows, on the Brief, All work, Features and the menu bar: waiting on you first, then running, then the rest; newest activity first inside each. */
+/**
+ * The one order of feature rows, on the Brief, All work, Features and the menu bar: waiting on you first, then running, then the rest.
+ * Among what waits on you: questions, then ready to ship, then approvals, then what failed. Newest change first inside each.
+ */
 export function sortRows(rows: WorkRow[]): WorkRow[] {
-  return [...rows].sort((a, b) => URGENCY[a.who] - URGENCY[b.who] || b.f.updated_ms - a.f.updated_ms);
+  const asked = (r: WorkRow) => (r.who === "you" && r.need ? ASKED[r.need.kind] : 0);
+  return [...rows].sort((a, b) => URGENCY[a.who] - URGENCY[b.who] || asked(a) - asked(b) || b.f.updated_ms - a.f.updated_ms);
 }
 
 /** `#123` for a pull request, else the branch the agent works on. */
