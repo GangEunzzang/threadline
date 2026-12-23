@@ -298,7 +298,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             let exact: Vec<&Value> = endpoints.iter().copied().filter(|h| h["path"].as_str().is_some_and(|p| p.trim_end_matches('/').eq_ignore_ascii_case(path.trim_end_matches('/')))).collect();
             match (exact.as_slice(), endpoints.as_slice()) {
                 ([one], _) | ([], [one]) => {
-                    let v = ctx.call(Request::DomainsEndpoint { repo, method: one["method"].as_str().unwrap_or_default().to_string(), path: one["path"].as_str().unwrap_or_default().to_string() })?;
+                    let v = ctx.call(Request::DomainsEndpoint { repo, method: one["method"].as_str().unwrap_or_default().to_string(), path: one["path"].as_str().unwrap_or_default().to_string(), domain: one["domain"].as_str().map(str::to_string) })?;
                     Ok(Out::new(v.clone(), show::endpoint(&v)))
                 }
                 _ => Ok(Out::new(hits.clone(), show::domain_hits(&json!(endpoints), "No endpoint has that path."))),

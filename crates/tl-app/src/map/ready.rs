@@ -241,7 +241,7 @@ impl App {
                     Need {
                         id: "harness".into(),
                         title: t!("The QA harness isn’t here", "QA 하네스 없음"),
-                        detail: outcome.output.lines().find(|l| l.contains("Cannot find module") || l.contains("No such file")).unwrap_or("").trim().to_string(),
+                        detail: outcome.output.lines().find(|l| l.contains("Cannot find module") || l.contains("No such file") || l.contains("can't cd to")).unwrap_or("").trim().to_string(),
                         ready: false,
                         service: false,
                         rank: 0,
@@ -632,7 +632,7 @@ impl App {
 }
 
 fn harness_missing(output: &str) -> bool {
-    output.contains("Cannot find module") && output.contains("ctl.mjs") || output.contains("No such file or directory") && output.contains("cd:")
+    output.contains("Cannot find module") && output.contains("ctl.mjs") || (output.contains("No such file or directory") || output.contains("can't cd to")) && output.contains("cd:")
 }
 
 fn last_lines(text: &str, n: usize) -> String {
