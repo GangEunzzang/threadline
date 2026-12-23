@@ -1,6 +1,6 @@
 import type { RuleFile, RuleFinding, RulesView } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { appliesTo, consentOf, fileName, groups, inRepo, loadedInRuns, needsStarter, pairs, rulesWaiting, sides, tally } from "./model";
+import { appliesTo, asksFromRepo, consentOf, fileName, groups, inRepo, loadedInRuns, needsStarter, pairs, rulesWaiting, sides, tally } from "./model";
 
 const file = (path: string, more: Partial<RuleFile> = {}): RuleFile => ({
   path,
@@ -100,7 +100,7 @@ describe("rules model", () => {
     expect(s.ownFindings.map((f) => f.id)).toEqual(["c", "d"]);
   });
 
-  it("counts one consent however many folders wait, and only findings the repository can settle", () => {
+  it("counts the documents and folders of the one question, and settles only what the repository can fix", () => {
     const line = (file: string, text: string) => ({ file, line: 1, text });
     const asks = [
       { folder: "~/vault", pointers: [line("~/.claude/CLAUDE.md", "~/vault/a.md"), line("~/.claude/CLAUDE.md", "~/vault/b.md")] },
@@ -108,10 +108,12 @@ describe("rules model", () => {
     ];
     expect(consentOf(asks)).toEqual({ folders: ["~/vault", "~/handbook"], files: 3 });
     expect(consentOf([])).toBeNull();
+    expect(asksFromRepo(asks)).toBe(false);
+    expect(asksFromRepo([...asks, { folder: "~/team-docs", pointers: [line(".claude/CLAUDE.md", "~/team-docs/api.md")] }])).toBe(true);
     const finding = (files: string[]): RuleFinding => ({ id: files.join(), kind: "conflict", files, lines: [], count: 1, target: null, suggest: null });
     const v = { ...view([]), asks, findings: [finding(["AGENTS.md", "~/.claude/CLAUDE.md"]), finding(["~/.claude/CLAUDE.md", "~/.codex/AGENTS.md"])] };
-    expect(rulesWaiting(v)).toBe(2);
-    expect(rulesWaiting({ ...v, asks: [] })).toBe(1);
+    expect(rulesWaiting(v)).toBe(1);
+    expect(rulesWaiting({ ...v, findings: [] })).toBe(0);
     expect(rulesWaiting(undefined)).toBe(0);
   });
 });

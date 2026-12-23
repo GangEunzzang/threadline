@@ -3566,12 +3566,12 @@
               "steps": [
                 "Sidebar → Rules on a repository with CLAUDE.md, AGENTS.md, skills, a command and a subagent, and a global CLAUDE.md that points into a vault",
                 "Open Your agent setup",
-                "Look at the consent card, Show the folder, and Outside the repository",
-                "Allow",
+                "Read the line about documents outside the repository, and Outside the repository",
+                "Review → Allow reading",
                 "Open Parcel API guide, then docs/conventions.md under Points to",
                 "Dark mode"
               ],
-              "pass_when": "Team, Personal, Skills, Subagents and Commands list the repository's files first and Global is under Your agent setup, folded and marked as no part of the repository; they list their files with key rules and where they apply; nothing in the vault is read before Allow; the secrets folder is listed as never read before and after; a rule opens in the doc reader with what it points to",
+              "pass_when": "Team, Personal, Skills, Subagents and Commands list the repository's files first and Global is under Your agent setup, folded and marked as no part of the repository; they list their files with key rules and where they apply; nothing in the vault is read before Allow reading reading; the secrets folder is listed as never read before and after; a rule opens in the doc reader with what it points to",
               "watch_out": "The agents' own folders under home (~/.claude, ~/.codex) are read without asking; any other folder outside the repository needs its card answered.",
               "command": "node apps/desktop/e2e/run.mjs rules"
             },
@@ -3592,14 +3592,14 @@
               "name": "A large personal setup stays out of the way",
               "steps": [
                 "Rules on a repository whose owner has about 90 skills, 30 subagents, 20 commands and memory notes that name token files, key files, tool caches and placeholder paths",
-                "Read the consent card and the sidebar badge",
-                "Show the folders",
+                "Read To settle and the sidebar badge",
+                "Read the line under Your agent setup, then Review",
                 "Open Your agent setup",
                 "Switch to Korean and back",
-                "Not now",
+                "Review → Leave them unread",
                 "Dark mode"
               ],
-              "pass_when": "One consent card counts the folders and documents, the badge and the To settle heading both say 4, no token, key, settings or placeholder path is asked for or reported as broken, every list is cut (five folders, twelve rows a group) with Show n more, Korean titles carry the right particle, and Not now leaves the folders unread with Ask again under Outside the repository",
+              "pass_when": "The page opens on To settle (3, the same as the badge) and the repository's rules with no button that allows reading; folders outside the repository are one quiet line under Your agent setup that is not counted; no token, key, settings or placeholder path is asked for or reported as broken; every list is cut (five folders, twelve rows a group) with Show n more; Korean titles carry the right particle; Leave them unread removes the line and lists the folders with Ask again under Outside the repository",
               "watch_out": "A pointer outside the repository is offered only when it names a document or is written as a folder; findings between two of the person's own files are under Your agent setup and are not counted in the badge.",
               "command": "node apps/desktop/e2e/run.mjs rules --journey \"A large personal setup stays out of the way\""
             },
