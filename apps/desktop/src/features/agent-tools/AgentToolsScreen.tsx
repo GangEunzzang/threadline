@@ -6,7 +6,7 @@ import { useT } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { agentToolCounts, hubKey, useToolsHub } from "../../shared/agentToolCounts";
-import { Truncate } from "../../shared/ui";
+import { PageTitle, Truncate } from "../../shared/ui";
 import { AddServerDialog, ChangeDialog } from "./ServerDialogs";
 import { ExportDialog, InstallSkillDialog } from "./SkillDialogs";
 import { text } from "./copy";
@@ -181,7 +181,7 @@ export function AgentToolsScreen({ repo }: { repo: RepoInfo }) {
     <>
       <ScreenHeader crumbs={[{ label: t("settings"), to: { name: "settings", at: "agent-tools" } }, { label: t("title") }]} right={primary} />
       <div className={styles.page}>
-        <p className={styles.intro}>{t("intro")}</p>
+        <PageTitle title={t("title")} sub={t("intro")} />
         <div className={styles.tabs}>
         <div className={styles.segment} role="tablist" aria-label={t("title")}>
           {(["servers", "skills"] as Tab[]).map((k) => (

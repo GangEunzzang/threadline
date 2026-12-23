@@ -15,7 +15,7 @@
   justify-content: center;
   gap: 6px;
   white-space: nowrap;
-  transition: background-color var(--tl-dur-fast) var(--tl-ease), box-shadow var(--tl-dur-fast) var(--tl-ease), color var(--tl-dur-fast) var(--tl-ease), opacity var(--tl-dur-fast) var(--tl-ease);
+  transition: background-color var(--tl-dur-fast) var(--tl-ease), box-shadow var(--tl-dur-fast) var(--tl-ease), color var(--tl-dur-fast) var(--tl-ease);
 }
 .button:hover:not(:disabled) { background: color-mix(in srgb, var(--tl-raised), var(--tl-ink) 4%); }
 .button:active:not(:disabled) { background: color-mix(in srgb, var(--tl-raised), var(--tl-ink) 8%); }

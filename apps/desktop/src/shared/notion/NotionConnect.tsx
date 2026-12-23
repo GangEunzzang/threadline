@@ -200,11 +200,11 @@ export function NotionConnect({ ask = 0, after }: { /** Goes up each time someth
         </span>
         <span className={styles.actions}>
           {panel !== "none" ? (
-            <Button kind="ghost" onClick={() => setPanel("none")}>
+            <Button key="close" kind="ghost" onClick={() => setPanel("none")}>
               {t("close")}
             </Button>
           ) : on ? (
-            <Button kind="ghost" disabled={link.disconnect.isPending} onClick={() => link.disconnect.mutate()}>
+            <Button key="disconnect" kind="ghost" disabled={link.disconnect.isPending} onClick={() => link.disconnect.mutate()}>
               {t("disconnect")}
             </Button>
           ) : (
@@ -214,7 +214,7 @@ export function NotionConnect({ ask = 0, after }: { /** Goes up each time someth
                   {t("disconnect")}
                 </Button>
               )}
-              <Button kind="primary" onClick={() => setPanel(again)}>
+              <Button key="connect" onClick={() => setPanel(again)}>
                 {c?.state === "revoked" ? t("reconnect") : t("connect")}
               </Button>
             </>

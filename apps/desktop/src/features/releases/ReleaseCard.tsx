@@ -181,7 +181,7 @@ export function ReleaseCard({ repo, release, view, open: initiallyOpen = false, 
                 {editing ? t("doneEditing") : t("edit")}
               </Button>
             </div>
-            {editing ? <NoteEditor repo={repo} release={release} /> : release.note.trim() ? <Markdown text={release.note} /> : <p className={styles.hint}>{t("noNote")}</p>}
+            {editing ? <NoteEditor repo={repo} release={release} /> : release.note.trim() ? <Markdown reading text={release.note} /> : <p className={styles.hint}>{t("noNote")}</p>}
           </section>
         </div>
       )}
