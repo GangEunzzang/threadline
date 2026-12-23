@@ -7,7 +7,7 @@ import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { InlineMarkdown } from "../../shared/Markdown";
-import { Page, Quoted, Segmented } from "../../shared/ui";
+import { Page, Quote, Segmented } from "../../shared/ui";
 import { monthLabel, ago } from "../../shared/time";
 import { useDecisionActions, useDecisions } from "./api";
 import styles from "./Decisions.module.css";
@@ -99,7 +99,7 @@ export function ProposalCard({ draft, view, actions, focused }: { draft: Decisio
           <Field label={t("fieldConsequences")}>{(id) => <textarea id={id} className={styles.textarea} rows={2} value={d.consequences} onChange={(e) => setD({ ...d, consequences: e.target.value })} />}</Field>
         </div>
       ) : (
-        <Quoted label={t(`quoted_${draft.kind}`)} className={styles.quote}>
+        <Quote as="block" label={t(`quoted_${draft.kind}`)} className={styles.quote}>
           <dl className={styles.quoteRows}>
             {quotedRows(d, draft.kind).map((row) => (
               <div key={row.part} className={styles.quoteRow}>
@@ -110,7 +110,7 @@ export function ProposalCard({ draft, view, actions, focused }: { draft: Decisio
               </div>
             ))}
           </dl>
-        </Quoted>
+        </Quote>
       )}
       <div className={styles.cardActions}>
         <Button disabled={busy} onClick={() => actions.accept.mutate(d)}>

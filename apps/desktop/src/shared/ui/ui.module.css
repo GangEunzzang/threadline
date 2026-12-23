@@ -56,15 +56,11 @@ button.path:hover .pathIcon, button.path:focus-visible .pathIcon, .pathCopied .p
 .toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--tl-space-5); min-height: var(--tl-control); min-width: 0; }
 .toolbarSide { display: flex; align-items: center; gap: var(--tl-space-5); min-width: 0; }
 .headerTools { display: flex; align-items: center; gap: var(--tl-space-3); min-width: 0; }
-
-.quoted { display: flex; flex-direction: column; align-items: stretch; gap: var(--tl-space-2); min-width: 0; padding: var(--tl-space-4) var(--tl-space-5); border-radius: var(--tl-radius-control); background: var(--tl-sunken); box-shadow: inset 0 0 0 1px var(--tl-line); }
-.quotedLine { gap: 0; padding: var(--tl-space-2) var(--tl-space-4); }
-.quotedLabel { font-size: var(--tl-size-micro); font-weight: var(--tl-weight-medium); line-height: 16px; color: var(--tl-muted); }
-.quotedBody { display: block; min-width: 0; font-size: var(--tl-size-meta); line-height: 18px; color: var(--tl-sub); overflow-wrap: anywhere; }
-.quotedClamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
-.quotedClamp[data-lines="1"] { -webkit-line-clamp: 1; }
-.quotedClamp[data-lines="2"] { -webkit-line-clamp: 2; }
-.quotedClamp[data-lines="3"] { -webkit-line-clamp: 3; }
-.quotedMore { align-self: flex-start; height: 18px; padding: 0; border: 0; border-radius: var(--tl-radius-sm); background: none; color: var(--tl-muted); font: inherit; font-size: var(--tl-size-micro); font-weight: var(--tl-weight-medium); cursor: pointer; }
-.quotedMore:hover { color: var(--tl-ink); }
-.quotedMore:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 1px; }
+.quote { box-sizing: border-box; max-width: 100%; margin: 0; padding: 0 0 0 var(--tl-space-4); border: 0; border-left: 2px solid var(--tl-line-strong); border-radius: 0; background: none; color: var(--tl-sub); font: inherit; font-size: var(--tl-size-meta); line-height: 1.5; text-align: left; }
+.quoteLine { display: flex; align-items: baseline; gap: var(--tl-space-3); cursor: pointer; }
+.quoteLine:hover .quoteLabel { color: var(--tl-sub); }
+.quoteLine:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 1px; }
+.quoteBlock { display: flex; flex-direction: column; gap: var(--tl-space-2); }
+.quoteLabel { flex: none; font-size: var(--tl-size-micro); font-weight: var(--tl-weight-medium); color: var(--tl-muted); white-space: nowrap; }
+.quoteBody { min-width: 0; overflow-wrap: anywhere; }
+.quoteClamp { composes: truncate; }

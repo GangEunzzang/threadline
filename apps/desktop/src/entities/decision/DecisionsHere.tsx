@@ -6,7 +6,7 @@ import { keys } from "../../shared/queryKeys";
 import { InlineMarkdown } from "../../shared/Markdown";
 import { plainText } from "../../shared/plainText";
 import { useRoute } from "../../shared/route";
-import { Quoted } from "../../shared/ui";
+import { Quote } from "../../shared/ui";
 import styles from "./DecisionsHere.module.css";
 
 const text: Dict<"here" | "review" | "said"> = {
@@ -28,7 +28,7 @@ export function DecisionsHere({ repo, link }: { repo: string; link: string }) {
   return (
     <section className={styles.here} aria-label={t("here")}>
       <h3 className={styles.hereTitle}>{t("here")}</h3>
-      <Quoted label={t("said")}>
+      <Quote as="block" label={t("said")}>
         <ul className={styles.hereList}>
           {mine.map((p) => (
             <li key={p.id} className={styles.hereItem}>
@@ -41,7 +41,7 @@ export function DecisionsHere({ repo, link }: { repo: string; link: string }) {
             </li>
           ))}
         </ul>
-      </Quoted>
+      </Quote>
     </section>
   );
 }
