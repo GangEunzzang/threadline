@@ -1,7 +1,7 @@
 import type { FeatureView, Finished, MapUpdate, MapView, RepoInfo } from "@threadline/api-client";
 import { create } from "zustand";
 import type { TermAgentStatus } from "@threadline/api-client";
-import { isBlocked, rowsOf, waitsOnYou, type WorkRow } from "./model";
+import { isBlocked, rowsOf, sortRows, waitsOnYou, type WorkRow } from "./model";
 
 export type Change =
   | { kind: "finished"; key: string; repo: RepoInfo; item: Finished; at: number }
@@ -13,16 +13,9 @@ export type Loaded<T> = { repo: RepoInfo; data: T | undefined };
 /** `needs` is everything that waits on you, the same rows All work and the sidebar count; `blocked` is how many of them failed. */
 export type BriefData = { needs: WorkRow[]; blocked: number; changes: Change[] };
 
-const RANK: Record<string, number> = { decide: 0, ready: 1, approve: 2, failed: 3 };
-
-/** What waits on you first: questions, then ready to ship, then approvals, then what failed; oldest wait first inside each. */
-export function rankNeeds(rows: WorkRow[]): WorkRow[] {
-  return [...rows].sort((a, b) => (RANK[a.need?.kind ?? ""] ?? 4) - (RANK[b.need?.kind ?? ""] ?? 4) || a.f.updated_ms - b.f.updated_ms);
-}
-
 export function briefOf(features: Loaded<FeatureView[]>[], finished: Loaded<Finished[]>[], maps: Loaded<MapView>[], since: number, terminals?: TermAgentStatus[]): BriefData {
   const rows = features.flatMap((l) => (l.data ? rowsOf(l.repo, l.data, terminals) : []));
-  const needs = rankNeeds(rows.filter(waitsOnYou));
+  const needs = sortRows(rows.filter(waitsOnYou));
   const blocked = needs.filter(isBlocked).length;
   const shown = new Set(needs.map((r) => `${r.repo.path}#${r.f.id}`));
 

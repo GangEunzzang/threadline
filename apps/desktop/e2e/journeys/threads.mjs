@@ -110,7 +110,7 @@ export default {
       await t.rpc("record.set", { repo: t.repo, mode: "private", committed: "keep" });
       savedSession(t, t.repo);
       await allWork(t);
-      await t.see("Collect work done outside Threadline");
+      await t.see(/collect the Claude Code and Codex sessions you run in other terminals/);
       if ((await t.rpc("threads.list", { repo: t.repo })).length) throw new Error("something was collected before it was turned on");
     });
     await t.step("Settings says what is stored before anything is collected", async () => {

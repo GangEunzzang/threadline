@@ -9,4 +9,4 @@ export { movePin, togglePin, usePins } from "./pins";
 
 /** Design options the agent drew (threadline/designs/…): committed with the feature, not counted as built changes. */
 export const isDesignDraft = (path: string) => path.startsWith("threadline/designs/");
-export { isBlocked, rowsOf, waitsOnYou, workCounts, type WorkCounts, type WorkRow } from "./rows";
+export { isBlocked, rowsOf, sortRows, waitsOnYou, workCounts, type WorkCounts, type WorkRow } from "./rows";

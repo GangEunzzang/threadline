@@ -322,7 +322,8 @@ jobs:
           retention-days: 7
 
   # The layout guard: every screen on a large window in Korean, on a generated big backend and a sparse app.
-  # A violation that apps/desktop/e2e/layout-baseline.json doesn't list fails: overlapping text, cut-off text, raw paths or placeholders, two primary buttons.
+  # A violation that apps/desktop/e2e/layout-baseline.json doesn't list fails: overlapping or cut-off text, raw paths or placeholders, two primary buttons,
+  # a destructive primary, a squashed column, an uncapped list, an unresolved particle, a count that differs from its rows, an English sentence in Korean.
   layout:
     needs: [changes, e2e-daemon]
     if: needs.changes.outputs.e2e == 'true'
@@ -352,7 +353,7 @@ jobs:
           pnpm --filter @threadline/desktop exec playwright install --only-shell chromium
           starts='import("playwright").then(async (p) => { const b = await p.chromium.launch(); await b.close(); })'
           pnpm --filter @threadline/desktop exec node -e "$starts" || { pnpm --filter @threadline/desktop exec playwright install-deps chromium && pnpm --filter @threadline/desktop exec node -e "$starts"; }
-      - name: Layout guard at 1728x1084 in Korean
+      - name: Layout guard in Korean, at 1728x1084 light and 1440x900 Solarized dark
         run: node apps/desktop/e2e/run.mjs layout
         env:
           E2E_OUT: ${{ github.workspace }}/layout-out

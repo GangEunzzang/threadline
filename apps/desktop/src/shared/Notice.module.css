@@ -5,3 +5,5 @@
 .info .text { color: var(--tl-sub); }
 .dismiss { flex: none; width: 20px; height: 20px; border: 0; background: none; padding: 0; color: var(--tl-muted); display: grid; place-items: center; border-radius: var(--tl-radius-sm); transition: background-color var(--tl-dur-fast) var(--tl-ease), color var(--tl-dur-fast) var(--tl-ease); }
 .dismiss:hover { background: var(--tl-hover); color: var(--tl-ink); }
+.notice:has(> button:not(.dismiss)) { align-items: center; }
+.notice:has(> button:not(.dismiss)) .icon { margin-top: 0; }

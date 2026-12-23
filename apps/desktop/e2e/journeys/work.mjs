@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { renameSync } from "node:fs";
+import { mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { lookAtChecks, lookAway, notifications, watchedPrs } from "../lib/checks.mjs";
@@ -24,6 +24,33 @@ async function twoRepos(t) {
 }
 
 const main = (t) => t.page.locator("main");
+
+/** With WORK_SHOTS=<folder>: the page on screen in Korean, at 1440×900 in Solarized dark and 1728×1084 in light, then back as it was. */
+async function shots(t, name, view) {
+  const dir = process.env.WORK_SHOTS;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  const size = t.page.viewportSize();
+  const look = async (lang, theme) => {
+    await t.page.evaluate(([repo, lang, theme, view]) => {
+      localStorage.setItem("threadline.lang", lang);
+      localStorage.setItem("threadline.theme", theme);
+      if (view) localStorage.setItem(`threadline.view.${repo}`, JSON.stringify(view));
+    }, [t.repo, lang, theme, view]);
+    await t.page.reload();
+    await t.page.locator("aside nav button").first().waitFor();
+    await main(t).locator("h1, h2").first().waitFor();
+    await t.page.waitForLoadState("networkidle");
+    await t.until(async () => (await main(t).locator('[class*="skeleton" i], [aria-busy=true]').count()) === 0, { what: "the page to finish loading" });
+  };
+  for (const [width, height, theme] of [[1440, 900, "solarized-dark"], [1728, 1084, "light"]]) {
+    await t.page.setViewportSize({ width, height });
+    await look("ko", theme);
+    await t.page.screenshot({ path: join(dir, `${name}-${width}-${theme}.png`), animations: "disabled" });
+  }
+  await t.page.setViewportSize(size);
+  await look("en", "light");
+}
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const BIN = process.env.THREADLINE_CLI_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, "target"), "debug", "threadline");
@@ -420,7 +447,10 @@ export default {
     await t.step("The sidebar marks it, and All work shows one calm card for it", async () => {
       await t.see(t.page.locator("aside").getByText("Folder not found").first(), 15_000);
       await t.see(gone());
-      if ((await gone().count()) !== 1) throw new Error(`the card shows ${await gone().count()} times`);
+      if ((await gone().count()) !== 1) throw new Error(`the row shows ${await gone().count()} times`);
+      const tall = (await main(t).getByRole("alert").filter({ has: t.page.getByRole("heading", { name: `The folder for ${name} is gone` }) }).boundingBox())?.height ?? 0;
+      if (tall < 40 || tall > 48) throw new Error(`in All work a missing repository is one row, not a ${Math.round(tall)}px card`);
+      await shots(t, "all-work-missing-folder");
       if (await main(t).getByText(/Couldn’t load|isn’t inside a git repository/).count()) throw new Error("a raw error still shows");
     });
     await t.step("The Brief names it in one line and leaves the card to All work", async () => {
@@ -473,6 +503,55 @@ export default {
       await t.tap(t.page.locator("aside").getByRole("button", { name: /^ghost/ }));
       await t.tap(main(t).getByRole("button", { name: "Remove from sidebar" }));
       await t.until(async () => (await t.page.locator("aside").getByRole("button", { name: /^ghost/ }).count()) === 0, { what: "ghost to leave the sidebar" });
+    });
+  },
+
+  "One order and one row shape across the lists": async (t) => {
+    let expected;
+    const ids = async () => [...new Set((await main(t).getByText(/^FEAT-\d+$/).allInnerTexts()).map((x) => x.trim()))];
+    const same = async (where) => {
+      await t.until(async () => (await ids()).join(" ") === expected.join(" "), { what: `${where} to list ${expected.join(", ")} in that order` });
+    };
+    await t.step("Three features that wait on you and one an agent built, changed at different times", async () => {
+      await t.open(t.fixture("shop"), { name: "features" });
+      for (const title of ["Gift cards", "Bulk export of orders", "Wishlist"]) await t.rpc("feature.create", { repo: t.repo, description: `${title}\nCustomers asked for it.` });
+      await t.feature("Faster search\nSearch answers in under a second.");
+      await t.rpc("spec.edit", { repo: t.repo, id: "FEAT-1", body: "# Gift cards\n\nCustomers asked for it twice.\n" });
+      await t.page.reload();
+    });
+    await t.step("Features › Needs you lists them newest change first", async () => {
+      await t.see(main(t).getByText("FEAT-1").first());
+      const list = await t.rpc("features.list", { repo: t.repo });
+      const shown = await ids();
+      expected = list.filter((f) => shown.includes(f.id)).sort((a, b) => b.updated_ms - a.updated_ms).map((f) => f.id);
+      if (expected.length < 3 || expected[0] !== "FEAT-1") throw new Error(`at least three wait, the edited spec first: ${expected.join(", ")}`);
+      await same("Features");
+    });
+    await t.step("The Brief lists them in the same order", async () => {
+      await t.tap(t.page.locator("aside").getByRole("button", { name: "Brief", exact: true }));
+      await t.until(async () => (await ids()).filter((id) => expected.includes(id)).join(" ") === expected.join(" "), { what: `the Brief to list ${expected.join(", ")} in that order` });
+    });
+    await t.step("All work › Needs me lists them in the same order", async () => {
+      await t.tap(t.page.locator("aside").getByRole("button", { name: /^All work/ }));
+      await t.tap(main(t).getByRole("tab", { name: /^Needs me/ }));
+      await same("All work");
+    });
+    await t.step("A finished row reads id, title, what ended, repository, age, like the other lists", async () => {
+      await t.tap(t.page.locator("aside").getByRole("button", { name: /^Done/ }));
+      const row = main(t).getByRole("button", { name: /Faster search/ }).first();
+      await t.see(row);
+      const x = async (loc) => (await loc.first().boundingBox())?.x ?? -1;
+      const at = [await x(row.getByText(/^FEAT-\d+$/)), await x(row.getByText("Faster search")), await x(row.getByText(/^Build /)), await x(row.getByText(/^shop-/))];
+      if (at.some((v) => v < 0) || at.some((v, i) => i > 0 && v <= at[i - 1])) throw new Error(`the cells are not in the order id, title, what, repository: ${at.join(", ")}`);
+    });
+    await t.step("In Korean and dark", async () => {
+      await t.theme("dark");
+      await t.lang("ko");
+      await t.tap(t.page.locator("aside").getByRole("button", { name: /^전체 작업/ }));
+      await t.see(main(t).getByText("FEAT-1").first());
+      await t.lang("en");
+      await t.theme("light");
+      for (const name of ["brief", "work", "features", "done"]) await shots(t, `lists-${name}`, { name });
     });
   },
 

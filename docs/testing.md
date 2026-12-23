@@ -152,16 +152,28 @@ It fails on a page error too (`page errors:` in the output), not only on a faile
 
 ### Layout guard
 
-`node apps/desktop/e2e/run.mjs layout` runs the crawler on a 1728×1084 window in Korean, on a generated big backend (`e2e/lib/bigrepo.mjs`: 42 domains, 1,051 endpoints, 67 docs with long Korean titles, a 104-message chat) and on the sparse Expo fixture, and measures every state it reaches:
+`node apps/desktop/e2e/run.mjs layout` runs the crawler in Korean on a generated big backend (`e2e/lib/bigrepo.mjs`: 42 domains, 1,051 endpoints, 67 docs with long Korean titles, a 104-message chat) and on the sparse Expo fixture, in two windows: 1728×1084 in the light theme, pressing every tab and filter, then 1440×900 in Solarized dark, opening every page once. It walks every sidebar page, the features, every page of Settings (from Settings' own list, so a new page is walked too), a domain's page, and every generated reference and wiki page, and measures every state it reaches:
 
 | Rule | Fails on |
 |---|---|
 | `overlap` | two runs of text drawn on the same pixels with nothing opaque between them |
 | `clipped` | text cut off by its own box with no ellipsis and no `title` to read it whole |
 | `raw-path`, `raw-placeholder`, `raw-asset-path` | an absolute `/Users/…` path, a `{placeholder}` or an `…/icon.svg` path in what a person reads |
-| `primaries` | more than one primary button on screen |
+| `primaries` | more than one primary button on screen (the two touching halves of a split button are one) |
+| `destructive-primary` | a filled primary button whose label disconnects, deletes, clears, resets or discards |
+| `squashed` | a table cell wrapped to five or more lines in a column under 200px (or a fifth of the row) while a wider column beside it holds one or two lines |
+| `uncapped` | more than 30 of the same row or card under one parent with nothing that cuts the list (`CappedList`, a **Show n more** button) |
+| `particle` | an unresolved Korean particle: `이(가)`, `을(를)`, `와(과)`, `은(는)`, `(으)로` |
+| `count-mismatch` | a number marked `data-count-of="name"` that differs from the rows of the list marked `data-count-list="name"` under the same parent |
+| `english` | in the Korean interface, a sentence of four or more English words outside `code`, `pre`, `blockquote`, `[data-quoted]`, `[data-doc]` and anything with its own `lang`; measured on the big backend, whose own text is Korean, not on the sample app, whose names and docs are English |
 
-A violation is keyed by rule, the elements' tag and CSS-module class, and the route (`clipped span.branch @ feature`), never by text. The ones that were there when the guard was added are in `apps/desktop/e2e/layout-baseline.json`; a key that isn't in it fails the run, and CI runs it as its own job (`layout`). Fix a violation, remove its line (`LAYOUT_BASELINE=write node apps/desktop/e2e/run.mjs layout` rewrites the lists from a run), and the `layout-baseline` ratchet keeps the file from growing.
+**Counts and their rows.** Where a heading or a badge counts the rows under it, put `data-count-of="work"` on the element that shows the number (the number is its `data-count` attribute, or the first integer in its text) and pass `countOf="work"` to the `CappedList` under it, which marks the list with `data-count-list`, the number of rows it holds in `data-count-total` and what is still behind **Show n more** in `data-count-more`. The guard pairs the two inside their nearest common parent and fails when the number said and the number held differ.
+
+**Quoted material.** Text Threadline did not write (an agent's stored answer, a commit message, a panic, a prompt) goes in a `blockquote` or an element with `data-quoted`; a document's own text is inside `data-doc`. The `english` and `particle` rules leave those alone, so what they flag is Threadline's own copy.
+
+A violation is keyed by rule, the elements' tag and CSS-module class, and the route (`clipped span.branch @ feature`), never by text. The ones that were there when a rule was added are in `apps/desktop/e2e/layout-baseline.json`, by fixture and then by who owns the screen (`feature` for the feature screen, `knowledge` for Docs, Rules, Decisions, Sessions and Automations, `rest` for everything else); a key that isn't in it fails the run, and CI runs it as its own job (`layout`). Fix a violation, remove its line (`LAYOUT_BASELINE=write node apps/desktop/e2e/run.mjs layout` rewrites the lists from a run), and the `layout-baseline` ratchet keeps the file from growing. The journey **The guard catches what the audits found** draws a bad and a good page for each of the newer rules and checks the guard itself.
+
+While working on one screen, `CRAWL_PASSES=settings,generated` runs only the passes whose name holds one of the words and only reports (`LAYOUT_BASELINE=add` adds what such a run found to the lists), and `CRAWL_LOG=1` prints every state as it is measured. `CRAWL_REPO=<a copy of a repository>` measures that repository instead of the sample app, with every rule on, and only reports.
 
 ## Ratchets
 

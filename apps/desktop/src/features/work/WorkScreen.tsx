@@ -25,7 +25,7 @@ const text: Dict<
   | "title" | "repoOne" | "repoMany" | "needOne" | "needMany" | "working" | "nothing" | "summary" | "filters" | "all" | "needs" | "running" | "review" | "done"
   | "who_running" | "who_crew" | "who_terminal" | "who_queued" | "who_you" | "who_idle" | "who_done" | "emptyTitle" | "emptyBody" | "newFeature" | "none_all" | "none_needs"
   | "none_running" | "none_review" | "none_done" | "showAll" | "loadFailed" | "retry" | "slow" | "keys" | "open" | "pr" | "noBranch" | "allRepos" | "repository" | "cost" | "costTitle" | "costCell" | "reviewFinished" | "writeReport" | "doneInbox" | "doneInboxNew"
-  | "source" | "src_all" | "src_native" | "src_collected" | "find" | "findLabel" | "none_found" | "clearFind" | "offerTitle" | "offerBody" | "offerAction" | "offerLater"
+  | "source" | "src_all" | "src_native" | "src_collected" | "find" | "findLabel" | "none_found" | "clearFind" | "offerBody" | "offerAction"
 > = {
   en: {
     title: "All work",
@@ -82,10 +82,8 @@ const text: Dict<
     findLabel: "Find work",
     none_found: "Nothing matches “{query}”.",
     clearFind: "Clear",
-    offerTitle: "Collect work done outside Threadline",
-    offerBody: "Claude Code and Codex sessions in other terminals, with their commits and pull requests, grouped by issue. It is turned on per repository and stays on this Mac.",
+    offerBody: "Threadline can also collect the Claude Code and Codex sessions you run in other terminals, with their commits and pull requests.",
     offerAction: "Set up",
-    offerLater: "Not now",
   },
   ko: {
     title: "전체 작업",
@@ -142,10 +140,8 @@ const text: Dict<
     findLabel: "작업 찾기",
     none_found: "“{query}”에 맞는 작업이 없어요.",
     clearFind: "지우기",
-    offerTitle: "Threadline 밖에서 한 작업 모으기",
-    offerBody: "다른 터미널의 Claude Code·Codex 세션과 커밋, PR을 이슈별로 묶어요. 저장소마다 켜고, 이 Mac에만 저장돼요.",
+    offerBody: "다른 터미널에서 돌린 Claude Code·Codex 세션과 커밋, PR도 여기에 모을 수 있어요.",
     offerAction: "설정",
-    offerLater: "나중에",
   },
 };
 
@@ -339,21 +335,9 @@ export function WorkScreen() {
   };
 
   const offerCard = offer && (
-    <StateCard
-      icon="stack"
-      size="inline"
-      title={t("offerTitle")}
-      actions={
-        <>
-          <Button onClick={() => go({ name: "settings", at: "repo-work" })}>{t("offerAction")}</Button>
-          <Button kind="ghost" onClick={dismissOffer}>
-            {t("offerLater")}
-          </Button>
-        </>
-      }
-    >
-      <p>{t("offerBody")}</p>
-    </StateCard>
+    <Notice tone="info" action={<Button onClick={() => go({ name: "settings", at: "repo-work" })}>{t("offerAction")}</Button>} onDismiss={dismissOffer}>
+      {t("offerBody")}
+    </Notice>
   );
 
   return (
@@ -440,7 +424,7 @@ export function WorkScreen() {
                         {l.head && !l.gone && <span className={styles.groupMeta}>{l.head}</span>}
                       </div>
                       {l.gone ? (
-                        <RepoUnavailable repo={l.repo} state={l.gone} size="inline" />
+                        <RepoUnavailable repo={l.repo} state={l.gone} size="row" />
                       ) : l.error ? (
                         <Notice action={<Button onClick={l.refetch}>{t("retry")}</Button>}>{t("loadFailed", { repo: l.repo.name, error: l.error.message })}</Notice>
                       ) : l.pending ? (

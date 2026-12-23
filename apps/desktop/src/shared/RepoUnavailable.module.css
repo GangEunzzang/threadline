@@ -1,3 +1,10 @@
 .path { display: flex; min-width: 0; margin-top: var(--tl-space-1); }
 .error { display: flex; align-items: center; gap: var(--tl-space-3); color: var(--tl-ink); font-size: var(--tl-size-meta); margin-top: var(--tl-space-3); }
 .error svg { color: var(--tl-bad); }
+.row { display: flex; align-items: center; gap: var(--tl-space-4); min-height: 44px; box-sizing: border-box; padding: var(--tl-space-3) var(--tl-space-4) var(--tl-space-3) var(--tl-space-5); border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); }
+.rowIcon { flex: none; display: inline-flex; color: var(--tl-sub); }
+.rowIcon[data-tone="bad"] { color: var(--tl-bad); }
+.rowTitle { composes: truncate from "./ui/ui.module.css"; flex: 0 1 auto; min-width: 0; margin: 0; font-size: var(--tl-size-body); font-weight: var(--tl-weight-medium); color: var(--tl-ink); }
+.rowPath { flex: 1 1 120px; min-width: 0; display: flex; }
+.rowError { composes: truncate from "./ui/ui.module.css"; flex: 0 1 200px; min-width: 0; font-size: var(--tl-size-meta); color: var(--tl-sub); }
+.rowActions { flex: none; display: flex; align-items: center; gap: var(--tl-space-2); }
