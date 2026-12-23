@@ -113,6 +113,19 @@ It fails on a page error too (`page errors:` in the output), not only on a faile
 - A click is not retried. Before clicking a point (a canvas, a design frame), wait until what is under it has stopped moving.
 - A wait over 30 seconds, a fixed sleep or a skipped journey needs its reason on the line: `// why: the first build compiles the sample app`. Without one it counts against a ratchet.
 
+### Layout guard
+
+`node apps/desktop/e2e/run.mjs layout` runs the crawler on a 1728×1084 window in Korean, on a generated big backend (`e2e/lib/bigrepo.mjs`: 42 domains, 1,051 endpoints, 67 docs with long Korean titles, a 104-message chat) and on the sparse Expo fixture, and measures every state it reaches:
+
+| Rule | Fails on |
+|---|---|
+| `overlap` | two runs of text drawn on the same pixels with nothing opaque between them |
+| `clipped` | text cut off by its own box with no ellipsis and no `title` to read it whole |
+| `raw-path`, `raw-placeholder`, `raw-asset-path` | an absolute `/Users/…` path, a `{placeholder}` or an `…/icon.svg` path in what a person reads |
+| `primaries` | more than one primary button on screen |
+
+A violation is keyed by rule, the elements' tag and CSS-module class, and the route (`clipped span.branch @ feature`), never by text. The ones that were there when the guard was added are in `apps/desktop/e2e/layout-baseline.json`; a key that isn't in it fails the run, and CI runs it as its own job (`layout`). Fix a violation, remove its line (`LAYOUT_BASELINE=write node apps/desktop/e2e/run.mjs layout` rewrites the lists from a run), and the `layout-baseline` ratchet keeps the file from growing.
+
 ## Ratchets
 
 `node scripts/ratchets.mjs` counts known footguns and compares them with `scripts/ratchets.json`. A count may fall, never rise. `--list [name]` shows every place; `--update` lowers the baseline after you fixed some (it never raises one).
@@ -134,6 +147,7 @@ It fails on a page error too (`page errors:` in the output), not only on a faile
 | `extra-primary-button` | primary buttons in one screen file after its first (docs/DESIGN.md → Shared UI: one primary per screen) |
 | `clipped-without-ellipsis` | CSS rules that cut a line with `overflow: hidden` and `white-space: nowrap` but no ellipsis (use `Truncate`) |
 | `date-format-bypass` | dates formatted outside `shared/time.ts` |
+| `layout-baseline` | lines in `apps/desktop/e2e/layout-baseline.json`: layout violations the crawler tolerates (see Layout guard) |
 | `duplicate-figure` | places marked `ratchet:duplicate-figure`: one figure on screen worked out in more than one place |
 
 When you find a number shown in two places that is computed twice, and can't fix it in the same change, leave `// ratchet:duplicate-figure <what>` at the second place. It shows up in the count until someone makes it one.

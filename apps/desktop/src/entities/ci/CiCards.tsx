@@ -24,8 +24,8 @@ const text: Dict<
     failed: "Couldn’t read the checks of {repo}: {message}",
     retry: "Try again",
     askTitle: "Merge automatically when checks pass?",
-    askBody: "A pull request of yours in {repo} is ready. Threadline can merge the next ones by itself once checks pass and reviews are satisfied, with {method}. It stays off unless you turn it on.",
-    askBodyPlain: "A pull request of yours in {repo} is ready. Threadline can merge the next ones by itself once checks pass and reviews are satisfied. It stays off unless you turn it on.",
+    askBody: "Pull request {pr} in {repo} can be merged now. Turn this on and Threadline merges your next ones by itself once checks pass and reviews are satisfied, with {method}.",
+    askBodyPlain: "Pull request {pr} in {repo} can be merged now. Turn this on and Threadline merges your next ones by itself once checks pass and reviews are satisfied.",
     turnOn: "Turn on",
     notNow: "Not now",
     m_squash: "squash and merge",
@@ -44,8 +44,8 @@ const text: Dict<
     failed: "{repo}의 점검을 읽지 못했어요: {message}",
     retry: "다시 시도",
     askTitle: "점검을 통과하면 자동으로 병합할까요?",
-    askBody: "{repo}의 내 PR이 병합 가능해졌어요. 다음부터는 점검 통과와 리뷰 조건이 맞으면 Threadline이 {method} 방식으로 병합할 수 있어요. 켜기 전에는 꺼져 있어요.",
-    askBodyPlain: "{repo}의 내 PR이 병합 가능해졌어요. 다음부터는 점검 통과와 리뷰 조건이 맞으면 Threadline이 병합할 수 있어요. 켜기 전에는 꺼져 있어요.",
+    askBody: "{repo}의 PR {pr}: 지금 병합할 수 있어요. 켜면 다음부터 점검을 통과하고 리뷰 조건이 맞을 때 Threadline이 {method} 방식으로 병합해요.",
+    askBodyPlain: "{repo}의 PR {pr}: 지금 병합할 수 있어요. 켜면 다음부터 점검을 통과하고 리뷰 조건이 맞을 때 Threadline이 병합해요.",
     turnOn: "켜기",
     notNow: "나중에",
     m_squash: "스쿼시 병합",
@@ -104,6 +104,8 @@ export function AutoMergeAsk({ repo, view }: { repo: RepoInfo; view: CiView }) {
   const t = useT(text);
   const save = useSetCi(repo.path);
   const answer = (auto_merge: boolean) => save.mutate({ ...view.settings, auto_merge, auto_merge_asked: true });
+  const ready = view.prs.find((p) => p.state === "ready");
+  const pr = ready ? `#${ready.number}` : "";
   return (
     <div className={styles.ask} role="group" aria-label={t("askTitle")}>
       <span className={styles.askIcon}>
@@ -111,7 +113,7 @@ export function AutoMergeAsk({ repo, view }: { repo: RepoInfo; view: CiView }) {
       </span>
       <span className={styles.askText}>
         <span className={styles.askTitle}>{t("askTitle")}</span>
-        <span className={styles.askBody}>{view.method ? t("askBody", { repo: repo.name, method: t(`m_${view.method}`) }) : t("askBodyPlain", { repo: repo.name })}</span>
+        <span className={styles.askBody}>{view.method ? t("askBody", { repo: repo.name, pr, method: t(`m_${view.method}`) }) : t("askBodyPlain", { repo: repo.name, pr })}</span>
       </span>
       <Button disabled={save.isPending} onClick={() => answer(true)}>
         {t("turnOn")}

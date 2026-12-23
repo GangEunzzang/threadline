@@ -1,5 +1,2 @@
-.path { display: block; font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: var(--tl-space-1); }
 .error { display: flex; align-items: center; gap: var(--tl-space-3); color: var(--tl-ink); font-size: var(--tl-size-meta); margin-top: var(--tl-space-3); }
 .error svg { color: var(--tl-bad); }
-.page { padding: var(--tl-page-pad); display: flex; flex-direction: column; align-items: center; }
-.page > * { margin-top: 8vh; }

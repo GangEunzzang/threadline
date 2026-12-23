@@ -365,8 +365,8 @@ try {
       const m = new RegExp(`\\b${name}\\s+([\\d,]+)`).exec(text);
       return m ? digits(m[1]) : undefined;
     };
-    numbers.collect.tabs = { all: tab("All"), done: tab("Done") };
-    if (tab("All") !== undefined && tab("Done") !== undefined) check("work-tabs", "minor", tab("All") >= tab("Done"), "All work: the All tab counts fewer threads than Done", { values: numbers.collect.tabs });
+    numbers.collect.tabs = { all: tab("All"), done: tab("Shipped") };
+    if (tab("All") !== undefined && tab("Shipped") !== undefined) check("work-tabs", "minor", tab("All") >= tab("Shipped"), "All work: the All tab counts fewer threads than Shipped", { values: numbers.collect.tabs });
   });
 
   // ---- 4. rules -----------------------------------------------------------------------------------------------------

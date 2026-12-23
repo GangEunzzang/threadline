@@ -157,6 +157,17 @@ export const RULES = {
     what: "dates formatted outside shared/time.ts (use timeAgo, ago, absoluteDate, monthLabel or clock)",
     hits: () => byLine(APP_CODE().filter((f) => !f.endsWith("apps/desktop/src/shared/time.ts")), (l) => /toLocaleDateString\(|toLocaleTimeString\(|Intl\.(DateTimeFormat|RelativeTimeFormat)/.test(l)),
   },
+  "layout-baseline": {
+    what: "layout violations the crawler tolerates (apps/desktop/e2e/layout-baseline.json): fix one and remove its line; never add one",
+    hits: () => {
+      try {
+        const all = JSON.parse(readFileSync(join(ROOT, "apps", "desktop", "e2e", "layout-baseline.json"), "utf8"));
+        return Object.entries(all).flatMap(([fixture, keys]) => keys.map((k) => `${fixture}: ${k}`));
+      } catch {
+        return [];
+      }
+    },
+  },
   "duplicate-figure": {
     what: "one figure on screen computed in more than one place (marked `ratchet:duplicate-figure` where found)",
     hits: () => byLine(ALL_CODE(), (l) => l.includes("ratchet:duplicate-figure")),

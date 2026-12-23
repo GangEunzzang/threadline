@@ -13,7 +13,7 @@ import { usePopover } from "../shared/usePopover";
 import styles from "./Shell.module.css";
 
 const text: Dict<
-  | "starting" | "looking" | "ready" | "noAgent" | "awake" | "awakeTitle" | "usage" | "usageTitle" | "warn" | "critical" | "warnShort" | "criticalShort"
+  | "starting" | "looking" | "ready" | "readyMany" | "noAgent" | "awake" | "awakeTitle" | "usage" | "usageTitle" | "warn" | "critical" | "warnShort" | "criticalShort"
   | "status" | "macTight" | "macShort" | "agentsTitle" | "termWorking" | "termWaiting" | "termBoth" | "termTitle"
   | "outWorking" | "outWaiting" | "outBoth" | "outTitle"
 > = {
@@ -21,6 +21,7 @@ const text: Dict<
     starting: "Starting background service…",
     looking: "Looking for agents…",
     ready: "{agents} ready",
+    readyMany: "{n} agents ready",
     noAgent: "No agent found",
     awake: "Keeping the Mac awake",
     awakeTitle: "Change in Settings → This Mac",
@@ -46,7 +47,8 @@ const text: Dict<
   ko: {
     starting: "백그라운드 서비스를 시작하는 중…",
     looking: "에이전트 찾는 중…",
-    ready: "{agents} 준비됐어요",
+    ready: "{agents} 준비됨",
+    readyMany: "에이전트 {n}개 준비됨",
     noAgent: "에이전트를 찾지 못했어요",
     awake: "잠자기 방지 중",
     awakeTitle: "설정 → 이 Mac에서 바꿀 수 있어요",
@@ -109,6 +111,8 @@ export function StatusRow({ connection }: { connection: Connection }) {
           : null;
   const outDot = out.waiting > 0 ? styles.statusDotOff : styles.statusDotRun;
   const agentLine = !connected ? t("starting") : agents.isPending ? t("looking") : ready.length > 0 ? t("ready", { agents: ready.join(" · ") }) : t("noAgent");
+  // The row is 190px wide: two names never fit, so it counts them and the details name them.
+  const agentShort = connected && !agents.isPending && ready.length > 1 ? t("readyMany", { n: ready.length }) : agentLine;
   const agentTone = !connected || ready.length === 0 ? "off" : "ok";
   const alertLine = alert ? t(alert, { memory }) : null;
   const usageLine = res ? t("usage", { memory, cpu: cpu(res.cpu) }) : null;
@@ -194,13 +198,8 @@ export function StatusRow({ connection }: { connection: Connection }) {
         ) : (
           <>
             <span className={`${styles.statusDot} ${agentTone === "off" ? styles.statusDotOff : ""}`} />
-            <span className={styles.statusText}>{agentLine}</span>
+            <span className={styles.statusText}>{agentShort}</span>
           </>
-        )}
-        {awake && (
-          <span className={styles.statusIcon} aria-label={t("awake")} role="img">
-            <Icon name="sun" size={12} />
-          </span>
         )}
       </button>
     </div>

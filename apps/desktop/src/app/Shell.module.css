@@ -9,7 +9,7 @@
 .repoGone .repoName { color: var(--tl-muted); }
 .repoGone .repoName svg { color: var(--tl-muted); }
 .nav { display: flex; flex-direction: column; gap: 1px; }
-.navItem { display: flex; align-items: center; gap: 8px; height: var(--tl-control); padding: 0 8px; border-radius: var(--tl-radius-control); border: 0; background: none; color: var(--tl-sub); font-weight: var(--tl-weight-medium); text-align: left; width: 100%; transition: background-color var(--tl-dur-fast) var(--tl-ease), color var(--tl-dur-fast) var(--tl-ease); }
+.navItem { display: flex; align-items: center; gap: 8px; min-width: 0; height: var(--tl-control); padding: 0 8px; border-radius: var(--tl-radius-control); border: 0; background: none; color: var(--tl-sub); font-weight: var(--tl-weight-medium); text-align: left; width: 100%; transition: background-color var(--tl-dur-fast) var(--tl-ease), color var(--tl-dur-fast) var(--tl-ease); }
 .navItem svg { color: var(--tl-muted); transition: color var(--tl-dur-fast) var(--tl-ease); }
 .navItem:hover { background: var(--tl-hover); color: var(--tl-ink); }
 .navItem:hover svg { color: var(--tl-sub); }
@@ -35,8 +35,8 @@
 .footItem:hover svg, .footItem[aria-current="page"] svg { color: var(--tl-ink); }
 .status { box-sizing: border-box; display: flex; align-items: center; gap: var(--tl-space-4); width: 100%; height: var(--tl-control); padding: 0 var(--tl-space-4) 0 11px; border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-muted); font: inherit; font-size: var(--tl-size-meta); text-align: left; cursor: pointer; transition: background-color var(--tl-dur-fast) var(--tl-ease), color var(--tl-dur-fast) var(--tl-ease); }
 .status:hover, .status[aria-expanded="true"] { background: var(--tl-hover); color: var(--tl-sub); }
+.status:focus-visible, .footMore:focus-visible, .navItem:focus-visible, .search:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: -2px; }
 .statusText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.statusIcon { flex: none; display: inline-flex; color: var(--tl-muted); }
 .statusDot { width: 6px; height: 6px; border-radius: 50%; background: var(--tl-ok); flex: none; }
 .statusDotOff { background: var(--tl-you); }
 .statusDotBad { background: var(--tl-bad); }

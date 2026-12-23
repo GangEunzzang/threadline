@@ -4,11 +4,6 @@
 .count { color: var(--tl-muted); font-size: var(--tl-size-body); font-weight: var(--tl-weight-medium); font-variant-numeric: tabular-nums; }
 .help { flex: 1; min-width: 0; color: var(--tl-muted); font-size: var(--tl-size-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.page { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: var(--tl-page-pad); display: flex; flex-direction: column; gap: var(--tl-space-6); }
-.page > * { width: 100%; max-width: var(--tl-page); margin: 0 auto; }
-.hero { display: flex; flex-direction: column; gap: var(--tl-space-1); }
-.heroTitle { margin: 0; font-size: var(--tl-size-title); font-weight: var(--tl-weight-strong); letter-spacing: -0.015em; font-variant-numeric: tabular-nums; }
-.heroSub { margin: 0; color: var(--tl-muted); font-size: var(--tl-size-meta); }
 
 .conflicts { list-style: none; margin: 0; padding: 0 var(--tl-space-1); display: flex; flex-direction: column; gap: var(--tl-space-2); }
 .conflict { display: flex; align-items: baseline; gap: var(--tl-space-4); color: var(--tl-ink); font-size: var(--tl-size-meta); line-height: 1.5; }

@@ -1,4 +1,3 @@
-import { bigRepo } from "../lib/bigrepo.mjs";
 import { crawl } from "../lib/crawl.mjs";
 import { richShop } from "../lib/rich.mjs";
 
@@ -83,22 +82,6 @@ export default {
         await t.theme("dark");
         await t.lang("ko");
         await c.run({ only: [3, 4, 5], label: "ko · " });
-      }],
-    ]);
-  },
-
-  "Crawl a big backend in Korean": async (t) => {
-    let ids;
-    await t.step("A backend with 42 domains, 1,051 endpoints, 67 docs and a 104-message chat", async () => {
-      ({ ids } = await bigRepo(t));
-      await t.lang("ko");
-    });
-    await crawl(t, "bigco", [
-      ["Every sidebar page", (c) => c.run({ label: "ko · " })],
-      ["The feature with the long chat", (c) => c.visit("ko · long chat", { name: "feature", id: ids.long })],
-      ["The failed feature and the draft", async (c) => {
-        await c.visit("ko · failed", { name: "feature", id: ids.failed });
-        await c.visit("ko · draft", { name: "feature", id: ids.draft });
       }],
     ]);
   },

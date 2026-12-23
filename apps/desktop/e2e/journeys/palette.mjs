@@ -82,7 +82,7 @@ export default {
       await openPalette(t);
       const first = palette(t).getByRole("option").first();
       await t.see(first);
-      if (!(await first.innerText()).includes("Next step: Start building")) throw new Error(`first option: ${await first.innerText()}`);
+      await t.until(async () => (await first.innerText()).includes("Next step: Start building"), { what: "the next step to be the first option" });
     });
     await t.step("Enter does it", async () => {
       await t.page.keyboard.press("Enter");
