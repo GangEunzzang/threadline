@@ -120,13 +120,13 @@ impl World {
         self.git(&["commit", "-q", "--no-verify", "-m", message]);
     }
 
-    /// What the app does when it sees the repository moved, waited for until the map stands at the commit checked out.
+    /// Looks the way the app does, again and again, until the map stands at the commit checked out and nothing is read.
     fn follow(&self) {
         self.app.follow_code().expect("follows");
-        self.app.follow_domains();
         wait_until("the map to stand at the commit checked out", || {
+            self.app.follow_domains();
             let head = tl_git::GitCli.head(&self.dir).ok();
-            self.store.domain_scan().expect("reads").is_some_and(|s| s.head == head) && self.store.domain_living().expect("reads").head == head
+            !self.app.reading_domains() && self.store.domain_scan().expect("reads").is_some_and(|s| s.head == head) && self.store.domain_living().expect("reads").head == head
         });
         self.app.follow_code().expect("follows");
     }

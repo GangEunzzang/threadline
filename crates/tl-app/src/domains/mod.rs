@@ -223,10 +223,16 @@ impl App {
         let _ = docs.write(self.repo(), CHANGELOG, &format!("{}\n", text.trim_end()));
     }
 
+    /// Whether the code is being read, or what was read is being saved.
+    pub fn reading_domains(&self) -> bool {
+        self.domains_cache(|c| c.scanning).unwrap_or(false)
+    }
+
     /// Looks at where the repository is now. A first look reads the code; after that, commits that touched source
     /// are read again and what they added, removed or changed becomes an update.
     pub fn follow_domains(&self) {
-        if !self.domains_follow() {
+        // A reading that is going writes down the commit it read; the next look goes on from there.
+        if !self.domains_follow() || self.reading_domains() {
             return;
         }
         let ports = &self.inner.ports;
