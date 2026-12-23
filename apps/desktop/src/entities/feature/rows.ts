@@ -111,7 +111,7 @@ export function inProgress(rows: WorkRow[], threads: WorkThread[]): number {
 
 const URGENCY: Record<Who, number> = { you: 0, running: 1, queued: 2, idle: 3, done: 4 };
 
-/** Waiting on you first, then running, then the rest; newest activity first inside each. */
+/** The one order of feature rows, on the Brief, All work, Features and the menu bar: waiting on you first, then running, then the rest; newest activity first inside each. */
 export function sortRows(rows: WorkRow[]): WorkRow[] {
   return [...rows].sort((a, b) => URGENCY[a.who] - URGENCY[b.who] || b.f.updated_ms - a.f.updated_ms);
 }

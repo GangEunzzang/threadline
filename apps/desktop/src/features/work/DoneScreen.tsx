@@ -17,20 +17,21 @@ import styles from "./Work.module.css";
 
 const text: Dict<
   | "failedSub" | "times" | "timesTitle"
-  | "oneByOneN" | "title" | "newOne" | "newMany" | "caughtUp" | "sub" | "show" | "unread" | "all" | "markAll" | "select" | "selectAll" | "selected"
+  | "oneByOneN" | "oneByOne1" | "sub1" | "title" | "newOne" | "newMany" | "caughtUp" | "sub" | "show" | "unread" | "all" | "markAll" | "select" | "selectAll" | "selected"
   | "openPrs" | "ship" | "review" | "archive" | "clear" | "markUnread" | "open" | "openPr" | "archived" | "undo"
   | "build_ok" | "build_bad" | "design_ok" | "design_bad" | "checks_ok" | "checks_bad" | "pr_opened" | "merged" | "pr_checks_ok" | "pr_checks_bad" | "map_run_ok" | "map_run_bad"
   | "into" | "options" | "failing" | "emptyTitle" | "emptyBody" | "allWork" | "noneNew" | "showAll" | "loadFailed" | "retry" | "slow" | "keys" | "shipFailed" | "shipBlocked" | "repoMap" | "oneByOne"
 > = {
   en: {
     title: "Done",
-    failedSub: "{n} failed",
+    failedSub: "{n} failed.",
     times: "×{n}",
     timesTitle: "Happened {n} times; the latest is shown",
     newOne: "{n} finished since you last looked",
     newMany: "{n} finished since you last looked",
     caughtUp: "All caught up",
-    sub: "Builds, checks, pull requests and map runs from the last two weeks, across {repos} repositories",
+    sub: "Builds, checks, pull requests and map runs from the last two weeks, across {n} repositories",
+    sub1: "Builds, checks, pull requests and map runs from the last two weeks",
     show: "Show",
     unread: "New",
     all: "All",
@@ -77,16 +78,18 @@ const text: Dict<
     repoMap: "Map",
     oneByOne: "Review one by one",
     oneByOneN: "Review one by one · {n} features",
+    oneByOne1: "Review one by one · 1 feature",
   },
   ko: {
     title: "끝난 작업",
-    failedSub: "실패 {n}개",
+    failedSub: "{n}개는 실패했어요.",
     times: "×{n}",
     timesTitle: "{n}번 있었고, 가장 최근 것을 보여 줘요",
     newOne: "마지막 확인 이후 끝난 작업 {n}개",
     newMany: "마지막 확인 이후 끝난 작업 {n}개",
     caughtUp: "모두 확인했어요",
-    sub: "최근 2주 빌드, 점검, PR, 지도 실행 · 저장소 {repos}개",
+    sub: "저장소 {n}개에서 최근 2주 동안 끝난 빌드, 점검, PR, 지도 실행이에요",
+    sub1: "최근 2주 동안 끝난 빌드, 점검, PR, 지도 실행이에요",
     show: "보기",
     unread: "새 항목",
     all: "전체",
@@ -133,6 +136,7 @@ const text: Dict<
     repoMap: "지도",
     oneByOne: "하나씩 검토",
     oneByOneN: "하나씩 검토 · 기능 {n}개",
+    oneByOne1: "하나씩 검토 · 기능 1개",
   },
 };
 
@@ -186,10 +190,6 @@ function Row({ d, unread, selected, onSelect, onOpen, onUnread }: RowProps) {
       <span className={unread ? styles.unreadDot : styles.readDot} role="img" aria-label={unread ? t("unread") : undefined} aria-hidden={!unread} />
       <button className={styles.doneOpen} data-nav onClick={onOpen} onKeyDown={keyDown} aria-label={`${what(item)}: ${name}`}>
         <StatusIcon state={item.ok ? "done" : "failed"} progress={1} />
-        <span className={styles.what}>{what(item)}</span>
-        <span className={styles.repo} title={d.repo.name}>
-          {d.repo.name}
-        </span>
         <span className={styles.id}>{item.feature ?? t("repoMap")}</span>
         <Truncate className={`${styles.name} ${unread ? styles.nameUnread : ""}`}>{item.title}</Truncate>
         {d.same.length > 0 && (
@@ -202,6 +202,10 @@ function Row({ d, unread, selected, onSelect, onOpen, onUnread }: RowProps) {
             {detail}
           </span>
         )}
+        <span className={styles.what}>{what(item)}</span>
+        <span className={styles.repo} title={d.repo.name}>
+          {d.repo.name}
+        </span>
         <span className={styles.when}>{relativeTime(item.at_ms)}</span>
       </button>
       <span className={styles.actionCell}>
@@ -318,6 +322,7 @@ export function DoneScreen() {
   };
 
   const empty = !pending && anyLoaded && sorted.length === 0 && !loads.some((l) => l.error);
+  const sub = loads.length === 1 ? t("sub1") : t("sub", { n: loads.length });
 
   return (
     <>
@@ -328,7 +333,7 @@ export function DoneScreen() {
             <>
               {sorted.some((d) => d.item.feature) && (
                 <Button kind="ghost" icon={<Icon name="eyes" size={14} />} onClick={() => go({ name: "review" })}>
-                  {units.features > 0 ? t("oneByOneN", { n: units.features }) : t("oneByOne")}
+                  {units.features > 0 ? t.plural(units.features, "oneByOne1", "oneByOneN") : t("oneByOne")}
                 </Button>
               )}
               <Button kind="ghost" icon={<Icon name="check" size={14} />} disabled={unreadCount === 0} onClick={() => reviewAll()}>
@@ -348,7 +353,7 @@ export function DoneScreen() {
           <>
             <PageTitle
               title={unreadCount > 0 ? t.plural(unreadCount, "newOne", "newMany") : t("caughtUp")}
-              sub={failed > 0 ? `${t("failedSub", { n: failed })} · ${t("sub", { repos: loads.length })}` : t("sub", { repos: loads.length })}
+              sub={failed > 0 ? `${t("failedSub", { n: failed })} ${sub}` : sub}
               aside={<KeysHint select />}
             />
             <Toolbar>

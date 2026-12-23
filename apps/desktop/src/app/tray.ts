@@ -1,5 +1,5 @@
 import type { FeatureView, LiveSession, PingPrefs, RepoInfo, TermAgentStatus } from "@threadline/api-client";
-import { matches, rankNeeds, rowsOf, type WorkRow } from "../features/work";
+import { matches, rowsOf, sortRows, type WorkRow } from "../features/work";
 import { agentName } from "../shared/agentName";
 import { tr, type Dict } from "../shared/i18n";
 import { muteKey, pausedNow } from "../shared/notifyPrefs";
@@ -117,7 +117,7 @@ export function trayModel(input: TrayInput): TrayModel {
   if (!input.connected) return { show: true, title: "", tooltip: t("tipNone"), counts: none, held: null, entries: [{ kind: "info", label: t("connecting") }, { kind: "separator" }, ...foot], idle };
 
   const rows = input.loads.flatMap((l) => (l.data ? rowsOf(l.repo, l.data, input.terminals) : [])).filter((r) => r.f.group !== "shipped");
-  const waiting = rankNeeds(rows.filter((r) => r.need && r.need.kind !== "failed"));
+  const waiting = sortRows(rows.filter((r) => r.need && r.need.kind !== "failed"));
   const failed = rows.filter((r) => r.need?.kind === "failed" || (!r.need && r.term?.state === "error"));
   const running = rows.filter((r) => matches(r, "running"));
   const outside = input.outside ?? [];

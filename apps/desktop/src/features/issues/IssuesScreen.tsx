@@ -644,13 +644,20 @@ export function IssuesScreen({ repo, id, parts }: { repo: RepoInfo; id?: string;
       {total === 0 && prefs.layout === "list" ? (
         <div className={styles.body}>
           <div className={styles.empty}>
-            <p className={styles.emptyTitle}>{t("emptyTitle")}</p>
-            <p className={styles.emptyText}>{empty}</p>
-            <span className={styles.emptyActions}>
-              {filtered && <Button onClick={() => setFilters(NO_FILTERS)}>{t("clearFilters")}</Button>}
-              {prefs.tab === "project" && !prefs.project && <Button onClick={() => setFilterPicker("project")}>{t("pickProject")}</Button>}
-              {!filtered && prefs.tab !== "all" && <Button onClick={() => save({ tab: "all" })}>{t("all")}</Button>}
-            </span>
+            <StateCard
+              icon={filtered ? "search" : "issue"}
+              size="inline"
+              title={t("emptyTitle")}
+              actions={
+                <>
+                  {filtered && <Button onClick={() => setFilters(NO_FILTERS)}>{t("clearFilters")}</Button>}
+                  {prefs.tab === "project" && !prefs.project && <Button onClick={() => setFilterPicker("project")}>{t("pickProject")}</Button>}
+                  {!filtered && prefs.tab !== "all" && <Button onClick={() => save({ tab: "all" })}>{t("all")}</Button>}
+                </>
+              }
+            >
+              <p>{empty}</p>
+            </StateCard>
           </div>
         </div>
       ) : prefs.layout === "list" ? (

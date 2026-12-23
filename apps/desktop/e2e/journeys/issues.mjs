@@ -492,6 +492,15 @@ export default {
       await t.see(page.getByRole("button", { name: "Open feature" }));
       if (await page.getByRole("button", { name: "Start work" }).count()) throw new Error("Start work is offered twice for one issue");
     });
+    await t.step("New feature › From an issue opens on Linear, the tracker that is connected", async () => {
+      await page.evaluate((repo) => localStorage.setItem(`threadline.view.${repo}`, JSON.stringify({ name: "new", from: "issue" })), t.repo);
+      await page.reload();
+      const main = page.locator("main");
+      await t.see(main.getByRole("tab", { name: "From an issue", selected: true }));
+      await t.see(main.getByPlaceholder("Search your open issues"));
+      if (await main.getByPlaceholder("Search open issues").count()) throw new Error("the issue list opened on GitHub");
+      if (await main.getByRole("button", { name: "Disconnect" }).count()) throw new Error("the issue list offers to disconnect a tracker");
+    });
   },
 
   "Status moves only when turned on": async (t) => {
