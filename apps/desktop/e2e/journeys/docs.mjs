@@ -1078,6 +1078,19 @@ export default {
       await t.until(async () => (await heading.boundingBox()).y < 200, { what: "the heading picked to be at the top" });
       if ((await current()) !== "5. 되돌리는 방법") throw new Error(`the outline marks ${await current()}`);
     });
+    await t.step("A long outline scrolls in its own place, and the doc's properties stay in view", async () => {
+      await t.page.setViewportSize({ width: 1440, height: 640 });
+      const about = t.page.getByRole("complementary", { name: "About this doc" });
+      const type = about.getByRole("button", { name: "Change type" });
+      const list = outline.getByRole("list");
+      await t.until(async () => list.evaluate((el) => el.scrollHeight > el.clientHeight + 20), { what: "the outline to be longer than its place" });
+      if ((await type.boundingBox()).y > 560) throw new Error("the doc's type is below the fold");
+      await t.tap(type);
+      const menu = await t.page.getByRole("menu", { name: "Change type" }).boundingBox();
+      if (menu.y < 0 || menu.y + menu.height > 640 || menu.height < 120) throw new Error(`the menu runs from ${Math.round(menu.y)} to ${Math.round(menu.y + menu.height)} in a 640px window`);
+      await t.page.keyboard.press("Escape");
+      await t.page.setViewportSize({ width: 1440, height: 900 });
+    });
     await t.step("A link inside the doc lands on its heading", async () => {
       await article.getByRole("link", { name: "용어 정리", exact: true }).click();
       const heading = article.getByRole("heading", { name: "2. 용어 정리", exact: true });
@@ -1091,6 +1104,9 @@ export default {
       await t.until(async () => (await wide.getAttribute("data-more")) === "end", { what: "the right edge to fade" });
       await wide.evaluate((el) => (el.scrollLeft = el.scrollWidth));
       await t.until(async () => (await wide.getAttribute("data-more")) === "start", { what: "the left edge to fade once at the end" });
+      const bar = await wide.evaluate((el) => el.offsetHeight - el.clientHeight);
+      const overlay = await t.page.evaluate(() => { const d = document.createElement("div"); d.className = document.querySelector("[data-scroll-x]").className; d.style.cssText = "width:40px;height:40px;overflow:scroll"; document.body.append(d); const n = d.offsetHeight - d.clientHeight; d.remove(); return n === 0; });
+      if (!overlay && bar < 8) throw new Error("the table that scrolls shows no scrollbar");
       const cell = await wide.getByRole("cell", { name: "중앙 물류센터 1층" }).evaluate((el) => Math.round(el.getBoundingClientRect().height));
       if (cell > 64) throw new Error(`a row of short values is ${cell}px tall`);
       if ((await sideways()) > 0) throw new Error("the page scrolls sideways with the table");

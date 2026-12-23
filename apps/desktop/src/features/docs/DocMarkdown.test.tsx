@@ -98,8 +98,18 @@ describe("reading", () => {
 
   it("keeps short values on one line and gives long text room", () => {
     const long = "담당자가 확인하면 다음 발주부터 다시 포함됩니다";
-    expect(columnFit([["Name", "Note"], ["id", long]])).toEqual(["tight", "medium"]);
-    expect(columnFit([["a", "b", "c", "d", "e"], ["1", "2", "3", "중앙 물류센터 10층 냉장 구역", long]])).toEqual(["tight", "tight", "tight", "medium", "roomy"]);
+    expect(columnFit([["Name", "Note"], ["id", long]])).toEqual(["tight", "narrow"]);
+    expect(columnFit([["a", "b", "c", "d", "e"], ["1", "2", "3", "중앙 물류센터 10층 냉장 구역", long]])).toEqual(["tight", "tight", "tight", "narrow", "roomy"]);
+    expect(columnFit([["a", "b", "c", "d"], ["1", "2", "3", long.repeat(3)]])).toEqual(["tight", "tight", "tight", "roomy"]);
+  });
+
+  it("keeps a name whole with few columns and lets it break in a crowded table", () => {
+    const name = "BRANCH_SCHEDULE_READ_ENABLED";
+    expect(columnFit([["Setting", "Meaning"], [name, "Opens the calendar for reading, for every branch"]])[0]).toBe("tight");
+    expect(columnFit([["Column", "Meaning"], ["cursor_pk · upper_pk", "Where it stopped"], ["last_full_scan_completed_at", "When"]])[0]).toBe("tight");
+    expect(columnFit([["Setting", "a", "b", "c"], [name, "1", "2", "3"]])[0]).toBe("name");
+    renderDoc({ source: `| Setting | a | b | c |\n|---|---|---|---|\n| \`${name}\` | 1 | 2 | 3 |\n` });
+    expect(screen.getByRole("cell", { name }).querySelectorAll("wbr")).toHaveLength(3);
   });
 
   it("folds a long code block and opens it", () => {

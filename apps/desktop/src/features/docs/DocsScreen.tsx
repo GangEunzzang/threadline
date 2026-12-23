@@ -910,9 +910,9 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
     );
   }
 
-  const notionStart = (
+  const notionStart = (bar: boolean) => (
     <div className={styles.notionStart}>
-      <NotionStart repo={repo.path} view={notion.data} onSettings={() => go({ name: "settings", at: "notion" })} />
+      <NotionStart bar={bar} repo={repo.path} view={notion.data} onSettings={() => go({ name: "settings", at: "notion" })} />
     </div>
   );
 
@@ -921,7 +921,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
       <>
         {header}
         <div className={styles.startPage}>
-          {notionStart}
+          {notionStart(false)}
           <StateCard
             icon="docs"
             title={t("startTitle")}
@@ -1051,7 +1051,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
             {t("askDocs")}
           </button>
         </div>
-        {notionStart}
+        {notionStart(true)}
         <div className={styles.layout}>
           <aside className={styles.side}>
             <div className={styles.sideTop}>
