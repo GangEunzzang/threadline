@@ -8,13 +8,13 @@ import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
 import { since } from "../../shared/time";
 import { Page, PageTitle, Path, Segmented, Truncate } from "../../shared/ui";
 import { useRemoveFolder, useResources, useSleepIdle, useStopPart, useWakePart } from "./api";
-import { bytes, cpu, groups, memoryShare, SLEEP_CHOICES, type Group } from "./format";
+import { bytes, cpu, groups, memoryAlert, memoryShare, SLEEP_CHOICES, type Group } from "./format";
 import styles from "./Resources.module.css";
 
 const text: Dict<
   | "agents" | "resources" | "sub" | "mac" | "cpu" | "memory" | "disk" | "memoryOf" | "free" | "working" | "workingMany" | "measuring"
   | "noIdle" | "onlyDaemon" | "pressureTitle" | "pressureTitleCritical" | "byFeature" | "sleepNow" | "slept" | "feature" | "state" | "none" | "stateWorking" | "stateIdle" | "stateAsleep" | "idleFor" | "asleepFor"
-  | "stop" | "wake" | "open" | "daemon" | "daemonMeta" | "sleepTitle" | "sleepHelp" | "min" | "hour" | "never" | "pressureWarn" | "pressureWarnNone" | "pressureCritical"
+  | "stop" | "wake" | "open" | "daemon" | "daemonMeta" | "sleepTitle" | "sleepHelp" | "min" | "hour" | "never" | "macTight" | "pressureWarn" | "pressureWarnNone" | "pressureCritical"
   | "agent" | "agentPane" | "terminal" | "preview" | "command" | "journey" | "folders" | "foldersHelp" | "noFolders" | "remove" | "shipped" | "kept" | "runningHere"
   | "loading" | "threadline" | "processes" | "session"
 > = {
@@ -56,6 +56,7 @@ const text: Dict<
     min: "{n} min",
     hour: "1 h",
     never: "Never",
+    macTight: "The Mac is short of memory, but nothing of Threadline’s can be let go.",
     pressureWarn: "Hibernating idle features gives back {n}.",
     pressureWarnNone: "Stop a preview or a terminal you don't need.",
     pressureCritical: "Hibernate idle features or stop a preview.",
@@ -68,7 +69,7 @@ const text: Dict<
     folders: "Feature folders",
     foldersHelp: "Each feature works in its own copy of the repository. Removing a folder keeps the branch and thread; it comes back on the next run.",
     noFolders: "No feature folders yet.",
-    remove: "Remove",
+    remove: "Remove folder",
     shipped: "Shipped",
     kept: "Kept",
     runningHere: "In use",
@@ -115,6 +116,7 @@ const text: Dict<
     min: "{n}분",
     hour: "1시간",
     never: "안 함",
+    macTight: "Mac 메모리가 빠듯하지만 Threadline이 줄일 수 있는 건 없어요.",
     pressureWarn: "쉬는 기능을 절전하면 {n}를 확보할 수 있어요.",
     pressureWarnNone: "필요 없는 미리보기나 터미널을 중지해 주세요.",
     pressureCritical: "쉬는 기능을 절전하거나 미리보기를 중지해 주세요.",
@@ -127,7 +129,7 @@ const text: Dict<
     folders: "기능 폴더",
     foldersHelp: "기능마다 저장소 사본에서 작업해요. 폴더를 지워도 브랜치와 대화는 남고, 다음에 실행하면 다시 생겨요.",
     noFolders: "기능 폴더가 없어요.",
-    remove: "삭제",
+    remove: "폴더 지우기",
     shipped: "출시됨",
     kept: "보관",
     runningHere: "사용 중",
@@ -163,6 +165,7 @@ export function ResourcesScreen() {
   const removeFolder = useRemoveFolder();
   const v = res.data;
   const mac = v?.machine;
+  const alert = v ? memoryAlert(v) : null;
   const prefs = machine.data?.prefs;
   const list = v ? groups(v.items) : [];
   const working = v?.items.filter((i) => i.kind === "agent").length ?? 0;
@@ -217,7 +220,7 @@ export function ResourcesScreen() {
       {f.kept && <span className={styles.tag}>{t("kept")}</span>}
       <span className={styles.num}>{f.bytes == null ? t("measuring") : bytes(f.bytes)}</span>
       <span className={styles.action}>
-        <Button kind="danger" onClick={() => removeFolder.mutate({ repo: f.repo, id: f.feature })} disabled={f.running || f.kept || removeFolder.isPending} title={f.running ? t("runningHere") : undefined}>
+        <Button kind="ghost" onClick={() => removeFolder.mutate({ repo: f.repo, id: f.feature })} disabled={f.running || f.kept || removeFolder.isPending} title={f.running ? t("runningHere") : undefined}>
           {t("remove")}
         </Button>
       </span>
@@ -239,13 +242,13 @@ export function ResourcesScreen() {
             {error.message}
           </Notice>
         )}
-        {mac && mac.pressure !== "normal" && (
+        {mac && alert && (
           <StateCard
             icon="alert"
             size="inline"
             role="alert"
-            tone={mac.pressure === "critical" ? "bad" : "you"}
-            title={t(mac.pressure === "critical" ? "pressureTitleCritical" : "pressureTitle")}
+            tone={alert === "critical" ? "bad" : "you"}
+            title={t(alert === "critical" ? "pressureTitleCritical" : "pressureTitle")}
             actions={
               anyIdle && (
                 <Button onClick={() => sleepNow.mutate()} disabled={busy}>
@@ -275,12 +278,13 @@ export function ResourcesScreen() {
               <div className={styles.stat}>
                 <span className={styles.statLabel}>{t("memory")}</span>
                 <span className={styles.statValue}>{t("memoryOf", { used: bytes(mac.memory_used), total: bytes(mac.memory_total) })}</span>
-                <meter className={styles.meter} data-level={mac.pressure} min={0} max={100} value={memoryShare(mac.memory_used, mac.memory_total)} aria-label={t("memory")} />
-                <span className={styles.statMeta}>{"\u00a0"}</span>
+                <meter className={styles.meter} data-level={alert ?? "normal"} min={0} max={100} value={memoryShare(mac.memory_used, mac.memory_total)} aria-label={t("memory")} />
+                <span className={styles.statMeta}>{!alert && mac.pressure !== "normal" ? t("macTight") : "\u00a0"}</span>
               </div>
               <div className={styles.stat}>
                 <span className={styles.statLabel}>{t("disk")}</span>
                 <span className={styles.statValue}>{mac.disk_free != null ? t("free", { n: bytes(mac.disk_free) }) : "–"}</span>
+                {mac.disk_free != null && mac.disk_total ? <meter className={styles.meter} min={0} max={100} value={memoryShare(mac.disk_total - mac.disk_free, mac.disk_total)} aria-label={t("disk")} /> : null}
                 <span className={styles.statMeta}>{"\u00a0"}</span>
               </div>
             </div>

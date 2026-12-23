@@ -6,6 +6,10 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Changed
 
+- **One left edge on every list page**: pages that scroll and pages that don't used to start 5px apart, because only the scrolling ones lost 10px to the scrollbar. Every list and Settings scroller now keeps its (transparent) scrollbar track.
+- **Resources and the status row agree about memory**: Resources shows "Memory is getting tight" only when Threadline holds something it could stop or put to sleep, the rule the sidebar already used; otherwise it is a quiet note under Memory. The disk card has a meter like CPU and memory, and removing a feature folder is **Remove folder** as a quiet button, the same words as in Settings.
+- The status row's accessible name is the line it shows ("2 agents ready"), and Ports' empty state reads as a sentence in Korean.
+- New journeys hold the keyboard walk of the sidebar (Esc gives focus back with a ring, a click leaves none, Tab and Shift+Tab mirror each other, nothing focused is invisible, the shortcuts dialog closes back to where it was opened) and the shared left edge at 1440 and 1728px.
 - **Settings rows are tidied up**: a row has one control at its right, and **Send test** and **Remove folder** are text links under the row's text instead of buttons beside a switch; helper lines sit under the card they explain and read as sentences in Korean; connection rows drop the letter tile and the shared stand-in glyph, so the service's name carries the row; a limit's reset time is muted text, not an orange sentence; Notion and Confluence start at the same height as every other page; **Tools for agents** has a headline.
 - **Fewer machine values in Settings**: an always-allowed rule reads "Commands that start with `pnpm test`" instead of `Bash(pnpm test:*)`, and the capture folder and an agent's settings file are a labelled copy button rather than a path with a hash or an id in it.
 - **One name per theme**: Settings and the command palette read theme names from one list (Korean: 라이트, 다크, Solarized 라이트 …).

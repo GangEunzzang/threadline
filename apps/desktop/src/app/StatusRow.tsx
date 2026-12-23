@@ -182,7 +182,7 @@ export function StatusRow({ connection }: { connection: Connection }) {
         className={styles.status}
         onClick={() => setOpen(!popOpen)}
         aria-expanded={popOpen}
-        aria-label={alertLine ?? termLine ?? outLine ?? agentLine}
+        aria-label={alertLine ?? termLine ?? outLine ?? agentShort}
         title={title}
       >
         {alertLine ? (

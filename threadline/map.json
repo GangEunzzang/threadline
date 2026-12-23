@@ -4728,6 +4728,29 @@
               "pass_when": "No page shows a filled button whose label disconnects, deletes or clears, and no page shows two filled buttons",
               "watch_out": "SETTINGS_SHOTS=<folder> keeps a picture of every page; SETTINGS_FIXTURE=bigco walks the big backend",
               "command": "node apps/desktop/e2e/run.mjs settings"
+            },
+            {
+              "name": "Keyboard in the sidebar and the shortcuts dialog",
+              "steps": [
+                "Focus the status row, open its details with Enter, press Esc",
+                "Click the status row with the mouse",
+                "Press Shift+Tab eight times, then Tab eight times",
+                "Give focus to every control on the page in turn",
+                "Press ⌘/, Tab to Close, press Esc"
+              ],
+              "pass_when": "Esc gives focus back to the status row with a visible ring; a mouse click leaves no ring; Shift+Tab and Tab walk the same sidebar controls in opposite order and never stop; no control is invisible while it has focus; the shortcuts dialog's Close shows a ring and Esc returns focus",
+              "watch_out": "The ring is :focus-visible only; a click must not draw it",
+              "command": "node apps/desktop/e2e/run.mjs settings"
+            },
+            {
+              "name": "One left edge on every list page",
+              "steps": [
+                "Open Brief, All work, Features, Releases, Ports, Sessions, Automations, Resources and Agents at 1440×900 and 1728×1084",
+                "Open five Settings pages, short and long, at both sizes"
+              ],
+              "pass_when": "Every list page's headline starts at the same x, every Settings page's too, and each page's scroller always keeps its scrollbar track so a scrollbar never moves it",
+              "watch_out": "WebKit reserves nothing for scrollbar-gutter while scrollbars are styled, so the scrollers use overflow-y: scroll",
+              "command": "node apps/desktop/e2e/run.mjs settings"
             }
           ]
         },

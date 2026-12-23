@@ -332,6 +332,131 @@ export default {
     }
   },
 
+  "Keyboard in the sidebar and the shortcuts dialog": async (t) => {
+    const focused = () => t.page.evaluate(() => {
+      const el = document.activeElement;
+      return el ? `${el.tagName.toLowerCase()}|${el.getAttribute("aria-label") ?? (el.textContent ?? "").trim().slice(0, 40)}` : "";
+    });
+    const ring = () => t.page.evaluate(() => {
+      const el = document.activeElement;
+      return !!el && el.matches(":focus-visible") && getComputedStyle(el).outlineStyle !== "none";
+    });
+    const status = () => t.page.locator("aside").getByRole("button", { name: /^\d+ agents ready$/ });
+    // why: the app's window turns on tab-to-links, which makes Tab stop at every control; the test build of WebKit has it off, where Option+Tab does the same.
+    const TAB = process.env.E2E_BROWSER === "webkit" ? "Alt+Tab" : "Tab";
+    await t.step("Open the status details and press Esc: focus is back on the status row, with its ring", async () => {
+      await t.open(t.fixture());
+      await t.see(status(), 15_000);
+      await status().focus();
+      await t.page.keyboard.press("Enter");
+      await t.see(t.page.getByRole("dialog", { name: "Status" }));
+      await t.page.keyboard.press("Escape");
+      await t.until(async () => (await t.page.getByRole("dialog", { name: "Status" }).count()) === 0, { what: "the details to close" });
+      if (!(await focused()).endsWith("ready")) throw new Error(`focus went to ${await focused()}`);
+      if (!(await ring())) throw new Error("the status row has focus but no ring");
+    });
+    await t.step("A mouse click on the status row draws no ring", async () => {
+      await t.page.locator("main").click({ position: { x: 400, y: 400 } });
+      await t.tap(status());
+      const drawn = await status().evaluate((el) => el.matches(":focus-visible"));
+      await t.tap(status());
+      if (drawn) throw new Error("a click left a focus ring on the status row");
+    });
+    await t.step("Shift+Tab walks back up the sidebar and Tab comes down the same way, never stuck", async () => {
+      await status().focus();
+      const up = [];
+      for (let i = 0; i < 8; i++) {
+        await t.page.keyboard.press(`Shift+${TAB}`);
+        up.push(await focused());
+        if (!(await ring())) throw new Error(`no focus ring on ${up.at(-1)}`);
+      }
+      if (new Set(up).size !== up.length) throw new Error(`Shift+Tab stopped moving: ${up.join(" → ")}`);
+      const inSidebar = await t.page.evaluate(() => !!document.activeElement?.closest("aside"));
+      if (!inSidebar) throw new Error(`Shift+Tab left the sidebar early: ${up.join(" → ")}`);
+      const down = [];
+      for (let i = 0; i < 8; i++) {
+        await t.page.keyboard.press(TAB);
+        down.push(await focused());
+      }
+      if (!down.at(-1).endsWith("ready")) throw new Error(`Tab didn't come back to the status row: ${down.join(" → ")}`);
+      if (JSON.stringify(down.slice(0, -1)) !== JSON.stringify(up.slice(0, -1).reverse())) throw new Error(`Tab and Shift+Tab disagree: ${up.join(" → ")} / ${down.join(" → ")}`);
+    });
+    await t.step("Nothing that takes keyboard focus is invisible while it has it", async () => {
+      await t.page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });
+      await status().focus();
+      await t.page.keyboard.press(`Shift+${TAB}`);
+      const hidden = await t.page.evaluate(() => {
+        const out = [];
+        for (const el of document.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")) {
+          if (el.tabIndex < 0 || el.disabled || el.closest("[inert], [aria-hidden=true]") || !el.checkVisibility()) continue;
+          el.focus();
+          if (document.activeElement !== el) continue;
+          const r = el.getBoundingClientRect();
+          const seen = el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && r.width >= 4 && r.height >= 4 && !/rect\(0|inset\(50%\)|inset\(100%\)/.test(getComputedStyle(el).clip + getComputedStyle(el).clipPath);
+          if (!seen) out.push(`${el.tagName.toLowerCase()} "${el.getAttribute("aria-label") ?? (el.textContent ?? "").trim().slice(0, 30)}" ${Math.round(r.width)}×${Math.round(r.height)}`);
+        }
+        return out;
+      });
+      if (hidden.length) throw new Error(`focusable but invisible: ${hidden.join(" | ")}`);
+    });
+    await t.step("⌘/ opens the shortcuts: Close has a ring from the keyboard and Esc gives focus back", async () => {
+      await status().focus();
+      await t.page.keyboard.press("ControlOrMeta+/");
+      const dialog = t.page.getByRole("dialog");
+      await t.see(dialog);
+      const close = dialog.getByRole("button", { name: "Close" }).first();
+      await t.see(close);
+      for (let i = 0; i < 12 && !(await close.evaluate((el) => el === document.activeElement)); i++) await t.page.keyboard.press(TAB);
+      if (!(await close.evaluate((el) => el === document.activeElement))) throw new Error("Tab never reaches Close");
+      if (!(await ring())) throw new Error("Close has focus but no ring");
+      await t.page.keyboard.press("Escape");
+      await t.until(async () => (await t.page.getByRole("dialog").count()) === 0, { what: "the dialog to close" });
+      if (!(await focused()).endsWith("ready")) throw new Error(`focus went to ${await focused()}`);
+    });
+  },
+
+  "One left edge on every list page": async (t) => {
+    const LIST = [{ name: "brief" }, { name: "work" }, { name: "features" }, { name: "releases" }, { name: "ports" }, { name: "sessions" }, { name: "automations" }, { name: "resources" }, { name: "agents" }];
+    const NARROW = ["general", "notifications", "usage", "notion", "diagnostics"];
+    // why: WebKit reserves no gutter for `scrollbar-gutter: stable` while scrollbars are styled, so the scrollers always show their (transparent) track instead.
+    const edge = async (view) => {
+      await t.page.evaluate(([repo, v]) => localStorage.setItem(`threadline.view.${repo}`, JSON.stringify(v)), [t.repo, view]);
+      await t.page.reload();
+      const h1 = t.page.locator("main h1").first();
+      await h1.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {
+        throw new Error(`${view.name} has no headline`);
+      });
+      return h1.evaluate((el) => {
+        let p = el.parentElement;
+        while (p && !/(auto|scroll)/.test(getComputedStyle(p).overflowY)) p = p.parentElement;
+        return { left: Math.round(el.getBoundingClientRect().left * 2) / 2, always: !!p && getComputedStyle(p).overflowY === "scroll" };
+      });
+    };
+    await t.step("A repository with a feature", async () => {
+      await t.open(t.fixture());
+      await t.rpc("feature.create", { repo: t.repo, description: "Bulk export of orders\nExport every order of a month as one file." });
+    });
+    for (const [width, height] of [[1440, 900], [1728, 1084]]) {
+      await t.step(`${width}×${height}: list pages share one left edge and keep room for the scrollbar`, async () => {
+        await t.page.setViewportSize({ width, height });
+        const seen = [];
+        for (const view of LIST) seen.push({ view: view.name, ...(await edge(view)) });
+        const lefts = new Set(seen.map((s) => s.left));
+        if (lefts.size !== 1) throw new Error(`left edges differ: ${seen.map((s) => `${s.view} ${s.left}`).join(", ")}`);
+        const loose = seen.filter((s) => !s.always);
+        if (loose.length) throw new Error(`a scrollbar would move the page on: ${loose.map((s) => s.view).join(", ")}`);
+      });
+      await t.step(`${width}×${height}: Settings pages share one left edge, short or long`, async () => {
+        const seen = [];
+        for (const at of NARROW) seen.push({ view: at, ...(await edge({ name: "settings", at })) });
+        const lefts = new Set(seen.map((s) => s.left));
+        if (lefts.size !== 1) throw new Error(`left edges differ: ${seen.map((s) => `${s.view} ${s.left}`).join(", ")}`);
+        const loose = seen.filter((s) => !s.always);
+        if (loose.length) throw new Error(`a scrollbar would move the page on: ${loose.map((s) => s.view).join(", ")}`);
+      });
+    }
+  },
+
   [CRASH_JOURNEY]: async (t) => {
     const dir = crashDirs.get(CRASH_JOURNEY);
     const left = () => readdirSync(dir).filter((f) => f.endsWith(".json"));
