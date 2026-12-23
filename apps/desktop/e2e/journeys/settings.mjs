@@ -373,6 +373,16 @@ export default {
     });
     await t.step("Shift+Tab walks back up the sidebar and Tab comes down the same way, never stuck", async () => {
       await status().focus();
+      // why: Playwright's Linux build of WebKit moves focus with neither Tab nor Option+Tab (CI's screenshot shows the row still focused after the press), so there is no walk to check there. The app's window is macOS WebKit, where this step runs, and Chromium runs it on every platform.
+      const before = await focused();
+      await t.page.keyboard.press(`Shift+${TAB}`);
+      const moves = (await focused()) !== before;
+      await status().focus();
+      if (!moves) {
+        if (process.env.E2E_BROWSER !== "webkit" || process.platform === "darwin") throw new Error(`Shift+${TAB} left focus on ${before}`);
+        console.log("       this WebKit build does not move focus with Tab; the walk is checked on macOS WebKit and in Chromium");
+        return;
+      }
       const up = [];
       for (let i = 0; i < 8; i++) {
         await t.page.keyboard.press(`Shift+${TAB}`);
