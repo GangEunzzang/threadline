@@ -4,6 +4,7 @@ import { Button, Icon, StateCard } from "@threadline/ui";
 import { useT, type Dict } from "./i18n";
 import { useRoute } from "./route";
 import { ScreenHeader, screenStyles } from "./ScreenHeader";
+import { Path } from "./ui";
 import styles from "./RepoUnavailable.module.css";
 
 const text: Dict<
@@ -16,7 +17,7 @@ const text: Dict<
     notRepoBody: "The folder is still there, but git can’t find a repository in it.",
     noCommitsTitle: "{name} has no commits yet",
     noCommitsBody: "Make a first commit, then try again.",
-    kept: "Its features and history are kept.",
+    kept: "Its features and history are kept, and come back when you locate the folder.",
     locate: "Locate folder…",
     locateTitle: "Where is {name} now?",
     remove: "Remove from sidebar",
@@ -29,7 +30,7 @@ const text: Dict<
     notRepoBody: "폴더는 있지만 그 안에서 git 저장소를 찾지 못했어요.",
     noCommitsTitle: "{name} 저장소에 아직 커밋이 없어요",
     noCommitsBody: "첫 커밋을 만든 뒤 다시 시도해 주세요.",
-    kept: "기능과 기록은 그대로 남아 있어요.",
+    kept: "기능과 기록은 남아 있고, 폴더를 다시 찾으면 그대로 돌아와요.",
     locate: "폴더 찾기…",
     locateTitle: "{name} 폴더는 지금 어디에 있나요?",
     remove: "사이드바에서 빼기",
@@ -86,8 +87,8 @@ export function RepoUnavailable({ repo, state, size = "page" }: { repo: RepoInfo
       <p>
         {t(body)} {state !== "no_commits" && t("kept")}
       </p>
-      <span className={styles.path} title={repo.path}>
-        {repo.path}
+      <span className={styles.path}>
+        <Path value={repo.path} />
       </span>
       {locate.error && (
         <span className={styles.error} role="alert">
@@ -103,7 +104,7 @@ export function RepoUnavailablePage({ repo, state }: { repo: RepoInfo; state: Ex
   return (
     <>
       <ScreenHeader crumbs={[{ label: repo.name }]} />
-      <div className={`${screenStyles.body} ${styles.page}`}>
+      <div className={`${screenStyles.body} ${screenStyles.cardPage}`}>
         <RepoUnavailable repo={repo} state={state} />
       </div>
     </>
