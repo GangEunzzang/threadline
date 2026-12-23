@@ -279,7 +279,14 @@ export default {
   },
 
   "Design sets in a repository with no tokens": async (t) => {
-    await t.open(t.fixture("pocket"));
+    await t.open(
+      t.fixture("pocket", {
+        files: {
+          "mobile/src/Banner.tsx": "export const banner = { color: '#123456' };\nexport const edge = { borderColor: '#123456' };\nexport const ink = { color: '#654321' };\n",
+          "mobile/docs/api/index.html": "<style>body { color: #ABCDEF; }</style>\n",
+        },
+      }),
+    );
     const name = basename(t.repo);
     await t.step("One empty set named after the repository", async () => {
       await goSystem(t);
@@ -287,6 +294,16 @@ export default {
       await t.see(t.page.getByText(/No design tokens yet/));
       await t.see(rail(t).getByText("No tokens", { exact: false }));
       await keep(t, "sets-pocket-empty");
+    });
+    await t.step("Values outside the system: one row per value, and none from the docs folder", async () => {
+      const outside = t.page.getByRole("complementary", { name: "Values outside the system" });
+      await t.see(outside.getByRole("heading", { name: "2 values outside the system" }));
+      const rows = outside.getByRole("listitem");
+      await t.see(rows.filter({ hasText: "#123456" }).getByText("2 places"));
+      await t.see(rows.filter({ hasText: "#654321" }).getByText("mobile/src/Banner.tsx:3"));
+      if ((await rows.count()) !== 2) throw new Error(`${await rows.count()} rows for two values`);
+      if (await outside.getByText("#ABCDEF").count()) throw new Error("a colour from the docs folder is listed");
+      await t.see(outside.getByRole("button", { name: "Ask an agent to fix these" }));
     });
     await t.step("Learning from code says what it looks for when there is nothing", async () => {
       await t.tap(t.page.getByRole("button", { name: "Choose a starting point" }));

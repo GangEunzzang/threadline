@@ -2641,10 +2641,11 @@
                 "Sidebar → Map",
                 "Read the Invoices card",
                 "Filter: No docs",
-                "Filter: area Payment",
+                "Area menu → Payment",
+                "Find \"invo\", then fold and unfold the Payment area",
                 "Read threadline/domains.json from git"
               ],
-              "pass_when": "The Map shows 8 domains read from the code with 24 endpoints and 6 tables, Invoices has 9 endpoints, 2 tables and 2 docs, the filters narrow the cards, and threadline/domains.json is committed with folders but no endpoint lists.",
+              "pass_when": "The Map shows 8 domains read from the code with 24 endpoints and 6 tables, Invoices has 9 endpoints, 2 tables and 2 docs and says how much of the code they cover, the filter, the area menu and the search narrow the cards, an area folds and unfolds from its header, and threadline/domains.json is committed with folders but no endpoint lists.",
               "watch_out": "The first reading runs in the background; the map shows once it is done. The file holds only names, areas and folders, so it stays small on a large backend.",
               "command": "node apps/desktop/e2e/run.mjs domains"
             },
@@ -2660,6 +2661,22 @@
               "pass_when": "The domain page lists its endpoints with full paths, tables with a relations picture, docs, tests and jobs; the endpoint panel shows the handler's source at its line, its guard, its models with where they are defined and an empty Called by.",
               "watch_out": "Source is read from the repository's own checkout, not a feature folder.",
               "command": "node apps/desktop/e2e/run.mjs domains"
+            },
+            {
+              "name": "A large backend's map folds and finds and caps",
+              "steps": [
+                "Open the generated 43-domain FastAPI repository with one 65-endpoint domain",
+                "Settings language Korean, Sidebar → Map",
+                "Read the areas and their counts",
+                "Collapse all, open one area, expand all",
+                "Area menu → pick an area",
+                "Find \"sales\" → open Sales orders",
+                "Show 40 more endpoints, then 7 more tests",
+                "Map → Tidy → Find clean-ups (30 proposals)"
+              ],
+              "pass_when": "At most a fifth of the domains sit in the catch-all area, Threadline's own area names are Korean and each area header carries its count, every area folds and unfolds, the area menu lists every area, the 65-endpoint domain draws 25 rows until asked for more, the test list opens past its cut, and the tidy review draws 8 of 30 proposals with a bulk button that is not the primary.",
+              "watch_out": "Area names taken from the code's own folder names stay as written; only the groups Threadline names itself follow the app's language. The lists do not mount rows past the cut.",
+              "command": "node apps/desktop/e2e/run.mjs domains --journey \"A large backend's map folds and finds and caps\""
             },
             {
               "name": "The domain map follows commits",

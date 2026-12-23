@@ -535,20 +535,40 @@ fn match_key<'a>(name: &str, keys: impl Iterator<Item = &'a String>) -> Option<S
 }
 
 const AREA_WORDS: &[(&str, &[&str])] = &[
-    ("Accounts and access", &["auth", "acl", "user", "account", "session", "permission", "role", "login", "oauth", "sso", "identity", "profile", "member", "token"]),
+    ("Accounts and access", &["auth", "acl", "user", "account", "session", "permission", "role", "login", "oauth", "sso", "identity", "profile", "member", "token", "access", "policy"]),
     ("Messaging", &["notification", "chat", "message", "mail", "email", "sms", "push", "notice", "board", "comment", "inbox", "alert", "announcement", "feed"]),
-    ("Billing and sales", &["payment", "billing", "order", "invoice", "customer", "credit", "sale", "subscription", "cart", "checkout", "pricing", "price", "product", "catalog", "coupon", "refund", "wallet", "plan", "ledger"]),
-    ("Scheduling", &["schedule", "calendar", "todo", "task", "event", "booking", "appointment", "attendance", "timetable", "reservation"]),
+    ("Billing and sales", &["payment", "billing", "order", "invoice", "customer", "credit", "sale", "subscription", "cart", "checkout", "pricing", "price", "product", "catalog", "coupon", "refund", "wallet", "plan", "ledger", "royalty", "commission", "settlement", "payout", "fee", "tax", "loyalty", "point", "reward", "discount"]),
+    ("Scheduling", &["schedule", "calendar", "todo", "task", "event", "booking", "appointment", "attendance", "timetable", "reservation", "shift"]),
     ("Content", &["document", "file", "upload", "media", "image", "book", "post", "article", "page", "blog", "content", "asset"]),
-    ("Insights", &["report", "stat", "statistic", "analytic", "dashboard", "metric", "log", "audit", "warehouse", "search", "export"]),
-    ("Platform", &["common", "core", "shared", "health", "internal", "external", "config", "setting", "admin", "system", "util", "webhook", "integration"]),
+    ("Inventory and delivery", &["inventory", "stock", "warehouse", "delivery", "shipment", "shipping", "logistic", "fulfillment", "supplier", "carrier", "courier", "parcel"]),
+    ("Insights", &["report", "stat", "statistic", "analytic", "dashboard", "metric", "log", "audit", "search", "export", "usage", "history", "tracking", "insight", "kpi"]),
+    ("People", &["staff", "employee", "hr", "hrm", "director", "manager", "teacher", "tutor", "instructor", "student", "parent", "guardian", "team", "department", "organization", "company", "branch", "facility", "office", "store", "contact", "payroll", "salary"]),
+    ("Marketing", &["marketing", "campaign", "landing", "popup", "banner", "promotion", "referral", "refer", "lead", "survey", "newsletter", "seo"]),
+    ("Learning", &["course", "class", "lesson", "lecture", "grade", "exam", "quiz", "curriculum", "roadmap", "homework", "assignment", "enrollment", "school", "term", "semester", "career", "study", "learning", "training"]),
+    ("Support", &["support", "ticket", "helpdesk", "counsel", "advice", "consult", "inquiry", "faq", "complaint", "feedback", "voc"]),
+    ("Data", &["db", "database", "dataset", "data", "etl", "sync", "import", "migration", "backup", "replica"]),
+    ("Platform", &["common", "core", "shared", "health", "internal", "external", "config", "setting", "admin", "system", "util", "webhook", "integration", "worker", "job", "cron", "batch", "queue", "scheduler", "doc", "openapi", "swagger", "gateway", "proxy", "monitoring", "flag", "device"]),
 ];
 const OTHER: &str = "Other";
 const ONE: &str = "Domains";
 const ONE_AREA: usize = 5;
+/// The shortest word a longer one may grow from and still be the same family: `counsel` and `counseling`.
+const STEM: usize = 5;
+/// How much of a domain's reading of other domains' tables must point at one area for it to join that area.
+const PULL: f32 = 0.5;
 
-/// An area for every key: the service it sits in, the word several domains start with, a well-known group, or Other.
-fn auto_areas(keys: &[(String, Option<String>)]) -> HashMap<String, String> {
+fn same_family(short: &str, long: &str) -> bool {
+    short == long || (short.len() >= STEM && long.starts_with(short))
+}
+
+fn known_area(key: &str) -> Option<&'static str> {
+    let words: Vec<String> = key.split('-').map(singular).collect();
+    AREA_WORDS.iter().find(|(_, list)| words.iter().any(|w| list.iter().any(|l| same_family(l, w) || same_family(w, l)))).map(|(name, _)| *name)
+}
+
+/// An area for every key: the service it sits in, the word several domains start with, a well-known group, the area
+/// whose tables it reads most, or Other. `links` weighs how much two domains read each other's tables.
+fn auto_areas(keys: &[(String, Option<String>)], links: &HashMap<String, Vec<(String, f32)>>) -> HashMap<String, String> {
     let mut out = HashMap::new();
     let services: BTreeSet<&String> = keys.iter().filter_map(|(_, a)| a.as_ref()).collect();
     if services.len() >= 2 {
@@ -561,21 +581,19 @@ fn auto_areas(keys: &[(String, Option<String>)]) -> HashMap<String, String> {
     if keys.len() <= ONE_AREA && out.is_empty() {
         return keys.iter().map(|(k, _)| (k.clone(), ONE.to_string())).collect();
     }
-    let mut firsts: BTreeMap<String, u32> = BTreeMap::new();
+    let first_of = |k: &str| singular(k.split('-').next().unwrap_or(k));
+    let firsts: BTreeSet<String> = keys.iter().filter(|(k, _)| !out.contains_key(k)).map(|(k, _)| first_of(k)).collect();
+    let stem_of = |first: &str| firsts.iter().filter(|f| same_family(f, first)).min_by_key(|f| f.len()).cloned().unwrap_or_else(|| first.to_string());
+    let mut families: BTreeMap<String, u32> = BTreeMap::new();
     for (k, _) in keys.iter().filter(|(k, _)| !out.contains_key(k)) {
-        *firsts.entry(singular(k.split('-').next().unwrap_or(k))).or_default() += 1;
+        *families.entry(stem_of(&first_of(k))).or_default() += 1;
     }
     for (k, _) in keys {
         if out.contains_key(k) {
             continue;
         }
-        let first = singular(k.split('-').next().unwrap_or(k));
-        let area = if first.len() >= 3 && firsts.get(&first).copied().unwrap_or(0) >= 2 {
-            readable(&first)
-        } else {
-            let words: Vec<String> = k.split('-').map(singular).collect();
-            AREA_WORDS.iter().find(|(_, list)| words.iter().any(|w| list.contains(&w.as_str()))).map(|(name, _)| name.to_string()).unwrap_or_else(|| OTHER.to_string())
-        };
+        let stem = stem_of(&first_of(k));
+        let area = if stem.len() >= 3 && families.get(&stem).copied().unwrap_or(0) >= 2 { readable(&stem) } else { known_area(k).unwrap_or(OTHER).to_string() };
         out.insert(k.clone(), area);
     }
     // An area of one domain says nothing: it joins Other, unless it is a service of its own.
@@ -583,12 +601,53 @@ fn auto_areas(keys: &[(String, Option<String>)]) -> HashMap<String, String> {
     for area in out.values() {
         *sizes.entry(area.clone()).or_default() += 1;
     }
+    let free = |hint: &Option<String>| hint.is_none() || services.len() < 2;
     for (k, hint) in keys {
-        if hint.is_none() || services.len() < 2 {
+        if free(hint) {
             let area = out.entry(k.clone()).or_default();
             if sizes.get(area.as_str()).copied().unwrap_or(0) < 2 {
                 *area = OTHER.to_string();
             }
+        }
+    }
+    // What is left joins the area whose tables it reads, or that reads its tables, clearly more than any other.
+    let settled = out.clone();
+    for (k, hint) in keys {
+        if !free(hint) || settled.get(k).map(String::as_str) != Some(OTHER) {
+            continue;
+        }
+        let mut pull: BTreeMap<&str, f32> = BTreeMap::new();
+        for (other, weight) in links.get(k).map(Vec::as_slice).unwrap_or_default() {
+            if let Some(area) = settled.get(other).filter(|a| a.as_str() != OTHER) {
+                *pull.entry(area.as_str()).or_default() += weight;
+            }
+        }
+        let mut ranked: Vec<(&str, f32)> = pull.into_iter().collect();
+        ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(b.0)));
+        if let Some((area, best)) = ranked.first().copied()
+            && best >= PULL
+            && ranked.get(1).is_none_or(|(_, next)| best >= next * 1.5)
+        {
+            out.insert(k.clone(), area.to_string());
+        }
+    }
+    out
+}
+
+/// How strongly two domains are tied by one reading the other's tables. A table everyone reads ties nobody.
+fn table_links(uses: &BTreeMap<String, BTreeSet<(String, String, String)>>) -> HashMap<String, Vec<(String, f32)>> {
+    let mut readers: HashMap<(&str, &str), u32> = HashMap::new();
+    for tables in uses.values() {
+        for (table, _, owner) in tables {
+            *readers.entry((owner.as_str(), table.as_str())).or_default() += 1;
+        }
+    }
+    let mut out: HashMap<String, Vec<(String, f32)>> = HashMap::new();
+    for (reader, tables) in uses {
+        for (table, _, owner) in tables {
+            let weight = 1.0 / readers.get(&(owner.as_str(), table.as_str())).copied().unwrap_or(1) as f32;
+            out.entry(reader.clone()).or_default().push((owner.clone(), weight));
+            out.entry(owner.clone()).or_default().push((reader.clone(), weight));
         }
     }
     out
@@ -805,7 +864,7 @@ pub fn assemble(saved: Option<&DomainMap>, scan: &DomainScan) -> Assembled {
     }
 
     let keys: Vec<(String, Option<String>)> = buckets.iter().filter(|(k, _)| !locked.iter().any(|d| d.id == **k)).map(|(k, b)| (k.clone(), b.area.clone())).collect();
-    let areas = auto_areas(&keys);
+    let areas = auto_areas(&keys, &table_links(&uses));
     let mut map = DomainMap::default();
     let mut details = Vec::new();
     for (key, mut b) in buckets {
@@ -1064,6 +1123,36 @@ pub fn pr_in_subject(subject: &str) -> Option<u32> {
     let at = subject.rfind("(#")?;
     let rest = &subject[at + 2..];
     rest.find(')').filter(|end| rest[..*end].chars().all(|c| c.is_ascii_digit())).and_then(|_| digits(rest))
+}
+
+/// A subject without the pull request it ends in: `Add bulk sends (#3045)` → `Add bulk sends`.
+fn bare_subject(title: &str) -> &str {
+    let title = title.trim();
+    match title.rfind("(#") {
+        Some(at) if title.ends_with(')') && title[at + 2..title.len() - 1].chars().all(|c| c.is_ascii_digit()) && at + 3 < title.len() => title[..at].trim_end(),
+        _ => title,
+    }
+}
+
+/// One row per change: a squashed commit and the branch commit it came from are the same work, and the pull request is said once.
+pub fn fold_work(work: Vec<DomainWork>) -> Vec<DomainWork> {
+    let mut out: Vec<DomainWork> = Vec::new();
+    for mut w in work {
+        let bare = bare_subject(&w.title).to_string();
+        if w.pr.is_some() {
+            w.title = bare.clone();
+        }
+        match out.iter_mut().find(|o| bare_subject(&o.title) == bare) {
+            Some(same) => {
+                same.pr = same.pr.or(w.pr);
+                same.feature = same.feature.take().or(w.feature);
+                same.files = same.files.max(w.files);
+                same.title = bare;
+            }
+            None => out.push(w),
+        }
+    }
+    out
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -1701,7 +1790,7 @@ mod tests {
     #[test]
     fn areas_come_from_services_shared_words_and_known_groups() {
         let keys = |list: &[&str]| -> Vec<(String, Option<String>)> { list.iter().map(|k| (k.to_string(), None)).collect() };
-        let got = auto_areas(&keys(&["order-management", "order-notes", "customer", "customer-report", "notification", "chat", "auth", "refund", "kiosk", "health"]));
+        let got = auto_areas(&keys(&["order-management", "order-notes", "customer", "customer-report", "notification", "chat", "auth", "refund", "kiosk", "health"]), &HashMap::new());
         let area = |k: &str| got.get(k).cloned().unwrap_or_default();
         assert_eq!(area("order-notes"), "Order");
         assert_eq!(area("customer"), "Customer");
@@ -1710,8 +1799,40 @@ mod tests {
         assert_eq!(area("refund"), "Other");
         assert_eq!(area("kiosk"), "Other");
         let services: Vec<(String, Option<String>)> = vec![("invoices".into(), Some("billing".into())), ("refunds".into(), Some("billing".into())), ("profile".into(), Some("users".into()))];
-        let got = auto_areas(&services);
+        let got = auto_areas(&services, &HashMap::new());
         assert_eq!((got["invoices"].as_str(), got["profile"].as_str()), ("Billing", "Users"));
+    }
+
+    #[test]
+    fn leftover_domains_join_a_word_family_a_known_group_or_the_area_they_read() {
+        let keys: Vec<(String, Option<String>)> = ["order-list", "order-notes", "counsel-plan", "counseling-strategy", "staff", "hrm", "grade", "roadmap", "cross-db", "legacy-dataset", "kiosk", "locker", "tips"].iter().map(|k| (k.to_string(), None)).collect();
+        let uses: BTreeMap<String, BTreeSet<(String, String, String)>> = [
+            ("kiosk", vec![("orders", "Order", "order-list"), ("order_notes", "OrderNote", "order-notes"), ("staff", "Staff", "staff")]),
+            ("locker", vec![("staff", "Staff", "staff")]),
+            ("grade", vec![("staff", "Staff", "staff")]),
+            ("roadmap", vec![("staff", "Staff", "staff")]),
+            ("hrm", vec![("staff", "Staff", "staff")]),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v.into_iter().map(|(t, e, o)| (t.to_string(), e.to_string(), o.to_string())).collect()))
+        .collect();
+        let got = auto_areas(&keys, &table_links(&uses));
+        let area = |k: &str| got.get(k).cloned().unwrap_or_default();
+        assert_eq!((area("counsel-plan"), area("counseling-strategy")), ("Counsel".to_string(), "Counsel".to_string()), "a longer form of the same word is the same family");
+        assert_eq!((area("staff"), area("hrm")), ("People".to_string(), "People".to_string()));
+        assert_eq!((area("grade"), area("roadmap")), ("Learning".to_string(), "Learning".to_string()));
+        assert_eq!((area("cross-db"), area("legacy-dataset")), ("Data".to_string(), "Data".to_string()));
+        assert_eq!(area("kiosk"), "Order", "it reads the order tables nobody else reads");
+        assert_eq!(area("locker"), "Other", "a table everyone reads pulls nobody");
+        assert_eq!(area("tips"), "Other");
+        assert_eq!(got.values().filter(|a| *a == "Other").count(), 2);
+    }
+
+    #[test]
+    fn a_squashed_commit_and_its_branch_commit_are_one_row_of_work() {
+        let w = |commit: &str, title: &str, pr: Option<u32>| DomainWork { commit: commit.into(), title: title.into(), pr, ..DomainWork::default() };
+        let got = fold_work(vec![w("aaa1111", "Add bulk export of orders (ABC-123) (#41)", Some(41)), w("bbb2222", "Add bulk export of orders (ABC-123)", None), w("ccc3333", "Fix the date column", None), w("ddd4444", "Fix the date column (#39)", Some(39))]);
+        assert_eq!(got.iter().map(|x| (x.commit.as_str(), x.title.as_str(), x.pr)).collect::<Vec<_>>(), vec![("aaa1111", "Add bulk export of orders (ABC-123)", Some(41)), ("ccc3333", "Fix the date column", Some(39))]);
     }
 
     fn two() -> DomainScan {

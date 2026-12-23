@@ -3,7 +3,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use tl_core::capture::CommitInfo;
 use tl_core::domains::{
-    self, apply_edit, assemble, changelog_entry, diff, doc_belongs, doc_words, mentioned, model_name, path_key, pr_in_subject, Assembled, Domain, DomainAreaView, DomainCard, DomainDetail, DomainDoc, DomainEdit, DomainHit, DomainLiving, DomainMap, DomainMark, DomainPage,
+    self, apply_edit, assemble, changelog_entry, diff, doc_belongs, doc_words, fold_work, mentioned, model_name, path_key, pr_in_subject, Assembled, Domain, DomainAreaView, DomainCard, DomainDetail, DomainDoc, DomainEdit, DomainHit, DomainLiving, DomainMap, DomainMark, DomainPage,
     DomainScan, DomainThread, DomainUpdate, DomainWork, DomainsView, EndpointDetail, ModelRef, Owners, RepoKind, TableUse,
 };
 use tl_core::living::{feature_in_subject, ChangeCause};
@@ -441,11 +441,11 @@ impl App {
             }
             count += 1;
             newest = newest.max(Some(c.at_ms));
-            if work.len() < WORK_SHOWN {
-                let title = if c.subject.starts_with("Merge pull request") && !c.body.is_empty() { c.body.clone() } else { c.subject.clone() };
-                work.push(DomainWork { commit: c.sha.chars().take(7).collect(), pr: pr_in_subject(&c.subject), feature: feature_in_subject(&c.subject), title, at_ms: c.at_ms, author: c.author.clone(), files });
-            }
+            let title = if c.subject.starts_with("Merge pull request") && !c.body.is_empty() { c.body.clone() } else { c.subject.clone() };
+            work.push(DomainWork { commit: c.sha.chars().take(7).collect(), pr: pr_in_subject(&c.subject), feature: feature_in_subject(&c.subject), title, at_ms: c.at_ms, author: c.author.clone(), files });
         }
+        let mut work = fold_work(work);
+        work.truncate(WORK_SHOWN);
         let threads: Vec<DomainThread> = self
             .work_threads()
             .into_iter()

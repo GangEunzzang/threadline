@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useT, type Dict, type T } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { ScreenHeader } from "../../shared/ScreenHeader";
+import { Page, PageTitle } from "../../shared/ui";
 import { useSetupDialog } from "../../shared/setupDialog";
 import { ago } from "../../shared/time";
 import { useReleases } from "./api";
@@ -14,18 +15,41 @@ import { ReleaseCard } from "./ReleaseCard";
 import styles from "./Releases.module.css";
 
 const text: Dict<
-  | "releases" | "newRelease" | "preview" | "editEnvs" | "heroEmpty" | "emptyHelp" | "emptyAction" | "environments" | "history" | "noHistory"
-  | "nothingLive" | "live" | "preview_kind" | "staging" | "production" | "reload" | "now" | "smoke" | "smokeOne" | "noSmoke"
-  | "stepBuild" | "stepDeploy" | "stepHealth" | "stepSmoke" | "stepApprove"
+  | "releases"
+  | "lede"
+  | "newRelease"
+  | "preview"
+  | "editEnvs"
+  | "heroEmpty"
+  | "emptyHelp"
+  | "emptyAction"
+  | "environments"
+  | "history"
+  | "noHistory"
+  | "nothingLive"
+  | "live"
+  | "preview_kind"
+  | "staging"
+  | "production"
+  | "reload"
+  | "now"
+  | "smoke"
+  | "smokeOne"
+  | "noSmoke"
+  | "stepBuild"
+  | "stepDeploy"
+  | "stepHealth"
+  | "stepSmoke"
+  | "stepApprove"
 > = {
   en: {
     releases: "Releases",
+    lede: "Deploy with your own commands and keep the release notes.",
     newRelease: "New release",
     preview: "Preview a branch",
     editEnvs: "Edit environments",
-    heroEmpty: "Release with your own deploy commands",
-    emptyHelp:
-      "Threadline builds your code, runs your deploy command for each environment, checks it with the map's journeys, and asks before production. Your app stays where it is hosted now. Add environments in Repository setup.",
+    heroEmpty: "No environments yet",
+    emptyHelp: "Add one and Threadline runs your deploy command for it, then asks before production. Your app stays where it is hosted.",
     emptyAction: "Set up environments",
     environments: "Environments",
     history: "History",
@@ -48,11 +72,12 @@ const text: Dict<
   },
   ko: {
     releases: "릴리스",
+    lede: "내 배포 명령으로 배포하고 릴리스 노트를 남겨요.",
     newRelease: "새 릴리스",
     preview: "브랜치 미리보기",
     editEnvs: "환경 고치기",
-    heroEmpty: "내 배포 명령으로 릴리스하기",
-    emptyHelp: "Threadline이 코드를 빌드하고, 환경마다 배포 명령을 실행하고, 지도의 사용 흐름으로 확인한 뒤 프로덕션 전에 물어봐요. 앱은 지금 호스팅하는 곳에 그대로 있어요. 저장소 설정에서 환경을 추가해요.",
+    heroEmpty: "아직 배포 환경 없음",
+    emptyHelp: "환경을 추가하면 내 배포 명령으로 배포하고, 프로덕션 전에 물어봐요. 앱은 지금 호스팅하는 곳에 그대로 있어요.",
     emptyAction: "환경 설정하기",
     environments: "환경",
     history: "기록",
@@ -97,9 +122,7 @@ function EnvCard({ env }: { env: EnvView }) {
           {env.url}
         </a>
       )}
-      <span className={env.live ? styles.envLive : styles.hint}>
-        {env.live != null ? t("live", { n: env.live, commit: (env.live_commit ?? "").slice(0, 7), when: ago(env.live_ms ?? 0) }) : t("nothingLive")}
-      </span>
+      <span className={env.live ? styles.envLive : styles.hint}>{env.live != null ? t("live", { n: env.live, commit: (env.live_commit ?? "").slice(0, 7), when: ago(env.live_ms ?? 0) }) : t("nothingLive")}</span>
     </li>
   );
 }
@@ -145,79 +168,89 @@ export function ReleasesScreen({ repo }: { repo: RepoInfo }) {
     <>
       <ScreenHeader
         crumbs={[{ label: t("releases") }]}
-        right={
+        tools={
           configured && (
             <span className={styles.headActions}>
               <Button kind="ghost" onClick={() => openSetup(true)}>
                 {t("editEnvs")}
               </Button>
               {hasPreview && (
-                <Button onClick={() => setComposer("preview")} disabled={active?.state === "running"}>
+                <Button kind="ghost" onClick={() => setComposer("preview")} disabled={active?.state === "running"}>
                   {t("preview")}
-                </Button>
-              )}
-              {hasRelease && (
-                <Button kind={active?.state === "waiting_for_user" ? "secondary" : "primary"} onClick={() => setComposer("release")} disabled={active?.state === "running"}>
-                  {t("newRelease")}
                 </Button>
               )}
             </span>
           )
         }
-      />
-      <div className={styles.page}>
-        {releases.error && (
-          <div className={styles.errorBox}>
-            <Notice>{releases.error.message}</Notice>
-            <Button onClick={() => void releases.refetch()}>{t("reload")}</Button>
-          </div>
-        )}
-        {releases.isLoading && <Skeleton />}
-        {v && <ReleaseNotes repo={repo.path} />}
-        {v && !configured && (
-          <div className={styles.empty}>
-            <h1 className={styles.hero}>{t("heroEmpty")}</h1>
-            <p className={styles.help}>{t("emptyHelp")}</p>
-            <Button kind="primary" onClick={() => openSetup(true)}>
-              {t("emptyAction")}
+        primary={
+          configured &&
+          hasRelease && (
+            <Button kind={active?.state === "waiting_for_user" ? "secondary" : "primary"} onClick={() => setComposer("release")} disabled={active?.state === "running"}>
+              {t("newRelease")}
             </Button>
-          </div>
-        )}
-        {v && configured && (
-          <>
-            {composer === "release" && <NewRelease repo={repo.path} steps={pipelineSteps(v, t)} onDone={() => setComposer(null)} />}
-            {composer === "preview" && <PreviewBranch repo={repo.path} view={v} onDone={() => setComposer(null)} />}
-            {active && (
-              <section className={styles.section}>
-                <h2 className={styles.sectionTitle}>{t("now")}</h2>
-                <ReleaseCard key={`active-${active.id}`} repo={repo.path} release={active} view={v} open primary />
-              </section>
-            )}
-            <section className={styles.section}>
-              <h2 className={styles.sectionTitle}>{t("environments")}</h2>
-              <ul className={styles.envs}>
-                {v.environments.map((e) => (
-                  <EnvCard key={e.environment.name} env={e} />
-                ))}
-              </ul>
-              <p className={styles.hint}>{v.smoke_screens > 0 ? t.plural(v.smoke_screens, "smokeOne", "smoke") : t("noSmoke")}</p>
+          )
+        }
+      />
+      <div className={styles.scroll}>
+        <Page>
+          {releases.error && (
+            <div className={styles.errorBox}>
+              <Notice>{releases.error.message}</Notice>
+              <Button onClick={() => void releases.refetch()}>{t("reload")}</Button>
+            </div>
+          )}
+          <PageTitle title={t("releases")} sub={t("lede")} />
+          {releases.isLoading && <Skeleton />}
+          {v && !configured && (
+            <section className={styles.card} aria-label={t("heroEmpty")}>
+              <div className={styles.cardHead}>
+                <span className={styles.cardText}>
+                  <h2 className={styles.cardTitle}>{t("heroEmpty")}</h2>
+                  <p className={styles.cardHelp}>{t("emptyHelp")}</p>
+                </span>
+                <Button kind="primary" onClick={() => openSetup(true)}>
+                  {t("emptyAction")}
+                </Button>
+              </div>
             </section>
-            <section className={styles.section}>
-              <h2 className={styles.sectionTitle}>{t("history")}</h2>
-              {v.releases.filter((r) => r.id !== active?.id).length === 0 ? (
-                <p className={styles.hint}>{t("noHistory")}</p>
-              ) : (
-                <div className={styles.history}>
-                  {v.releases
-                    .filter((r) => r.id !== active?.id)
-                    .map((r) => (
-                      <ReleaseCard key={r.id} repo={repo.path} release={r} view={v} />
-                    ))}
-                </div>
+          )}
+          {v && <ReleaseNotes repo={repo.path} />}
+          {v && configured && (
+            <>
+              {composer === "release" && <NewRelease repo={repo.path} steps={pipelineSteps(v, t)} onDone={() => setComposer(null)} />}
+              {composer === "preview" && <PreviewBranch repo={repo.path} view={v} onDone={() => setComposer(null)} />}
+              {active && (
+                <section className={styles.section}>
+                  <h2 className={styles.sectionTitle}>{t("now")}</h2>
+                  <ReleaseCard key={`active-${active.id}`} repo={repo.path} release={active} view={v} open primary />
+                </section>
               )}
-            </section>
-          </>
-        )}
+              <section className={styles.section}>
+                <h2 className={styles.sectionTitle}>{t("environments")}</h2>
+                <ul className={styles.envs}>
+                  {v.environments.map((e) => (
+                    <EnvCard key={e.environment.name} env={e} />
+                  ))}
+                </ul>
+                <p className={styles.hint}>{v.smoke_screens > 0 ? t.plural(v.smoke_screens, "smokeOne", "smoke") : t("noSmoke")}</p>
+              </section>
+              <section className={styles.section}>
+                <h2 className={styles.sectionTitle}>{t("history")}</h2>
+                {v.releases.filter((r) => r.id !== active?.id).length === 0 ? (
+                  <p className={styles.hint}>{t("noHistory")}</p>
+                ) : (
+                  <div className={styles.history}>
+                    {v.releases
+                      .filter((r) => r.id !== active?.id)
+                      .map((r) => (
+                        <ReleaseCard key={r.id} repo={repo.path} release={r} view={v} />
+                      ))}
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+        </Page>
       </div>
     </>
   );

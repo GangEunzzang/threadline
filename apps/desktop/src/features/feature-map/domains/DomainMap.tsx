@@ -1,18 +1,21 @@
-import type { DomainCard, DomainUpdate, DomainsView, RepoInfo } from "@threadline/api-client";
+import type { DomainAreaView, DomainCard, DomainUpdate, DomainsView, RepoInfo } from "@threadline/api-client";
 import { Badge, Button, Icon, StateCard } from "@threadline/ui";
-import { type ReactNode, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useState } from "react";
 import { TidyButton, TidyReview } from "../../../entities/tidy";
-import { useT } from "../../../shared/i18n";
+import { useLang, useT } from "../../../shared/i18n";
 import { Notice } from "../../../shared/Notice";
 import { useRoute } from "../../../shared/route";
 import { ScreenHeader } from "../../../shared/ScreenHeader";
 import { ago } from "../../../shared/time";
+import { Page, PageTitle, Segmented } from "../../../shared/ui";
+import { usePopover } from "../../../shared/usePopover";
 import { useDomainActions, useDomains } from "./api";
-import { domainText } from "./domainText";
+import { areaLabel, domainText } from "./domainText";
 import styles from "./Domains.module.css";
-import { changeCounts, counts, coverage, filterAreas, touched, type Filter } from "./model";
+import { changeCounts, counts, coverage, coveragePercent, filterAreas, sortAreas, touched, useClosedAreas, type Filter } from "./model";
 
 const nf = new Intl.NumberFormat();
+const NO_AREAS: string[] = [];
 
 function Meter({ value, label }: { value: number; label: string }) {
   return <progress className={styles.meter} max={100} value={Math.round(value * 100)} aria-label={label} />;
@@ -21,8 +24,12 @@ function Meter({ value, label }: { value: number; label: string }) {
 function Card({ card, onOpen }: { card: DomainCard; onOpen: () => void }) {
   const t = useT(domainText);
   const fresh = card.mark === "new" ? t("new") : card.fresh > 0 ? t.plural(card.fresh, "freshOne", "freshMany") : null;
-  const docsDetail = card.docs_stale > 0 ? t.plural(card.docs_stale, "staleOne", "staleMany") : card.coverable > 0 ? t("covered", { covered: card.covered, total: card.coverable }) : "";
-  const docsLine = card.docs === 0 ? t("noDocsYet") : [t.plural(card.docs, "docOne", "docMany"), docsDetail].filter(Boolean).join(" · ");
+  const percent = coveragePercent(card);
+  const docsDetail = card.docs_stale > 0 ? t.plural(card.docs_stale, "staleOne", "staleMany") : card.covered > 0 ? (percent === null ? t("coverageUnder") : t("coverage", { n: percent })) : "";
+  const docs = t.plural(card.docs, "docOne", "docMany");
+  const docsLine = card.docs === 0 ? t("noDocsYet") : docsDetail ? t("docsLine", { docs, detail: docsDetail }) : docs;
+  const docsHint = card.docs > 0 && card.coverable > 0 ? t("coveredLong", { covered: card.covered, total: card.coverable }) : undefined;
+  const active = card.commits > 0 && card.changed_ms !== null;
   return (
     <li className={styles.card} data-quiet={card.endpoints + card.tables === 0 || undefined}>
       <button className={styles.cardMain} onClick={onOpen} aria-label={t("open", { name: card.name })}>
@@ -48,22 +55,16 @@ function Card({ card, onOpen }: { card: DomainCard; onOpen: () => void }) {
             </>
           )}
         </span>
-        <span className={styles.cardDocs}>
-          <Meter value={card.docs === 0 ? 0 : coverage(card)} label={docsLine} />
+        <span className={styles.cardDocs} title={docsHint}>
+          <Meter value={card.docs === 0 ? 0 : coverage(card)} label={docsHint ?? docsLine} />
           <span className={styles.cardDocsText} data-none={card.docs === 0 || undefined}>
             {docsLine}
           </span>
           {card.docs_stale > 0 && <span className={styles.dotYou} aria-hidden />}
         </span>
-        <span className={styles.cardFoot}>
-          {card.commits > 0 && card.changed_ms !== null ? (
-            <span className={styles.activity}>
-              <Icon name="branch" size={12} />
-              {t("lastChanged", { commits: t.plural(card.commits, "commitOne", "commitMany"), when: ago(Number(card.changed_ms)) })}
-            </span>
-          ) : (
-            <span className={styles.quiet}>{t("quiet")}</span>
-          )}
+        <span className={styles.activity} data-quiet={!active || undefined}>
+          <Icon name="branch" size={12} />
+          <span className={styles.activityText}>{active ? t("lastChanged", { commits: t.plural(card.commits, "commitOne", "commitMany"), when: ago(Number(card.changed_ms)) }) : t("quiet")}</span>
         </span>
       </button>
     </li>
@@ -90,7 +91,9 @@ function Update({ update, onSeen, onOpen }: { update: DomainUpdate; onSeen: () =
         </span>
         <span className={styles.noteTitle}>
           <b>{t.plural(n, "updatedOne", "updatedMany")}</b>
-          <span className={styles.muted}>{from}</span>
+          <span className={styles.noteFrom} title={from}>
+            {from}
+          </span>
         </span>
         <Button kind="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? t("hide") : t("review")}
@@ -139,25 +142,87 @@ function Skeleton() {
   );
 }
 
+function AreaItem({ label, count, checked, onPick }: { label: string; count: number; checked: boolean; onPick: () => void }) {
+  return (
+    <button type="button" role="menuitemradio" aria-checked={checked} className={styles.menuItem} autoFocus={checked} onClick={onPick}>
+      <span className={styles.menuCheck}>{checked && <Icon name="check" size={12} />}</span>
+      <span className={styles.menuLabel} title={label}>
+        {label}
+      </span>
+      <span className={styles.menuCount}>{count}</span>
+    </button>
+  );
+}
+
+function AreaMenu({ areas, value, onChange }: { areas: DomainAreaView[]; value: string | null; onChange: (area: string | null) => void }) {
+  const t = useT(domainText);
+  const lang = useLang((s) => s.lang);
+  const { open, setOpen, root, button } = usePopover<HTMLSpanElement>();
+  const shown = value === null ? t("allAreas") : areaLabel(value, lang);
+  const total = areas.reduce((n, a) => n + a.domains.length, 0);
+  const pick = (area: string | null) => {
+    onChange(area);
+    setOpen(false);
+    button.current?.focus();
+  };
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button")];
+    items[(items.indexOf(document.activeElement as HTMLButtonElement) + step + items.length) % items.length]?.focus();
+  };
+  return (
+    <span ref={root} className={styles.menuWrap}>
+      <button ref={button} type="button" className={styles.menuButton} aria-haspopup="menu" aria-expanded={open} aria-label={t("areaOf", { area: shown })} onClick={() => setOpen(!open)}>
+        <span className={styles.menuButtonText}>{shown}</span>
+        <Icon name="down" size={12} />
+      </button>
+      {open && (
+        <div className={styles.menu} role="menu" aria-label={t("area")} onKeyDown={move}>
+          <AreaItem label={t("allAreas")} count={total} checked={value === null} onPick={() => pick(null)} />
+          <span className={styles.menuRule} aria-hidden />
+          {areas.map((a) => (
+            <AreaItem key={a.name} label={areaLabel(a.name, lang)} count={a.domains.length} checked={value === a.name} onPick={() => pick(a.name)} />
+          ))}
+        </div>
+      )}
+    </span>
+  );
+}
+
 /** A backend's map: areas of domains, each with what it serves, how documented it is and how lately it changed. */
 export function DomainMap({ repo, tabs, view }: { repo: RepoInfo; tabs?: ReactNode; view: DomainsView | undefined }) {
   const t = useT(domainText);
+  const lang = useLang((s) => s.lang);
   const go = useRoute((s) => s.go);
   const query = useDomains(repo.path);
   const actions = useDomainActions(repo.path);
   const [filter, setFilter] = useState<Filter>("all");
   const [area, setArea] = useState<string | null>(null);
+  const [find, setFind] = useState("");
   const [tidying, setTidying] = useState(false);
+  const closed = useClosedAreas((s) => s.closed[repo.path]) ?? NO_AREAS;
+  const setClosed = useClosedAreas((s) => s.set);
   const v = view;
-  const shown = v ? filterAreas(v.areas, filter, area) : [];
+  const sorted = v ? sortAreas(v.areas, (name) => areaLabel(name, lang), lang) : [];
+  const shown = filterAreas(sorted, filter, area, find);
   const n = v ? counts(v.areas) : { all: 0, changed: 0, noDocs: 0 };
   const open = (id: string) => go({ name: "domain", domain: id });
-  const filters: [Filter, string, number][] = [["all", t("all"), n.all], ["changed", t("changed"), n.changed], ["noDocs", t("noDocs"), n.noDocs]];
+  const narrowed = filter !== "all" || area !== null || find.trim() !== "";
+  const folded = (name: string) => !find.trim() && area === null && closed.includes(name);
+  const allFolded = shown.length > 0 && shown.every((a) => closed.includes(a.name));
+  const toggle = (name: string) => setClosed(repo.path, closed.includes(name) ? closed.filter((c) => c !== name) : [...closed, name]);
+  const reset = () => {
+    setFilter("all");
+    setArea(null);
+    setFind("");
+  };
   return (
     <>
       <ScreenHeader
         crumbs={[{ label: t("map") }]}
-        right={
+        tools={
           <span className={styles.headActions}>
             {tabs}
             {v?.exists && (
@@ -172,90 +237,93 @@ export function DomainMap({ repo, tabs, view }: { repo: RepoInfo; tabs?: ReactNo
         }
       />
       <div className={styles.layout}>
-        <div className={styles.page}>
-          {query.error && <Notice>{query.error.message}</Notice>}
-          {actions.rescan.error && <Notice onDismiss={() => actions.rescan.reset()}>{actions.rescan.error.message}</Notice>}
-          {actions.edit.error && <Notice onDismiss={() => actions.edit.reset()}>{actions.edit.error.message}</Notice>}
-          {(!v || (!v.exists && v.scanning)) && !query.error && (
-            <>
-              <p className={styles.muted} role="status">
-                {t("readingLong")}
-              </p>
-              <Skeleton />
-            </>
-          )}
-          {v?.exists && (
-            <>
-              <section className={styles.summary}>
-                <div className={styles.summaryText}>
-                  <h1 className={styles.hero}>{t.plural(n.all, "domainOne", "domainMany")}</h1>
-                  <p className={styles.muted}>
-                    {t("summary", {
+        <div className={styles.scroll}>
+          <Page>
+            {query.error && <Notice>{query.error.message}</Notice>}
+            {actions.rescan.error && <Notice onDismiss={() => actions.rescan.reset()}>{actions.rescan.error.message}</Notice>}
+            {actions.edit.error && <Notice onDismiss={() => actions.edit.reset()}>{actions.edit.error.message}</Notice>}
+            {(!v || (!v.exists && v.scanning)) && !query.error && (
+              <>
+                <p className={styles.muted} role="status">
+                  {t("readingLong")}
+                </p>
+                <Skeleton />
+              </>
+            )}
+            {v?.exists && (
+              <>
+                <div className={styles.top}>
+                  <PageTitle
+                    title={t.plural(n.all, "domainOne", "domainMany")}
+                    sub={t("summary", {
                       endpoints: t.plural(v.endpoints, "endpointOne", "endpointMany", { n: nf.format(v.endpoints) }),
                       tables: t.plural(v.tables, "tableOne", "tableMany", { n: nf.format(v.tables) }),
                       frameworks: v.frameworks.join(", "),
                     })}
-                  </p>
+                  />
+                  <div className={styles.toolbar}>
+                    <Segmented
+                      label={t("filter")}
+                      value={filter}
+                      onChange={setFilter}
+                      options={[
+                        { value: "all", label: t("all"), count: n.all },
+                        { value: "changed", label: t("changed"), count: n.changed },
+                        { value: "noDocs", label: t("noDocs"), count: n.noDocs },
+                      ]}
+                    />
+                    {sorted.length > 1 && <AreaMenu areas={sorted} value={area} onChange={setArea} />}
+                    <label className={styles.searchBox}>
+                      <Icon name="search" size={14} />
+                      <input className={styles.searchInput} type="search" placeholder={t("find")} aria-label={t("find")} value={find} onChange={(e) => setFind(e.target.value)} spellCheck={false} />
+                    </label>
+                    {v.areas.length > 1 && area === null && !find.trim() && (
+                      <span className={styles.toolbarEnd}>
+                        <Button kind="ghost" icon={<Icon name={allFolded ? "expand" : "collapse"} size={14} />} onClick={() => setClosed(repo.path, allFolded ? [] : v.areas.map((a) => a.name))}>
+                          {allFolded ? t("expandAll") : t("collapseAll")}
+                        </Button>
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className={styles.filters}>
-                  <span className={styles.segment} role="radiogroup" aria-label={t("filter")}>
-                    {filters.map(([id, label, count]) => (
-                      <button key={id} role="radio" aria-checked={filter === id} className={filter === id ? styles.segOn : styles.seg} onClick={() => setFilter(id)}>
-                        {label}
-                        <span className={styles.segCount}>{count}</span>
-                      </button>
-                    ))}
-                  </span>
-                  {v.areas.length > 1 && (
-                    <select className={styles.select} aria-label={t("area")} value={area ?? ""} onChange={(e) => setArea(e.target.value || null)}>
-                      <option value="">{t("allAreas")}</option>
-                      {v.areas.map((a) => (
-                        <option key={a.name} value={a.name}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  )}
+                {v.truncated && <Notice tone="info">{t("partial")}</Notice>}
+                {v.updates.map((u) => (
+                  <Update key={u.id} update={u} onSeen={() => actions.seen.mutate(u.id)} onOpen={open} />
+                ))}
+                {shown.length === 0 && (
+                  <StateCard icon="search" size="inline" title={t("noneTitle")} actions={narrowed && <Button onClick={reset}>{t("showAll")}</Button>}>
+                    {find.trim() ? t("noneFound") : t("noneBody")}
+                  </StateCard>
+                )}
+                <div className={styles.areas}>
+                  {shown.map((a) => {
+                    const label = areaLabel(a.name, lang);
+                    const isFolded = folded(a.name);
+                    return (
+                      <section key={a.name} className={styles.area} data-folded={isFolded || undefined} aria-label={label}>
+                        <h2 className={styles.areaHead}>
+                          <button type="button" className={styles.areaToggle} aria-expanded={!isFolded} onClick={() => toggle(a.name)}>
+                            <span className={styles.areaChevron} data-folded={isFolded || undefined}>
+                              <Icon name="down" size={12} />
+                            </span>
+                            <span className={styles.areaTitle}>{label}</span>
+                            <span className={styles.areaCount}>{a.domains.length}</span>
+                          </button>
+                        </h2>
+                        {!isFolded && (
+                          <ul className={styles.grid}>
+                            {a.domains.map((d) => (
+                              <Card key={d.id} card={d} onOpen={() => open(d.id)} />
+                            ))}
+                          </ul>
+                        )}
+                      </section>
+                    );
+                  })}
                 </div>
-              </section>
-              {v.truncated && <Notice tone="info">{t("partial")}</Notice>}
-              {v.updates.map((u) => (
-                <Update key={u.id} update={u} onSeen={() => actions.seen.mutate(u.id)} onOpen={open} />
-              ))}
-              {shown.length === 0 && (
-                <StateCard
-                  icon="search"
-                  size="inline"
-                  title={t("noneTitle")}
-                  actions={
-                    <Button
-                      onClick={() => {
-                        setFilter("all");
-                        setArea(null);
-                      }}
-                    >
-                      {t("showAll")}
-                    </Button>
-                  }
-                >
-                  {t("noneBody")}
-                </StateCard>
-              )}
-              {shown.map((a) => (
-                <section key={a.name} className={styles.area} aria-label={a.name}>
-                  <header className={styles.areaHead}>
-                    <h2 className={styles.areaTitle}>{a.name}</h2>
-                    <span className={styles.areaCount}>{t.plural(a.domains.length, "domainOne", "domainMany")}</span>
-                  </header>
-                  <ul className={styles.grid}>
-                    {a.domains.map((d) => (
-                      <Card key={d.id} card={d} onOpen={() => open(d.id)} />
-                    ))}
-                  </ul>
-                </section>
-              ))}
-            </>
-          )}
+              </>
+            )}
+          </Page>
         </div>
         {tidying && <TidyReview repo={repo.path} from="map" onClose={() => setTidying(false)} />}
       </div>

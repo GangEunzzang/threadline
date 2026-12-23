@@ -9,7 +9,7 @@
 .input { flex: 1; min-width: 0; height: var(--tl-control); padding: 0 var(--tl-space-4); border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); background: var(--tl-raised); color: var(--tl-ink); font: inherit; font-size: var(--tl-size-body); box-sizing: border-box; }
 .input:focus { outline: 2px solid var(--tl-focus); outline-offset: -2px; }
 .help { font-size: var(--tl-size-meta); color: var(--tl-muted); }
-.signIn { display: flex; flex-direction: column; gap: var(--tl-space-3); margin-top: var(--tl-space-6); padding-top: var(--tl-space-5); border-top: 1px solid var(--tl-line); }
+.signIn { display: flex; flex-direction: column; margin-top: var(--tl-space-6); padding-top: var(--tl-space-3); border-top: 1px solid var(--tl-line); }
 .teamList { display: flex; flex-direction: column; margin-top: var(--tl-space-4); }
 .teamRow { display: flex; align-items: center; gap: var(--tl-space-4); height: var(--tl-row); padding: 0 var(--tl-space-3); margin: 0 calc(var(--tl-space-3) * -1); border-radius: var(--tl-radius-control); color: var(--tl-ink); cursor: pointer; }
 .teamRow:hover { background: var(--tl-hover); }
