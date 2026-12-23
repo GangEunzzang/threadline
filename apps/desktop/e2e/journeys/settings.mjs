@@ -487,10 +487,17 @@ export default {
     });
     await t.step("Add SHOP_REGION as a plain value", async () => {
       await t.page.getByLabel("Name", { exact: true }).fill("shop_region");
-      await t.page.getByLabel("Where the value comes from").selectOption("plain");
+      await t.page.getByLabel("Kept in").selectOption("plain");
       await t.page.getByLabel("Value", { exact: true }).fill("eu-west");
       await t.tap(t.page.getByRole("listitem").filter({ hasText: "Secrets and" }).getByRole("button", { name: "Add", exact: true }));
       await t.see(t.page.getByRole("button", { name: "Remove SHOP_REGION" }));
+    });
+    await t.step("Each input of the new variable has its label above it, not only a placeholder", async () => {
+      const group = t.page.getByRole("group", { name: "Add a variable" });
+      const labels = await group.locator("label > span").allInnerTexts();
+      if (JSON.stringify(labels) !== JSON.stringify(["Name", "Kept in", "Value"])) throw new Error(`labels are ${labels.join(", ")}`);
+      const above = await group.locator("label").evaluateAll((els) => els.every((el) => el.firstElementChild.getBoundingClientRect().bottom <= el.lastElementChild.getBoundingClientRect().top + 1));
+      if (!above) throw new Error("a label is not above its input");
     });
     await t.step("It's kept in the app's data, not the repository", async () => {
       const saved = await t.rpc("env.get", { repo: t.repo });
@@ -515,7 +522,7 @@ export default {
     });
     await t.step("Add SHOP_TOKEN as a keychain secret", async () => {
       await t.page.getByLabel("Name", { exact: true }).fill("shop_token");
-      await t.page.getByLabel("Where the value comes from").selectOption("keychain");
+      await t.page.getByLabel("Kept in").selectOption("keychain");
       await t.page.getByLabel("Secret value", { exact: true }).fill("tok-e2e-123");
       await t.tap(t.page.getByRole("listitem").filter({ hasText: "Secrets and" }).getByRole("button", { name: "Add", exact: true }));
       await t.see(t.page.getByRole("button", { name: "Remove SHOP_TOKEN" }));

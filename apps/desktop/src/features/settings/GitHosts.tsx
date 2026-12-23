@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type GitHost, type HostStatus, type RepoInfo } from "@threadline/api-client";
-import { Button, Icon } from "@threadline/ui";
+import { Button } from "@threadline/ui";
 import { useState } from "react";
 import { HOST_LABEL } from "../../shared/hosts";
 import { useT, type Dict } from "../../shared/i18n";
@@ -145,7 +145,6 @@ export function GitHosts({ repo }: { repo: RepoInfo }) {
             <ConnectBlock
               key={h.host}
               connection={c}
-              mark={<Icon name="branch" size={14} />}
               title={
                 <>
                   {HOST_LABEL[h.host]}

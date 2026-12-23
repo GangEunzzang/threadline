@@ -45,7 +45,7 @@ const text: Dict<
     namePlaceholder: "Shop",
     save: "저장",
     cancel: "취소",
-    none: "프로젝트 없음",
+    none: "아직 프로젝트가 없어요.",
     repos: "저장소 {n}개",
     reposOne: "저장소 {n}개",
     thisMac: "이 Mac",

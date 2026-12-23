@@ -6,4 +6,4 @@
 .barFull::-webkit-progress-value { background: var(--tl-you); }
 .pct { font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-sub); text-align: right; font-variant-numeric: tabular-nums; }
 .when, .whenFull { font-size: var(--tl-size-meta); color: var(--tl-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-.whenFull { color: var(--tl-you); }
+.whenFull { color: var(--tl-sub); }

@@ -54,7 +54,7 @@ const text: Dict<
     state: "지금 지켜보는 PR",
     watching: "열린 PR {n}개",
     watchingOne: "열린 PR {n}개",
-    none: "내 열린 PR 없음",
+    none: "내가 연 PR이 없어요.",
     checked: "{when} 확인",
     never: "아직 확인 안 함",
     again: "지금 확인",
