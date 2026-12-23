@@ -2,10 +2,10 @@ import type { NotionCrumb, NotionPage, NotionProp } from "@threadline/api-client
 import { Fragment, useMemo, type ReactNode } from "react";
 import { useT, type Dict } from "../../../shared/i18n";
 import { useNotion } from "../../../shared/notion";
-import { docClass, tintsClass } from "../DocMarkdown";
+import { docClass, docLang, tintsClass } from "../DocMarkdown";
 import { DatabaseView } from "./DatabaseView";
 import { NotionBlocks, PageIcon, type PageContext } from "./NotionBlocks";
-import { headings, isImageIcon, tint, type Block } from "./notion";
+import { bodyOf, headings, isImageIcon, plain, tint, type Block } from "./notion";
 import styles from "./Page.module.css";
 
 const text: Dict<"crumbs" | "empty" | "props" | "yes" | "no" | "workspace"> = {
@@ -85,6 +85,8 @@ function Props({ props }: { props: NotionProp[] }) {
   );
 }
 
+const blockText = (b: Block) => plain(bodyOf(b).rich_text);
+
 /** A page read from Notion, laid out as it is there: cover, icon, title, a row's properties, then its blocks. */
 export function NotionPageView({ repo, page, workspace, open, scrollTo, right, check, body, onBodyClick }: { repo: string; page: NotionPage; workspace?: string | null; open: Opener; scrollTo: (id: string) => void; right?: ReactNode; check?: (block: string, checked: boolean) => void; /** Shown in place of the blocks: the editor, while the page is being edited. */ body?: (ctx: PageContext) => ReactNode; onBodyClick?: (e: React.MouseEvent) => void }) {
   const t = useT(text);
@@ -114,7 +116,7 @@ export function NotionPageView({ repo, page, workspace, open, scrollTo, right, c
       {body ? (
         body(ctx)
       ) : (
-        <div className={`${docClass("page")} ${onBodyClick ? styles.editable : ""}`} data-selectable onClick={onBodyClick}>
+        <div className={`${docClass("page")} ${onBodyClick ? styles.editable : ""}`} lang={docLang(blocks.map(blockText).join(" "))} data-selectable data-doc-body onClick={onBodyClick}>
           {blocks.length === 0 ? <p className={styles.unsupported}>{t("empty")}</p> : <NotionBlocks blocks={blocks} ctx={ctx} heads={heads} />}
         </div>
       )}

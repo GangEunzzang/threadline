@@ -56,3 +56,9 @@ button.path:hover .pathIcon, button.path:focus-visible .pathIcon, .pathCopied .p
 .toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--tl-space-5); min-height: var(--tl-control); min-width: 0; }
 .toolbarSide { display: flex; align-items: center; gap: var(--tl-space-5); min-width: 0; }
 .headerTools { display: flex; align-items: center; gap: var(--tl-space-3); min-width: 0; }
+
+.scrollX { min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+.scrollX:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 2px; }
+.scrollFade[data-more="end"] { mask-image: linear-gradient(to left, transparent, #000 40px); }
+.scrollFade[data-more="start"] { mask-image: linear-gradient(to right, transparent, #000 40px); }
+.scrollFade[data-more="start end"] { mask-image: linear-gradient(to right, transparent, #000 40px calc(100% - 40px), transparent); }

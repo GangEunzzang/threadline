@@ -20,7 +20,8 @@ import { Ask } from "./Ask";
 import { ChangeReview } from "./ChangeReview";
 import { agentName } from "../../shared/agentName";
 import { DocInfo } from "./DocInfo";
-import { DocMarkdown, needInDoc, type DocContext } from "./DocMarkdown";
+import { DocMarkdown, longDocHeadings, needInDoc, type DocContext } from "./DocMarkdown";
+import { Outline, OutlineFold, useOutline } from "./Outline";
 import { DocsHealth } from "./DocsHealth";
 import { DocsNav, type NavMode } from "./DocsNav";
 import { useKindLabel } from "./kinds";
@@ -334,11 +335,14 @@ function useDebounced(value: string, ms: number) {
   return v;
 }
 
+/** Room left above a heading jumped to: the bar of a Notion page or the editor stays at the top of the pane. */
+const BAR = 52;
+
 /** Scrolls only the doc pane; scrollIntoView would also shift the app's fixed panels. */
 function reveal(pane: HTMLElement | null, el: Element | null | undefined, center = false) {
   if (!pane || !el) return;
   const top = el.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop;
-  pane.scrollTo({ top: Math.max(0, center ? top - pane.clientHeight / 3 : top - 16) });
+  pane.scrollTo({ top: Math.max(0, center ? top - pane.clientHeight / 3 : top - BAR) });
 }
 
 function highlight(pane: HTMLElement | null, root: HTMLElement | null, query: string) {
@@ -360,7 +364,9 @@ function highlight(pane: HTMLElement | null, root: HTMLElement | null, query: st
   }
   if (ranges.length === 0) return;
   registry.set("doc-search", new Highlight(...ranges));
-  reveal(pane, ranges[0]?.startContainer.parentElement, true);
+  const hit = ranges[0]?.startContainer.parentElement;
+  hit?.closest('[data-folded="true"]')?.querySelector<HTMLElement>("[data-unfold]")?.click();
+  window.requestAnimationFrame(() => reveal(pane, hit, true));
 }
 
 /** The doc as it reads, worked out once per text: a re-render of the screen around it costs nothing. */
@@ -375,7 +381,7 @@ function StaleCard({ doc, drafting, busy, onUpdate, onReviewed, onStop }: { doc:
   if (!stale) return null;
   const shown = stale.files.slice(0, 3);
   return (
-    <section className={styles.callout} aria-label={t("staleTitle")}>
+    <section className={`${styles.callout} ${styles.staleCard}`} aria-label={t("staleTitle")}>
       <span className={styles.calloutIcon} aria-hidden>
         <Icon name="clock" size={14} />
       </span>
@@ -438,6 +444,11 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   const searchRef = useRef<HTMLInputElement>(null);
   const articleRef = useRef<HTMLElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
+  const [pane, setPane] = useState<HTMLDivElement | null>(null);
+  const paneAt = useCallback((el: HTMLDivElement | null) => {
+    paneRef.current = el;
+    setPane(el);
+  }, []);
   const { map, features } = useIa(repo.path);
 
   const all = useMemo(() => docs.data?.docs ?? [], [docs.data]);
@@ -612,6 +623,20 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
     const found = findHeading(ids, id);
     reveal(paneRef.current, found ? root?.querySelector(`[id="${CSS.escape(found)}"]`) : null);
   }, []);
+
+  const reading = !change && !showHealth && view !== "ask" && !showDb;
+  const body = useMemo(() => (typeof shown === "string" && !notionDoc && !confluenceDoc ? withTitle(docBody(shown), title) : null), [shown, title, notionDoc, confluenceDoc]);
+  const longHeads = useMemo(() => (body !== null && !isEditing ? longDocHeadings(body) : null), [body, isEditing]);
+  const outline = useOutline(pane, longHeads, path ?? "", reading && !!path);
+  const { pick } = outline;
+  const jump = useCallback(
+    (id: string) => {
+      const el = pick(id);
+      if (el?.isConnected) reveal(paneRef.current, el);
+      else scrollTo(id);
+    },
+    [pick, scrollTo],
+  );
 
   const ctx: DocContext = useMemo(
     () => ({
@@ -1116,7 +1141,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
             />
             </div>
           </aside>
-          <div ref={paneRef} className={styles.main}>
+          <div ref={paneAt} className={styles.main}>
             {view === "ask" ? (
               <div className={styles.docGrid}>
                 <div className={styles.article}>
@@ -1138,7 +1163,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               </div>
             ) : (
             <div className={styles.docGrid}>
-              <article ref={articleRef} className={`${styles.article} ${entry && !change ? "" : styles.articleAlone}`} aria-label={title}>
+              <article ref={articleRef} className={`${styles.article} ${change ? styles.articleAlone : entry?.generated || wikiPage ? "" : styles.reading}`} aria-label={title}>
                 {accepted && (
                   <div className={styles.banner} role="status">
                     <span className={styles.bannerText}>{savedWiki ? t("wikiSaved") : t("accepted", { id: accepted.id, title: accepted.title })}</span>
@@ -1154,7 +1179,6 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                     <Truncate middle className={styles.docPath} title={path}>
                       {path}
                     </Truncate>
-                    {entry && <span className={styles.kindTag}>{entry.placed === "guess" ? kindLabel("unsorted") : kindLabel(entry.kind, 1)}</span>}
                     {isNotionDoc(path) && <span className={styles.kindTag}>Notion</span>}
                     {(entry?.generated || (!entry && wikiPage)) && (
                       <span className={styles.kindTag} title={t("generatedTagHelp")}>
@@ -1188,6 +1212,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                     )}
                   </div>
                 )}
+                <OutlineFold rows={outline.rows} active={outline.active} onPick={jump} />
                 {path && !change && !(asPage && page.data && (notionDoc?.state === "current" || waiting) && notionDoc?.state !== "changed_in_notion") && <NotionDocCard repo={repo.path} view={notion.data} path={path} />}
                 {asPage && waiting && notion.data?.issue?.kind === "read_only" && (
                   <NotionIssueCard issue={notion.data.issue} integration={notion.data.connection.integration} busy={notion.data.pushing || notionActions.push.isPending} onConnect={() => go({ name: "settings", at: "notion" })} onRetry={() => notionActions.push.mutate()} />
@@ -1381,6 +1406,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               </article>
               {entry && !change && (
                 <DocInfo
+                  outline={<Outline rows={outline.rows} active={outline.active} onPick={jump} />}
                   doc={entry}
                   map={map}
                   features={features}

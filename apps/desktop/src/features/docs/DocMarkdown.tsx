@@ -7,17 +7,18 @@ import { useMermaid } from "../../shared/mermaid";
 import { useT, type Dict } from "../../shared/i18n";
 import { useDocImage } from "./api";
 import { highlightCode, type CodePart } from "../../shared/highlight";
-import { findHeading, resolveLink, uniqueSlugger, type DiffBlock } from "./model";
+import { findHeading, headingText, resolveLink, uniqueSlugger, type DiffBlock } from "./model";
+import { ScrollX } from "../../shared/ui";
 import styles from "./DocMarkdown.module.css";
 
-const text: Dict<"added" | "removed" | "notDoc" | "outside" | "noImage" | "copy" | "copied" | "drawing" | "diagram" | "note" | "tip" | "important" | "warning" | "caution" | "moreRows" | "rowsShown" | "bigDiagram" | "draw"> = {
+const text: Dict<"added" | "removed" | "notDoc" | "outside" | "noImage" | "copy" | "copied" | "drawing" | "diagram" | "note" | "tip" | "important" | "warning" | "caution" | "moreRows" | "rowsShown" | "bigDiagram" | "draw" | "allLines" | "fewerLines" | "table" | "code"> = {
   en: {
-    bigDiagram: "A large diagram", draw: "Draw it", moreRows: "Show {n} more rows", rowsShown: "{shown} of {total} rows",
+    bigDiagram: "A large diagram", allLines: "Show all {n} lines", fewerLines: "Show fewer lines", table: "Table", code: "Code", draw: "Draw it", moreRows: "Show {n} more rows", rowsShown: "{shown} of {total} rows",
     added: "Added", removed: "Removed", notDoc: "Only Markdown docs open here", outside: "This link points outside the repository", noImage: "Image not found: {path}", copy: "Copy", copied: "Copied", drawing: "Drawing…", diagram: "Diagram",
     note: "Note", tip: "Tip", important: "Important", warning: "Warning", caution: "Caution",
   },
   ko: {
-    bigDiagram: "큰 다이어그램", draw: "그리기", moreRows: "{n}행 더 보기", rowsShown: "{total}행 중 {shown}행",
+    bigDiagram: "큰 다이어그램", allLines: "{n}줄 모두 보기", fewerLines: "접기", table: "표", code: "코드", draw: "그리기", moreRows: "{n}행 더 보기", rowsShown: "{total}행 중 {shown}행",
     added: "추가", removed: "삭제", notDoc: "여기서는 마크다운 문서만 열려요", outside: "저장소 밖을 가리키는 링크예요", noImage: "이미지를 찾지 못했어요: {path}", copy: "복사", copied: "복사함", drawing: "그리는 중…", diagram: "다이어그램",
     note: "참고", tip: "팁", important: "중요", warning: "경고", caution: "주의",
   },
@@ -30,15 +31,28 @@ function MethodChip({ method }: { method: string }) {
   return <span className={`${styles.method} ${styles[`method_${method.toLowerCase()}`] ?? ""}`}>{method}</span>;
 }
 
-export function CodeBlock({ code, lang, label }: { code: string; lang?: string; label?: string }) {
+const FOLD_FROM = 32;
+
+/** Code with its language and a copy button above it. A long one shows its first lines until asked for the rest. */
+export function CodeBlock({ code, lang, label = lang?.split(/\s/)[0] }: { code: string; lang?: string; label?: string }) {
   const t = useT(text);
   const [copied, setCopied] = useState(false);
+  const lines = useMemo(() => code.replace(/\n+$/, "").split("\n").length, [code]);
+  const [open, setOpen] = useState(false);
+  const long = lines > FOLD_FROM;
   return (
-    <div className={styles.codeBlock}>
-      <pre className={styles.pre}>
-        <Code text={code} lang={lang} />
-      </pre>
+    <div className={styles.codeBlock} data-labelled={label ? true : undefined} data-folded={long ? !open : undefined}>
       {label && <span className={styles.lang}>{label}</span>}
+      <ScrollX className={styles.codeScroll} fade="none" label={label ? `${t("code")} · ${label}` : t("code")}>
+        <pre className={styles.pre}>
+          <Code text={code} lang={lang} />
+        </pre>
+      </ScrollX>
+      {long && (
+        <button type="button" className={styles.unfold} data-unfold aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? t("fewerLines") : t("allLines", { n: lines.toLocaleString() })}
+        </button>
+      )}
       <button
         className={styles.copy}
         aria-label={copied ? t("copied") : t("copy")}
@@ -350,6 +364,21 @@ function taskStarts(groups: Group[], base: number): number[] {
 const ROWS_FIRST = 60;
 const ROWS_STEP = 300;
 
+const HANGUL = /[\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/g;
+/** About how wide a line of text is, in ems: a Korean, Japanese or Chinese letter is nearly twice as wide as a Latin one. */
+const emsOf = (s: string) => s.length * 0.55 + (s.match(HANGUL)?.length ?? 0) * 0.35;
+
+export type ColumnFit = "tight" | "medium" | "roomy";
+/** How each column of a table takes its room: short values stay on one line, long text keeps a width it can be read at. */
+export function columnFit(rows: string[][]): ColumnFit[] {
+  const n = rows.reduce((max, r) => Math.max(max, r.length), 0);
+  return Array.from({ length: n }, (_, c) => {
+    const widest = rows.reduce((max, r) => Math.max(max, emsOf(r[c] ?? "")), 0);
+    return widest <= 9 ? "tight" : widest <= 16 || n <= 4 ? "medium" : "roomy";
+  });
+}
+export const fitClass = (fit: ColumnFit | undefined) => (fit ? (styles[`col_${fit}`] ?? "") : "");
+
 /** A table shows its first rows; a long one is never mounted whole until asked for. */
 function Table({ table, ctx, rows }: { table: Tokens.Table; ctx: DocContext; rows?: number }) {
   const t = useT(text);
@@ -357,13 +386,15 @@ function Table({ table, ctx, rows }: { table: Tokens.Table; ctx: DocContext; row
   const shown = rows ?? asked;
   const align = (a: string | null) => (a === "center" ? styles.center : a === "right" ? styles.right : undefined);
   const rest = table.rows.length - shown;
+  const fit = useMemo(() => columnFit([table.header, ...table.rows.slice(0, ROWS_FIRST)].map((r) => r.map((c) => plainText(c.tokens).trim()))), [table]);
+  const cls = (j: number, a: string | null) => `${fitClass(fit[j])} ${align(a) ?? ""}`;
   return (
-    <div className={styles.tableWrap} data-doc-table>
+    <ScrollX className={styles.tableWrap} label={t("table")}>
       <table>
         <thead>
           <tr>
             {table.header.map((c, j) => (
-              <th key={j} className={align(c.align)}>
+              <th key={j} className={cls(j, c.align)}>
                 <Inline tokens={c.tokens} ctx={ctx} />
               </th>
             ))}
@@ -375,7 +406,7 @@ function Table({ table, ctx, rows }: { table: Tokens.Table; ctx: DocContext; row
               {row.map((c, j) => {
                 const cellText = plainText(c.tokens).trim();
                 return (
-                  <td key={j} className={align(c.align)}>
+                  <td key={j} className={cls(j, c.align)}>
                     {METHODS.has(cellText) ? <MethodChip method={cellText} /> : <Inline tokens={c.tokens} ctx={ctx} />}
                   </td>
                 );
@@ -392,7 +423,7 @@ function Table({ table, ctx, rows }: { table: Tokens.Table; ctx: DocContext; row
           </button>
         </div>
       )}
-    </div>
+    </ScrollX>
   );
 }
 
@@ -444,13 +475,15 @@ function Blocks({ tokens, ctx, ids, marks, tasks, rows }: { tokens: Token[]; ctx
               </Tag>
             );
           }
-          case "paragraph":
-            return <p key={i}><Inline tokens={(tok as Tokens.Paragraph).tokens} ctx={ctx} /></p>;
+          case "paragraph": {
+            const inside = (tok as Tokens.Paragraph).tokens;
+            return <p key={i} data-figure={(inside.length === 1 && inside[0]?.type === "image") || undefined}><Inline tokens={inside} ctx={ctx} /></p>;
+          }
           case "text":
             return <p key={i}>{"tokens" in tok && tok.tokens ? <Inline tokens={tok.tokens} ctx={ctx} /> : decodeEntities(tok.text)}</p>;
           case "code": {
             const c = tok as Tokens.Code;
-            return c.lang === "mermaid" ? <Diagram key={i} source={c.text} /> : <CodeBlock key={i} code={c.text} lang={c.lang} label={c.lang?.split(/\s/)[0]} />;
+            return c.lang === "mermaid" ? <Diagram key={i} source={c.text} /> : <CodeBlock key={i} code={c.text} lang={c.lang} />;
           }
           case "hr":
             return <hr key={i} />;
@@ -544,6 +577,15 @@ export const tintsClass = styles.tints ?? "";
 /** The classes a doc's text sits in; `page` reads like a page: a large title, roomy blocks. */
 export const docClass = (variant?: "page") => (variant === "page" ? `${styles.doc} ${styles.page}` : (styles.doc ?? ""));
 
+/** The language a text is mostly in, where it changes how lines break: Korean breaks between words, Japanese and Chinese anywhere. */
+export function docLang(source: string): "ko" | "ja" | "zh" | undefined {
+  const head = source.slice(0, 6_000);
+  const count = (re: RegExp) => head.match(re)?.length ?? 0;
+  const [hangul, kana, han] = [count(/[\uac00-\ud7af]/g), count(/[\u3040-\u30ff]/g), count(/[\u4e00-\u9fff]/g)];
+  if (hangul + kana + han < 8) return undefined;
+  return hangul >= kana + han ? "ko" : kana > 0 ? "ja" : "zh";
+}
+
 const CHUNKED_FROM = 20_000;
 const CHUNK = 6_000;
 const FIRST = 12_000;
@@ -555,7 +597,7 @@ const HEADING = /^(?:>\s*)*#{1,6}\s/;
 const TABLE_RULE = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/;
 
 /** `rows` is the rest of a long table whose first rows are in `raw`: they are parsed when asked for. */
-type Chunk = { raw: string; headings: string[]; tasksBefore: number; rows?: string[] };
+type Chunk = { raw: string; headings: string[]; /** The headings a reader sees without opening a toggle. */ outline?: DocHeading[]; tasksBefore: number; rows?: string[] };
 
 /**
  * A long doc in pieces that each parse on their own: cut at headings, and at paragraph breaks once a piece is long,
@@ -568,6 +610,7 @@ export function chunksOf(source: string): Chunk[] {
   let lines: string[] = [];
   let size = 0;
   let headings: string[] = [];
+  let outline: DocHeading[] = [];
   let fence: string | null = null;
   let details = 0;
   let tasks = 0;
@@ -577,10 +620,11 @@ export function chunksOf(source: string): Chunk[] {
       lines = [];
       return;
     }
-    out.push({ raw: lines.join("\n"), headings, tasksBefore });
+    out.push({ raw: lines.join("\n"), headings, outline, tasksBefore });
     tasksBefore = tasks;
     lines = [];
     headings = [];
+    outline = [];
     size = 0;
   };
   const all = source.split("\n");
@@ -604,7 +648,11 @@ export function chunksOf(source: string): Chunk[] {
       if (HEADING.test(line)) {
         if (!open && line.startsWith("#")) flush();
         const tok = Lexer.lex(line.replace(/^(?:>\s*)+/, ""))[0];
-        if (tok?.type === "heading") headings.push(slug(tok as Tokens.Heading));
+        if (tok?.type === "heading") {
+          const id = slug(tok as Tokens.Heading);
+          headings.push(id);
+          if (!open) outline.push({ id, level: (tok as Tokens.Heading).depth, text: headingText((tok as Tokens.Heading).tokens) });
+        }
       } else if (!open && size > CHUNK && line.trim() === "" && /^\S/.test(all[i + 1] ?? "") && !/^\s*([-*+>|]|\d+[.)])/.test(all[i + 1] ?? "")) {
         lines.push(line);
         flush();
@@ -617,6 +665,19 @@ export function chunksOf(source: string): Chunk[] {
   }
   flush();
   return out;
+}
+
+let lastCut: { source: string; chunks: Chunk[] } | null = null;
+/** `chunksOf`, kept for the doc on screen: the page and its outline both ask for it. */
+function cut(source: string): Chunk[] {
+  if (lastCut?.source !== source) lastCut = { source, chunks: chunksOf(source) };
+  return lastCut.chunks;
+}
+
+export type DocHeading = { id: string; level: number; text: string };
+/** Every heading of a doc long enough to mount in pieces, before any of it is parsed; null for a doc that is mounted whole. */
+export function longDocHeadings(source: string): DocHeading[] | null {
+  return source.length < CHUNKED_FROM ? null : cut(source).flatMap((c) => c.outline ?? []);
 }
 
 function assignIds(tokens: Token[], given: string[], ids: Map<Token, string>) {
@@ -681,7 +742,7 @@ function span(chunks: Chunk[], at: number, budget: number, dir: 1 | -1): number 
 
 /** A long doc, mounted a few screens at a time around where the reader is. */
 function LongDoc({ source, ctx, marks, toggle }: { source: string; ctx: DocContext; marks?: (raw: string) => ReactNode; toggle?: (n: number) => void }) {
-  const chunks = useMemo(() => chunksOf(source), [source]);
+  const chunks = useMemo(() => cut(source), [source]);
   const paged = typeof IntersectionObserver !== "undefined";
   const [state, setState] = useState({ chunks, from: 0, to: span(chunks, 0, FIRST, 1) });
   const win = state.chunks === chunks ? state : { chunks, from: 0, to: span(chunks, 0, FIRST, 1) };
@@ -755,7 +816,7 @@ function LongDoc({ source, ctx, marks, toggle }: { source: string; ctx: DocConte
 export const DocMarkdown = memo(function DocMarkdown({ source, diff, ctx, marks, variant, onToggleTask }: { source?: string; diff?: DiffBlock[]; ctx: DocContext; marks?: (raw: string) => ReactNode; variant?: "page"; onToggleTask?: (n: number) => void }) {
   if (!diff && (source ?? "").length >= CHUNKED_FROM) {
     return (
-      <div className={docClass(variant)} data-selectable>
+      <div className={docClass(variant)} lang={docLang(source ?? "")} data-selectable data-doc-body={variant}>
         <LongDoc source={source ?? ""} ctx={ctx} marks={marks} toggle={onToggleTask} />
       </div>
     );
@@ -772,7 +833,7 @@ function Whole({ source, diff, ctx, marks, variant, onToggleTask }: { source?: s
   const ids = useMemo(() => headingIds(parts), [parts]);
   const tasks = useMemo(() => (onToggleTask && !diff ? { base: 0, toggle: onToggleTask } : undefined), [onToggleTask, diff]);
   return (
-    <div className={docClass(variant)} data-selectable>
+    <div className={docClass(variant)} lang={source === undefined ? undefined : docLang(source)} data-selectable data-doc-body={variant}>
       {parts.map((p, i) =>
         p.kind === "same" ? (
           <Blocks key={i} tokens={p.tokens} ctx={ctx} ids={ids} marks={marks} tasks={tasks} />
