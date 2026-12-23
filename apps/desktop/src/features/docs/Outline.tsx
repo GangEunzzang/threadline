@@ -1,7 +1,7 @@
 import { Icon } from "@threadline/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { useT, type Dict } from "../../shared/i18n";
-import type { DocHeading } from "./DocMarkdown";
+import { longDocHeadings, type DocHeading } from "./DocMarkdown";
 import styles from "./Outline.module.css";
 
 const text: Dict<"onThisPage" | "earlier" | "later"> = {
@@ -44,89 +44,103 @@ export function outlineRows(all: DocHeading[]): (DocHeading & { depth: number })
   return kept.length >= FROM ? kept : [];
 }
 
-/**
- * The headings of the doc in `pane` and the one being read. `known` lists them for a doc that mounts in pieces;
- * for any other they are read from the page, so the outline is right while the doc is edited too.
- */
-export function useOutline(pane: HTMLElement | null, known: DocHeading[] | null, docKey: string, enabled: boolean) {
-  const [found, setFound] = useState<{ key: string; list: Entry[] }>({ key: "", list: [] });
-  const [active, setActive] = useState<string | null>(null);
-  const picked = useRef<string | null>(null);
-  const rows = useMemo(() => (enabled ? outlineRows(known ?? (found.key === docKey ? found.list : [])) : []), [enabled, known, found, docKey]);
-  const shown = useRef(rows);
+type Row = DocHeading & { depth: number };
+type State = { rows: Row[]; active: string | null };
 
-  useEffect(() => {
-    shown.current = rows;
-  }, [rows]);
-
-  useEffect(() => {
-    const root = pane;
-    if (!root || !enabled) return;
-    picked.current = null;
-    let mounted: Entry[] = [];
-    let frame = 0;
-    let stale = true;
-    const settle = () => {
-      frame = 0;
-      if (stale) {
-        stale = false;
-        const body = root.querySelector("[data-doc-body]");
-        mounted = body ? read(body) : [];
-        if (!known) setFound((f) => (f.key === docKey && same(f.list, mounted) ? f : { key: docKey, list: mounted }));
-      }
-      const line = root.getBoundingClientRect().top + REACHED;
-      let [lo, hi] = [0, mounted.length];
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if ((mounted[mid]?.el?.getBoundingClientRect().top ?? 0) <= line) lo = mid + 1;
-        else hi = mid;
-      }
-      const list = shown.current;
-      const at = new Map(list.map((h, i) => [h.id, i]));
-      const atEnd = root.scrollHeight - root.clientHeight > 4 && root.scrollTop + root.clientHeight >= root.scrollHeight - 2;
-      let now: string | null = null;
-      for (let i = (atEnd ? mounted.length : lo) - 1; i >= 0 && !now; i--) if (at.has(mounted[i]?.id ?? "")) now = mounted[i]?.id ?? null;
-      if (!now) {
-        const first = mounted.find((h) => at.has(h.id));
-        now = list[Math.max(0, (first ? (at.get(first.id) ?? 0) : 0) - (known && lo === 0 && root.scrollTop > 0 ? 1 : 0))]?.id ?? null;
-      }
-      setActive(picked.current ?? now);
-    };
-    const ask = () => (frame ||= window.requestAnimationFrame(settle));
-    const moved = () => {
-      picked.current = null;
-    };
-    const changes = new MutationObserver(() => {
-      stale = true;
-      ask();
-    });
-    changes.observe(root, { childList: true, subtree: true, characterData: true });
-    root.addEventListener("scroll", ask, { passive: true });
-    for (const type of ["wheel", "touchmove", "keydown", "pointerdown"] as const) root.addEventListener(type, moved, { passive: true });
-    ask();
-    return () => {
-      window.cancelAnimationFrame(frame);
-      changes.disconnect();
-      root.removeEventListener("scroll", ask);
-      for (const type of ["wheel", "touchmove", "keydown", "pointerdown"] as const) root.removeEventListener(type, moved);
-    };
-  }, [pane, known, docKey, enabled]);
-
-  /** Marks the heading picked as the current one, also when the doc is too short to bring it to the top. */
-  const pick = useCallback(
-    (id: string): Element | null => {
-      picked.current = id;
-      setActive(id);
-      return found.list.find((h) => h.id === id)?.el ?? null;
+/** The outline of the doc on screen, kept outside the screen's own state: passing a heading draws the outline again and nothing else. */
+export function createOutline() {
+  let state: State = { rows: [], active: null };
+  let picked: string | null = null;
+  let mounted: Entry[] = [];
+  const listeners = new Set<() => void>();
+  const set = (rows: Row[], active: string | null) => {
+    if (rows === state.rows && active === state.active) return;
+    state = { rows, active };
+    for (const f of listeners) f();
+  };
+  return {
+    get: () => state,
+    subscribe: (f: () => void) => {
+      listeners.add(f);
+      return () => void listeners.delete(f);
     },
-    [found],
-  );
-  return { rows, active: rows.some((r) => r.id === active) ? active : (rows[0]?.id ?? null), pick };
+    /** Marks the heading picked as the current one, also when the doc is too short to bring it to the top. */
+    pick: (id: string): Element | null => {
+      picked = id;
+      set(state.rows, id);
+      return mounted.find((h) => h.id === id)?.el ?? null;
+    },
+    /** Follows the doc in `root`. A `source` long enough to mount in pieces lists its headings itself; any other doc's are read from the page, so they stay right while it is edited. */
+    follow: (root: HTMLElement, source: string | null) => {
+      const known = source === null ? null : longDocHeadings(source);
+      let rows = known ? outlineRows(known) : [];
+      let at = new Map(rows.map((h, i) => [h.id, i]));
+      let frame = 0;
+      let stale = true;
+      picked = null;
+      mounted = [];
+      set(rows, rows[0]?.id ?? null);
+      const settle = () => {
+        frame = 0;
+        if (stale) {
+          stale = false;
+          const body = root.querySelector("[data-doc-body]");
+          const now = body ? read(body) : [];
+          if (!known && !same(now, mounted)) {
+            rows = outlineRows(now);
+            at = new Map(rows.map((h, i) => [h.id, i]));
+          }
+          mounted = now;
+        }
+        if (rows.length === 0) return set(rows, null);
+        const line = root.getBoundingClientRect().top + REACHED;
+        let [lo, hi] = [0, mounted.length];
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if ((mounted[mid]?.el?.getBoundingClientRect().top ?? 0) <= line) lo = mid + 1;
+          else hi = mid;
+        }
+        const atEnd = root.scrollHeight - root.clientHeight > 4 && root.scrollTop + root.clientHeight >= root.scrollHeight - 2;
+        let now: string | null = null;
+        for (let i = (atEnd ? mounted.length : lo) - 1; i >= 0 && !now; i--) if (at.has(mounted[i]?.id ?? "")) now = mounted[i]?.id ?? null;
+        if (!now) {
+          const first = mounted.find((h) => at.has(h.id));
+          now = rows[Math.max(0, (first ? (at.get(first.id) ?? 0) : 0) - (known && lo === 0 && root.scrollTop > 0 ? 1 : 0))]?.id ?? null;
+        }
+        set(rows, picked ?? now);
+      };
+      const ask = () => (frame ||= window.requestAnimationFrame(settle));
+      const moved = () => {
+        picked = null;
+      };
+      const changes = new MutationObserver(() => {
+        stale = true;
+        ask();
+      });
+      changes.observe(root, { childList: true, subtree: true, characterData: true });
+      root.addEventListener("scroll", ask, { passive: true });
+      for (const type of ["wheel", "touchmove", "keydown", "pointerdown"] as const) root.addEventListener(type, moved, { passive: true });
+      ask();
+      return () => {
+        window.cancelAnimationFrame(frame);
+        changes.disconnect();
+        root.removeEventListener("scroll", ask);
+        for (const type of ["wheel", "touchmove", "keydown", "pointerdown"] as const) root.removeEventListener(type, moved);
+      };
+    },
+  };
+}
+export type OutlineStore = ReturnType<typeof createOutline>;
+
+/** Keeps `store` in step with the doc in `pane`; shows nothing itself. */
+export function OutlineWatcher({ store, pane, source, docKey }: { store: OutlineStore; pane: RefObject<HTMLElement | null>; source: string | null; docKey: string }) {
+  useEffect(() => (pane.current ? store.follow(pane.current, source) : undefined), [store, pane, source, docKey]);
+  return null;
 }
 
-type Props = { rows: (DocHeading & { depth: number })[]; active: string | null; onPick: (id: string) => void };
+type Props = { store: OutlineStore; onPick: (id: string) => void };
 
-function List({ rows, active, onPick }: Props) {
+function List({ rows, active, onPick }: State & Pick<Props, "onPick">) {
   const t = useT(text);
   const root = useRef<HTMLOListElement>(null);
   const at = Math.max(0, rows.findIndex((r) => r.id === active));
@@ -155,20 +169,22 @@ function List({ rows, active, onPick }: Props) {
 }
 
 /** What the doc is made of, beside it: its headings, with the one being read marked. */
-export function Outline(props: Props) {
+export function Outline({ store, onPick }: Props) {
   const t = useT(text);
-  if (props.rows.length === 0) return null;
+  const { rows, active } = useSyncExternalStore(store.subscribe, store.get);
+  if (rows.length === 0) return null;
   return (
     <nav className={styles.outline} aria-label={t("onThisPage")} data-outline>
       <span className={styles.title}>{t("onThisPage")}</span>
-      <List {...props} />
+      <List rows={rows} active={active} onPick={onPick} />
     </nav>
   );
 }
 
 /** The outline where there is no room beside the doc: a line above it that opens. */
-export function OutlineFold({ rows, active, onPick }: Props) {
+export function OutlineFold({ store, onPick }: Props) {
   const t = useT(text);
+  const { rows, active } = useSyncExternalStore(store.subscribe, store.get);
   const [open, setOpen] = useState(false);
   if (rows.length === 0) return null;
   return (

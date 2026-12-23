@@ -447,7 +447,7 @@ export default {
       const list = t.page.getByRole("group", { name: "이 문서들 아래에서 찾았지만 읽지 않은 문서 4개" });
       await list.scrollIntoViewIfNeeded();
       await t.see(list.getByText(/읽을 문서를 고를 때 뺀 문서예요\./));
-      await t.see(list.getByText(/Notion이 Threadline docs와\(과\) 공유되지 않았다고 해요\./));
+      await t.see(list.getByText(/Notion이 Threadline docs와 공유되지 않았다고 해요\./));
       await shots(t, "skipped-ko");
       await t.lang("en");
     });
@@ -1448,14 +1448,14 @@ export default {
     const main = t.page.getByRole("article");
     const strip = t.page.getByRole("toolbar", { name: "Docs health" });
     const more = t.page.locator("main").getByRole("button", { name: "More", exact: true });
-    await t.step("Before Notion is connected, the Docs ⋯ menu has one quiet link to it and Settings shows Notion’s own N", async () => {
+    await t.step("Before Notion is connected, the Docs ⋯ menu has one quiet link to it and Settings shows no workspace", async () => {
       await t.open(t.fixture());
       await t.nav("Docs");
       await t.more("Connect Notion");
       const pane = t.page.getByRole("region", { name: "Notion", exact: true });
       await t.see(pane.getByRole("heading", { name: "Notion", exact: true }));
-      const mark = (await row(t).locator("span[aria-hidden='true']").first().textContent())?.trim();
-      if (mark !== "N") throw new Error(`the avatar reads “${mark}”`);
+      await t.see(row(t).getByText("Not connected"));
+      if (await row(t).locator("span[aria-hidden='true']").count()) throw new Error("a workspace tile shows before a workspace is connected");
       await shots(t, "settings-off");
     });
     await t.step("Connected: the avatar is the workspace’s first letter, and the pages are picked in Settings", async () => {

@@ -136,13 +136,13 @@ function Image({ ctx, href, alt }: { ctx: DocContext; href: string; alt: string 
   return <img className={styles.img} src={data.data} alt={alt} />;
 }
 
-function Link({ ctx, href, title, children }: { ctx: DocContext; href: string; title?: string | null; children: ReactNode }) {
+function Link({ ctx, href, title, label, children }: { ctx: DocContext; href: string; title?: string | null; /** The whole name, when `children` shows it cut in two. */ label?: string; children: ReactNode }) {
   const t = useT(text);
   const target = resolveLink(ctx.path, href);
   if (target.kind === "file" && ctx.files) {
     const open = ctx.files.open;
     return (
-      <a className={styles.link} href={href} title={title ?? target.path} onClick={(e) => (e.preventDefault(), open(target.path))}>
+      <a className={styles.link} aria-label={label} href={href} title={title ?? target.path} onClick={(e) => (e.preventDefault(), open(target.path))}>
         {children}
       </a>
     );
@@ -150,7 +150,7 @@ function Link({ ctx, href, title, children }: { ctx: DocContext; href: string; t
   if (target.kind === "file" && ctx.openFile) {
     const peek = ctx.openFile;
     return (
-      <a className={styles.link} href={href} title={title ?? target.path} onClick={(e) => (e.preventDefault(), peek(target.path, target.line))}>
+      <a className={styles.link} aria-label={label} href={href} title={title ?? target.path} onClick={(e) => (e.preventDefault(), peek(target.path, target.line))}>
         {children}
       </a>
     );
@@ -169,7 +169,7 @@ function Link({ ctx, href, title, children }: { ctx: DocContext; href: string; t
     else ctx.openDoc(target.path, target.anchor);
   };
   return (
-    <a className={styles.link} href={href} title={title ?? (target.kind === "external" ? target.url : undefined)} onClick={go}>
+    <a className={styles.link} aria-label={label} href={href} title={title ?? (target.kind === "external" ? target.url : undefined)} onClick={go}>
       {children}
     </a>
   );
@@ -433,7 +433,7 @@ function Table({ table, ctx, rows }: { table: Tokens.Table; ctx: DocContext; row
 function TableOrEndpoints({ table, ctx, rows }: { table: Tokens.Table; ctx: DocContext; rows?: number }) {
   const routes = useMemo(() => routesOf(table), [table]);
   if (!routes) return <Table table={table} ctx={ctx} rows={rows} />;
-  return <Endpoints routes={routes} rows={rows} label={table.header.map((c) => plainText(c.tokens)).join(", ")} inline={(tokens) => <Inline tokens={tokens} ctx={ctx} />} link={(href, title, children) => <Link ctx={ctx} href={href} title={title}>{children}</Link>} />;
+  return <Endpoints routes={routes} rows={rows} label={table.header.map((c) => plainText(c.tokens)).join(", ")} inline={(tokens) => <Inline tokens={tokens} ctx={ctx} />} link={(href, title, children) => <Link ctx={ctx} href={href} title={title} label={title ?? undefined}>{children}</Link>} />;
 }
 
 function Blocks({ tokens, ctx, ids, marks, tasks, rows }: { tokens: Token[]; ctx: DocContext; ids: Map<Token, string>; marks?: (raw: string) => ReactNode; tasks?: Tasks; rows?: number }) {
@@ -597,7 +597,7 @@ export function docLang(source: string): "ko" | "ja" | "zh" | undefined {
 
 const CHUNKED_FROM = 20_000;
 const CHUNK = 6_000;
-const FIRST = 12_000;
+const FIRST = 7_000;
 const STEP = 16_000;
 const NEED = "tl-doc-need";
 const FENCE = /^\s*(?:>\s*)*(```+|~~~+)/;
