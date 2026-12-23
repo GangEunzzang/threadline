@@ -71,6 +71,11 @@ fn clip(text: &str, max: usize) -> String {
 }
 
 fn title_of(text: &str) -> String {
+    clip(&tl_core::system_text::human_title(text), 80)
+}
+
+/// The first line as it was typed, which is what the search index keeps to name and classify a session later.
+fn first_line(text: &str) -> String {
     clip(text.lines().find(|l| !l.trim().is_empty()).unwrap_or(""), 80)
 }
 
@@ -165,10 +170,12 @@ impl Reading {
         let newest = self.turns.len().saturating_sub(MAX_TURNS);
         let omitted = self.around.map(|n| n as usize).filter(|n| *n < newest).map_or(newest, |n| n.saturating_sub(MAX_TURNS / 3));
         let later = self.turns.len() - omitted - (self.turns.len() - omitted).min(MAX_TURNS);
+        let system = self.first.as_deref().and_then(tl_core::system_text::system_run);
         let summary = SessionSummary {
             agent: agent.into(),
             id: self.id,
-            title: self.title.or_else(|| self.first.as_deref().map(title_of)).unwrap_or_default(),
+            system,
+            title: self.title.map(|t| tl_core::system_text::shown_title(&t)).or_else(|| self.first.as_deref().map(title_of)).unwrap_or_default(),
             cwd: self.cwd.unwrap_or_default(),
             origin: self.origin.unwrap_or_default(),
             branch: self.branch.filter(|b| !b.is_empty() && b != "HEAD"),
@@ -327,7 +334,8 @@ pub fn read_claude_saved(path: &Path) -> Option<SavedSession> {
     let summary = SessionSummary {
         agent: "claude_code".into(),
         id: r.id,
-        title: r.title.unwrap_or_else(|| title_of(&prompts[0])),
+        system: tl_core::system_text::system_run(&prompts[0]),
+        title: r.title.map(|t| tl_core::system_text::shown_title(&t)).unwrap_or_else(|| title_of(&prompts[0])),
         cwd: r.cwd.unwrap_or_default(),
         origin: r.origin.unwrap_or_default(),
         branch: r.branch.filter(|b| !b.is_empty() && b != "HEAD"),
@@ -623,7 +631,7 @@ pub fn read_chunk(agent: &str, path: &Path, from: u64, budget: u64) -> Option<Se
     }
     chunk.id = Some(r.id).filter(|id| !id.is_empty());
     chunk.title = r.title;
-    chunk.first = r.first.as_deref().map(title_of);
+    chunk.first = r.first.as_deref().map(first_line);
     chunk.cwd = r.cwd;
     chunk.origin = r.origin;
     chunk.branch = r.branch.filter(|b| !b.is_empty() && b != "HEAD");

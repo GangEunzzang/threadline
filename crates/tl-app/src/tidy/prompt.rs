@@ -94,8 +94,9 @@ pub fn tidy(map: &FeatureMap, docs: &[DocEntry], found: Option<&Assembled>) -> S
             .collect::<Vec<_>>()
             .join("\n")
     };
+    let opener = tl_core::system_text::TIDY_OPENER;
     format!(
-        "Tidy this project's app map and docs index. Both were drafted by rules from the code, so names and groups can be poor: \
+        "{opener} Both were drafted by rules from the code, so names and groups can be poor: \
          generic screen names (\"Id\", \"Index\", \"Page\"), detail screens listed flat beside the list they open from, areas that should be one, \
          areas holding unrelated screens, docs of the wrong type, near-copies, and docs that no longer describe the project. \
          Read the code and docs in this checkout as needed. Do not change any files: only reply with proposals.\n\n\

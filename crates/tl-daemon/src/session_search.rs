@@ -54,6 +54,7 @@ impl SessionSearch {
             hit.repo_name = own.name.clone();
             if let Some((id, title)) = own.features.get(&hit.id) {
                 hit.feature = Some(id.clone());
+                hit.system = None;
                 hit.feature_title = Some(title.clone());
             } else {
                 hit.thread = own.threads.get(&hit.id).cloned();

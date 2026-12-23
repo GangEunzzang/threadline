@@ -82,6 +82,9 @@ pub struct SessionHit {
     pub feature_title: Option<String>,
     /// The collected thread it belongs to (WS-21).
     pub thread: Option<String>,
+    /// Set when a tool started the session for its own purposes rather than a person.
+    #[serde(default)]
+    pub system: Option<crate::system_text::SystemRun>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -473,6 +476,7 @@ mod tests {
             feature: feature.map(FeatureId::from_number),
             feature_title: feature.map(|_| "Split the dependency module".to_string()),
             thread: None,
+            system: None,
         };
         let folded = fold_feature_sessions(vec![hit("spec", Some(1), 100, "/r/shop"), hit("loose", None, 90, "/r/shop"), hit("build", Some(1), 300, "/r/shop"), hit("checks", Some(1), 200, "/r/shop"), hit("other", Some(1), 50, "/r/api")]);
         assert_eq!(folded.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(), ["build", "loose", "other"], "the newest run stands for the feature, where the first was");
@@ -500,6 +504,8 @@ mod tests {
                 feature: Some(FeatureId::from_number(3)),
                 feature_title: None,
                 thread: None,
+            system: None,
+                system: None,
             }],
             next: Some(encode_cursor(20)),
             sessions: 9,
