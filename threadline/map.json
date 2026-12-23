@@ -3304,6 +3304,18 @@
               "pass_when": "The three linked pages are read with the wiki and open in the reader; with the store as an older build left it and nothing edited in Notion, the next sync walks the wiki again and the three pages come back; Sync now walks every page again and finds a page linked later",
               "watch_out": "The older store is made by editing local_state in the app's SQLite file; Sync now walks every picked page again, so it costs a request or two per page.",
               "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "Sub-pages in every column and why one isn’t read",
+              "steps": [
+                "Pick a wiki with three sub-pages in one column, two in the other, the first with two pages of its own, and two more at the top",
+                "Settings → Choose pages → untick Accounts; Notion stops sharing Reports; Read 9 pages",
+                "Settings: the list of pages found and not read; threadline notion status; the wiki's links",
+                "Look again in Korean"
+              ],
+              "pass_when": "All ten pages are read, the second column's before the first sub-page's own pages; the page left out and the page no longer shared are named with their reason in Settings, on the wiki's links, in threadline notion status and in the daemon's log, and the other eight pages stay",
+              "watch_out": "Pages are read level by level; a sync reads 300 pages at most and says which it left.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
             }
           ]
         },

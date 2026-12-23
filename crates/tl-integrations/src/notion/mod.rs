@@ -227,8 +227,12 @@ impl Client {
         for b in blocks.iter_mut() {
             let kind = b["type"].as_str().unwrap_or_default().to_string();
             if b["has_children"].as_bool().unwrap_or(false) && !matches!(kind.as_str(), "child_page" | "child_database") && depth < 8 {
-                let inner = self.tree_at(b["id"].as_str().unwrap_or_default(), depth + 1)?;
-                b[kind.as_str()]["children"] = Value::Array(inner);
+                // A block whose inside Notion won't give (a synced block whose original isn't shared) costs that block's inside, not the page.
+                match self.tree_at(b["id"].as_str().unwrap_or_default(), depth + 1) {
+                    Ok(inner) => b[kind.as_str()]["children"] = Value::Array(inner),
+                    Err(Fail::NotShared(_)) => {}
+                    Err(e) => return Err(e),
+                }
             }
         }
         Ok(blocks)

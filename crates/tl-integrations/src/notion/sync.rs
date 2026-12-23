@@ -2,8 +2,8 @@
 
 use super::{md, view, Client, Fail, Res};
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
-use tl_core::notion::{blocks_path, database_path, file_name, mine_path, names_path, text_hash, NotionDbRef, NotionDiff, NotionDoc, NotionKind, NotionPlace, NotionResolve, NotionSharedItem, NotionState, NotionSync, DEPTH, DIR, MAX_PAGES, WALK};
+use std::collections::{HashMap, HashSet, VecDeque};
+use tl_core::notion::{blocks_path, database_path, file_name, mine_path, names_path, text_hash, NotionDbRef, NotionDiff, NotionDoc, NotionKind, NotionPlace, NotionResolve, NotionSharedItem, NotionSkip, NotionSkipped, NotionState, NotionSync, DEPTH, DIR, MAX_PAGES, WALK};
 use tl_core::t;
 
 /// Notion's `last_edited_time` is cut to the minute, so a page read this soon after an edit is read once more.
@@ -48,11 +48,24 @@ struct Run<'a> {
     full: bool,
     /// Pages only linked to, with the page that links: read once everything that sits in a page was, so each keeps its own place.
     linked: Vec<(String, String, u32, String)>,
+    /// What sits in pages already read, still to read: level by level, so a deep first sub-page never keeps its siblings waiting.
+    queue: VecDeque<(String, String, u32, String)>,
+    skipped: Vec<NotionSkipped>,
+    /// Titles of sub-pages as the pages that hold them name them.
+    titles: HashMap<String, String>,
 }
 
 impl Run<'_> {
     fn page(&mut self, id: &str, source: &str, depth: u32, known: Option<Value>, parent: Option<&str>) -> Res<()> {
-        if self.seen.contains(id) || self.seen.len() >= MAX_PAGES || self.state.excluded.iter().any(|x| x == id) {
+        if self.seen.contains(id) {
+            return Ok(());
+        }
+        if self.state.excluded.iter().any(|x| x == id) {
+            self.skip(id, parent, NotionSkip::LeftOut, None);
+            return Ok(());
+        }
+        if self.seen.len() >= MAX_PAGES {
+            self.skip(id, parent, NotionSkip::Limit, None);
             return Ok(());
         }
         let page = match known {
@@ -60,6 +73,7 @@ impl Run<'_> {
             None => self.client.page(id)?,
         };
         if page["in_trash"].as_bool().unwrap_or(false) || page["archived"].as_bool().unwrap_or(false) {
+            self.skip(id, parent, NotionSkip::Trashed, None);
             return Ok(());
         }
         self.seen.insert(id.to_string());
@@ -70,6 +84,9 @@ impl Run<'_> {
         let same = !self.full && old.as_ref().is_some_and(|d| d.walk == WALK && d.edited == edited && settled(&d.edited, d.synced_ms)) && local.is_some() && kept;
         let (children, links) = match (&old, &local) {
             (Some(d), Some(l)) if same => {
+                if let Some(kept) = self.shelf.read(&blocks_path(&d.path)).and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
+                    name_sub_pages(kept["blocks"].as_array().map(Vec::as_slice).unwrap_or(&[]), &mut self.titles);
+                }
                 let waiting = d.state == NotionSync::ChangedInNotion && self.shelf.read(&theirs_path(&d.path)).is_some();
                 let state = if waiting {
                     NotionSync::ChangedInNotion
@@ -90,6 +107,7 @@ impl Run<'_> {
                 let blocks = self.client.tree(id)?;
                 self.report.read += 1;
                 let (inside, links) = edges(&blocks);
+                name_sub_pages(&blocks, &mut self.titles);
                 let children: Vec<String> = inside.into_iter().chain(links.iter().cloned()).collect();
                 let text = md::page_markdown(&page, &blocks);
                 let title = super::page_title(&page);
@@ -144,29 +162,50 @@ impl Run<'_> {
                 (children, links)
             }
         };
-        if depth >= DEPTH {
-            return Ok(());
-        }
         for child in children {
-            if links.contains(&child) {
+            if depth >= DEPTH {
+                // A row's own sub-pages and links are left alone, as they always were; a page this far down says so.
+                if !links.contains(&child) && parent.is_none_or(|p| !p.starts_with("db:")) {
+                    self.skip(&child, Some(id), NotionSkip::TooDeep, None);
+                }
+            } else if links.contains(&child) {
                 self.linked.push((child, source.to_string(), depth + 1, id.to_string()));
-                continue;
+            } else {
+                self.queue.push_back((child, source.to_string(), depth + 1, id.to_string()));
             }
-            self.below(&child, source, depth + 1, id)?;
         }
         Ok(())
     }
 
-    /// A page or database (`db:` and its id) below `parent`. One that isn't shared, or was deleted, is simply not a doc here.
+    /// Notes a page or database found and not read. `from` is the page that leads to it.
+    fn skip(&mut self, id: &str, from: Option<&str>, reason: NotionSkip, detail: Option<String>) {
+        let Some(from) = from.filter(|f| !f.starts_with("db:")) else { return };
+        let from = self.state.docs.get(from).map(|d| d.title.clone()).unwrap_or_default();
+        self.skipped.push(NotionSkipped { id: id.to_string(), title: self.titles.get(id.trim_start_matches("db:")).cloned(), from, reason, detail });
+    }
+
+    /// A page or database (`db:` and its id) below `parent`. One that isn't shared, or was deleted, is not a doc here, and is noted as such.
     fn below(&mut self, child: &str, source: &str, depth: u32, parent: &str) -> Res<()> {
         let read = match child.strip_prefix("db:") {
             Some(db) => self.client.data_source_of(db).and_then(|ds| self.database(&ds, source, Some(parent))),
             None => self.page(child, source, depth, None, Some(parent)),
         };
         match read {
-            Ok(()) | Err(Fail::NotShared(_)) => Ok(()),
+            Ok(()) => Ok(()),
+            Err(Fail::NotShared(message)) => {
+                self.skip(child, Some(parent), NotionSkip::NotShared, Some(message).filter(|m| !m.is_empty()));
+                Ok(())
+            }
             Err(e) => Err(e),
         }
+    }
+
+    /// Reads what sits in the pages read so far, a level at a time.
+    fn drain(&mut self) -> Res<()> {
+        while let Some((child, source, depth, parent)) = self.queue.pop_front() {
+            self.below(&child, &source, depth, &parent)?;
+        }
+        Ok(())
     }
 
     /// A database's columns and rows are kept whole, so it reads as a table; each row is a page of its own too.
@@ -233,6 +272,17 @@ pub fn edges(blocks: &[Value]) -> (Vec<String>, Vec<String>) {
     inside.retain(|id| seen.insert(id.clone()));
     links.retain(|id| seen.insert(id.clone()));
     (inside, links)
+}
+
+/// The titles of the sub-pages and databases in a page, by id, as their blocks carry them.
+fn name_sub_pages(blocks: &[Value], titles: &mut HashMap<String, String>) {
+    for b in blocks {
+        let kind = b["type"].as_str().unwrap_or_default();
+        if let (Some(id), Some(title)) = (b["id"].as_str(), b[kind]["title"].as_str().filter(|t| !t.is_empty())) {
+            titles.insert(id.to_string(), title.to_string());
+        }
+        name_sub_pages(b[kind]["children"].as_array().map(Vec::as_slice).unwrap_or(&[]), titles);
+    }
 }
 
 /// Everything a page leads to, what sits in it first.
@@ -387,13 +437,15 @@ pub fn sync_all(client: &Client, state: &mut NotionState, shelf: &dyn Shelf, hea
 fn read(client: &Client, state: &mut NotionState, shelf: &dyn Shelf, head: &str, now: i64, full: bool) -> Res<SyncReport> {
     state.issue = None;
     let sources = state.sources.clone();
-    let mut run = Run { client, state, shelf, head, now, seen: HashSet::new(), seen_dbs: HashSet::new(), report: SyncReport::default(), full, linked: Vec::new() };
+    let titles = state.skipped.iter().filter_map(|s| Some((s.id.trim_start_matches("db:").to_string(), s.title.clone()?))).collect();
+    let mut run = Run { client, state, shelf, head, now, seen: HashSet::new(), seen_dbs: HashSet::new(), report: SyncReport::default(), full, linked: Vec::new(), queue: VecDeque::new(), skipped: Vec::new(), titles };
     let mut finished: Vec<String> = Vec::new();
     for s in &sources {
         let read = match s.kind {
             NotionKind::Page => run.page(&s.id, &s.id, 0, None, None),
             NotionKind::Database => run.database(&s.id, &s.id, None),
         };
+        run.drain()?;
         match read {
             Ok(()) => finished.push(s.id.clone()),
             Err(Fail::NotShared(_)) => {
@@ -406,7 +458,11 @@ fn read(client: &Client, state: &mut NotionState, shelf: &dyn Shelf, head: &str,
     while !run.linked.is_empty() {
         let (child, source, depth, parent) = run.linked.remove(0);
         run.below(&child, &source, depth, &parent)?;
+        run.drain()?;
     }
+    // A page noted on one way down and read on another was read.
+    let mut noted = HashSet::new();
+    let skipped: Vec<NotionSkipped> = std::mem::take(&mut run.skipped).into_iter().filter(|s| !run.seen.contains(&s.id) && noted.insert(s.id.clone())).collect();
     let (seen, seen_dbs, mut report) = (run.seen, run.seen_dbs, run.report);
     for (id, db) in state.databases.clone() {
         let picked = sources.iter().any(|s| s.id == db.source);
@@ -433,6 +489,7 @@ fn read(client: &Client, state: &mut NotionState, shelf: &dyn Shelf, head: &str,
             d.state = NotionSync::Gone;
         }
     }
+    state.skipped = skipped;
     state.synced_ms = Some(now);
     Ok(report)
 }
