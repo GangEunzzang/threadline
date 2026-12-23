@@ -1,3 +1,4 @@
+export { AreaName } from "./AreaName";
 export { CappedList } from "./CappedList";
 export { Dialog, SidePanel } from "./Dialog";
 export { Page, PageTitle } from "./Page";

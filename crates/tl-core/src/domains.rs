@@ -552,6 +552,8 @@ const AREA_WORDS: &[(&str, &[&str])] = &[
 const OTHER: &str = "Other";
 const ONE: &str = "Domains";
 const ONE_AREA: usize = 5;
+/// How many domains share a first word before the word is an area of its own even though a well-known group fits.
+const OWN_AREA: u32 = 4;
 /// The shortest word a longer one may grow from and still be the same family: `counsel` and `counseling`.
 const STEM: usize = 5;
 /// How much of a domain's reading of other domains' tables must point at one area for it to join that area.
@@ -593,7 +595,13 @@ fn auto_areas(keys: &[(String, Option<String>)], links: &HashMap<String, Vec<(St
             continue;
         }
         let stem = stem_of(&first_of(k));
-        let area = if stem.len() >= 3 && families.get(&stem).copied().unwrap_or(0) >= 2 { readable(&stem) } else { known_area(k).unwrap_or(OTHER).to_string() };
+        let family = if stem.len() >= 3 { families.get(&stem).copied().unwrap_or(0) } else { 0 };
+        // A family of two or three is too small to be an area of its own when a well-known group fits it.
+        let area = match family {
+            0 | 1 => known_area(k).unwrap_or(OTHER).to_string(),
+            n if n < OWN_AREA => known_area(&stem).map_or_else(|| readable(&stem), str::to_string),
+            _ => readable(&stem),
+        };
         out.insert(k.clone(), area);
     }
     // An area of one domain says nothing: it joins Other, unless it is a service of its own.
@@ -1273,9 +1281,13 @@ pub struct DomainPage {
     pub jobs: Vec<Job>,
     pub calls: Vec<ExternalCall>,
     pub docs: Vec<DomainDoc>,
-    /// Rule files whose scope covers the domain's folders or that apply everywhere, most specific first.
+    /// Rule files about this domain: their scope covers its folders, or they name a path in it or its area. Most specific first.
     pub rules: Vec<crate::rules::RuleHere>,
+    /// Rule files that apply everywhere, which the page counts but doesn't list.
+    pub rules_everywhere: u32,
     pub work: Vec<DomainWork>,
+    /// How many rows of work there are in all; `work` holds the newest.
+    pub work_total: u32,
     pub threads: Vec<DomainThread>,
     pub tests: Vec<String>,
     pub tests_total: u32,
@@ -1792,11 +1804,13 @@ mod tests {
         let keys = |list: &[&str]| -> Vec<(String, Option<String>)> { list.iter().map(|k| (k.to_string(), None)).collect() };
         let got = auto_areas(&keys(&["order-management", "order-notes", "customer", "customer-report", "notification", "chat", "auth", "refund", "kiosk", "health"]), &HashMap::new());
         let area = |k: &str| got.get(k).cloned().unwrap_or_default();
-        assert_eq!(area("order-notes"), "Order");
-        assert_eq!(area("customer"), "Customer");
+        assert_eq!((area("order-notes"), area("customer")), ("Billing and sales".to_string(), "Billing and sales".to_string()), "a family of two joins the well-known group it fits");
+        let many = auto_areas(&keys(&["order-list", "order-notes", "order-returns", "order-labels", "kiosk-menu", "kiosk-screen", "chat", "mail", "auth", "login", "health", "tips"]), &HashMap::new());
+        assert_eq!(many["order-labels"], "Order", "four domains with one first word are an area of their own");
+        assert_eq!(many["kiosk-menu"], "Kiosk", "a family no well-known group fits keeps its word");
         assert_eq!((area("chat"), area("notification")), ("Messaging".to_string(), "Messaging".to_string()));
         assert_eq!(area("auth"), "Other", "an area of one domain joins Other");
-        assert_eq!(area("refund"), "Other");
+        assert_eq!(area("refund"), "Billing and sales");
         assert_eq!(area("kiosk"), "Other");
         let services: Vec<(String, Option<String>)> = vec![("invoices".into(), Some("billing".into())), ("refunds".into(), Some("billing".into())), ("profile".into(), Some("users".into()))];
         let got = auto_areas(&services, &HashMap::new());
@@ -1818,11 +1832,11 @@ mod tests {
         .collect();
         let got = auto_areas(&keys, &table_links(&uses));
         let area = |k: &str| got.get(k).cloned().unwrap_or_default();
-        assert_eq!((area("counsel-plan"), area("counseling-strategy")), ("Counsel".to_string(), "Counsel".to_string()), "a longer form of the same word is the same family");
+        assert_eq!((area("counsel-plan"), area("counseling-strategy")), ("Support".to_string(), "Support".to_string()), "a longer form of the same word is the same family, and a small family joins the group its word fits");
         assert_eq!((area("staff"), area("hrm")), ("People".to_string(), "People".to_string()));
         assert_eq!((area("grade"), area("roadmap")), ("Learning".to_string(), "Learning".to_string()));
         assert_eq!((area("cross-db"), area("legacy-dataset")), ("Data".to_string(), "Data".to_string()));
-        assert_eq!(area("kiosk"), "Order", "it reads the order tables nobody else reads");
+        assert_eq!(area("kiosk"), "Billing and sales", "it reads the order tables nobody else reads");
         assert_eq!(area("locker"), "Other", "a table everyone reads pulls nobody");
         assert_eq!(area("tips"), "Other");
         assert_eq!(got.values().filter(|a| *a == "Other").count(), 2);

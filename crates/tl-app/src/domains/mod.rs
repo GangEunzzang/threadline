@@ -15,7 +15,7 @@ const CHANGELOG: &str = "threadline/map-changelog.md";
 const DOCS_INDEX: &str = "threadline/docs.json";
 const DAYS: u32 = 30;
 const HISTORY_FRESH: std::time::Duration = std::time::Duration::from_secs(60);
-const WORK_SHOWN: usize = 30;
+const WORK_SHOWN: usize = 200;
 const DOCS_READ: usize = 400;
 const PAGE: usize = 100;
 const RULES_SHOWN: usize = 12;
@@ -288,9 +288,10 @@ impl App {
         out
     }
 
-    /// Rule files that apply to a domain: those whose scope covers one of its folders, then those for everywhere.
-    fn domain_rules(&self, area: &str, domain: &Domain) -> Vec<tl_core::rules::RuleHere> {
-        tl_core::rules::rules_for(&self.rules_built().files, &domain.dirs, Some(area)).into_iter().take(RULES_SHOWN).collect()
+    /// Rule files about a domain (their scope covers one of its folders, or they name it), and how many more apply everywhere.
+    fn domain_rules(&self, area: &str, domain: &Domain) -> (Vec<tl_core::rules::RuleHere>, u32) {
+        let (everywhere, here): (Vec<_>, Vec<_>) = tl_core::rules::rules_for(&self.rules_built().files, &domain.dirs, Some(area)).into_iter().partition(|r| r.fit == tl_core::rules::Fit::Everywhere);
+        (here.into_iter().take(RULES_SHOWN).collect(), everywhere.len() as u32)
     }
 
     fn domain_docs(&self, domain: &Domain, detail: &DomainDetail, docs: &[DocEntry], words: &Words) -> Vec<DomainDoc> {
@@ -445,7 +446,9 @@ impl App {
             work.push(DomainWork { commit: c.sha.chars().take(7).collect(), pr: pr_in_subject(&c.subject), feature: feature_in_subject(&c.subject), title, at_ms: c.at_ms, author: c.author.clone(), files });
         }
         let mut work = fold_work(work);
+        let work_total = work.len() as u32;
         work.truncate(WORK_SHOWN);
+        let (rules, rules_everywhere) = self.domain_rules(&area, &domain);
         let threads: Vec<DomainThread> = self
             .work_threads()
             .into_iter()
@@ -464,8 +467,10 @@ impl App {
             jobs: detail.jobs.clone(),
             calls: detail.calls.clone(),
             docs: mine,
-            rules: self.domain_rules(&area, &domain),
+            rules,
+            rules_everywhere,
             work,
+            work_total,
             threads,
             tests: detail.tests.clone(),
             tests_total: detail.tests_total,

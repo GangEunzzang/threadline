@@ -20,6 +20,14 @@ uses: Array<TableUse>,
  */
 used_by: Array<TableUse>, jobs: Array<Job>, calls: Array<ExternalCall>, docs: Array<DomainDoc>, 
 /**
- * Rule files whose scope covers the domain's folders or that apply everywhere, most specific first.
+ * Rule files about this domain: their scope covers its folders, or they name a path in it or its area. Most specific first.
  */
-rules: Array<RuleHere>, work: Array<DomainWork>, threads: Array<DomainThread>, tests: Array<string>, tests_total: number, };
+rules: Array<RuleHere>, 
+/**
+ * Rule files that apply everywhere, which the page counts but doesn't list.
+ */
+rules_everywhere: number, work: Array<DomainWork>, 
+/**
+ * How many rows of work there are in all; `work` holds the newest.
+ */
+work_total: number, threads: Array<DomainThread>, tests: Array<string>, tests_total: number, };

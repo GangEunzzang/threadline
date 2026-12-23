@@ -4,12 +4,13 @@ import { bigRepoFiles } from "../lib/bigrepo.mjs";
 import { git } from "../lib/repo.mjs";
 
 const SHOTS = process.env.DOMAIN_SHOTS;
+const THEMES = (process.env.DOMAIN_SHOT_THEMES ?? "light,dark").split(",");
 
-/** Keeps a picture of the screen in both themes when DOMAIN_SHOTS names a folder. */
+/** Keeps a picture of the screen in both themes (or the ones DOMAIN_SHOT_THEMES names) when DOMAIN_SHOTS names a folder. */
 async function shots(t, name) {
   if (!SHOTS) return;
   mkdirSync(SHOTS, { recursive: true });
-  for (const theme of ["light", "dark"]) {
+  for (const theme of THEMES) {
     await t.page.evaluate((th) => document.documentElement.setAttribute("data-theme", th), theme);
     await t.page.waitForTimeout(300);
     await t.page.screenshot({ path: join(SHOTS, `${name}-${theme}.png`) });
@@ -39,7 +40,7 @@ export default {
       await t.see(invoices);
       const text = await invoices.innerText();
       for (const part of ["9 endpoints", "2 tables", "2 docs", "covers "]) if (!text.includes(part)) throw new Error(`no "${part}" on the Invoices card: ${text}`);
-      await t.see(t.page.getByRole("region", { name: "Payment", exact: true }).getByRole("button", { name: "Open Payment methods" }));
+      await t.see(t.page.getByRole("region", { name: "Billing and sales", exact: true }).getByRole("button", { name: "Open Payment methods" }));
       const customers = await card(t, "Customers").innerText();
       if (!customers.includes("No docs")) throw new Error(`Customers should have no docs: ${customers}`);
     });
@@ -52,23 +53,23 @@ export default {
     await t.step("Filter: by area", async () => {
       await t.tap(t.page.getByRole("tab", { name: /^All/ }));
       await t.tap(t.page.getByRole("button", { name: "Area: All areas" }));
-      await t.tap(t.page.getByRole("menu", { name: "Area" }).getByRole("menuitemradio", { name: /^Payment/ }));
+      await t.tap(t.page.getByRole("menu", { name: "Area" }).getByRole("menuitemradio", { name: /^Billing and sales/ }));
       await t.see(card(t, "Payments"));
-      await t.see(t.page.getByRole("button", { name: "Area: Payment" }));
-      if ((await card(t, "Invoices").count()) > 0) throw new Error("another area's domain still shows");
+      await t.see(t.page.getByRole("button", { name: "Area: Billing and sales" }));
+      if ((await card(t, "Reports").count()) > 0) throw new Error("another area's domain still shows");
     });
     await t.step("Find a domain by name, then fold its area", async () => {
-      await t.tap(t.page.getByRole("button", { name: "Area: Payment" }));
+      await t.tap(t.page.getByRole("button", { name: "Area: Billing and sales" }));
       await t.tap(t.page.getByRole("menuitemradio", { name: /^All areas/ }));
       await t.page.getByRole("searchbox", { name: "Find a domain" }).fill("invo");
       await t.see(card(t, "Invoices"));
       if ((await card(t, "Payments").count()) > 0) throw new Error("the search kept a domain it doesn't name");
       await t.page.getByRole("searchbox", { name: "Find a domain" }).fill("");
-      const payment = t.page.getByRole("region", { name: "Payment", exact: true });
-      await t.tap(payment.getByRole("button", { name: /^Payment/, expanded: true }));
-      await t.until(async () => (await card(t, "Payments").count()) === 0, { what: "the Payment area to fold" });
-      await t.see(card(t, "Invoices"));
-      await t.tap(payment.getByRole("button", { name: /^Payment/, expanded: false }));
+      const billing = t.page.getByRole("region", { name: "Billing and sales", exact: true });
+      await t.tap(billing.getByRole("button", { name: /^Billing and sales/, expanded: true }));
+      await t.until(async () => (await card(t, "Payments").count()) === 0, { what: "the Billing and sales area to fold" });
+      await t.see(card(t, "Reports"));
+      await t.tap(billing.getByRole("button", { name: /^Billing and sales/, expanded: false }));
       await t.see(card(t, "Payments"));
     });
     await t.step("The map is saved for the team without the endpoints", async () => {
@@ -141,8 +142,19 @@ export default {
     const reply = "Thirty.\n```tidy\n" + JSON.stringify(slugs.map((slug) => ({ op: "rename_domain", domain: slug.replaceAll("_", "-"), name: `${slug.split("_")[0]} desk`, reason: "The folder name is longer than what the team calls it" }))) + "\n```";
     t.scenario([{ mode: "plan", match: "Tidy this project", text: reply, result: reply }]);
     let view;
-    await t.step("Open a 43-domain backend in Korean", async () => {
-      await t.open(t.fixture("bigco", { files }), { name: "map" });
+    await t.step("Open a 43-domain backend in Korean, with 130 commits on one domain", async () => {
+      const repo = t.fixture("bigco", { files });
+      const note = join(repo, "app/sales_orders/notes.md");
+      const commit = (text, subject) => {
+        writeFileSync(note, text);
+        git(repo, "add", "-A");
+        git(repo, "commit", "-q", "-m", subject);
+      };
+      for (let i = 1; i <= 110; i++) {
+        commit(`# Weekly summary ${i}\n`, `Tune weekly summary ${i}`);
+        if (i <= 20) commit(`# Weekly summary ${i}, merged\n`, `Tune weekly summary ${i} (#${i})`);
+      }
+      await t.open(repo, { name: "map" });
       await t.lang("ko");
       await t.see(t.page.getByRole("heading", { name: /^도메인 4\d개$/ }), 60_000);
       view = await t.rpc("domains.get", { repo: t.repo });
@@ -158,7 +170,36 @@ export default {
       const billing = view.areas.find((a) => a.name === "Billing and sales").domains.length;
       if (!head.includes(String(billing))) throw new Error(`the area head "${head}" has no count ${billing}`);
     });
+    await t.step("Short areas share a row, areas come in one order, and every count is the number of cards under it", async () => {
+      const read = () =>
+        t.page.evaluate(() => {
+          const areas = [...document.querySelectorAll("section[data-span]")].map((el) => {
+            const r = el.getBoundingClientRect();
+            const count = el.querySelector("[data-count-of]");
+            const list = el.querySelector(`[data-count-list="${count?.getAttribute("data-count-of")}"]`);
+            return { name: el.getAttribute("aria-label"), code: el.querySelector("[data-area-name]")?.getAttribute("data-area-name"), top: Math.round(r.top), right: Math.round(r.right), said: Number(count?.textContent), cards: list?.children.length ?? -1 };
+          });
+          return { areas, edge: Math.round(document.querySelector("section[data-span]").parentElement.getBoundingClientRect().right) };
+        });
+      const { areas, edge } = await read();
+      const wrong = areas.filter((a) => a.said !== a.cards);
+      if (wrong.length) throw new Error(`area counts differ from their cards: ${JSON.stringify(wrong)}`);
+      if (!areas.some((a, i) => i > 0 && a.top === areas[i - 1].top)) throw new Error(`no two areas share a row: ${JSON.stringify(areas)}`);
+      if (areas.some((a) => a.right > edge + 1)) throw new Error("an area runs past the page");
+      const kinds = areas.map((a) => (a.name === "기타" ? 2 : a.code === "code" ? 1 : 0));
+      if (kinds.some((k, i) => i > 0 && k < kinds[i - 1])) throw new Error(`areas alternate between Threadline's names and names from the code: ${areas.map((a) => a.name).join(", ")}`);
+      await t.page.setViewportSize({ width: 1024, height: 800 });
+      const narrow = await read();
+      if (narrow.areas.some((a) => a.right > narrow.edge + 1)) throw new Error("an area runs past the page at 1024");
+      const size = (process.env.E2E_VIEWPORT ?? "1440x900").split("x").map(Number);
+      await t.page.setViewportSize({ width: size[0], height: size[1] });
+    });
     await shots(t, "big-map");
+    if (SHOTS) {
+      await t.page.getByRole("region", { name: "메시지와 알림", exact: true }).scrollIntoViewIfNeeded();
+      await shots(t, "big-map-short-areas");
+      await t.page.getByRole("heading", { name: /^도메인 4\d개$/ }).scrollIntoViewIfNeeded();
+    }
     await t.step("Fold every area, open one, unfold them all", async () => {
       await t.tap(t.page.getByRole("button", { name: "모두 접기" }));
       await t.until(async () => (await t.page.getByRole("button", { name: /열기$/ }).count()) === 0, { what: "every card to fold away" });
@@ -189,6 +230,18 @@ export default {
       await shots(t, "big-domain");
       await t.tap(api.getByRole("button", { name: "40개 더 보기" }));
       await t.until(async () => (await api.getByRole("listitem").count()) === 65, { what: "all 65 endpoints" });
+    });
+    await t.step("Recent work says how many rows it holds: 111, a pull request and its commit being one row", async () => {
+      const work = section(t, "최근 작업");
+      const head = await work.locator("[data-count-of]").innerText();
+      const total = await work.locator("[data-count-list]").getAttribute("data-count-total");
+      if (head !== "111" || total !== "111") throw new Error(`the head says ${head} over ${total} rows`);
+      if ((await work.getByRole("listitem").count()) !== 9) throw new Error("recent work isn't cut at eight rows");
+      for (const more of ["40개 더 보기", "40개 더 보기", "23개 더 보기"]) await t.tap(work.getByRole("button", { name: more }));
+      await t.until(async () => (await work.getByRole("listitem").count()) === 112, { what: "all 111 rows and the fold button" });
+      await t.see(work.getByText("#20", { exact: true }));
+      await t.see(section(t, "규칙").getByText(/어디에나 적용되는 규칙 \d+개는 규칙에서 볼 수 있어요/));
+      await shots(t, "big-domain-work");
     });
     await t.step("Tests past the cut open on request", async () => {
       const tests = section(t, "테스트");
@@ -248,16 +301,16 @@ export default {
       await t.tap(card(t, "Customers"));
       await t.tap(t.page.getByRole("button", { name: "Rename", exact: true }));
       await t.page.getByRole("textbox", { name: "Domain name" }).fill("Clients");
-      await t.page.getByRole("combobox", { name: "Move to area" }).selectOption("Payment");
+      await t.page.getByRole("combobox", { name: "Move to area" }).selectOption("Other");
       await t.tap(t.page.getByRole("button", { name: "Save", exact: true }));
       await t.see(t.page.getByRole("heading", { name: "Clients", exact: true }));
     });
     await t.step("Read the code again: the name and area are kept", async () => {
       await t.tap(t.page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Map", exact: true }));
       await t.tap(t.page.getByRole("button", { name: "Read the code again" }));
-      await t.see(t.page.getByRole("region", { name: "Payment", exact: true }).getByRole("button", { name: "Open Clients" }), 20_000);
+      await t.see(t.page.getByRole("region", { name: "Other", exact: true }).getByRole("button", { name: "Open Clients" }), 20_000);
       const saved = JSON.parse(git(t.repo, "show", "HEAD:threadline/domains.json"));
-      const clients = saved.areas.find((a) => a.name === "Payment").domains.find((d) => d.id === "customers");
+      const clients = saved.areas.find((a) => a.name === "Other").domains.find((d) => d.id === "customers");
       if (!clients.locked || clients.name !== "Clients") throw new Error(JSON.stringify(clients));
     });
   },
