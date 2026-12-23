@@ -207,7 +207,7 @@ export default {
     let f;
     await t.step("Open Terminal on a built feature", async () => {
       f = await openTerminal(t);
-      await t.see(t.page.getByText(/Runs in the .* folder\./));
+      await t.see(t.page.getByText("Runs in this feature’s folder."));
     });
     await t.step("Start a shell", async () => {
       await startShell(t);

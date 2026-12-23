@@ -125,7 +125,7 @@ impl AgentSpec {
         if !id_ok {
             out.push(crate::t!("The id takes lowercase letters, digits, - and _.", "id는 영문 소문자, 숫자, -, _만 돼요."));
         } else if taken.contains(&self.id.as_str()) {
-            out.push(crate::t!("{} is already an agent.", "{}는 이미 있는 에이전트예요.", self.id));
+            out.push(crate::t!("{} is already an agent.", "{}은(는) 이미 있는 에이전트예요.", self.id));
         }
         if self.label.trim().is_empty() {
             out.push(crate::t!("Give it a name.", "이름을 넣어 주세요."));

@@ -54,7 +54,7 @@ const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "non
     placeholder: "기능, 화면, API, 문서, 세션, 페이지, 동작 검색…",
     jumpPlaceholder: "기능으로 바로 가기…",
     search: "명령 검색",
-    none: "“{query}”와 맞는 항목이 없어요.",
+    none: "“{query}”와(과) 맞는 항목이 없어요.",
     move: "↑↓ 이동",
     open: "Enter 열기",
     close: "Esc 닫기",

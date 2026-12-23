@@ -1,0 +1,69 @@
+Prisma with enums, two relations to one model and block comments, and Drizzle tables with a schema, inferred
+relations and Korean comments, beside an Express app.
+-- package.json --
+{ "name": "api", "dependencies": { "express": "5", "@prisma/client": "6", "drizzle-orm": "0.40" } }
+-- prisma/schema.prisma --
+generator client {
+  provider = "prisma-client-js"
+}
+
+/// 주문 상태
+enum Status {
+  OPEN
+  DONE
+}
+
+/// 주문 (order)
+model Order {
+  id        Int      @id @default(autoincrement())
+  status    Status   @default(OPEN)
+  note      String?  // 메모 { 자유 형식 }
+  buyerId   Int
+  sellerId  Int?
+  buyer     Member   @relation("bought", fields: [buyerId], references: [id])
+  seller    Member?  @relation("sold", fields: [sellerId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@index([buyerId])
+  @@map("orders")
+}
+
+model Member {
+  id     Int     @id
+  name   String
+  bought Order[] @relation("bought")
+  sold   Order[] @relation("sold")
+}
+-- src/db/schema.ts --
+import { relations } from "drizzle-orm";
+import { integer, pgSchema, pgTable, serial, text } from "drizzle-orm/pg-core";
+
+export const audit = pgSchema("audit");
+
+// 로그 (감사)
+export const auditLogs = audit.table("audit_logs", {
+  id: serial("id").primaryKey(),
+  actor: text("actor").notNull(),
+});
+
+export const notes = pgTable(
+  "notes",
+  {
+    id: serial("id").primaryKey(),
+    logId: integer("log_id").references(() => auditLogs.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("notes_log").on(t.logId)],
+);
+
+export const notesRelations = relations(notes, ({ one }) => ({ log: one(auditLogs) }));
+-- src/app.js --
+import express from "express";
+const app = express();
+app.get("/orders", listOrders);
+-- expect --
+frameworks Drizzle, Express, Prisma
+GET /orders | src/app.js | listOrders
+table orders | Order | prisma/schema.prisma | Member
+table Member | Member | prisma/schema.prisma | Order
+table audit_logs | auditLogs | src/db/schema.ts |
+table notes | notes | src/db/schema.ts | auditLogs

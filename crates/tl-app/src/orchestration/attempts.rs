@@ -34,14 +34,14 @@ impl App {
         for want in wanted {
             let driver = self.agent_driver(want.agent.as_deref())?;
             if !driver.detect().installed {
-                return Err(AppError::Rejected(t!("{agent} isn’t installed on this Mac.", "이 Mac에 {agent}가 설치돼 있지 않아요.", agent = driver.label())));
+                return Err(AppError::Rejected(t!("{agent} isn’t installed on this Mac.", "이 Mac에 {agent}이(가) 설치돼 있지 않아요.", agent = driver.label())));
             }
             let usage = &self.inner.ports.usage;
             let account = usage.choose(driver.id(), None, None);
             if usage.blocked_until_on(driver.id(), &account).is_some() {
                 return Err(AppError::Rejected(t!(
                     "{agent} is at its plan limit. Pick another agent, or wait for the limit to reset.",
-                    "{agent}가 사용 한도에 도달했어요. 다른 에이전트를 고르거나 한도가 초기화될 때까지 기다려 주세요.",
+                    "{agent}이(가) 사용 한도에 도달했어요. 다른 에이전트를 고르거나 한도가 초기화될 때까지 기다려 주세요.",
                     agent = driver.label()
                 )));
             }
@@ -129,17 +129,17 @@ impl App {
     pub fn attempt_diff(&self, lead_id: &FeatureId, attempt: &FeatureId) -> AppResult<String> {
         let in_lead = attempts::groups(&self.thread(lead_id)?).iter().any(|g| g.has(attempt));
         if !in_lead {
-            return Err(AppError::Rejected(t!("{attempt} isn’t one of this feature’s attempts.", "{attempt}은 이 기능의 시도가 아니에요.")));
+            return Err(AppError::Rejected(t!("{attempt} isn’t one of this feature’s attempts.", "{attempt}은(는) 이 기능의 시도가 아니에요.")));
         }
         let patch = self.attempt_patch(&self.load(attempt)?)?;
         if patch.len() > DIFF_LIMIT {
-            return Err(AppError::Rejected(t!("This diff is too large to show here. Open {attempt} to review it.", "여기서 보기엔 변경이 너무 커요. {attempt}을 열어 확인해 주세요.")));
+            return Err(AppError::Rejected(t!("This diff is too large to show here. Open {attempt} to review it.", "여기서 보기엔 변경이 너무 커요. {attempt}을(를) 열어 확인해 주세요.")));
         }
         Ok(String::from_utf8_lossy(&patch).into_owned())
     }
 
     fn attempt_patch(&self, f: &FeatureView) -> AppResult<Vec<u8>> {
-        let run = f.last_run.as_ref().ok_or_else(|| AppError::Rejected(t!("{id} hasn’t built anything yet.", "{id}은 아직 만든 게 없어요.", id = f.id)))?;
+        let run = f.last_run.as_ref().ok_or_else(|| AppError::Rejected(t!("{id} hasn’t built anything yet.", "{id}은(는) 아직 만든 게 없어요.", id = f.id)))?;
         let dir = Path::new(&run.worktree);
         let vcs = &self.inner.ports.vcs;
         let snapshot = vcs.snapshot(dir).map_err(|e| if dir.is_dir() { AppError::from(e) } else { AppError::Rejected(t!("{id}’s folder was cleaned up.", "{id}의 기능 폴더가 정리됐어요.", id = f.id)) })?;
@@ -172,7 +172,7 @@ impl App {
             return Err(AppError::Rejected(t!("Choose Claude Code or Codex to compare.", "비교는 Claude Code 또는 Codex로 골라 주세요.")));
         }
         if !driver.detect().installed {
-            return Err(AppError::Rejected(t!("{agent} isn’t installed on this Mac.", "이 Mac에 {agent}가 설치돼 있지 않아요.", agent = driver.label())));
+            return Err(AppError::Rejected(t!("{agent} isn’t installed on this Mac.", "이 Mac에 {agent}이(가) 설치돼 있지 않아요.", agent = driver.label())));
         }
         let inputs: Vec<ReviewInput> = loaded
             .iter()
@@ -204,7 +204,7 @@ impl App {
         let group = self.open_group(lead_id)?;
         attempts::check_pick(&group, winner, keep).map_err(|e| match e {
             PickError::Closed => AppError::Rejected(t!("These attempts are settled already.", "이미 정리된 시도예요.")),
-            PickError::NotAnAttempt(id) => AppError::Rejected(t!("{id} isn’t one of these attempts.", "{id}은 이 시도에 없어요.")),
+            PickError::NotAnAttempt(id) => AppError::Rejected(t!("{id} isn’t one of these attempts.", "{id}은(는) 이 시도에 없어요.")),
         })?;
         if let Some(w) = winner {
             self.promote(lead_id, w)?;
@@ -223,7 +223,7 @@ impl App {
         let _turn = self.inner.turns.lock().map_err(|_| AppError::Rejected("busy".into()))?;
         let w = self.load(winner)?;
         if w.last_run.as_ref().is_some_and(|r| r.running) {
-            return Err(AppError::Rejected(t!("{winner} is still working. Wait for it or stop it first.", "{winner}이 아직 작업 중이에요. 끝날 때까지 기다리거나 먼저 멈춰 주세요.")));
+            return Err(AppError::Rejected(t!("{winner} is still working. Wait for it or stop it first.", "{winner}이(가) 아직 작업 중이에요. 끝날 때까지 기다리거나 먼저 멈춰 주세요.")));
         }
         let patch = self.attempt_patch(&w)?;
         let lead = self.idle(lead_id)?;
@@ -247,7 +247,7 @@ impl App {
                 }
                 let files = vcs.changed_files(Path::new(&folder), &base)?;
                 let said = self.workers_said(winner)?;
-                let picked = self.record(lead_id, EventKind::MessageSent { text: t!("Keep {winner} ({agent}).", "{winner}을 남겨요 ({agent}).", agent = label) })?;
+                let picked = self.record(lead_id, EventKind::MessageSent { text: t!("Keep {winner} ({agent}).", "{winner}을(를) 남겨요 ({agent}).", agent = label) })?;
                 let run_id = RunId::new(lead_id, picked.seq);
                 self.record(lead_id, EventKind::RunStarted { run_id: run_id.clone(), agent, branch, worktree: folder, base, purpose: RunPurpose::Build })?;
                 if !said.is_empty() {

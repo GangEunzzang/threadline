@@ -162,7 +162,7 @@ pub fn skill_text(command: &str) -> String {
 
 fn write_skill(path: &Path, command: &str) -> Result<(), String> {
     if path.is_file() && !ours(path) {
-        return Err(t!("{path} is someone else's skill; Threadline leaves it.", "{path}는 다른 스킬이라 그대로 둬요.", path = path.display()));
+        return Err(t!("{path} is someone else's skill; Threadline leaves it.", "{path}은(는) 다른 스킬이라 그대로 둬요.", path = path.display()));
     }
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -183,7 +183,7 @@ fn read_entry(format: Format, path: &Path) -> Result<Option<Entry>, String> {
 }
 
 fn unreadable(path: &Path, e: &str) -> String {
-    t!("Couldn't read {path}: {e}. Threadline won't change it.", "{path}를 읽지 못했어요: {e}. 바꾸지 않아요.", path = path.display(), e = e)
+    t!("Couldn't read {path}: {e}. Threadline won't change it.", "{path}을(를) 읽지 못했어요: {e}. 바꾸지 않아요.", path = path.display(), e = e)
 }
 
 /// Adds (or replaces) the entry, or removes it with `None`; everything else in the file stays as it was.

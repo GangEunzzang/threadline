@@ -1,0 +1,66 @@
+SQLAlchemy models the way large code bases write them: a base that names tables after the class, an abstract class,
+annotated relationships with no arguments, a schema-qualified and a multi-line foreign key, and a plain class beside them.
+-- requirements.txt --
+sqlalchemy
+-- app/db.py --
+import re
+
+from sqlalchemy import Column, Integer
+from sqlalchemy.orm import DeclarativeBase, declared_attr
+
+
+class Base(DeclarativeBase):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        """클래스 이름을 테이블 이름으로."""
+        return re.sub(r"(?<!^)(?=[A-Z])", "_", cls.__name__).lower()
+
+
+class SoftDelete(Base):
+    __abstract__ = True
+    deleted = Column(Integer)
+-- app/stock/models.py --
+from sqlalchemy import ForeignKey, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base, SoftDelete
+
+
+class StockItem(SoftDelete):
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # 창고 (삭제되면 비움)
+    warehouse_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "ops.warehouse.id",
+            ondelete="SET NULL",
+        ),
+    )
+    moves: Mapped[list["StockMove"]] = relationship(back_populates="item")
+
+
+class StockMove(Base):
+    __tablename__ = "stock_moves"
+    __table_args__ = {"schema": "ops"}
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey(StockItem.id))
+    item: Mapped["StockItem"] = relationship()
+
+
+class MoveReport:
+    """테이블이 아니에요."""
+
+    name = "월별 이동"
+-- app/ops/models.py --
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db import Base
+
+
+class Warehouse(Base):
+    id: Mapped[int] = mapped_column(primary_key=True)
+-- expect --
+frameworks SQLAlchemy
+table stock_item | StockItem | app/stock/models.py | StockMove, warehouse
+table stock_moves | StockMove | app/stock/models.py | StockItem
+table warehouse | Warehouse | app/ops/models.py |

@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { chunksOf, decodeEntities, DocMarkdown, type DocContext } from "./DocMarkdown";
+import { chunksOf, columnFit, decodeEntities, docLang, DocMarkdown, longDocHeadings, type DocContext } from "./DocMarkdown";
 import { diffBlocks } from "./model";
+import { outlineRows } from "./Outline";
 
 afterEach(cleanup);
 
@@ -85,5 +86,39 @@ describe("chunksOf", () => {
     const table = chunksOf(source).find((c) => c.rows);
     expect(table?.rows).toHaveLength(440);
     expect(table?.raw.split("\n")).toHaveLength(62);
+  });
+});
+
+describe("reading", () => {
+  it("knows the language a doc is mostly in", () => {
+    expect(docLang("# Setup\n\nInstall it and run it.")).toBeUndefined();
+    expect(docLang("# 설치\n\n먼저 저장소를 받고 실행합니다. Then run it.")).toBe("ko");
+    expect(docLang("# 設定\n\nまずリポジトリを取得して実行します。")).toBe("ja");
+  });
+
+  it("keeps short values on one line and gives long text room", () => {
+    const long = "담당자가 확인하면 다음 발주부터 다시 포함됩니다";
+    expect(columnFit([["Name", "Note"], ["id", long]])).toEqual(["tight", "medium"]);
+    expect(columnFit([["a", "b", "c", "d", "e"], ["1", "2", "3", "중앙 물류센터 10층 냉장 구역", long]])).toEqual(["tight", "tight", "tight", "medium", "roomy"]);
+  });
+
+  it("folds a long code block and opens it", () => {
+    renderDoc({ source: `\`\`\`py\n${Array.from({ length: 40 }, (_, i) => `x = ${i}`).join("\n")}\n\`\`\`\n\n\`\`\`sh\nls\n\`\`\`\n` });
+    expect(screen.getByText("py")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show all 40 lines" }));
+    expect(screen.getByRole("button", { name: "Show fewer lines" }).getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("outlines two levels without the title, and nothing for a doc of two headings", () => {
+    const h = (level: number, text: string) => ({ id: text, level, text });
+    expect(outlineRows([h(1, "Title"), h(2, "A"), h(3, "A1"), h(4, "deep"), h(2, "B")]).map((r) => [r.text, r.depth])).toEqual([["A", 0], ["A1", 1], ["B", 0]]);
+    expect(outlineRows([h(1, "Title"), h(2, "A"), h(2, "B")])).toEqual([]);
+    expect(outlineRows([h(2, "A"), h(3, "B"), h(4, "C"), h(4, "D")]).map((r) => r.depth)).toEqual([0, 1, 2, 2]);
+  });
+
+  it("lists the headings of a long doc from its source, without those inside a toggle", () => {
+    expect(longDocHeadings("# Short\n")).toBeNull();
+    const source = `# Long\n\n${"Filler line of text.\n\n".repeat(1200)}## One **bold**\n\n<details>\n<summary>More</summary>\n\n## Hidden\n\n</details>\n\n## Two\n`;
+    expect(longDocHeadings(source)?.map((x) => x.text)).toEqual(["Long", "One bold", "Two"]);
   });
 });

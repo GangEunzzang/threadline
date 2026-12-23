@@ -3,7 +3,7 @@ import { RunHistory } from "../features/session";
 import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureId, type FeatureView, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { IssueBadge } from "../entities/linear";
 import { GateCard, isDesignDraft, needOf, useInbox, usePins } from "../entities/feature";
 import { BehindBar, ChangesPanel, ChatColumn, type BuildView, HandoffButton, HandoffDialog, SessionSide, useFeature, useSessionPanel, useSessionSide } from "../features/session";
@@ -130,7 +130,7 @@ const text: Dict<
     checks: "점검",
     ship: "출시",
     shipped: "출시됨",
-    working: "{agent}가 작업하고 있어요",
+    working: "{agent}이(가) 작업하고 있어요",
     subChat: "왼쪽 채팅에 적어 주세요. 에이전트는 자기 브랜치에서 작업해요.",
     subBelow: "아래에서 하나를 골라 주세요.",
     subDone: "이 기능은 끝났어요.",
@@ -497,6 +497,10 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
       }
     },
   });
+  const sideOpen = !!side;
+  useLayoutEffect(() => {
+    toolRef.current?.scrollTo(0, 0);
+  }, [active, shown, sideOpen]);
   const reviewing = !shown && !side && active === "changes";
   const editingDesign = designEditing && !shown && !side && active === "design";
   const chatHidden = wide && (reviewing || (!shown && !side && (active === "spec" || active === "design")));

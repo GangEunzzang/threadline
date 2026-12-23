@@ -228,7 +228,7 @@ export function BlockEditor({ doc, label, renderRaw, pages, linkTo, at, notion, 
     extensions,
     content: doc,
     editorProps: {
-      attributes: { class: `${docClass("page")} ${styles.surface} ${notion ? styles.notionDoc : ""}`, role: "textbox", "aria-multiline": "true", "aria-label": label, spellcheck: "false" },
+      attributes: { class: `${docClass("page")} ${styles.surface} ${notion ? styles.notionDoc : ""}`, role: "textbox", "aria-multiline": "true", "aria-label": label, spellcheck: "false", "data-doc-body": "edit" },
       handleKeyDown: (_view, e) => keys.current(e),
     },
     onCreate: ({ editor: e }) => live.get().onReady(e.getJSON() as PMNode),

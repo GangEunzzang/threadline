@@ -44,7 +44,7 @@ impl App {
         let mut feature = self.ready_to_run(id)?;
         let driver = self.agent_driver(options.agent.clone().or_else(|| self.thread_agent(id, &feature)).as_deref())?;
         if !driver.sees_images() {
-            return Err(AppError::Rejected(t!("{} can't read images. Pick an agent that can for this design.", "{}는 이미지를 읽지 못해요. 이 디자인에는 이미지를 읽는 에이전트를 골라 주세요.", driver.label())));
+            return Err(AppError::Rejected(t!("{} can't read images. Pick an agent that can for this design.", "{}은(는) 이미지를 읽지 못해요. 이 디자인에는 이미지를 읽는 에이전트를 골라 주세요.", driver.label())));
         }
         let kept = self.inner.ports.designs.keep_image(Path::new(image), &self.image_dir(id), &format!("design-source-{}", self.inner.ports.clock.now_ms()))?;
         let source = kept.to_string_lossy().into_owned();

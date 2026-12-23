@@ -4,7 +4,7 @@ import { Icon } from "@threadline/ui";
 import { useT, type Dict } from "../../shared/i18n";
 import { InlineMarkdown } from "../../shared/Markdown";
 import { plainText } from "../../shared/plainText";
-import { Quote } from "../../shared/ui";
+import { CappedList, Quote } from "../../shared/ui";
 import { doneWhenOf, reportedBy } from "./doneWhen";
 import styles from "./CriteriaList.module.css";
 
@@ -16,8 +16,9 @@ const text: Dict<"done" | "partial" | "todo" | "doneWhen" | "met" | "noReportYet
 /**
  * Each "Done when" item with the agent's latest report on it. `fold` starts it as one line that opens on a click.
  * `expects` names the kind of run this place is about; a report from the other kind still shows, and says where it came from.
+ * `limit` shows that many items and **Show n more**, where the list is not what the place is for.
  */
-export function CriteriaList({ feature, expects, fold }: { feature: FeatureView; expects?: "build" | "verify"; fold?: boolean }) {
+export function CriteriaList({ feature, expects, fold, limit }: { feature: FeatureView; expects?: "build" | "verify"; fold?: boolean; limit?: number }) {
   const t = useT(text);
   const [open, setOpen] = useState(!fold);
   const view = doneWhenOf(feature);
@@ -42,8 +43,11 @@ export function CriteriaList({ feature, expects, fold }: { feature: FeatureView;
         </div>
       )}
       {open && (
-        <ul className={styles.list}>
-          {view.items.map((item) => (
+        <CappedList
+          className={styles.list}
+          items={view.items}
+          limit={limit ?? view.items.length}
+          render={(item) => (
             <li key={item.id} className={styles.item}>
               <span className={`${styles.mark} ${item.status ? styles[item.status] : styles.none}`} aria-label={t(item.status ?? "noReport")}>
                 {item.status === "done" ? <Icon name="check" size={11} /> : item.status === "partial" ? "½" : null}
@@ -64,8 +68,8 @@ export function CriteriaList({ feature, expects, fold }: { feature: FeatureView;
                 )}
               </span>
             </li>
-          ))}
-        </ul>
+          )}
+        />
       )}
     </section>
   );

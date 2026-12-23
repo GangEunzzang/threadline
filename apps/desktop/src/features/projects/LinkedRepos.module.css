@@ -14,15 +14,15 @@
 .toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
 .repoText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.repoName { font-weight: var(--tl-weight-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.repoMeta { font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.repoName { composes: truncate from "../../shared/ui/ui.module.css"; font-weight: var(--tl-weight-strong); }
+.repoMeta { composes: truncate from "../../shared/ui/ui.module.css"; font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-muted); }
 .body { display: flex; flex-direction: column; gap: 8px; padding: 8px 0 4px 20px; }
 .files { list-style: none; margin: 0; padding: 0; border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); overflow: hidden; }
 .files li + li { border-top: 1px solid var(--tl-line); }
 .file { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border: 0; background: var(--tl-panel); color: inherit; font-family: var(--tl-mono); font-size: var(--tl-size-meta); text-align: left; cursor: pointer; }
 .file:hover { background: var(--tl-raised); }
 .file:focus-visible { outline: 2px solid var(--tl-accent); outline-offset: -2px; }
-.path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.path { composes: truncate from "../../shared/ui/ui.module.css"; flex: 1; }
 .add { color: var(--tl-ok); }
 .del { color: var(--tl-bad); }
 .diff { margin: 0; padding: 8px 0; max-height: 320px; overflow: auto; background: var(--tl-sunken); font-family: var(--tl-mono); font-size: var(--tl-size-micro); line-height: 1.6; }

@@ -113,7 +113,7 @@ fn to_json(client: &Client, def: &Def) -> Result<Value, String> {
     let typed = matches!(client.format, Format::Json { typed: true, .. });
     let mut v = json!({});
     if let Some(url) = &def.url {
-        let key = http_key(client.id).ok_or_else(|| t!("{agent} can't use servers reached over HTTP.", "{agent}는 HTTP 서버를 쓸 수 없어요.", agent = client.name))?;
+        let key = http_key(client.id).ok_or_else(|| t!("{agent} can't use servers reached over HTTP.", "{agent}은(는) HTTP 서버를 쓸 수 없어요.", agent = client.name))?;
         if typed {
             v["type"] = json!("http");
         }
@@ -257,7 +257,7 @@ pub fn view(data_dir: &Path, repo: Option<&Path>) -> ToolsHub {
         if is_found {
             match read_text(&config).and_then(|t| servers_in(c, t.as_deref().unwrap_or(""))) {
                 Ok(list) => list.into_iter().for_each(|(n, d)| add("user", c.id, n, d)),
-                Err(e) => error = Some(t!("Couldn't read {path}: {e}. Threadline won't change it.", "{path}를 읽지 못했어요: {e}. 바꾸지 않아요.", path = config.display(), e = e)),
+                Err(e) => error = Some(t!("Couldn't read {path}: {e}. Threadline won't change it.", "{path}을(를) 읽지 못했어요: {e}. 바꾸지 않아요.", path = config.display(), e = e)),
             }
         }
         agents.push(HubAgent {
@@ -432,7 +432,7 @@ fn plan_change(data_dir: &Path, change: &HubChangeInput) -> Result<Planned, Stri
                 continue;
             }
             if !tl_core::secrets::valid_name(key) {
-                return Err(t!("{key} isn't a valid variable name.", "{key}는 쓸 수 없는 변수 이름이에요.", key = key));
+                return Err(t!("{key} isn't a valid variable name.", "{key}은(는) 쓸 수 없는 변수 이름이에요.", key = key));
             }
             if e.secret {
                 secrets.push((key.to_string(), Some(e.value.clone())));
@@ -452,7 +452,7 @@ fn plan_change(data_dir: &Path, change: &HubChangeInput) -> Result<Planned, Stri
     for id in &change.agents {
         let c = client(id)?;
         if !found(c, &home) {
-            out.skipped.push(t!("{agent} isn't installed.", "{agent}가 설치돼 있지 않아요.", agent = c.name));
+            out.skipped.push(t!("{agent} isn't installed.", "{agent}이(가) 설치돼 있지 않아요.", agent = c.name));
             continue;
         }
         let path = (c.config)(&home);
@@ -463,10 +463,10 @@ fn plan_change(data_dir: &Path, change: &HubChangeInput) -> Result<Planned, Stri
             None => d.clone(),
         });
         if wrapped.as_ref().is_some_and(|d| d.url.is_some()) && http_key(c.id).is_none() {
-            out.skipped.push(t!("{agent} can't use servers reached over HTTP.", "{agent}는 HTTP 서버를 쓸 수 없어요.", agent = c.name));
+            out.skipped.push(t!("{agent} can't use servers reached over HTTP.", "{agent}은(는) HTTP 서버를 쓸 수 없어요.", agent = c.name));
             continue;
         }
-        let after = set_in(c, &text, name, wrapped.as_ref()).map_err(|e| t!("Couldn't read {path}: {e}. Threadline won't change it.", "{path}를 읽지 못했어요: {e}. 바꾸지 않아요.", path = path.display(), e = e))?;
+        let after = set_in(c, &text, name, wrapped.as_ref()).map_err(|e| t!("Couldn't read {path}: {e}. Threadline won't change it.", "{path}을(를) 읽지 못했어요: {e}. 바꾸지 않아요.", path = path.display(), e = e))?;
         if after == text {
             out.skipped.push(if change.remove { t!("{agent} doesn't have it.", "{agent}에는 없어요.", agent = c.name) } else { t!("{agent} already has it.", "{agent}에는 이미 있어요.", agent = c.name) });
             continue;
@@ -571,7 +571,7 @@ pub fn undo(data_dir: &Path) -> Result<(), String> {
     for f in &u.files {
         let now = read_text(Path::new(&f.path))?;
         if now.as_deref() != Some(f.after.as_str()) {
-            return Err(t!("{path} changed since, so Threadline won't put the old one back.", "{path}가 그 뒤로 바뀌어서 되돌리지 않아요.", path = f.path));
+            return Err(t!("{path} changed since, so Threadline won't put the old one back.", "{path}이(가) 그 뒤로 바뀌어서 되돌리지 않아요.", path = f.path));
         }
     }
     for f in &u.files {
@@ -721,14 +721,14 @@ pub fn review(data_dir: &Path, source: &str) -> Result<HubSkillReview, String> {
         if !out.status.success() {
             let _ = std::fs::remove_dir_all(&stage);
             let why = String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("").to_string();
-            return Err(t!("Couldn't get {url}: {why}", "{url}을 받지 못했어요: {why}", url = url, why = why));
+            return Err(t!("Couldn't get {url}: {why}", "{url}을(를) 받지 못했어요: {why}", url = url, why = why));
         }
         (dest, sub.map(str::to_string))
     } else {
         let dir = expand(source);
         if !dir.is_dir() {
             let _ = std::fs::remove_dir_all(&stage);
-            return Err(t!("{path} isn't a folder.", "{path}는 폴더가 아니에요.", path = dir.display()));
+            return Err(t!("{path} isn't a folder.", "{path}은(는) 폴더가 아니에요.", path = dir.display()));
         }
         let dest = stage.join("source");
         copy_tree(&dir, &dest)?;
@@ -761,7 +761,7 @@ pub fn review(data_dir: &Path, source: &str) -> Result<HubSkillReview, String> {
     let name = name.unwrap_or_else(|| root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "skill".into()));
     if !valid_name(&name) {
         let _ = std::fs::remove_dir_all(&stage);
-        return Err(t!("The skill's name, {name}, can't be a folder name.", "스킬 이름 {name}은 폴더 이름으로 쓸 수 없어요.", name = name));
+        return Err(t!("The skill's name, {name}, can't be a folder name.", "스킬 이름 {name}은(는) 폴더 이름으로 쓸 수 없어요.", name = name));
     }
     let home = agent_links::home().unwrap_or_default();
     let exists_for = SKILL_AGENTS.iter().filter(|a| skills_dir(a, &home, None, false).is_some_and(|d| d.join(&name).exists())).map(|a| (*a).to_string()).collect();
@@ -786,10 +786,10 @@ pub fn install(data_dir: &Path, review: &str, agents: &[String], repo: Option<&P
             Some(x) => (x, true),
             None => (a.as_str(), false),
         };
-        let dir = skills_dir(agent, &home, repo, project).ok_or_else(|| t!("{agent} doesn't read skills.", "{agent}는 스킬을 읽지 않아요.", agent = agent))?;
+        let dir = skills_dir(agent, &home, repo, project).ok_or_else(|| t!("{agent} doesn't read skills.", "{agent}은(는) 스킬을 읽지 않아요.", agent = agent))?;
         let dest = dir.join(&staged.name);
         if dest.exists() {
-            return Err(t!("{path} already exists; Threadline leaves it.", "{path}가 이미 있어 그대로 둬요.", path = dest.display()));
+            return Err(t!("{path} already exists; Threadline leaves it.", "{path}이(가) 이미 있어 그대로 둬요.", path = dest.display()));
         }
         targets.push(dest);
     }
@@ -809,7 +809,7 @@ pub fn export(paths: &[String], dest: &str, zip: bool) -> Result<HubExport, Stri
     }
     let dest = expand(dest.trim());
     if !dest.is_dir() {
-        return Err(t!("{path} isn't a folder.", "{path}는 폴더가 아니에요.", path = dest.display()));
+        return Err(t!("{path} isn't a folder.", "{path}은(는) 폴더가 아니에요.", path = dest.display()));
     }
     let stamp = chrono_stamp();
     let mut folder = dest.join(format!("skills-{stamp}"));
@@ -823,7 +823,7 @@ pub fn export(paths: &[String], dest: &str, zip: bool) -> Result<HubExport, Stri
         let src = PathBuf::from(p);
         if !src.join("SKILL.md").is_file() {
             let _ = std::fs::remove_dir_all(&folder);
-            return Err(t!("{path} isn't a skill.", "{path}는 스킬이 아니에요.", path = src.display()));
+            return Err(t!("{path} isn't a skill.", "{path}은(는) 스킬이 아니에요.", path = src.display()));
         }
         let base = src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "skill".into());
         let mut name = base.clone();
