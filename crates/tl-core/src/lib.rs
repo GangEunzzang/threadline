@@ -88,6 +88,7 @@ pub mod record;
 pub mod starter;
 pub mod session;
 pub mod session_search;
+pub mod system_text;
 pub mod links;
 pub mod spec;
 pub mod terminal;
