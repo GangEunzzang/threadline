@@ -36,6 +36,8 @@
 .doc td code { white-space: nowrap; }
 .doc td:not(.col_tight) .parts { white-space: normal; }
 .doc td .part { white-space: nowrap; }
+/* A break point is taken even in text that doesn't wrap, so a name kept whole has none. */
+.doc .col_tight wbr { display: none; }
 .doc .col_name { min-width: 8em; }
 .doc th.col_narrow { min-width: 7em; }
 .doc th.col_medium { min-width: 10em; }

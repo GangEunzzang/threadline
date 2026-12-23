@@ -253,6 +253,22 @@ async function firstConnect(t, fixture, shot) {
     await t.tap(strip.getByRole("button", { name: "Notion 24" }));
     await t.see(tree.getByRole("button", { name: "Onboarding", exact: true }));
   });
+  await t.step("The section's head stays put and takes a click while the list is scrolled under it", async () => {
+    const size = t.page.viewportSize();
+    await t.page.setViewportSize({ width: size.width, height: 420 });
+    const head = tree.getByRole("button", { name: "Collapse Notion · Acme" });
+    const before = (await head.boundingBox()).y;
+    await tree.getByRole("button", { name: "Meeting notes", exact: true }).hover();
+    await t.page.mouse.wheel(0, 120);
+    await t.until(async () => (await tree.evaluate((el) => el.parentElement.scrollTop)) > 60, { what: "the docs list scrolled" });
+    const after = (await head.boundingBox()).y;
+    if (Math.abs(after - before) > 2) throw new Error(`the Notion head moved ${Math.round(before - after)}px with the list`);
+    await t.tap(head);
+    if (await tree.getByRole("button", { name: "Onboarding", exact: true }).count()) throw new Error("a click on the head while scrolled didn't fold the section");
+    await t.tap(tree.getByRole("button", { name: "Expand Notion · Acme" }));
+    await t.see(tree.getByRole("button", { name: "Onboarding", exact: true }));
+    await t.page.setViewportSize(size);
+  });
   await t.step("In the wiki, sub-pages open here; a page that wasn’t read says so and opens in Notion", async () => {
     await t.tap(tree.getByRole("button", { name: "Product wiki", exact: true }));
     await t.see(main.getByText("Start here."));

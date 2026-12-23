@@ -5,7 +5,7 @@ use std::path::Path;
 use std::time::Duration;
 use tl_core::attempts::{self, AttemptAgent, AttemptGroupView, AttemptSpec, AttemptsView, Group, PickError, ReviewInput, MAX_ATTEMPTS, MIN_ATTEMPTS};
 use tl_core::orchestration::WorkState;
-use tl_core::{t, EventKind, FeatureId, FeatureView, ModelChoice, RunId, RunPurpose};
+use tl_core::{t, EventKind, FeatureId, FeatureView, ModelChoice, RunEnd, RunId, RunPurpose};
 
 const DIFF_LIMIT: usize = 1024 * 1024;
 
@@ -254,7 +254,7 @@ impl App {
                     self.record(lead_id, EventKind::AgentText { run_id: run_id.clone(), text: said.clone() })?;
                 }
                 self.record(lead_id, EventKind::FilesChanged { run_id: run_id.clone(), files })?;
-                self.record(lead_id, EventKind::RunFinished { run_id, ok: true, summary: Some(said).filter(|s| !s.is_empty()), duration_ms: 0, cost_usd: None })?;
+                self.record(lead_id, EventKind::RunFinished { run_id, ok: true, summary: Some(said).filter(|s| !s.is_empty()), duration_ms: 0, cost_usd: None, end: Some(RunEnd::Finished) })?;
             }
         }
         Ok(())

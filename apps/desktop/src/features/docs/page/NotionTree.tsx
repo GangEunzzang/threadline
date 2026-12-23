@@ -102,12 +102,14 @@ export function PageTree({ label, name, mark, tree, count, store, selected, data
   return (
     <section ref={section} className={styles.section} aria-label={label}>
       <h2 className={styles.head}>
-        <button className={styles.fold} aria-expanded={!closed} aria-label={t(closed ? "expand" : "collapse", { name })} onClick={() => fold(!closed)}>
-          <Icon name="chev" size={12} />
+        <button className={styles.fold} aria-expanded={!closed} aria-label={t(closed ? "expand" : "collapse", { name })} title={name} onClick={() => fold(!closed)}>
+          <span className={styles.foldMark} aria-hidden>
+            <Icon name="chev" size={12} />
+          </span>
+          {mark}
+          <span className={styles.workspace}>{name}</span>
+          <span className={styles.count}>{t.plural(count, "pagesOne", "pages")}</span>
         </button>
-        {mark}
-        <span className={styles.workspace}>{name}</span>
-        <span className={styles.count}>{t.plural(count, "pagesOne", "pages")}</span>
       </h2>
       {!closed && (
         <ul className={styles.tree}>

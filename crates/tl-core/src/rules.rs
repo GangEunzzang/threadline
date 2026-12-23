@@ -1307,11 +1307,14 @@ pub fn rules_for(files: &[RuleFile], paths: &[String], area: Option<&str>) -> Ve
         if f.kind == RuleKind::Linked && f.place == RulePlace::Repo {
             continue;
         }
+        // A file of the person's own setup (home folder, or a folder they allowed) is about every repository: a path or
+        // an area it happens to name is no sign it is about this place. Only a scope it declares puts it here.
+        let own = f.place == RulePlace::Repo;
         let fit = if f.scoped && f.applies.iter().any(touches) {
             Fit::Scope
-        } else if f.mentions.iter().any(touches) {
+        } else if own && f.mentions.iter().any(touches) {
             Fit::Path
-        } else if area.is_some_and(|a| f.areas.iter().any(|x| key(x) == key(a))) {
+        } else if own && area.is_some_and(|a| f.areas.iter().any(|x| key(x) == key(a))) {
             Fit::Area
         } else if f.kind == RuleKind::Instructions && !f.scoped {
             Fit::Everywhere
@@ -1596,6 +1599,23 @@ mod tests {
         assert_eq!(b.asks.iter().map(|a| a.folder.as_str()).collect::<Vec<_>>(), vec!["~/brand/design-tokens"], "a bare folder name is not asked for, with or without a particle stuck to it");
         assert_eq!(b.secrets.iter().map(|s| s.text.as_str()).collect::<Vec<_>>(), vec!["~/brand/access-tokens/readme.md"]);
         assert!(b.findings.is_empty(), "a command is not a pointer: {:?}", b.findings);
+    }
+
+    #[test]
+    fn the_persons_own_setup_is_not_listed_for_a_place_it_only_mentions() {
+        let w = world(&[
+            ("/w/repo/AGENTS.md", "# Agents\n- Always validate input.\n"),
+            ("/w/repo/.claude/skills/notify/SKILL.md", "---\nname: notify\n---\nSee `app/notification/`.\n"),
+            ("/w/repo/app/notification/a.py", "x"),
+            ("/w/repo/app/notification/b.py", "x"),
+            ("/home/me/.claude/CLAUDE.md", "# Mine\n- Never push to main.\n"),
+            ("/home/me/.claude/skills/ship/SKILL.md", "---\nname: ship\n---\nFor the notification work, see `app/notification/`.\n"),
+            ("/home/me/.claude/agents/frontend.md", "---\nname: frontend\n---\nKnows the notification screens.\n"),
+            ("/home/me/.claude/commands/deploy.md", "Deploy `app/notification/` first.\n"),
+        ]);
+        let b = run(&w, &RulesLocal::default());
+        let here: Vec<(String, Fit)> = rules_for(&b.files, &["app/notification".to_string()], Some("notification")).into_iter().map(|r| (r.path, r.fit)).collect();
+        assert_eq!(here, vec![(".claude/skills/notify/SKILL.md".to_string(), Fit::Path), ("AGENTS.md".to_string(), Fit::Everywhere), ("~/.claude/CLAUDE.md".to_string(), Fit::Everywhere)]);
     }
 
     #[test]

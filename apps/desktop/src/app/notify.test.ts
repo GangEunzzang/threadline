@@ -27,3 +27,15 @@ describe("notifications", () => {
     expect(quietNow({ quiet: null }, at(23))).toBe(false);
   });
 });
+
+describe("a run that ended", () => {
+  const ended = (ok: boolean, end?: "failed" | "stopped" | "interrupted") => ev({ type: "run_finished", run_id: "FEAT-1-run-2", ok, summary: null, duration_ms: 1, cost_usd: null, ...(end ? { end } : {}) });
+  it("notifies a failure as one, stays quiet about a run you stopped, and never calls an old event a failure", () => {
+    useLang.setState({ lang: "en" });
+    expect([message(ended(false, "failed")), pingKindOf(ended(false, "failed"))]).toEqual(["The agent’s run failed.", "failed"]);
+    expect([message(ended(false, "stopped")), pingKindOf(ended(false, "stopped"))]).toEqual([null, null]);
+    expect(message(ended(false, "interrupted"))).toBe("Threadline stopped the agent’s run.");
+    expect(message(ended(false))).toBe("The agent’s run ended early.");
+    expect(message(ended(true))).toBe("The agent finished. Take a look.");
+  });
+});

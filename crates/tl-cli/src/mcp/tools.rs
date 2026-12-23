@@ -1433,7 +1433,8 @@ pub fn next(f: &FeatureView) -> &'static str {
     match &f.last_run {
         None => "start the build (send_message)",
         Some(r) if r.running => "wait for the agent (wait_for)",
-        Some(r) if r.ok == Some(false) => "read what went wrong (read_thread) and send a fix (send_message)",
+        Some(r) if r.end == Some(tl_core::RunEnd::Failed) => "read what went wrong (read_thread) and send a fix (send_message)",
+        Some(r) if r.ok == Some(false) => "the last run was stopped before it finished: send the next message (send_message) to go on",
         Some(_) if f.shipped.is_some() => "the pull request is open; merge it when the person says so (merge_pr)",
         Some(_) => match &f.checks {
             Some(c) if c.running => "wait for the checks (run_checks)",

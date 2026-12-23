@@ -1,8 +1,9 @@
-import type { Event, FileChange, SpecSuggestion, TaskKind } from "@threadline/api-client";
+import type { Event, FileChange, RunEnd, SpecSuggestion, TaskKind } from "@threadline/api-client";
 import { tr, type Dict } from "../../shared/i18n";
 import { resetTime } from "../../shared/time";
 import { agentName } from "../../shared/agentName";
 import { classifyPrompt } from "../../shared/systemPrompt";
+import { runEndOf } from "../../entities/feature";
 
 const text: Dict<
   | "created" | "specApproved" | "specApprovedNoDesign" | "checksPassed" | "checksFailed" | "verified" | "merged" | "prOpened" | "released" | "imageAdded"
@@ -244,7 +245,7 @@ export type AgentItem = {
   files: FileChange[];
   /** The files whose numbers moved since the run before: a turn doesn't list again what an earlier one already showed. */
   changed: FileChange[];
-  finished: null | { ok: boolean; summary: string | null; durationMs: number; costUsd: number | null };
+  finished: null | { ok: boolean; end: RunEnd; summary: string | null; durationMs: number; costUsd: number | null };
   /** Input plus output tokens, when the agent reports them. */
   tokens: number | null;
   suggestions: SpecSuggestion[];
@@ -451,7 +452,7 @@ export function buildTimeline(events: Event[]): Item[] {
         if (card && card.state === "running") card.state = k.ok ? "done" : "failed";
         const run = runs.get(k.run_id);
         if (run) {
-          run.finished = { ok: k.ok, summary: k.summary, durationMs: k.duration_ms, costUsd: k.cost_usd };
+          run.finished = { ok: k.ok, end: runEndOf(k) ?? "unknown", summary: k.summary, durationMs: k.duration_ms, costUsd: k.cost_usd };
           for (const task of run.tasks) if (task.state === "running") task.state = "stopped";
         }
         break;

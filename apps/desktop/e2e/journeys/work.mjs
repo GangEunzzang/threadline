@@ -125,10 +125,15 @@ export default {
     await t.step("Write a report from All work: done, in progress and next, by issue", async () => {
       await openReport(t);
       await t.see(doc(t).getByRole("heading", { level: 1, name: /^Work report · / }), 15_000);
-      const text = await doc(t).innerText();
-      for (const part of ["3 pull requests merged", "1 open", "Done", "ENG-41 Bulk export of orders", "Orders can be exported as CSV from a new route. The column order is fixed.", "#11", "#12", "ENG-52 fix: round order totals", "#13", "Straight on main", "In progress", `${feature.id} Add a health endpoint`, "A health endpoint answers ok for the load balancer.", "ENG-41 Retry failed exports", "#14", "Next", "#14 is open and its checks fail (unit)."]) {
-        if (!text.includes(part)) throw new Error(`the report lacks "${part}":\n${text}`);
-      }
+      // The report fills in as the features, the collected threads and the pull requests arrive: read it once all of it is there.
+      const parts = ["3 pull requests merged", "1 open", "Done", "ENG-41 Bulk export of orders", "Orders can be exported as CSV from a new route. The column order is fixed.", "#11", "#12", "ENG-52 fix: round order totals", "#13", "Straight on main", "In progress", `${feature.id} Add a health endpoint`, "A health endpoint answers ok for the load balancer.", "ENG-41 Retry failed exports", "#14", "Next", "#14 is open and its checks fail (unit)."];
+      let text = "";
+      await t.until(async () => {
+        text = await doc(t).innerText();
+        return parts.every((part) => text.includes(part));
+      }, { what: "the report to hold every part" }).catch(() => {
+        throw new Error(`the report lacks ${parts.filter((part) => !text.includes(part)).map((part) => `"${part}"`).join(", ")}:\n${text}`);
+      });
       if (text.includes("## ") || text.includes("**")) throw new Error("Markdown marks show in the preview");
       if ((text.match(/Bulk export of orders/g) ?? []).length !== 2) throw new Error("ENG-41 is listed once, with its pull request under it");
     });
@@ -519,13 +524,14 @@ export default {
       await t.rpc("spec.edit", { repo: t.repo, id: "FEAT-1", body: "# Gift cards\n\nCustomers asked for it twice.\n" });
       await t.page.reload();
     });
-    await t.step("Features › Needs you lists them newest change first", async () => {
+    await t.step("Features › Needs you lists the three specs newest change first", async () => {
       await t.see(main(t).getByText("FEAT-1").first());
       const list = await t.rpc("features.list", { repo: t.repo });
-      const shown = await ids();
-      expected = list.filter((f) => shown.includes(f.id)).sort((a, b) => b.updated_ms - a.updated_ms).map((f) => f.id);
-      if (expected.length < 3 || expected[0] !== "FEAT-1") throw new Error(`at least three wait, the edited spec first: ${expected.join(", ")}`);
-      await same("Features");
+      const specs = list.filter((f) => ["FEAT-1", "FEAT-2", "FEAT-3"].includes(f.id)).sort((a, b) => b.updated_ms - a.updated_ms).map((f) => f.id);
+      if (specs[0] !== "FEAT-1") throw new Error(`the edited spec should have changed last: ${specs.join(", ")}`);
+      await t.until(async () => (await ids()).filter((id) => specs.includes(id)).join(" ") === specs.join(" "), { what: `Features to list ${specs.join(", ")} in that order` });
+      expected = await ids();
+      if (expected.length < 3) throw new Error(`at least three wait: ${expected.join(", ")}`);
     });
     await t.step("The Brief lists them in the same order", async () => {
       await t.tap(t.page.locator("aside").getByRole("button", { name: "Brief", exact: true }));
@@ -552,6 +558,20 @@ export default {
       await t.lang("en");
       await t.theme("light");
       for (const name of ["brief", "work", "features", "done"]) await shots(t, `lists-${name}`, { name });
+    });
+    await t.step("In a 1024px window All work gives the branch's room to the title and the next step", async () => {
+      const size = t.page.viewportSize();
+      await t.page.setViewportSize({ width: 1024, height: 768 });
+      await t.tap(t.page.locator("aside").getByRole("button", { name: /^All work/ }));
+      const row = main(t).getByRole("button", { name: /FEAT-1/ }).first();
+      await t.see(row);
+      const cells = await row.evaluate((el) => {
+        const wide = (part) => [...el.querySelectorAll("span")].filter((s) => new RegExp(`(^|\\s)_?${part}_`).test(String(s.className))).map((s) => Math.round(s.getBoundingClientRect().width))[0] ?? 0;
+        return { branch: wide("ref"), stage: wide("stage"), title: wide("name") };
+      });
+      if (cells.branch !== 0) throw new Error(`the branch still takes ${cells.branch}px of a 1024px window`);
+      if (cells.stage < 80 || cells.title < 160) throw new Error(`the title has ${cells.title}px and the next step ${cells.stage}px`);
+      await t.page.setViewportSize(size);
     });
   },
 

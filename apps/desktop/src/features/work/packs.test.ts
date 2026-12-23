@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { afterPack, besidePack, packsOf } from "./packs";
 
 const repo = { path: "/r", name: "r" } as RepoInfo;
-const item = (key: string, feature: string | null, at_ms: number, url: string | null = null): Finished => ({ key, kind: "build", feature, title: feature ?? "Home", ok: true, at_ms, url, detail: "" });
+const item = (key: string, feature: string | null, at_ms: number, url: string | null = null): Finished => ({ end: null, key, kind: "build", feature, title: feature ?? "Home", ok: true, at_ms, url, detail: "" });
 
 describe("review packs", () => {
   it("groups finished work by feature, newest first, leaving map runs out", () => {

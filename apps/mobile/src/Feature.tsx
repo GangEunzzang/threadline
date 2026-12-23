@@ -11,10 +11,12 @@ import { href, type View } from "./route";
 import styles from "./Feature.module.css";
 import ui from "./ui.module.css";
 
+const END = { finished: "endOk", failed: "endFailed", stopped: "endStopped", interrupted: "endInterrupted", unknown: "endEnded" } as const;
+
 const text: Dict<
   | "back" | "chat" | "spec" | "checks" | "working" | "you" | "bad" | "ok" | "idle" | "message" | "messageAgent" | "send" | "stop" | "stopping"
   | "loading" | "loadFailed" | "retry" | "notFound" | "step" | "steps" | "refused" | "allowOnce" | "always" | "allowedOnce" | "allowedAlways" | "endOk"
-  | "endFailed" | "cost" | "queued" | "sendQueued" | "noSpec" | "approved" | "answered" | "empty" | "agent"
+  | "endFailed" | "endStopped" | "endInterrupted" | "endEnded" | "cost" | "queued" | "sendQueued" | "noSpec" | "approved" | "answered" | "empty" | "agent"
   | "specApproved" | "checksPassed" | "checksFailed" | "screenPassed" | "screenFailed" | "merged" | "prOpened" | "prMerged" | "prClosed" | "cleared" | "limit"
   | "seeChecks"
 > = {
@@ -46,6 +48,9 @@ const text: Dict<
     allowedAlways: "Always allowed",
     endOk: "Done in {time}",
     endFailed: "Run failed after {time}",
+    endStopped: "You stopped it after {time}",
+    endInterrupted: "Threadline stopped it after {time}",
+    endEnded: "Run ended early after {time}",
     cost: " · ${cost}",
     queued: "Waiting to send",
     sendQueued: "Send now",
@@ -94,7 +99,10 @@ const text: Dict<
     allowedOnce: "이번만 허용함",
     allowedAlways: "항상 허용함",
     endOk: "{time} 만에 완료",
-    endFailed: "{time} 후 실패",
+    endFailed: "{time} 만에 실패했어요",
+    endStopped: "{time} 후 멈췄어요",
+    endInterrupted: "{time} 후 Threadline이 멈췄어요",
+    endEnded: "{time} 후 중간에 끝났어요",
     cost: " · ${cost}",
     queued: "보낼 메시지",
     sendQueued: "지금 보내기",
@@ -268,8 +276,8 @@ function Chat({ repo, f }: { repo: string; f: FeatureView }) {
         );
       case "end":
         return (
-          <p key={r.key} className={r.ok ? styles.end : `${styles.end} ${ui.bad}`}>
-            {t(r.ok ? "endOk" : "endFailed", { time: duration(r.ms) })}
+          <p key={r.key} className={r.end === "failed" ? `${styles.end} ${ui.bad}` : styles.end}>
+            {t(END[r.end], { time: duration(r.ms) })}
             {r.cost !== null && t("cost", { cost: r.cost.toFixed(2) })}
           </p>
         );

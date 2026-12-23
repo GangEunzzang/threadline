@@ -506,7 +506,7 @@ mod tests {
             ev(3, EventKind::RunStarted { run_id: run.clone(), agent: "codex".into(), branch: "b".into(), worktree: "w".into(), base: "c".into(), purpose: RunPurpose::Build }),
             ev(4, EventKind::AgentText { run_id: run.clone(), text: "Added AlertBanner; next the count.".into() }),
             ev(5, EventKind::FilesChanged { run_id: run.clone(), files: vec![FileChange { path: "src/AlertBanner.tsx".into(), added: 14, removed: 3 }] }),
-            ev(6, EventKind::RunFinished { run_id: run, ok: false, summary: Some("usage limit".into()), duration_ms: 1, cost_usd: None }),
+            ev(6, EventKind::RunFinished { run_id: run, ok: false, summary: Some("usage limit".into()), duration_ms: 1, cost_usd: None, end: None }),
         ];
         let feature = tl_core::FeatureView::project(&id, &events).expect("feature");
         let text = handoff(&feature, &events);

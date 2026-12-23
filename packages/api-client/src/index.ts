@@ -287,6 +287,7 @@ export type { Committed } from "./generated/Committed";
 export type { DesignRound } from "./generated/DesignRound";
 export type { DesignVariant } from "./generated/DesignVariant";
 export type { DesignView } from "./generated/DesignView";
+export type { RunEnd } from "./generated/RunEnd";
 export type { RunPurpose } from "./generated/RunPurpose";
 export type { Capture } from "./generated/Capture";
 export type { ScreenStatus } from "./generated/ScreenStatus";

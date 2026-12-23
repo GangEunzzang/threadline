@@ -52,7 +52,8 @@ const text: Dict<Key> = {
     log_asked: "{who} asked: {text}",
     log_answered: "{who} was told: {text}",
     log_done: "{who} done: {text}",
-    log_failed: "{who} stopped: {text}",
+    log_failed: "{who} failed: {text}",
+    log_stopped: "{who} stopped: {text}",
     log_note: "{text}",
     log_dropped: "{who} won’t start: {text}",
     after: "Starts after {ids}",
@@ -119,7 +120,8 @@ const text: Dict<Key> = {
     log_asked: "{who} 질문: {text}",
     log_answered: "{who}에 답: {text}",
     log_done: "{who} 완료: {text}",
-    log_failed: "{who} 멈춤: {text}",
+    log_failed: "{who} 실패: {text}",
+    log_stopped: "{who} 멈춤: {text}",
     log_note: "{text}",
     log_dropped: "{who} 시작 안 함: {text}",
     after: "{ids} 다음에 시작",
@@ -338,7 +340,7 @@ function why(t: ReturnType<typeof useT<Key>>, reason: DropReason): string {
 function logText(t: ReturnType<typeof useT<Key>>, line: LogLine, names: Map<string, string>): string {
   const who = line.worker ? (names.get(line.worker) ?? line.worker) : "";
   if (line.reason) return t("log_dropped", { who, text: why(t, line.reason) });
-  if (!line.text && (line.kind === "done" || line.kind === "failed" || line.kind === "dropped")) return t(`log_${line.kind}`, { who, text: "" }).replace(/:\s*$/, "");
+  if (!line.text && (line.kind === "done" || line.kind === "failed" || line.kind === "stopped" || line.kind === "dropped")) return t(`log_${line.kind}`, { who, text: "" }).replace(/:\s*$/, "");
   return t(`log_${line.kind}`, { who, text: line.text });
 }
 

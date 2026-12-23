@@ -117,7 +117,8 @@ impl WorkState {
         match &f.last_run {
             None => Self::Queued,
             Some(r) if r.running => Self::Working,
-            Some(r) if r.ok == Some(false) => Self::Failed,
+            Some(r) if r.end.is_some_and(crate::event::RunEnd::failed) => Self::Failed,
+            Some(r) if r.ok == Some(false) => Self::NeedsYou,
             Some(_) => Self::Done,
         }
     }
@@ -211,6 +212,8 @@ pub enum LogKind {
     Answered,
     Done,
     Failed,
+    /// The run ended without finishing and did not fail: somebody stopped it.
+    Stopped,
     Note,
     /// A waiting worker gave up waiting, and why.
     Dropped,
@@ -372,9 +375,14 @@ pub fn log(lead: &[Event], workers: &[(FeatureId, Vec<Event>)]) -> Vec<LogLine> 
                     asking = false;
                     out.push(line(LogKind::Answered, who, text));
                 }
-                EventKind::RunFinished { ok, summary, .. } => {
+                EventKind::RunFinished { ok, summary, end, .. } => {
                     let text = summary.as_deref().map(first_line).unwrap_or_default();
-                    out.push(line(if *ok { LogKind::Done } else { LogKind::Failed }, who, &text));
+                    let kind = match crate::event::RunEnd::of(*ok, *end) {
+                        crate::event::RunEnd::Finished => LogKind::Done,
+                        crate::event::RunEnd::Failed => LogKind::Failed,
+                        _ => LogKind::Stopped,
+                    };
+                    out.push(line(kind, who, &text));
                 }
                 EventKind::WorkerWaitEnded { reason } => out.push(LogLine { reason: Some(reason.clone()), ..line(LogKind::Dropped, who, "") }),
                 _ => {}
@@ -413,8 +421,13 @@ mod tests {
     }
 
     fn finished(seq: i64, feature: &str, ok: bool) -> Event {
+        ended(seq, feature, if ok { crate::event::RunEnd::Finished } else { crate::event::RunEnd::Failed })
+    }
+
+    fn ended(seq: i64, feature: &str, end: crate::event::RunEnd) -> Event {
         let id = FeatureId::parse(feature).expect("id");
-        ev(seq, feature, EventKind::RunFinished { run_id: RunId::new(&id, 2), ok, summary: Some("Added the endpoint.".into()), duration_ms: 1, cost_usd: None })
+        let ok = end == crate::event::RunEnd::Finished;
+        ev(seq, feature, EventKind::RunFinished { run_id: RunId::new(&id, 2), ok, summary: Some("Added the endpoint.".into()), duration_ms: 1, cost_usd: None, end: Some(end) })
     }
 
     fn worker(events: &[Event]) -> WorkerView {
@@ -432,7 +445,7 @@ mod tests {
             ev(2, "FEAT-2", EventKind::WorkerOf { parent: FeatureId::from_number(1), read_only: Some(true), input_from: None }),
             started(3, "FEAT-2"),
             tool(4, 3, "Read", "src/old.rs"),
-            ev(5, "FEAT-2", EventKind::RunFinished { run_id: RunId::new(&id, 3), ok: true, summary: None, duration_ms: 20, cost_usd: None }),
+            ev(5, "FEAT-2", EventKind::RunFinished { run_id: RunId::new(&id, 3), ok: true, summary: None, duration_ms: 20, cost_usd: None, end: None }),
             started(6, "FEAT-2"),
             tool(7, 6, "Edit", "src/coupon.rs\nmore"),
             tool(8, 6, "Bash", "cargo test"),
@@ -440,7 +453,7 @@ mod tests {
         let w = worker(&events);
         assert_eq!(w.activity.iter().map(|a| (a.tool.as_str(), a.target.as_str())).collect::<Vec<_>>(), [("Bash", "cargo test"), ("Edit", "src/coupon.rs")]);
         assert_eq!((w.started_ms, w.duration_ms, w.read_only), (Some(60), None, true));
-        events.push(ev(9, "FEAT-2", EventKind::RunFinished { run_id: RunId::new(&id, 6), ok: true, summary: None, duration_ms: 31_000, cost_usd: None }));
+        events.push(ev(9, "FEAT-2", EventKind::RunFinished { run_id: RunId::new(&id, 6), ok: true, summary: None, duration_ms: 31_000, cost_usd: None, end: None }));
         let w = worker(&events);
         assert_eq!((w.started_ms, w.duration_ms, w.activity.len()), (Some(60), Some(31_000), 2));
     }
@@ -467,6 +480,9 @@ mod tests {
         events.push(finished(8, "FEAT-2", false));
         assert_eq!(worker(&events).state, WorkState::Failed);
         assert!(WorkState::Failed.settled() && !WorkState::Working.settled());
+        events.push(started(9, "FEAT-2"));
+        events.push(ended(10, "FEAT-2", crate::event::RunEnd::Stopped));
+        assert_eq!(worker(&events).state, WorkState::NeedsYou, "a worker somebody stopped did not fail");
     }
 
     #[test]

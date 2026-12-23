@@ -5,6 +5,8 @@ const copy = {
   en: {
     run_done: "The agent finished. Take a look.",
     run_failed: "The agent’s run failed.",
+    run_interrupted: "Threadline stopped the agent’s run.",
+    run_ended: "The agent’s run ended early.",
     asked: "The agent asked: {question}",
     blocked: "The agent needs permission to run {what}.",
     spec_question: "The agent asked {n} question about the spec.",
@@ -37,6 +39,8 @@ const copy = {
   ko: {
     run_done: "에이전트 작업 완료",
     run_failed: "에이전트 작업 실패",
+    run_interrupted: "Threadline이 에이전트 작업을 멈춤",
+    run_ended: "에이전트 작업이 중간에 끝남",
     asked: "에이전트 질문: {question}",
     blocked: "{what} 실행 권한 요청",
     spec_question: "스펙 질문 {n}개",

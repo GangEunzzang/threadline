@@ -181,6 +181,43 @@ async function reopenTwice(checks, box, at, before, map) {
   });
 }
 
+/**
+ * A run a release from before `end` existed left unfinished: `ok: false` and no reason. It has to open, and it has to read
+ * as "ended, nobody recorded why", never as a failure, because that release wrote the same event when somebody pressed Stop.
+ */
+async function oldUnfinishedRun(checks, box, at) {
+  await checks.check("A run that ended before reasons were recorded opens as ended early, not as failed", async () => {
+    const dbs = readdirSync(join(box.dataDir, "repos")).filter((f) => f.endsWith(".db")).map((f) => join(box.dataDir, "repos", f));
+    const file = dbs.find((f) => {
+      const db = new DatabaseSync(f, { readOnly: true });
+      const n = db.prepare("SELECT COUNT(*) AS n FROM events WHERE feature_id = 'FEAT-1' AND kind LIKE '%\"run_started\"%'").get().n;
+      db.close();
+      return n > 0;
+    });
+    assert(file, "no repository in the fixture has a build run to repeat");
+    const db = new DatabaseSync(file);
+    const started = JSON.parse(db.prepare("SELECT kind FROM events WHERE feature_id = 'FEAT-1' AND kind LIKE '%\"run_started\"%' ORDER BY seq DESC LIMIT 1").get().kind);
+    const run_id = `FEAT-1-run-${Number(db.prepare("SELECT MAX(seq) AS seq FROM events").get().seq) + 1}`;
+    const add = db.prepare("INSERT INTO events (feature_id, at_ms, v, kind) VALUES ('FEAT-1', ?, 1, ?)");
+    add.run(Date.now(), JSON.stringify({ ...started, run_id }));
+    add.run(Date.now(), JSON.stringify({ type: "run_finished", run_id, ok: false, summary: "Stopped.", duration_ms: 40, cost_usd: null }));
+    db.close();
+    await withDaemon(newBin, box, "new-4", async (client) => {
+      const f = await client.call("feature.get", { repo: at.shop, id: "FEAT-1" });
+      const build = f.stages.find((x) => x.id === "build");
+      assert(f.last_run?.ok === false && f.last_run.end === "unknown", `the run reads as ${JSON.stringify({ ok: f.last_run?.ok, end: f.last_run?.end })}`);
+      assert(build.status !== "failed" && build.say.code === "build_ended" && !/fail|실패/i.test(build.note), `the build stage says ${JSON.stringify(build)}`);
+      const thread = await client.call("feature.thread", { repo: at.shop, id: "FEAT-1" });
+      const last = (thread.events ?? thread).at(-1);
+      assert(last.kind.type === "run_finished" && !("end" in last.kind), `the stored event was rewritten: ${JSON.stringify(last.kind)}`);
+      const done = await client.call("work.finished", { repo: at.shop });
+      const row = done.filter((d) => d.feature === "FEAT-1" && d.kind === "build").at(-1);
+      assert(row && row.ok === false && row.end === "unknown", `Done lists it as ${JSON.stringify(row)}`);
+    });
+    return "ok false, no reason → unknown";
+  });
+}
+
 if (opt["write-fixture"]) {
   await writeFixture();
   process.exit(0);
@@ -195,6 +232,7 @@ if (opt.fixture) {
   const moved = Object.fromEntries(Object.keys(at).map((n) => [n, join(FIXTURE_ROOT, "repos", n)]));
   const here = (v) => (typeof v === "string" ? v.split(TOKEN).join("<root>").split(FIXTURE_ROOT).join("<root>").split(box.work).join("<root>") : v);
   await reopenTwice(checks, box, at, meta.snapshot, { relocate: moved, value: here });
+  await oldUnfinishedRun(checks, box, at);
   ok = checks.done();
 } else {
   assert(opt.old && existsSync(opt.old), "name the old release's daemon with --old, or use --fixture");

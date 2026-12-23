@@ -1,7 +1,7 @@
 import type { FeatureView } from "@threadline/api-client";
 import { Button, Icon, type IconName } from "@threadline/ui";
 import { useEffect, useMemo, useState } from "react";
-import { CriteriaList, isDesignDraft } from "../../entities/feature";
+import { CriteriaList, isDesignDraft, runEndOf, runEndText } from "../../entities/feature";
 import { FeatureScreensPanel } from "../../entities/map";
 import { agentName } from "../../shared/agentName";
 import { useT, type Dict } from "../../shared/i18n";
@@ -14,14 +14,13 @@ import { toolLabel } from "./timeline";
 import styles from "./Progress.module.css";
 
 const text: Dict<
-  | "timeline" | "working" | "built" | "failed" | "plan" | "planDone" | "steps" | "stepOne" | "earlier" | "files" | "noFiles"
+  | "timeline" | "working" | "built" | "plan" | "planDone" | "steps" | "stepOne" | "earlier" | "files" | "noFiles"
   | "read" | "edited" | "ran" | "searched" | "run" | "under" | "progress" | "moreFiles" | "fewerFiles" | "allSteps" | "fewerSteps" | "seeChanges" | "lines" | "askedLabel" | "askedFix" | "askedComments" | "askedBuild" | "askedDesign"
 > = {
   en: {
     timeline: "Steps",
     working: "{agent} is working · {time}",
     built: "{agent} · built in {time}",
-    failed: "{agent} · stopped after {time}",
     moreFiles: "Show all {n} files",
     fewerFiles: "Show fewer files",
     allSteps: "Show all {n} steps",
@@ -52,7 +51,6 @@ const text: Dict<
     timeline: "단계",
     working: "{agent} 작업 중 · {time}",
     built: "{agent} · {time} 만에 빌드",
-    failed: "{agent} · {time} 후 멈춤",
     moreFiles: "파일 {n}개 모두 보기",
     fewerFiles: "줄여서 보기",
     allSteps: "{n}단계 모두 보기",
@@ -151,6 +149,8 @@ export function ProgressPanel({ repo, feature, onReview }: { repo: string; featu
   const planDone = run?.plan.filter((p) => p.state === "done").length ?? 0;
   const roots = [feature.last_run?.worktree, repo];
   const asked = run?.asked ? askedOf(run.asked) : "";
+  const end = run ? (run.end ?? runEndOf(run)) : null;
+  const ended = end && end !== "finished" ? end : null;
   const stepCap = allSteps ? SHOWN : live ? 14 : RECENT;
   const added = files.reduce((n, f) => n + f.added, 0);
   const removed = files.reduce((n, f) => n + f.removed, 0);
@@ -159,10 +159,12 @@ export function ProgressPanel({ repo, feature, onReview }: { repo: string; featu
       {run && (
         <section className={styles.card}>
           <header className={styles.runHead}>
-            <span className={`${styles.runMark} ${live ? styles.runLive : run.ok === false ? styles.runBad : styles.runOk}`}>
-              {live ? <span className={styles.pulse} /> : <Icon name={run.ok === false ? "x" : "check"} size={11} />}
+            <span className={`${styles.runMark} ${live ? styles.runLive : ended === "failed" ? styles.runBad : ended ? styles.runStopped : styles.runOk}`}>
+              {live ? <span className={styles.pulse} /> : <Icon name={ended === "failed" ? "x" : ended ? "stop" : "check"} size={11} />}
             </span>
-            <Truncate className={styles.runTitle}>{t(live ? "working" : run.ok === false ? "failed" : "built", { agent: agentName(run.agent), time: duration(elapsed) })}</Truncate>
+            <Truncate className={styles.runTitle}>
+              {live || !ended ? t(live ? "working" : "built", { agent: agentName(run.agent), time: duration(elapsed) }) : runEndText(ended, "head", { agent: agentName(run.agent), time: duration(elapsed) })}
+            </Truncate>
             {runs.length > 1 && <span className={styles.muted}>{t("run", { n: runs.length })}</span>}
           </header>
           {asked && (

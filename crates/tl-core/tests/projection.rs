@@ -38,7 +38,7 @@ fn finished_run_with_changes_completes_build() {
         created(),
         ev(2, EventKind::SpecApproved),
         ev(3, EventKind::RunStarted { run_id: run.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into(), purpose: RunPurpose::Build }),
-        ev(4, EventKind::RunFinished { run_id: run.clone(), ok: true, summary: None, duration_ms: 10, cost_usd: None }),
+        ev(4, EventKind::RunFinished { run_id: run.clone(), ok: true, summary: None, duration_ms: 10, cost_usd: None, end: None }),
         ev(5, EventKind::FilesChanged { run_id: run, files: vec![FileChange { path: "a.rs".into(), added: 3, removed: 1 }] }),
     ];
     let f = FeatureView::project(&FeatureId::from_number(1), &events).expect("projects");
@@ -55,7 +55,7 @@ fn built(files: &[(&str, u32)]) -> Vec<Event> {
         ev(2, EventKind::SpecApproved),
         ev(3, EventKind::RunStarted { run_id: run.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into(), purpose: RunPurpose::Build }),
         ev(4, EventKind::FilesChanged { run_id: run.clone(), files }),
-        ev(5, EventKind::RunFinished { run_id: run, ok: true, summary: None, duration_ms: 10, cost_usd: None }),
+        ev(5, EventKind::RunFinished { run_id: run, ok: true, summary: None, duration_ms: 10, cost_usd: None, end: None }),
     ]
 }
 
@@ -90,7 +90,7 @@ fn shipping_completes_the_feature_until_the_code_changes() {
     let run = RunId::new(&FeatureId::from_number(1), 8);
     events.push(ev(8, EventKind::RunStarted { run_id: run.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into(), purpose: RunPurpose::Build }));
     events.push(ev(9, EventKind::FilesChanged { run_id: run.clone(), files: vec![FileChange { path: "a.rs".into(), added: 3, removed: 0 }] }));
-    events.push(ev(10, EventKind::RunFinished { run_id: run.clone(), ok: true, summary: None, duration_ms: 1, cost_usd: None }));
+    events.push(ev(10, EventKind::RunFinished { run_id: run.clone(), ok: true, summary: None, duration_ms: 1, cost_usd: None, end: None }));
     assert_eq!(project(&events).group, FeatureGroup::Shipped, "a run that changes nothing keeps it shipped");
 
     events.push(ev(11, EventKind::FilesChanged { run_id: run, files: vec![FileChange { path: "a.rs".into(), added: 5, removed: 0 }] }));
@@ -130,7 +130,7 @@ fn design_is_offered_then_picked_or_skipped() {
 
     let variant = tl_core::DesignVariant { key: "A".into(), title: "A · List".into(), path: "threadline/designs/todo-list/v1/A.html".into(), covers: vec![], route: None, files: vec![] };
     events.push(ev(5, EventKind::DesignRoundFinished { round: 1, variants: vec![variant.clone()] }));
-    events.push(ev(6, EventKind::RunFinished { run_id: run, ok: true, summary: None, duration_ms: 1, cost_usd: None }));
+    events.push(ev(6, EventKind::RunFinished { run_id: run, ok: true, summary: None, duration_ms: 1, cost_usd: None, end: None }));
     let f = project(&events);
     assert_eq!(f.stages[1].note, "Pick a design");
     assert_eq!(f.last_run.as_ref().map(|r| r.running), Some(false));
@@ -161,7 +161,7 @@ fn library_groups_design_rounds_by_screen_and_tracks_status() {
         ev(3, EventKind::DesignRequested { round: 1, screen: "cart".into(), brief: String::new(), set: None, source: None }),
         ev(4, EventKind::RunStarted { run_id: run.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into(), purpose: RunPurpose::Design }),
         ev(5, EventKind::DesignRoundFinished { round: 1, variants: vec![variant("A"), variant("B")] }),
-        ev(6, EventKind::RunFinished { run_id: run, ok: true, summary: None, duration_ms: 1, cost_usd: None }),
+        ev(6, EventKind::RunFinished { run_id: run, ok: true, summary: None, duration_ms: 1, cost_usd: None, end: None }),
     ];
     let screens = tl_core::library::library(&[project(&events)]);
     assert_eq!(screens.len(), 1);
@@ -192,7 +192,7 @@ fn open_questions_hold_the_spec_and_verify_reports_finish_qa() {
     assert_eq!(project(&built).stages[3].status, StageStatus::Active);
     let done = tl_core::CriterionStatus { id: String::new(), criterion: "x".into(), status: tl_core::CriterionState::Done, note: String::new() };
     built.push(ev(7, EventKind::CriteriaReport { purpose: RunPurpose::Verify, items: vec![done] }));
-    built.push(ev(8, EventKind::RunFinished { run_id: run, ok: true, summary: None, duration_ms: 1, cost_usd: None }));
+    built.push(ev(8, EventKind::RunFinished { run_id: run, ok: true, summary: None, duration_ms: 1, cost_usd: None, end: None }));
     let f = project(&built);
     assert_eq!(f.stages[3].status, StageStatus::Done);
     assert_eq!(f.stages[2].status, StageStatus::Done, "a verify run is not a build");

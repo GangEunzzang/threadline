@@ -240,6 +240,7 @@ impl App {
                         feature: None,
                         title: screen.name.clone(),
                         ok: run.passed(),
+                        end: None,
                         at_ms,
                         url: None,
                         detail: format!("{} · {passed}/{}", screen.name, run.steps.len()),

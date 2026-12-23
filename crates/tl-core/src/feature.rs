@@ -1,4 +1,4 @@
-use crate::event::{DesignVariant, Event, EventKind, FileChange, RunPurpose, ShipMethod};
+use crate::event::{DesignVariant, Event, EventKind, FileChange, RunEnd, RunPurpose, ShipMethod};
 use crate::ids::{FeatureId, RunId};
 use crate::stage::{registry, StageStatus, StageView};
 use serde::{Deserialize, Serialize};
@@ -11,6 +11,8 @@ pub struct ThreadFacts {
     pub run_running: bool,
     pub run_purpose: RunPurpose,
     pub last_run_ok: Option<bool>,
+    /// Why the last build run ended, when it did not finish.
+    pub last_run_end: Option<RunEnd>,
     pub build_started: bool,
     pub design_rounds: usize,
     pub design_ready: bool,
@@ -97,6 +99,8 @@ pub struct RunState {
     pub base: String,
     /// How the run ended; none while it runs.
     pub ok: Option<bool>,
+    /// Why it ended; none while it runs. `ok` alone can't tell a run that failed from one somebody stopped.
+    pub end: Option<RunEnd>,
     /// The agent account it ran with; none for runs from before accounts.
     pub account: Option<String>,
     /// The model the person chose for this run; none means the agent's default.
@@ -490,6 +494,7 @@ impl FeatureView {
                         worktree: worktree.clone(),
                         base: base.clone(),
                         ok: None,
+                        end: None,
                         account: None,
                         model: None,
                     });
@@ -529,7 +534,8 @@ impl FeatureView {
                     let window = window.or_else(|| context.as_ref().filter(|_| same_model).and_then(|c| c.window));
                     context = Some(crate::model::ContextView { used: *used, window, model: model.clone() });
                 }
-                EventKind::RunFinished { ok, .. } => {
+                EventKind::RunFinished { ok, end, .. } => {
+                    let end = RunEnd::of(*ok, *end);
                     facts.run_running = false;
                     match facts.run_purpose {
                         RunPurpose::Design => {
@@ -541,12 +547,16 @@ impl FeatureView {
                             }
                             facts.design_revising = None;
                         }
-                        RunPurpose::Build => facts.last_run_ok = Some(*ok),
+                        RunPurpose::Build => {
+                            facts.last_run_ok = Some(*ok);
+                            facts.last_run_end = Some(end);
+                        }
                         RunPurpose::SpecReview | RunPurpose::SpecAsk | RunPurpose::Verify | RunPurpose::Docs | RunPurpose::Compact => {}
                     }
                     if let Some(r) = last_run.as_mut() {
                         r.running = false;
                         r.ok = Some(*ok);
+                        r.end = Some(end);
                     }
                 }
                 EventKind::FilesChanged { files: f, .. } => {

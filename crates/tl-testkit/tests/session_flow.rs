@@ -1928,6 +1928,7 @@ fn stopping_a_run_that_no_daemon_owns_closes_it() {
     app.stop_run(&f.id).expect("closes the leftover run");
     let run = app.feature(&f.id).expect("loads").last_run.expect("run");
     assert!(!run.running);
+    assert_eq!(run.end, Some(tl_core::RunEnd::Stopped));
 }
 
 #[test]
@@ -2085,6 +2086,33 @@ fn a_queued_option_message_that_cant_go_out_stays_queued_with_its_option() {
 }
 
 #[test]
+fn a_run_you_stop_is_not_a_failure_and_one_that_crashes_is() {
+    use tl_core::{RunEnd, StageId};
+    let build = |v: &tl_core::FeatureView| v.stages.iter().find(|s| s.id == StageId::Build).map(|s| (s.status, s.say.code.clone())).expect("build stage");
+    let ended = |app: &App, id: &tl_core::FeatureId| kinds(app, id).into_iter().rev().find_map(|k| if let EventKind::RunFinished { ok, end, .. } = k { Some((ok, end)) } else { None });
+
+    let (stopped, agent, id) = held(false);
+    stopped.stop_run(&id).expect("stops");
+    agent.report(AgentEvent::Finished { ok: false, summary: Some("Killed.".into()), duration_ms: 40, cost_usd: None });
+    let view = stopped.feature(&id).expect("loads");
+    assert_eq!(ended(&stopped, &id), Some((false, Some(RunEnd::Stopped))), "the event says who ended it");
+    assert_eq!(view.last_run.as_ref().and_then(|r| r.end), Some(RunEnd::Stopped));
+    assert_eq!(build(&view), (StageStatus::NeedsYou, "build_stopped".to_string()), "it waits on you, and not because it failed");
+    assert!(!view.stages.iter().any(|s| s.status == StageStatus::Failed));
+    assert!(stopped.finished().expect("finished").iter().all(|d| d.feature.as_ref() != Some(&id)), "a build you stopped is not listed as finished work");
+    assert_eq!(tl_core::ping::waiting_on_you(&view), None, "and it never pings you");
+
+    let (app, _, _) = app(vec![AgentEvent::Finished { ok: false, summary: Some("Segmentation fault".into()), duration_ms: 7, cost_usd: None }]);
+    let f = app.create_feature("Screen").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    let view = app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    assert_eq!(ended(&app, &f.id), Some((false, Some(RunEnd::Failed))));
+    assert_eq!(build(&view), (StageStatus::Failed, "build_failed".to_string()));
+    let done = app.finished().expect("finished");
+    assert!(done.iter().any(|d| d.feature.as_ref() == Some(&f.id) && !d.ok && d.end == Some(RunEnd::Failed)), "{done:?}");
+}
+
+#[test]
 fn opening_a_repo_closes_runs_no_daemon_owns() {
     let (app, _, _) = app(vec![AgentEvent::Session("s-1".into())]);
     let f = app.create_feature("Screen").expect("creates");
@@ -2094,8 +2122,11 @@ fn opening_a_repo_closes_runs_no_daemon_owns() {
     app.stop_run(&f.id).expect("cancels the live handle");
     assert!(app.feature(&f.id).expect("loads").last_run.expect("run").running, "the agent never reported back");
     assert_eq!(app.close_unowned_runs().expect("closes"), 1);
-    let run = app.feature(&f.id).expect("loads").last_run.expect("run");
+    let view = app.feature(&f.id).expect("loads");
+    let run = view.last_run.clone().expect("run");
     assert!(!run.running, "the repo no longer shows as working");
+    assert_eq!(run.end, Some(tl_core::RunEnd::Interrupted), "Threadline ended it, not the agent and not you");
+    assert_eq!(view.stages.iter().find(|s| s.id == tl_core::StageId::Build).map(|s| (s.status, s.say.code.as_str())), Some((StageStatus::NeedsYou, "build_interrupted")));
     assert_eq!(app.close_unowned_runs().expect("checks again"), 0, "closing twice changes nothing");
 }
 
@@ -2666,7 +2697,8 @@ fn a_paused_run_waits_and_can_be_called_off() {
     assert_ne!(view.group, FeatureGroup::NeedsYou);
     let view = app.cancel_resume(&f.id).expect("calls off");
     assert!(view.paused.is_none());
-    assert_eq!(build(&view), Some(StageStatus::Failed));
+    assert_eq!(build(&view), Some(StageStatus::NeedsYou), "a plan limit is not a failed run");
+    assert_eq!(view.last_run.as_ref().and_then(|r| r.end), Some(tl_core::RunEnd::Interrupted));
     assert!(kinds(&app, &f.id).iter().any(|k| matches!(k, EventKind::PauseEnded { resumed: false, .. })));
     assert_eq!(prompts.lock().expect("prompts").len(), 1);
 }

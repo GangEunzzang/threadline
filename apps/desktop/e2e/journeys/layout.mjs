@@ -7,6 +7,8 @@ import { crawl, layout } from "../lib/crawl.mjs";
 
 const WIDE = { width: 1728, height: 1084, theme: "light" };
 const LAPTOP = { width: 1440, height: 900, theme: "solarized-dark" };
+const SMALL = { width: 1280, height: 800, theme: "dark" };
+const NARROW = { width: 1024, height: 768, theme: "light" };
 const OTHER_PAGES = ["done", "review", "resources", "ports", "new", "report", "agents", "agent-tools", "shortcuts"];
 
 /** The pages Threadline writes from the code: the references with a page per group, and the wiki. */
@@ -33,10 +35,10 @@ export default {
       pages = await generatedPages(t);
       domain = (await t.rpc("domains.get", { repo: t.repo })).areas.flatMap((a) => a.domains)[0]?.id;
     });
-    const features = async (c, visit) => {
-      await c[visit]("ko · long chat", { name: "feature", id: ids.long });
-      await c[visit]("ko · failed", { name: "feature", id: ids.failed });
-      await c[visit]("ko · draft", { name: "feature", id: ids.draft });
+    const features = async (c, visit, label = "ko · ") => {
+      await c[visit](`${label}long chat`, { name: "feature", id: ids.long });
+      await c[visit](`${label}failed`, { name: "feature", id: ids.failed });
+      await c[visit](`${label}draft`, { name: "feature", id: ids.draft });
     };
     const generated = async (c, label) => {
       for (const path of pages) await c.look(`${label}${path.replace(/^threadline\//, "")}`, { name: "docs", path });
@@ -56,11 +58,23 @@ export default {
         ["The same pages at 1440×900 in Solarized dark", async (c) => {
           await c.at(LAPTOP);
           await c.run({ label: "ko · laptop · ", explore: false });
-          await features(c, "look");
+          await features(c, "look", "ko · laptop · ");
           for (const name of OTHER_PAGES) await c.look(`ko · laptop · ${name}`, { name });
           if (domain) await c.look("ko · laptop · domain", { name: "domain", domain });
           await c.settings({ label: "ko · laptop · ", explore: false });
           await generated(c, "ko · laptop · ");
+        }],
+        ["Every screen again at 1280×800 in dark and at 1024×768 in light", async (c) => {
+          for (const [label, window] of [["ko · 1280 · ", SMALL], ["ko · 1024 · ", NARROW]]) {
+            await c.at(window);
+            await c.run({ label, explore: false });
+            await features(c, "look", label);
+            for (const name of OTHER_PAGES) await c.look(`${label}${name}`, { name });
+            if (domain) await c.look(`${label}domain`, { name: "domain", domain });
+            await c.settings({ label, explore: false });
+            // One page of each generated kind: they share a layout, and the two wide windows open them all.
+            for (const path of [pages.find((p) => p.startsWith("threadline/reference/api/")), pages.find((p) => p.startsWith("threadline/wiki/")), pages.find((p) => /reference\/[^/]+\.md$/.test(p))]) if (path) await c.look(`${label}${path.replace(/^threadline\//, "")}`, { name: "docs", path });
+          }
         }],
       ],
       { layout: true },
