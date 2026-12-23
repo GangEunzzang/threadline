@@ -4,7 +4,7 @@ import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../i18n";
 import { Notice } from "../Notice";
-import { relativeTime } from "../time";
+import { ago } from "../time";
 import { useNotionActions } from "./api";
 import { NotionChooser } from "./NotionChooser";
 import styles from "./Notion.module.css";
@@ -126,7 +126,7 @@ export function NotionSources({ repo, view }: { repo: string; view: NotionView }
       </div>
       {view.sources.length > 0 && (
         <p className={styles.help} role="status">
-          {t.plural(view.docs.length, "totalOne", "total")} · {view.syncing ? t("syncing") : view.synced_ms ? t("synced", { when: relativeTime(view.synced_ms) }) : t("never")}
+          {t.plural(view.docs.length, "totalOne", "total")} · {view.syncing ? t("syncing") : view.synced_ms ? t("synced", { when: ago(view.synced_ms) }) : t("never")}
         </p>
       )}
       {picking && <NotionChooser repo={repo} onClose={() => setPicking(false)} />}

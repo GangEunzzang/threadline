@@ -7,6 +7,7 @@ import { useRoute } from "../../shared/route";
 import { byWeek, gapSummary, money, spent, tokens, weekOf, type CostTotal } from "../../shared/runCost";
 import styles from "./Settings.module.css";
 import own from "./Usage.module.css";
+import { absoluteDate } from "../../shared/time";
 
 const WEEKS = 6;
 
@@ -63,7 +64,7 @@ function weekLabel(week: number, now: number, t: ReturnType<typeof useT<keyof (t
   if (week === current) return t("thisWeek");
   if (week === weekOf(current - 86_400_000)) return t("lastWeek");
   const end = new Date(week + 6 * 86_400_000);
-  const fmt = (d: Date) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const fmt = (d: Date) => absoluteDate(d.getTime());
   return `${fmt(new Date(week))} – ${fmt(end)}`;
 }
 

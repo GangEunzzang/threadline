@@ -15,7 +15,7 @@ import { keys } from "../../shared/queryKeys";
 import { RepoUnavailable } from "../../shared/RepoUnavailable";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
-import { ago, relativeTime } from "../../shared/time";
+import { relativeTime, ago } from "../../shared/time";
 import { useOpenThread } from "./Collected";
 import { useAllFeatures, useAllFinished } from "./data";
 import type { WorkRow } from "./model";

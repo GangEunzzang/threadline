@@ -11,7 +11,7 @@ import { ConfluenceComments } from "./ConfluenceComments";
 import { ConflictDialog, NewPageDialog } from "./ConfluenceDialogs";
 import { useT, type Dict } from "../../../shared/i18n";
 import { Notice } from "../../../shared/Notice";
-import { relativeTime } from "../../../shared/time";
+import { ago } from "../../../shared/time";
 import { docClass, tintsClass } from "../DocMarkdown";
 import { Crumbs } from "../page/NotionPageView";
 import page from "../page/Page.module.css";
@@ -200,7 +200,7 @@ export function ConfluencePageView({ repo, doc, docs, open, scrollTo }: { repo: 
                   {t("saved", { n: saved.version })}
                 </span>
               ) : (
-                <span title={t("readOnly")}>{t("synced", { when: relativeTime(doc.synced_ms) })}</span>
+                <span title={t("readOnly")}>{t("synced", { when: ago(doc.synced_ms) })}</span>
               )}
               <Button kind="ghost" icon={<Icon name="edit" size={14} />} disabled={!adf} onClick={() => adf && (setSaved(null), setEditing({ page: doc.page, from: adf }))}>
                 {t("edit")}
@@ -224,7 +224,7 @@ export function ConfluencePageView({ repo, doc, docs, open, scrollTo }: { repo: 
             {t("by", { name: doc.editor })}
           </span>
         )}
-        {Number.isFinite(when) && <span>{t("edited", { when: relativeTime(when) })}</span>}
+        {Number.isFinite(when) && <span>{t("edited", { when: ago(when) })}</span>}
         <span className={styles.dot} aria-hidden>
           ·
         </span>
@@ -273,7 +273,7 @@ export function ConfluencePageView({ repo, doc, docs, open, scrollTo }: { repo: 
             </>
           }
         >
-          {t("draftBody", { when: relativeTime(waiting.at) })}
+          {t("draftBody", { when: ago(waiting.at) })}
         </StateCard>
       )}
       {isEditing && ctx && editing ? (

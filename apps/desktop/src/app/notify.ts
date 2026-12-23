@@ -6,6 +6,7 @@ import { outcomeText } from "../features/automations";
 import { muteKey, pausedNow, useNotifyPrefs } from "../shared/notifyPrefs";
 import { tr, type Dict } from "../shared/i18n";
 import { keys } from "../shared/queryKeys";
+import { absoluteDate } from "../shared/time";
 
 const text: Dict<
   | "runDone" | "runFailed" | "designsReadyOne" | "designsReady" | "noDesigns" | "checksPassed" | "checksFailed" | "merged" | "prOpened"
@@ -217,7 +218,7 @@ export function notifyReport(client: QueryClient, repo: string, from_ms: number,
   const prefs = useNotifyPrefs.getState();
   if (document.hasFocus() || !prefs.enabled || heldKind(client, null)) return;
   const t = tr(text);
-  const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const day = (ms: number) => absoluteDate(ms);
   const name = repo.split("/").pop() ?? repo;
   void canNotify().then((ok) => ok && sendNotification({ title: t("reportTitle", { span: `${day(from_ms)} – ${day(to_ms - 1)}` }), body: t("reportReady", { repo: name }), ...(prefs.sound ? { sound: "default" } : {}) }));
 }

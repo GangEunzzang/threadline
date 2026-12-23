@@ -7,7 +7,7 @@ import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
-import { relativeTime } from "../../shared/time";
+import { ago } from "../../shared/time";
 import { PanelNodes } from "./PanelNodes";
 import styles from "./Plugins.module.css";
 
@@ -81,7 +81,7 @@ export function PluginPanelScreen({ repo, id }: { repo: RepoInfo; id: string }) 
           {plugin?.enabled && panel && panel.nodes.length > 0 && (
             <PanelNodes nodes={panel.nodes} busy={run.isPending} onCommand={(command) => run.mutate({ id, command, repo: repo.path })} />
           )}
-          {plugin?.enabled && panel?.updated_ms != null && <p className={styles.updated}>{t("updated", { when: relativeTime(panel.updated_ms) })}</p>}
+          {plugin?.enabled && panel?.updated_ms != null && <p className={styles.updated}>{t("updated", { when: ago(panel.updated_ms) })}</p>}
         </div>
       </div>
     </>

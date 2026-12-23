@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
-import { relativeTime } from "../../shared/time";
+import { ago } from "../../shared/time";
 import { AddAgentForm } from "./AddAgentForm";
 import styles from "./Agents.module.css";
 import settings from "./Settings.module.css";
@@ -171,7 +171,7 @@ export function AgentClisSection({ repo }: { repo?: string }) {
       <div className={settings.sectionHead}>
         <h2 className={settings.sectionTitle}>{t("title")}</h2>
         <span className={styles.headRight}>
-          <span className={settings.rowMeta}>{updates.isFetching || refresh.isPending ? t("checking") : checkedMs > 0 ? t("checked", { when: relativeTime(checkedMs) }) : ""}</span>
+          <span className={settings.rowMeta}>{updates.isFetching || refresh.isPending ? t("checking") : checkedMs > 0 ? t("checked", { when: ago(checkedMs) }) : ""}</span>
           <Button kind="ghost" onClick={() => refresh.mutate()} disabled={refresh.isPending || updates.isFetching}>
             {t("checkNow")}
           </Button>
