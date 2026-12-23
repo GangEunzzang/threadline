@@ -1,7 +1,6 @@
 {
   "bigco": {
     "knowledge": [
-      "english span.cellRules @ rules",
       "uncapped ul in ul.tree > li @ docs",
       "uncapped ul.partsList > li @ docs",
       "uncapped ul.tree > li @ docs"

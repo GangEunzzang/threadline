@@ -51,7 +51,7 @@ function Row({ file, tag, enforced = 0, onOpen }: { file: RuleFile; tag?: string
       <button className={styles.row} onClick={() => onOpen(file.path)} title={file.path}>
         <span className={styles.cellFile}>
           <span className={styles.fileTitle}>
-            <span className={styles.ellipsis}>{file.title}</span>
+            <span className={styles.ellipsis} data-quoted>{file.title}</span>
             {tag && <span className={styles.tag}>{tag}</span>}
             {!loaded && (
               <span className={styles.tag} title={file.kind === "instructions" || file.kind === "linked" ? t("notInRunsHelp") : t("notInRunsTools")}>
@@ -67,7 +67,7 @@ function Row({ file, tag, enforced = 0, onOpen }: { file: RuleFile; tag?: string
           </span>
           <code className={styles.filePath}>{file.path}</code>
         </span>
-        <span className={lines ? styles.cellRules : styles.cellNone}>{lines || t("noRules")}</span>
+        <span className={lines ? styles.cellRules : styles.cellNone} data-quoted={lines ? "" : undefined}>{lines || t("noRules")}</span>
         <span className={styles.cellApplies}>
           <Applies file={file} />
         </span>
@@ -220,9 +220,9 @@ function FindingCard({ finding, actions, onOpen, onSettled }: { finding: RuleFin
             {pairs(finding).map(([x, y]) => (
               <li key={`${x.line}-${y.line}`} className={styles.pair}>
                 <span className={styles.pairFile}>{pairName(x.file)}</span>
-                <span className={styles.pairText}>{x.text}</span>
+                <span className={styles.pairText} data-quoted>{x.text}</span>
                 <span className={styles.pairFile}>{pairName(y.file)}</span>
-                <span className={styles.pairText}>{y.text}</span>
+                <span className={styles.pairText} data-quoted>{y.text}</span>
               </li>
             ))}
             {n > pairs(finding).length && <li className={styles.cardMeta}>{t("andMore", { n: n - pairs(finding).length })}</li>}
@@ -565,7 +565,7 @@ function KeyRule({ rule, file, enforce, onEnforce }: { rule: string; file: strin
   const on = checkFor(enforce, file, rule);
   return (
     <li className={styles.keyRule}>
-      <span className={styles.keyRuleText}>{rule}</span>
+      <span className={styles.keyRuleText} data-quoted>{rule}</span>
       {on ? (
         <span className={styles.enforcedMark}>
           <span className={styles.dotOk} aria-hidden />
@@ -656,7 +656,7 @@ function Detail({ repo, view, file, actions, enforce, onEnforce, onOpen }: { rep
           {file.summary && (
             <div className={styles.propBlock}>
               <span className={styles.propLabel}>{t("summary")}</span>
-              <span className={styles.propText}>{file.summary}</span>
+              <span className={styles.propText} data-quoted>{file.summary}</span>
             </div>
           )}
           {file.rules.length > 0 && (
