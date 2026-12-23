@@ -6,6 +6,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Changed
 
+- The feature screen's panels (chat, composer, diff, commit, checks, ship, workers, attempts, linked repositories) cut long text through the one shared `truncate` rule instead of 61 local copies of it, so a flexible cell always has `min-width: 0` and ends in an ellipsis.
+
 - **One answer per chat turn**: an agent reply that says the same thing twice (an answer, a rule, "Korean translation:", the answer again) shows the half in the app's language, with the other behind **Show original**. A run that stopped is a muted line with a red cross and, when the agent said why, its words as a quote, where it used to be a red sentence. A message Threadline sent for you twice in a row, and a system line repeated with one line between, is one line with a count.
 - **The plan limit beside Send says what it is**: "5-hour 51%" (and "5-hour limit 51% · Weekly 20%" in a wide composer) where it was a bare "51%", with each window's bar and reset time on hover and focus.
 - **The spec's rail no longer repeats the spec**: done when is its count, a bar and only the items not met yet; the copy of the Decisions section is gone and decisions caught in the feature are quoted lines without the orange icon; long identifiers wrap after `.`, `_` and `/` and never mid-word. A screen named in a backend spec is no longer marked **New** just because the map has no screens. Questions from the agent are one plain card split by hairlines, no orange box around five cards.

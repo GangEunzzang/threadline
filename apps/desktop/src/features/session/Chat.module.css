@@ -17,7 +17,7 @@
 .stepList { list-style: none; margin: 0; padding: 0 10px 8px 28px; display: flex; flex-direction: column; gap: 3px; }
 .step { min-width: 0; display: flex; }
 .stepOne { display: flex; min-width: 0; min-height: var(--tl-control); align-items: center; padding: 0 10px; }
-.stepRow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--tl-size-meta); color: var(--tl-sub); }
+.stepRow { composes: truncate from "../../shared/ui/ui.module.css"; font-size: var(--tl-size-meta); color: var(--tl-sub); }
 .stepTool { font-weight: var(--tl-weight-medium); }
 .stepTarget { font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-muted); margin-left: 2px; }
 .changed { display: flex; flex-direction: column; gap: var(--tl-space-3); min-width: 0; }
@@ -42,7 +42,7 @@
 .barBox { container: composer / inline-size; display: flex; flex-direction: column; gap: var(--tl-space-2); }
 .status { display: flex; align-items: center; gap: var(--tl-space-4); min-width: 0; min-height: 20px; }
 .status:not(:has(> *:not(:empty))) { display: none; }
-.hint { flex: 1; min-width: 0; padding: 0 2px; font-size: var(--tl-size-micro); color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hint { composes: truncate from "../../shared/ui/ui.module.css"; flex: 1; padding: 0 2px; font-size: var(--tl-size-micro); color: var(--tl-muted); }
 .send { flex: none; width: 28px; height: 28px; border-radius: var(--tl-radius-control); border: 0; background: var(--tl-accent); color: var(--tl-accent-ink); display: grid; place-items: center; transition: opacity var(--tl-dur-fast) var(--tl-ease), background-color var(--tl-dur-fast) var(--tl-ease); }
 .send:hover:not(:disabled) { background: color-mix(in srgb, var(--tl-accent), var(--tl-panel) 10%); }
 .send:disabled { opacity: 1; background: var(--tl-soft); color: var(--tl-muted); }
@@ -66,14 +66,14 @@
 .stepsToggle[aria-expanded="true"] .stepsChev { transform: rotate(90deg); }
 .noticeWrap { padding: 0 14px; }
 .stepsToggle { max-width: 100%; }
-.stepsLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stepsLabel { composes: truncate from "../../shared/ui/ui.module.css"; }
 .column { position: relative; }
 .dropping .composer { outline: 2px dashed var(--tl-accent); outline-offset: 2px; }
 .dropHint { position: absolute; inset: 12px 12px auto; z-index: 2; padding: 10px 14px; border-radius: var(--tl-radius-control); background: var(--tl-accent); color: var(--tl-accent-ink); font-weight: var(--tl-weight-strong); text-align: center; pointer-events: none; }
 .attachments { list-style: none; margin: 0; padding: 8px 10px 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .attachment { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 4px 0 8px; border-radius: var(--tl-radius-control); background: var(--tl-soft); font-size: var(--tl-size-meta); max-width: 220px; }
 .ref { background: var(--tl-accent-soft); color: var(--tl-accent-deep); }
-.fileName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fileName { composes: truncate from "../../shared/ui/ui.module.css"; }
 .fileRemove { width: 18px; height: 18px; border: 0; border-radius: var(--tl-radius-sm); background: none; color: var(--tl-muted); display: grid; place-items: center; }
 .fileRemove:hover { background: var(--tl-line); color: var(--tl-ink); }
 .attach { width: var(--tl-control); height: var(--tl-control); border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-muted); display: grid; place-items: center; flex: none; transition: background-color var(--tl-dur-fast) var(--tl-ease), color var(--tl-dur-fast) var(--tl-ease); }
@@ -113,8 +113,8 @@
 .handoffNote summary::-webkit-details-marker, .note summary::-webkit-details-marker { display: none; }
 .foldChev { flex: none; display: inline-flex; transition: transform var(--tl-dur-fast) var(--tl-ease); }
 details[open] > summary .foldChev { transform: rotate(90deg); }
-.foldLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.noteDetail { flex: none; max-width: 50%; margin-left: var(--tl-space-3); padding: 1px 4px; border-radius: var(--tl-radius-sm); background: var(--tl-soft); font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.foldLabel { composes: truncate from "../../shared/ui/ui.module.css"; }
+.noteDetail { composes: truncate from "../../shared/ui/ui.module.css"; flex: none; max-width: 50%; margin-left: var(--tl-space-3); padding: 1px 4px; border-radius: var(--tl-radius-sm); background: var(--tl-soft); font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-sub); vertical-align: bottom; }
 .handoffNote summary:focus-visible, .note summary:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 2px; }
 .handoffBody { padding: 0 var(--tl-space-5) var(--tl-space-4); min-width: 0; }
 .specDraft { display: inline-flex; align-items: center; gap: 6px; font-size: var(--tl-size-meta); color: var(--tl-muted); }
