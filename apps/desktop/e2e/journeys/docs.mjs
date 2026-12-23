@@ -265,7 +265,8 @@ export default {
       const parts = t.page.getByRole("region", { name: "Breakdown" });
       for (const p of ["Coverage", "Freshness", "Links", "Copies", "Orphans"]) await t.see(parts.getByText(p, { exact: true }));
       const account = t.page.getByRole("region", { name: "Gaps" }).getByRole("listitem", { name: /^Account: \d+ of 100/ });
-      await t.see(account.getByText("No how-to", { exact: true }));
+      await t.see(account.getByRole("button", { name: "Draft how-to" }));
+      await t.see(t.page.getByRole("region", { name: "Gaps" }).getByRole("listitem", { name: /with no (.* or )?how-to$/ }).getByRole("listitem", { name: /^Account: / }));
     });
     await t.step("Draft this on Account's missing how-to", async () => {
       const reply = docsBlock([{ path: "docs/account/how-to.md", reason: "Account had no how-to", content: "# How to see past orders\n\n1. Sign in.\n2. Open Order history.\n" }]);
@@ -1272,17 +1273,31 @@ export default {
       await t.see(main.getByText(`Scored per domain, ${score.areas.length} domains`));
       await t.see(main.getByRole("region", { name: "Breakdown" }).getByText(new RegExp(`of ${score.areas.length} domains have`)));
     });
-    await t.step("Every gap row has its own action and every dot its number", async () => {
-      const areas = main.getByRole("region", { name: "Gaps" }).getByRole("listitem");
+    await t.step("Gaps are groups of what is missing, worst first, that open to their areas", async () => {
+      const gaps = main.getByRole("region", { name: "Gaps" });
+      await t.see(gaps.locator(":scope > ul > li").first());
+      const labels = await gaps.locator(":scope > ul > li").evaluateAll((list) => list.map((li) => li.getAttribute("aria-label")));
+      if (new Set(labels).size !== labels.length || labels.length > 12) throw new Error(`groups: ${labels.join(" | ")}`);
+      if (!labels.some((l) => /^Domains with no /.test(l ?? ""))) throw new Error(`no group names what is missing: ${labels.join(" | ")}`);
+      const group = gaps.getByRole("listitem", { name: labels.find((l) => /^Domains with no /.test(l ?? "")), exact: true });
+      const head = group.getByRole("button").first();
+      if ((await head.getAttribute("aria-expanded")) !== "true") await t.tap(head);
+      const areas = group.getByRole("listitem");
       await t.see(areas.first());
       const n = await areas.count();
-      if (n > 9) throw new Error(`${n} rows mounted in a list capped at 8`);
+      if (n > 9) throw new Error(`${n} rows mounted in a group capped at 8`);
       for (let i = 0; i < Math.min(n, 8); i++) {
-        const names = await areas.nth(i).getByRole("button").evaluateAll((list) => list.map((b) => b.textContent.trim()).filter((x) => /^Draft/.test(x)));
+        const row = areas.nth(i);
+        if ((await row.getAttribute("aria-label")) === null) continue;
+        const names = await row.getByRole("button").evaluateAll((list) => list.map((b) => b.textContent.trim()).filter((x) => /^Draft/.test(x)));
         if (new Set(names).size !== names.length) throw new Error(`an area repeats an action: ${names.join(", ")}`);
-        if (names.length && !/\d+ of 100/.test(await areas.nth(i).textContent())) throw new Error("an area's dot has no score beside it");
+        if (!/\d+ of 100/.test(await row.textContent())) throw new Error("an area's dot has no score beside it");
       }
+      await t.tap(group.getByRole("checkbox", { name: "Choose all" }));
+      await t.see(group.getByRole("button", { name: /^Draft for the \d+ chosen$/ }));
+      await t.tap(group.getByRole("checkbox", { name: "Choose all" }));
     });
+
     await t.step("The wiki overview counts domains and areas apart", async () => {
       const domains = await t.rpc("domains.get", { repo: t.repo });
       await t.tap(main.getByRole("tab", { name: "Wiki" }));
