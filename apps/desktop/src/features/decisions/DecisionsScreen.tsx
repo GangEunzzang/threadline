@@ -6,7 +6,7 @@ import { useT } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
-import { ago } from "../../shared/time";
+import { monthLabel, ago } from "../../shared/time";
 import { useDecisionActions, useDecisions } from "./api";
 import styles from "./Decisions.module.css";
 import { areasOf, byMonth, counts, filter, FILTERS, sourceRoute, tone, type StatusFilter } from "./model";
@@ -14,10 +14,10 @@ import { text } from "./text";
 
 type Actions = ReturnType<typeof useDecisionActions>;
 
-function monthLabel(month: string, undated: string): string {
+function monthOf(month: string, undated: string): string {
   if (!month) return undated;
   const [y, m] = month.split("-").map(Number);
-  return new Date(y ?? 1970, (m ?? 1) - 1, 1).toLocaleDateString(undefined, { year: "numeric", month: "long" });
+  return monthLabel(y ?? 1970, m ?? 1);
 }
 
 function From({ draft }: { draft: DecisionDraft }) {
@@ -276,7 +276,7 @@ function Timeline({ view, actions }: { view: DecisionsView; actions: Actions }) 
       ) : (
         byMonth(shown).map((g) => (
           <div key={g.month} className={styles.month}>
-            <h3 className={styles.monthTitle}>{monthLabel(g.month, t("undated"))}</h3>
+            <h3 className={styles.monthTitle}>{monthOf(g.month, t("undated"))}</h3>
             <ul className={styles.items}>
               {g.items.map((d) => (
                 <Row key={d.path} d={d} all={view.decisions} open={open === d.path} onToggle={() => setOpen(open === d.path ? null : d.path)} onJump={jump} view={view} actions={actions} />

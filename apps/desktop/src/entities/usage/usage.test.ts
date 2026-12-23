@@ -42,7 +42,7 @@ describe("usage", () => {
     expect(resetTime(new Date(2026, 11, 9, 14, 20).getTime(), now)).toBe("14:20");
     expect(resetTime(new Date(2026, 11, 11, 9, 0).getTime(), now)).toBe("Fri 09:00");
     useLang.setState({ lang: "ko" });
-    expect(resetTime(new Date(2026, 11, 11, 9, 0).getTime(), now)).toBe("금 09:00");
+    expect(resetTime(new Date(2026, 11, 11, 9, 0).getTime(), now)).toBe("금요일 09:00");
     useLang.setState({ lang: "en" });
   });
 });

@@ -2,7 +2,7 @@
 
 How Threadline looks and behaves. This page is the source of truth for the interface: tokens live in `packages/ui/src/tokens.css`, shared components in `packages/ui`, and every screen follows what is written here. When a screen and this page disagree, change the screen or change this page in the same pull request.
 
-Contents: [Direction](#direction) · [Principles](#principles) · [Tokens](#tokens) · [Layout and app shell](#layout-and-app-shell) · [Components](#components) · [States](#states) · [Keyboard](#keyboard) · [Copy](#copy) · [Light and dark](#light-and-dark) · [Accessibility](#accessibility) · [Speed and the machine](#speed-and-the-machine) · [Do and don't](#do-and-dont) · [Checklist for UI pull requests](#checklist-for-ui-pull-requests)
+Contents: [Direction](#direction) · [Principles](#principles) · [Tokens](#tokens) · [Layout and app shell](#layout-and-app-shell) · [Components](#components) · [Shared UI](#shared-ui) · [States](#states) · [Keyboard](#keyboard) · [Copy](#copy) · [Light and dark](#light-and-dark) · [Accessibility](#accessibility) · [Speed and the machine](#speed-and-the-machine) · [Do and don't](#do-and-dont) · [Checklist for UI pull requests](#checklist-for-ui-pull-requests)
 
 ## Direction
 
@@ -236,6 +236,31 @@ Groups have a header with a muted count: **Needs you 3**, **Features 0**. Status
 | Failed | Cross | Bad |
 | Skipped | Dash | Muted |
 
+## Shared UI
+
+The pieces every screen is built from live in `apps/desktop/src/shared` (`shared/ui` for components). Use them; don't rebuild one in a feature's CSS module. `node scripts/ratchets.mjs` counts the ways around them and fails when a count rises.
+
+| Piece | Where | Use |
+|---|---|---|
+| `Page`, `PageTitle` | `shared/ui` | The one content column: `width="list"` (`--tl-page`), `"narrow"` (`--tl-page-narrow`) or `"fill"`, with `--tl-page-pad` and sections `--tl-space-8` apart. `PageTitle` is the headline at `--tl-size-title`, left-aligned, with at most one muted line. No screen sets its own left edge or max width. |
+| `ScreenHeader` | `shared/ScreenHeader` | The 44px header: `crumbs`, then `tools` (ghost buttons, chips, a segmented control), then `primary` (the screen's one primary button), then `more` (⋯), always last. |
+| `StateCard` | `packages/ui` | The only empty, unavailable and error state: `size="page"` for a whole screen, `size="inline"` inside a list or a card. No dashed boxes, lone centred lines or tinted warning cards. Its action is `secondary` unless it is the screen's one next step. |
+| `Segmented` | `shared/ui` | The only segmented control: a `--tl-soft` track, 24px items, 28px overall, arrow keys move. `mode="toggle"` when the items are pressed buttons beside a real tab list. Not next to a native select for the same kind of choice. |
+| `Truncate` | `shared/ui` | One line that ends in an ellipsis with the whole text on hover; `middle` keeps both ends of a branch, slug or file name. In a CSS module, `composes: truncate from "…/shared/ui/ui.module.css"`. A flex child that holds text has `min-width: 0`, and the flexible column is the one that truncates. `overflow: hidden` with `white-space: nowrap` and no ellipsis is a bug. |
+| `Path` | `shared/ui` | A folder or file path: home-relative (`~/code/app`), cut in the middle, whole on hover, copied on click. |
+| `CappedList` | `shared/ui` | Any list that can grow without bound: the first `limit` rows, then **Show n more**. Rows past the cut are not mounted. |
+| `Dialog`, `SidePanel` | `shared/ui` | Every modal and docked panel: a 44px head with the title and ×, a body that scrolls, actions bottom right with the primary last. `ConfirmDialog` stays for confirmations. |
+| `Markdown`, `InlineMarkdown`, `plainText` | `shared/Markdown`, `shared/plainText` | Text an agent or a spec wrote goes through `Markdown` (blocks) or `InlineMarkdown` (one line in a row, a title or a chip). Where only plain text fits (a tooltip, a notification, a title attribute), `plainText` strips the marks. Raw backticks, asterisks, `[ ]` and fences never reach the screen. |
+| `timeAgo`, `ago`, `relativeTime`, `absoluteDate`, `since` | `shared/time` | Every date and age. `timeAgo(ms, "compact")` (`relativeTime`) is for a fixed-width age cell: `3m`, `5h`, `6d`, then `Dec 8`. `timeAgo(ms, "sentence")` (`ago`) goes in a sentence: `3m ago`, then `Dec 8`. Korean reads `3분 전` and `6일 전` in both, because a bare `6일` reads as the 6th; a date never takes "ago" or "전". `since` is a length of time (`idle 5m`). Dates follow the app's language, not the browser's. |
+| `classifyPrompt` | `shared/systemPrompt` | Messages Threadline sends for the person ("Draft the spec from my request.") are never drawn as their own bubble, a build's request or a session title: show the returned label as a system line. |
+
+Rules that go with them:
+
+- **One primary per screen.** The header's `primary` slot, or the one action of an empty state. Row actions, card actions, callouts and settings rows are `secondary` or `ghost`, also when something failed: the status icon says it failed.
+- **No machine values in copy.** A sentence never holds an absolute path, an id, a UUID, a pid, a config file name, a `{placeholder}` or a CLI name. A path is a `Path`; an id that matters is a `--tl-mono` value in its own cell.
+- **Colour means state.** Inline code is neutral (`--tl-soft` with the text's own colour), never red; a percentage or a hex value is not coloured to decorate it; a coloured dot always has its word beside it.
+- **One number, one source.** A count shown on more than one screen (waiting on you, done, docs, rules) comes from one selector in `entities/` or `shared/`, never from each screen's own filter.
+
 ## States
 
 No screen ships until each of these exists, in light and dark:
@@ -316,4 +341,5 @@ A limit on parallel agents (default 3) queues the rest and shows the queue. Old 
 - [ ] IME composition in every text field
 - [ ] Copy against [Copy](#copy): plain words, one primary action
 - [ ] No `style={{` and no raw values in CSS modules
+- [ ] Built from [Shared UI](#shared-ui); `node scripts/ratchets.mjs` did not rise
 - [ ] Screenshots of each state in the pull request

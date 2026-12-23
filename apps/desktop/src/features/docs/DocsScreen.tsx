@@ -30,7 +30,7 @@ import { useConfluence, useConfluenceActions, useConfluenceAutoSync } from "../.
 import { CopyToConfluence } from "./confluence/ConfluenceDialogs";
 import { ConfluencePageView, ConfluenceTree } from "./confluence/ConfluencePageView";
 import { NewPage, type NewPageMode } from "./NewPage";
-import { isRecent, relativeTime } from "../../shared/time";
+import { ago, isRecent } from "../../shared/time";
 import { NotionDatabasePage, NotionPageView } from "./page/NotionPageView";
 import { NotionTree } from "./page/NotionTree";
 import { clearDraft, contentHash, readDraft } from "./editor/drafts";
@@ -118,7 +118,7 @@ const text: Dict<
     tryAgain: "Try again",
     done: "Done",
     edit: "Edit",
-    draftFound: "Edits to this doc from {when} ago weren’t saved.",
+    draftFound: "Edits to this doc from {when} weren’t saved.",
     draftRestore: "Restore them",
     draftDiscard: "Discard",
     taskFailed: "The file changed on disk, so the box wasn’t ticked. It was read again.",
@@ -239,7 +239,7 @@ const text: Dict<
     tryAgain: "다시 시도",
     done: "완료",
     edit: "편집",
-    draftFound: "{when} 전에 이 문서를 수정한 내용이 저장되지 않았어요.",
+    draftFound: "{when}에 이 문서를 수정한 내용이 저장되지 않았어요.",
     draftRestore: "되살리기",
     draftDiscard: "버리기",
     taskFailed: "디스크의 파일이 바뀌어서 체크하지 못했어요. 다시 읽었어요.",
@@ -709,7 +709,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                           : notionOn && notion.data
                             ? notion.data.syncing
                               ? t("notionReading")
-                              : t.plural(notion.data.docs.length, "notionLineOne", "notionLine", { when: notion.data.synced_ms ? relativeTime(notion.data.synced_ms) : "…" })
+                              : t.plural(notion.data.docs.length, "notionLineOne", "notionLine", { when: notion.data.synced_ms ? ago(notion.data.synced_ms) : "…" })
                             : t("notionConnect")}
                       </span>
                       {notionIssue && <span className={styles.youDot} aria-hidden />}
@@ -728,7 +728,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                           : confluenceOn && confluence.data
                             ? confluence.data.syncing
                               ? t("confluenceReading")
-                              : t.plural(confluence.data.docs.length, "confluenceLineOne", "confluenceLine", { when: confluence.data.synced_ms ? relativeTime(confluence.data.synced_ms) : "…" })
+                              : t.plural(confluence.data.docs.length, "confluenceLineOne", "confluenceLine", { when: confluence.data.synced_ms ? ago(confluence.data.synced_ms) : "…" })
                             : t("confluenceConnect")}
                       </span>
                       {confluenceIssue && <span className={styles.youDot} aria-hidden />}
@@ -1163,7 +1163,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                       </>
                     }
                   >
-                    {t("draftFound", { when: relativeTime(unsaved.at) })}
+                    {t("draftFound", { when: ago(unsaved.at) })}
                   </Notice>
                 )}
                 {taskNote && <Notice tone="info" onDismiss={() => setTaskNote(false)}>{t("taskFailed")}</Notice>}
@@ -1216,8 +1216,8 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                                   ? t("notionSyncing")
                                   : t("notionWaiting")
                                 : notionDoc.pushed_ms
-                                  ? t("notionSynced", { when: isRecent(notionDoc.pushed_ms) ? t("justNow") : relativeTime(notionDoc.pushed_ms) })
-                                  : t("syncedWhen", { when: relativeTime(notionDoc.synced_ms) })}
+                                  ? t("notionSynced", { when: isRecent(notionDoc.pushed_ms) ? t("justNow") : ago(notionDoc.pushed_ms) })
+                                  : t("syncedWhen", { when: ago(notionDoc.synced_ms) })}
                           </span>
                           {waiting && !notion.data?.pushing && notionDoc.push_note && notionDoc.state !== "changed_in_notion" && (
                             <Button kind="ghost" disabled={notionActions.push.isPending} onClick={() => notionActions.push.mutate()}>

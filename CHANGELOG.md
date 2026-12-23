@@ -4,6 +4,16 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ## Unreleased
 
+### Changed
+
+- **One set of building blocks for every screen** (docs/DESIGN.md → Shared UI): `Page` and `PageTitle` (one content column and headline), `ScreenHeader` with `tools`, `primary` and `more` slots, one `Segmented` control, `Truncate` (ellipsis with the whole text on hover, or cut in the middle for branches and file names), `Path` (home-relative, copied on click), `CappedList` (the first rows, then **Show n more**), `Dialog` and `SidePanel` with the same title bar and ×, and `InlineMarkdown` and `plainText` next to the one `Markdown` renderer. Three new ratchets count the ways around them: more than one primary button in a screen file, a line cut with no ellipsis, and a date formatted outside `shared/time.ts`.
+- A new generated e2e fixture, `e2e/lib/bigrepo.mjs`, is shaped like a large real backend (42 domains, 1,051 endpoints, 67 docs with long Korean titles, a feature with a 104-message chat), and the crawler walks it in Korean.
+
+### Fixed
+
+- **Dates no longer read "Dec 16 ago"**: a date older than a week never takes "ago" or "전" (the Map's cards, crash reports). In Korean an age is always "6일 전", never a bare "6일" that reads as the 6th, and "Synced 19m" style lines now say "19분 전 동기화". Dates and weekdays follow the app's language rather than the browser's, and a weekday is written out ("일요일 00:00").
+- **Chat text**: `*(emphasis)*` is drawn as emphasis instead of printing its asterisks, `[ ]` and `[x]` list items are ticks, a numbered list keeps counting 1, 2, 3 past nested bullets and after a paragraph in between, and a wrapped list item stays one item.
+
 ## 0.1.2 - 2026-12-23
 
 ### Added

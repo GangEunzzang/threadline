@@ -8,6 +8,7 @@ import { useRoute } from "../../shared/route";
 import styles from "./Automations.module.css";
 import { outcomeText, prNumber, triggerText } from "./outcome";
 import { pad, parseSchedule, toCron, weekdayName, type Preset } from "./schedule";
+import { absoluteDate } from "../../shared/time";
 
 const text: Dict<
   | "namePlaceholder" | "on" | "offHere" | "when" | "hourly" | "daily" | "weekdays" | "weekly" | "monthly" | "custom" | "time" | "day" | "cronHint"
@@ -148,7 +149,7 @@ function day(ms: number, t: (k: "today" | "yesterday") => string): string {
   const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   if (d.toDateString() === today.toDateString()) return `${t("today")} ${clock}`;
   if (d.toDateString() === yesterday.toDateString()) return `${t("yesterday")} ${clock}`;
-  return `${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })} ${clock}`;
+  return absoluteDate(ms, { time: true });
 }
 
 function RunRow({ run }: { run: AutomationRun }) {

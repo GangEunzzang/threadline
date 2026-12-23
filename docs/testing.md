@@ -131,6 +131,9 @@ It fails on a page error too (`page errors:` in the output), not only on a faile
 | `request-path-unwrap` | `unwrap()` and `expect()` in `tl-daemon` and `tl-app` outside tests |
 | `lint-suppression` | `@ts-ignore`, `@ts-expect-error`, `eslint-disable`, `#[allow(clippy::…)]` |
 | `todo-without-issue` | `TODO`, `FIXME`, `HACK`, `XXX` without `(#123)` |
+| `extra-primary-button` | primary buttons in one screen file after its first (docs/DESIGN.md → Shared UI: one primary per screen) |
+| `clipped-without-ellipsis` | CSS rules that cut a line with `overflow: hidden` and `white-space: nowrap` but no ellipsis (use `Truncate`) |
+| `date-format-bypass` | dates formatted outside `shared/time.ts` |
 | `duplicate-figure` | places marked `ratchet:duplicate-figure`: one figure on screen worked out in more than one place |
 
 When you find a number shown in two places that is computed twice, and can't fix it in the same change, leave `// ratchet:duplicate-figure <what>` at the second place. It shows up in the count until someone makes it one.

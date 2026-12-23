@@ -8,7 +8,7 @@ import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
-import { ago, relativeTime } from "../../shared/time";
+import { relativeTime, ago } from "../../shared/time";
 import { useCapture, useLastCapture, useLibrary, useVersionHtml } from "./api";
 import styles from "./Designs.module.css";
 import { statusText, TONE } from "./status";
