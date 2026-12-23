@@ -4,7 +4,8 @@ import { Button, Icon } from "@threadline/ui";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
-import { ScreenHeader } from "../../shared/ScreenHeader";
+import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
+import { CappedList, Page, PageTitle, Truncate } from "../../shared/ui";
 import { relativeTime, ago } from "../../shared/time";
 import styles from "./Agents.module.css";
 import { spend } from "./summary";
@@ -82,8 +83,8 @@ const text: Dict<
     spendHelp: "비용은 여기서 실행한 만큼 에이전트가 알려 준 값이에요.",
     limits: "요금제 한도",
     refresh: "새로고침",
-    limitsHelp: "각 에이전트 로그인 기준 · Threadline이 열려 있는 동안 5분마다, 실행이 끝날 때마다 확인",
-    noAgents: "설치된 에이전트 없음",
+    limitsHelp: "각 에이전트에 로그인한 계정의 한도예요. Threadline이 열려 있는 동안 5분마다, 그리고 실행이 끝날 때마다 확인해요.",
+    noAgents: "설치된 에이전트가 없어요.",
     recent: "최근 실행",
     noRuns: "아직 실행한 적이 없어요.",
     running: "실행 중",
@@ -122,8 +123,8 @@ function RunText({ r, title, meta }: { r: RunRecord; title: string; meta: string
   const feature = r.feature;
   const body = (
     <>
-      <span className={styles.rowTitle}>{title}</span>
-      <span className={styles.rowMeta}>{meta}</span>
+      <Truncate className={styles.rowTitle}>{title}</Truncate>
+      <Truncate className={styles.rowMeta}>{meta}</Truncate>
     </>
   );
   if (!feature) return <div className={styles.rowStill}>{body}</div>;
@@ -159,15 +160,16 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
     <>
       <ScreenHeader
         crumbs={[{ label: t("agents") }]}
-        right={
-          <Button kind="ghost" icon={<Icon name="gauge" size={13} />} onClick={() => go({ name: "resources" })}>
+        tools={
+          <Button kind="ghost" icon={<Icon name="gauge" size={14} />} onClick={() => go({ name: "resources" })}>
             {t("resources")}
           </Button>
         }
       />
-      <div className={styles.page}>
+      <div className={screenStyles.body}>
+        <Page>
         <section className={styles.section}>
-          <h1 className={styles.hero}>{running.length > 0 ? t.plural(running.length, "workingOne", "workingMany") : t("noneWorking")}</h1>
+          <PageTitle title={running.length > 0 ? t.plural(running.length, "workingOne", "workingMany") : t("noneWorking")} />
           {running.length > 0 && (
             <div className={styles.card}>
               {running.map((r) => (
@@ -189,7 +191,7 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
           <div className={styles.sectionHead}>
             <h2 className={styles.sectionTitle}>{t("limits")}</h2>
             {installed.length > 0 && (
-              <Button onClick={() => refresh.mutate()} disabled={refresh.isPending || usage.isFetching}>
+              <Button kind="ghost" icon={<Icon name="reload" size={14} />} onClick={() => refresh.mutate()} disabled={refresh.isPending || usage.isFetching}>
                 {t("refresh")}
               </Button>
             )}
@@ -246,16 +248,23 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
           <h2 className={styles.sectionTitle}>{t("recent")}</h2>
           <div className={styles.card}>
             {list.length === 0 && <p className={styles.none}>{t("noRuns")}</p>}
-            {list.slice(0, 50).map((r) => (
-              <div key={`${r.feature}-${r.started_ms}`} className={styles.row}>
-                <RunText r={r} title={title(r)} meta={meta(r, relativeTime(r.started_ms))} />
-                <span className={styles.num}>{secs(r.duration_ms)}</span>
-                <span className={styles.num}>{r.cost_usd != null ? money(r.cost_usd) : ""}</span>
-                <span className={r.ok === null ? styles.stateRun : r.ok ? styles.stateOk : styles.stateBad}>{r.ok === null ? t("running") : r.ok ? t("done") : t("failed")}</span>
-              </div>
-            ))}
+            <CappedList
+              as="div"
+              items={list}
+              limit={12}
+              step={24}
+              render={(r) => (
+                <div key={`${r.feature}-${r.started_ms}`} className={styles.row}>
+                  <RunText r={r} title={title(r)} meta={meta(r, relativeTime(r.started_ms))} />
+                  <span className={styles.num}>{secs(r.duration_ms)}</span>
+                  <span className={styles.num}>{r.cost_usd != null ? money(r.cost_usd) : ""}</span>
+                  <span className={r.ok === null ? styles.stateRun : r.ok ? styles.stateOk : styles.stateBad}>{r.ok === null ? t("running") : r.ok ? t("done") : t("failed")}</span>
+                </div>
+              )}
+            />
           </div>
         </section>
+        </Page>
       </div>
     </>
   );

@@ -1,18 +1,19 @@
 import type { FolderUsage, ResourceItem, ResourceKind } from "@threadline/api-client";
-import { Button, Icon } from "@threadline/ui";
+import { Button, Icon, StateCard } from "@threadline/ui";
 import { useT, type Dict } from "../../shared/i18n";
 import { useMachine, useSetMachine } from "../../shared/machine";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
-import { ScreenHeader } from "../../shared/ScreenHeader";
+import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
 import { since } from "../../shared/time";
+import { Page, PageTitle, Path, Segmented, Truncate } from "../../shared/ui";
 import { useRemoveFolder, useResources, useSleepIdle, useStopPart, useWakePart } from "./api";
 import { bytes, cpu, groups, memoryShare, SLEEP_CHOICES, type Group } from "./format";
 import styles from "./Resources.module.css";
 
 const text: Dict<
   | "agents" | "resources" | "sub" | "mac" | "cpu" | "memory" | "disk" | "memoryOf" | "free" | "working" | "workingMany" | "measuring"
-  | "byFeature" | "sleepNow" | "slept" | "feature" | "state" | "none" | "stateWorking" | "stateIdle" | "stateAsleep" | "idleFor" | "asleepFor"
+  | "noIdle" | "onlyDaemon" | "pressureTitle" | "pressureTitleCritical" | "byFeature" | "sleepNow" | "slept" | "feature" | "state" | "none" | "stateWorking" | "stateIdle" | "stateAsleep" | "idleFor" | "asleepFor"
   | "stop" | "wake" | "open" | "daemon" | "daemonMeta" | "sleepTitle" | "sleepHelp" | "min" | "hour" | "never" | "pressureWarn" | "pressureWarnNone" | "pressureCritical"
   | "agent" | "agentPane" | "terminal" | "preview" | "command" | "journey" | "folders" | "foldersHelp" | "noFolders" | "remove" | "shipped" | "kept" | "runningHere"
   | "loading" | "threadline" | "processes" | "session"
@@ -32,6 +33,10 @@ const text: Dict<
     measuring: "Measuring…",
     byFeature: "By feature",
     sleepNow: "Hibernate idle now",
+    noIdle: "Nothing is idle right now.",
+    onlyDaemon: "Only the background service is running. Agent runs, terminals and previews show here while they run.",
+    pressureTitle: "Memory is getting tight",
+    pressureTitleCritical: "This Mac is almost out of memory",
     slept: "{n} hibernated",
     feature: "Feature",
     state: "State",
@@ -51,9 +56,9 @@ const text: Dict<
     min: "{n} min",
     hour: "1 h",
     never: "Never",
-    pressureWarn: "Memory is getting tight. Hibernating idle features gives back {n}.",
-    pressureWarnNone: "Memory is getting tight. Stop a preview or a terminal you don't need.",
-    pressureCritical: "This Mac is almost out of memory. Hibernate idle features or stop a preview.",
+    pressureWarn: "Hibernating idle features gives back {n}.",
+    pressureWarnNone: "Stop a preview or a terminal you don't need.",
+    pressureCritical: "Hibernate idle features or stop a preview.",
     agent: "Agent run",
     agentPane: "Agent terminal",
     terminal: "Terminal",
@@ -75,7 +80,7 @@ const text: Dict<
   ko: {
     agents: "에이전트",
     resources: "리소스",
-    sub: "Threadline이 지금 쓰는 자원",
+    sub: "Threadline이 지금 쓰는 자원이에요.",
     mac: "이 Mac",
     cpu: "CPU",
     memory: "메모리",
@@ -87,6 +92,10 @@ const text: Dict<
     measuring: "재는 중…",
     byFeature: "기능별",
     sleepNow: "쉬는 항목 절전",
+    noIdle: "지금은 쉬는 항목이 없어요.",
+    onlyDaemon: "지금은 백그라운드 서비스만 실행 중이에요. 에이전트, 터미널, 미리보기가 실행되면 여기에 보여요.",
+    pressureTitle: "메모리가 부족해지고 있어요",
+    pressureTitleCritical: "메모리가 거의 없어요",
     slept: "{n}개 절전",
     feature: "기능",
     state: "상태",
@@ -102,13 +111,13 @@ const text: Dict<
     daemon: "백그라운드 서비스",
     daemonMeta: "에이전트, 터미널, 미리보기 실행",
     sleepTitle: "쉬는 에이전트와 개발 서버 절전",
-    sleepHelp: "절전한 기능도 채팅, 파일, 터미널 기록 그대로 유지 · 열면 다시 깨어남 · 작업 중인 에이전트는 절전 안 함",
+    sleepHelp: "절전한 기능도 채팅, 파일, 터미널 기록은 그대로예요. 열면 다시 깨어나고, 작업 중인 에이전트는 절전하지 않아요.",
     min: "{n}분",
     hour: "1시간",
     never: "안 함",
-    pressureWarn: "메모리 부족 직전 · 쉬는 기능을 절전하면 {n} 확보",
-    pressureWarnNone: "메모리 부족 직전 · 필요 없는 미리보기나 터미널 중지",
-    pressureCritical: "메모리 거의 없음 · 쉬는 기능을 절전하거나 미리보기 중지",
+    pressureWarn: "쉬는 기능을 절전하면 {n}를 확보할 수 있어요.",
+    pressureWarnNone: "필요 없는 미리보기나 터미널을 중지해 주세요.",
+    pressureCritical: "쉬는 기능을 절전하거나 미리보기를 중지해 주세요.",
     agent: "에이전트 실행",
     agentPane: "에이전트 터미널",
     terminal: "터미널",
@@ -116,14 +125,14 @@ const text: Dict<
     command: "명령",
     journey: "여정 실행",
     folders: "기능 폴더",
-    foldersHelp: "기능마다 저장소 사본에서 작업 · 폴더를 지워도 브랜치와 스레드는 유지되고 다음 실행 때 다시 생김",
-    noFolders: "기능 폴더 없음",
+    foldersHelp: "기능마다 저장소 사본에서 작업해요. 폴더를 지워도 브랜치와 대화는 남고, 다음에 실행하면 다시 생겨요.",
+    noFolders: "기능 폴더가 없어요.",
     remove: "삭제",
     shipped: "출시됨",
     kept: "보관",
     runningHere: "사용 중",
     loading: "실행 중인 항목 읽는 중…",
-    threadline: "Threadline 사용량 · CPU {cpu} · 메모리 {memory}",
+    threadline: "Threadline이 지금 CPU {cpu}, 메모리 {memory}를 쓰고 있어요.",
     processes: "프로세스 {n}개",
     session: "세션 {id}",
   },
@@ -199,16 +208,16 @@ export function ResourcesScreen() {
   const folder = (f: FolderUsage) => (
     <div key={f.path} className={styles.row}>
       <button className={styles.rowText} onClick={() => go({ name: "feature", id: f.feature })}>
-        <span className={styles.rowTitle}>
-          {f.feature} · {f.title}
-        </span>
-        <span className={styles.rowMeta}>{f.path}</span>
+        <Truncate className={styles.rowTitle}>{`${f.feature} · ${f.title}`}</Truncate>
       </button>
+      <span className={styles.folderPath}>
+        <Path value={f.path} />
+      </span>
       {f.shipped && <span className={styles.tag}>{t("shipped")}</span>}
       {f.kept && <span className={styles.tag}>{t("kept")}</span>}
       <span className={styles.num}>{f.bytes == null ? t("measuring") : bytes(f.bytes)}</span>
       <span className={styles.action}>
-        <Button kind="ghost" onClick={() => removeFolder.mutate({ repo: f.repo, id: f.feature })} disabled={f.running || f.kept || removeFolder.isPending} title={f.running ? t("runningHere") : undefined}>
+        <Button kind="danger" onClick={() => removeFolder.mutate({ repo: f.repo, id: f.feature })} disabled={f.running || f.kept || removeFolder.isPending} title={f.running ? t("runningHere") : undefined}>
           {t("remove")}
         </Button>
       </span>
@@ -218,11 +227,9 @@ export function ResourcesScreen() {
   return (
     <>
       <ScreenHeader crumbs={[{ label: t("agents"), to: { name: "agents" } }, { label: t("resources") }]} />
-      <div className={styles.page}>
-        <section className={styles.section}>
-          <h1 className={styles.hero}>{t("resources")}</h1>
-          <p className={styles.help}>{v ? t("threadline", { cpu: cpu(v.cpu), memory: bytes(v.memory) }) : t("sub")}</p>
-        </section>
+      <div className={screenStyles.body}>
+        <Page>
+        <PageTitle title={t("resources")} sub={v ? t("threadline", { cpu: cpu(v.cpu), memory: bytes(v.memory) }) : t("sub")} />
         {error && (
           <Notice
             onDismiss={() => {
@@ -233,12 +240,22 @@ export function ResourcesScreen() {
           </Notice>
         )}
         {mac && mac.pressure !== "normal" && (
-          <div className={styles.pressure} role="alert" data-level={mac.pressure}>
-            <span className={styles.pressureText}>{mac.pressure === "critical" ? t("pressureCritical") : v && v.idle_memory > 0 ? t("pressureWarn", { n: bytes(v.idle_memory) }) : t("pressureWarnNone")}</span>
-            <Button kind="primary" onClick={() => sleepNow.mutate()} disabled={busy || !anyIdle}>
-              {t("sleepNow")}
-            </Button>
-          </div>
+          <StateCard
+            icon="alert"
+            size="inline"
+            role="alert"
+            tone={mac.pressure === "critical" ? "bad" : "you"}
+            title={t(mac.pressure === "critical" ? "pressureTitleCritical" : "pressureTitle")}
+            actions={
+              anyIdle && (
+                <Button onClick={() => sleepNow.mutate()} disabled={busy}>
+                  {t("sleepNow")}
+                </Button>
+              )
+            }
+          >
+            <p>{mac.pressure === "critical" ? t("pressureCritical") : v && v.idle_memory > 0 ? t("pressureWarn", { n: bytes(v.idle_memory) }) : t("pressureWarnNone")}</p>
+          </StateCard>
         )}
         {mac && (
           <section className={styles.section}>
@@ -252,17 +269,19 @@ export function ResourcesScreen() {
               <div className={styles.stat}>
                 <span className={styles.statLabel}>{t("cpu")}</span>
                 <span className={styles.statValue}>{Math.round(mac.cpu)}%</span>
-                <span className={styles.statMeta}>{working > 0 ? t.plural(working, "working", "workingMany") : " "}</span>
+                <meter className={styles.meter} min={0} max={100} value={Math.min(100, Math.round(mac.cpu))} aria-label={t("cpu")} />
+                <span className={styles.statMeta}>{working > 0 ? t.plural(working, "working", "workingMany") : "\u00a0"}</span>
               </div>
               <div className={styles.stat}>
                 <span className={styles.statLabel}>{t("memory")}</span>
                 <span className={styles.statValue}>{t("memoryOf", { used: bytes(mac.memory_used), total: bytes(mac.memory_total) })}</span>
                 <meter className={styles.meter} data-level={mac.pressure} min={0} max={100} value={memoryShare(mac.memory_used, mac.memory_total)} aria-label={t("memory")} />
+                <span className={styles.statMeta}>{"\u00a0"}</span>
               </div>
               <div className={styles.stat}>
                 <span className={styles.statLabel}>{t("disk")}</span>
                 <span className={styles.statValue}>{mac.disk_free != null ? t("free", { n: bytes(mac.disk_free) }) : "–"}</span>
-                <span className={styles.statMeta}>{" "}</span>
+                <span className={styles.statMeta}>{"\u00a0"}</span>
               </div>
             </div>
           </section>
@@ -271,7 +290,8 @@ export function ResourcesScreen() {
           <div className={styles.sectionHead}>
             <h2 className={styles.sectionTitle}>{t("byFeature")}</h2>
             {sleepNow.isSuccess && <span className={styles.help} role="status">{t("slept", { n: sleepNow.data })}</span>}
-            <Button onClick={() => sleepNow.mutate()} disabled={busy || !anyIdle}>
+            {v && !anyIdle && !sleepNow.isSuccess && <span className={styles.help}>{t("noIdle")}</span>}
+            <Button onClick={() => sleepNow.mutate()} disabled={busy || !anyIdle} title={anyIdle ? undefined : t("noIdle")}>
               {t("sleepNow")}
             </Button>
           </div>
@@ -284,15 +304,13 @@ export function ResourcesScreen() {
               <span className={styles.action} />
             </div>
             {!v && res.isPending && <p className={styles.none}>{t("loading")}</p>}
-            {v && list.every((g) => g.key === "daemon") && <p className={styles.none}>{t("none")}</p>}
+            {v && list.length === 0 && <p className={styles.none}>{t("none")}</p>}
             {list.map((g) => (
               <div key={g.key} className={styles.group}>
                 <div className={styles.groupHead}>
                   {g.feature ? (
                     <button className={styles.rowText} onClick={() => go({ name: "feature", id: g.feature ?? "" })} aria-label={t("open", { title: g.title ?? g.feature })}>
-                      <span className={styles.rowTitle}>
-                        {g.feature} · {g.title}
-                      </span>
+                      <Truncate className={styles.rowTitle}>{`${g.feature} · ${g.title}`}</Truncate>
                       <span className={styles.rowMeta}>{g.repoName}</span>
                     </button>
                   ) : (
@@ -311,23 +329,18 @@ export function ResourcesScreen() {
                 {g.key !== "daemon" && g.items.map(row)}
               </div>
             ))}
+            {v && list.length > 0 && list.every((g) => g.key === "daemon") && <p className={styles.noneAfter}>{t("onlyDaemon")}</p>}
           </div>
           <div className={styles.setting}>
             <span className={styles.settingTitle}>{t("sleepTitle")}</span>
-            <span className={styles.segment} role="radiogroup" aria-label={t("sleepTitle")}>
-              {SLEEP_CHOICES.map((m) => (
-                <button
-                  key={m}
-                  role="radio"
-                  aria-checked={prefs?.sleep_after_min === m}
-                  className={prefs?.sleep_after_min === m ? styles.segOn : styles.seg}
-                  disabled={!prefs || setMachine.isPending}
-                  onClick={() => prefs && setMachine.mutate({ ...prefs, sleep_after_min: m })}
-                >
-                  {m === 0 ? t("never") : m === 60 ? t("hour") : t("min", { n: m })}
-                </button>
-              ))}
-            </span>
+            <Segmented
+              mode="radio"
+              label={t("sleepTitle")}
+              value={String(prefs?.sleep_after_min ?? "")}
+              disabled={!prefs || setMachine.isPending}
+              onChange={(m) => prefs && setMachine.mutate({ ...prefs, sleep_after_min: Number(m) })}
+              options={SLEEP_CHOICES.map((m) => ({ value: String(m), label: m === 0 ? t("never") : m === 60 ? t("hour") : t("min", { n: m }) }))}
+            />
           </div>
           <p className={styles.help}>{t("sleepHelp")}</p>
         </section>
@@ -339,6 +352,7 @@ export function ResourcesScreen() {
           </div>
           <p className={styles.help}>{t("foldersHelp")}</p>
         </section>
+        </Page>
       </div>
     </>
   );

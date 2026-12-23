@@ -16,6 +16,8 @@ const MAX_SHARDS = 6;
 const UNKNOWN_SCREEN_SECONDS = 45;
 /** Screens every routed e2e run includes: opening a repository, the feature screen, and a walk over every screen. */
 const ALWAYS = ["first-run", "workspace", "crawl"];
+/** Screens with a CI job of their own (ci.yml → layout), so the shards leave them out. */
+const OWN_JOB = new Set(["layout"]);
 
 const DOCS = [/^docs\//, /^[^/]+\.md$/, /^LICENSE$/, /^\.github\/ISSUE_TEMPLATE\//, /^\.github\/pull_request_template\.md$/i, /^apps\/docs\//];
 /** Markdown that is compiled into the service. */
@@ -32,7 +34,7 @@ const any = (list, f) => list.some((re) => re.test(f));
 
 function loadMap() {
   const map = JSON.parse(readFileSync(join(ROOT, "threadline", "map.json"), "utf8"));
-  return map.areas.flatMap((a) => a.screens.map((s) => ({ id: s.id, files: s.files ?? [] })));
+  return map.areas.flatMap((a) => a.screens.filter((s) => !OWN_JOB.has(s.id)).map((s) => ({ id: s.id, files: s.files ?? [] })));
 }
 
 function loadTimings() {

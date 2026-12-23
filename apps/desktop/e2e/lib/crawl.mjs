@@ -2,8 +2,12 @@
 // and checks each state for blank panes, page errors, stuck spinners and a selection that doesn't follow the click.
 //   await crawl(t, "pocket", [["Every sidebar page", (c) => c.run()], …])   →  findings, also in <evidence>/crawl-pocket/crawl.json
 // CRAWL_SHOTS=all keeps a screenshot of every state; otherwise only of the states with a finding.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { E2E } from "./paths.mjs";
+
+/** Layout violations that were there when the guard was added, by fixture. It may only shrink (scripts/ratchets.mjs → layout-baseline). */
+export const LAYOUT_BASELINE = join(E2E, "layout-baseline.json");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9가-힣]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
@@ -133,6 +137,126 @@ function inspect({ clicked }) {
   return { problems, busy };
 }
 
+
+/**
+ * Runs in the page: what is wrong with how the screen is laid out, whatever it shows.
+ * Each violation is `{ rule, key, detail }`; `key` names the elements by tag and CSS-module class, never by their text, so it is stable across runs.
+ */
+export function layout() {
+  const out = [];
+  const view = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  const hit = (r, c) => ({ left: Math.max(r.left, c.left), top: Math.max(r.top, c.top), right: Math.min(r.right, c.right), bottom: Math.min(r.bottom, c.bottom) });
+  const wide = (r) => r.right - r.left;
+  const tall = (r) => r.bottom - r.top;
+  const describe = (el) => {
+    const cls = /^_?([a-zA-Z][\w-]*?)_[\w-]+/.exec(typeof el.className === "string" ? el.className : "")?.[1] ?? "";
+    const role = el.getAttribute("role");
+    return `${el.tagName.toLowerCase()}${cls ? `.${cls}` : role ? `[${role}]` : ""}`;
+  };
+  const say = (el) => (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+  const dialog = [...document.querySelectorAll("dialog[open], [role=dialog]")].find((d) => d.getBoundingClientRect().height > 0);
+  const root = dialog ?? document.body;
+  const SKIP = "script, style, noscript, svg, canvas, iframe, video, select, option, textarea, input, [aria-hidden=true], [inert], .tl-sr-only, .xterm, .cm-editor, .ProseMirror";
+  const shown = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  /** The part of `rect` that every clipping ancestor and the window lets through. */
+  const clipped = (el, rect) => {
+    let r = hit(rect, view);
+    for (let p = el; p && p !== document.documentElement; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      if (cs.overflowX !== "visible" || cs.overflowY !== "visible") r = hit(r, p.getBoundingClientRect());
+      if (cs.position === "fixed") break;
+      if (wide(r) <= 0 || tall(r) <= 0) return null;
+    }
+    return wide(r) > 0 && tall(r) > 0 ? r : null;
+  };
+  const mono = (el) => /mono|menlo|courier|consolas/i.test(getComputedStyle(el).fontFamily.split(",")[0] ?? "");
+
+  // Every run of text on screen, as the boxes its glyphs take.
+  const texts = [];
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const el = n.parentElement;
+    if (!el || !n.textContent.trim() || el.closest(SKIP) || !shown(el)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    const boxes = [...range.getClientRects()].map((r) => clipped(el, r)).filter((r) => r && wide(r) >= 2 && tall(r) >= 6);
+    if (boxes.length) texts.push({ el, boxes, text: n.textContent });
+  }
+
+  // (a) Two texts drawn on the same pixels, with nothing opaque between them.
+  // A menu, a popover, a sticky bar or a toast is meant to cover what is under it: something positioned out of the flow with a fill of its own.
+  // A button that sits on overflowing text in the same row is not.
+  const layer = (el, stop) => {
+    let fill = false;
+    let floats = false;
+    for (let p = el; p && p !== stop; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      const m = /rgba?\(([^)]+)\)/.exec(cs.backgroundColor);
+      const parts = m ? m[1].split(/[,/ ]+/).filter(Boolean).map(Number) : [];
+      if (m && (parts.length < 4 || parts[3] > 0.6)) fill = true;
+      if (/fixed|absolute|sticky/.test(cs.position) || p.tagName === "DIALOG") floats = true;
+    }
+    return fill && floats;
+  };
+  const common = (a, b) => {
+    for (let p = a; p; p = p.parentElement) if (p.contains(b)) return p;
+    return document.body;
+  };
+  const seenPair = new Set();
+  for (let i = 0; i < texts.length; i++) {
+    for (let j = i + 1; j < texts.length; j++) {
+      const a = texts[i];
+      const b = texts[j];
+      if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+      let over = null;
+      for (const x of a.boxes) {
+        for (const y of b.boxes) {
+          const o = hit(x, y);
+          if (wide(o) >= 4 && tall(o) >= 5) over = o;
+        }
+      }
+      if (!over) continue;
+      const top = document.elementFromPoint((over.left + over.right) / 2, (over.top + over.bottom) / 2);
+      const upper = top && a.el.contains(top) ? a : top && b.el.contains(top) ? b : null;
+      if (!upper) continue;
+      const lower = upper === a ? b : a;
+      if (layer(upper.el, common(upper.el, lower.el))) continue;
+      const key = `overlap ${describe(lower.el)} × ${describe(upper.el)}`;
+      if (seenPair.has(key)) continue;
+      seenPair.add(key);
+      out.push({ rule: "overlap", key, detail: `"${say(lower.el)}" under "${say(upper.el)}"` });
+    }
+  }
+
+  const seen = new Set();
+  const once = (rule, el, detail) => {
+    const key = `${rule} ${describe(el)}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ rule, key, detail });
+  };
+  for (const { el, text } of texts) {
+    // (b) Text cut off by its own box with no ellipsis and no full text on hover.
+    const cs = getComputedStyle(el);
+    const cutX = el.scrollWidth > el.clientWidth + 1 && /hidden|clip/.test(cs.overflowX);
+    const cutY = el.scrollHeight > el.clientHeight + 3 && /hidden|clip/.test(cs.overflowY) && !cs.webkitLineClamp?.match(/\d/);
+    const says = cs.textOverflow === "ellipsis" || !!el.closest("[title]");
+    if ((cutX || cutY) && !says && el.clientWidth > 8) once("clipped", el, `"${say(el)}" is cut ${cutX ? `at ${el.clientWidth}px of ${el.scrollWidth}px` : `at ${el.clientHeight}px of ${el.scrollHeight}px tall`} with no ellipsis or title`);
+    // (c) Machine values in what a person reads.
+    if (/\/Users\/[^/\s]+\//.test(text)) once("raw-path", el, `absolute path in "${say(el)}"`);
+    if (!mono(el) && !el.closest("code, pre, kbd")) {
+      // `/orders/{order_id}` is an endpoint's path, not a template that leaked.
+      if (/(^|[^/\w-])\{[a-z][a-z0-9_]*\}/i.test(text.replace(/\/[\w./{}-]*/g, " "))) once("raw-placeholder", el, `placeholder in "${say(el)}"`);
+      if (/(^|[\s"'(])\/?[\w.-]+\/[\w./-]*\.(svg|png|ico)\b/i.test(text)) once("raw-asset-path", el, `asset path in "${say(el)}"`);
+    }
+  }
+
+  // (d) More than one primary button to press.
+  const primaries = [...root.querySelectorAll("button")].filter((b) => /(^|\s)_?primary_/.test(typeof b.className === "string" ? b.className : "") && shown(b) && clipped(b, b.getBoundingClientRect()));
+  if (primaries.length > 1) out.push({ rule: "primaries", key: `primaries ${primaries.length > 3 ? "4+" : primaries.length}`, detail: `${primaries.length} primary buttons: ${primaries.map((b) => `"${say(b)}"`).join(", ")}` });
+  return out;
+}
+
 /** Runs in the page: the sidebar's entries, top to bottom. */
 function sidebar() {
   const side = document.querySelector("aside");
@@ -143,8 +267,11 @@ function sidebar() {
 }
 
 export class Crawler {
-  constructor(t, name) {
+  constructor(t, name, { layout: guard = false, report = false } = {}) {
     this.t = t;
+    this.guard = guard;
+    this.reportOnly = report;
+    this.layout = new Map();
     this.page = t.page;
     this.name = name;
     this.findings = [];
@@ -200,12 +327,40 @@ export class Crawler {
     const n = this.states.length + 1;
     const state = { n, page: this.where, label, problems };
     this.states.push(state);
-    if (problems.length || this.all) {
+    const fresh = this.guard ? await this.measure(state) : [];
+    if (problems.length || this.all || fresh.length) {
       state.screenshot = `${String(n).padStart(3, "0")}-${slug(`${this.where}-${label}`) || "state"}.png`;
       await this.page.screenshot({ path: join(this.dir, state.screenshot) }).catch(() => undefined);
     }
     for (const p of problems) this.findings.push({ page: this.where, state: label, problem: p, screenshot: state.screenshot });
     return problems;
+  }
+
+  /** The route the page is on, for a violation's key: the view's name, never a title or an id. */
+  async route() {
+    const view = await this.view().catch(() => null);
+    try {
+      return JSON.parse(view ?? "{}").name ?? "?";
+    } catch {
+      return "?";
+    }
+  }
+
+  /** Layout violations of the state on screen; returns the ones not seen before in this crawl. */
+  async measure(state) {
+    const found = await this.page.evaluate(layout).catch(() => []);
+    if (!found.length) return [];
+    const route = await this.route();
+    const fresh = [];
+    for (const v of found) {
+      const key = `${v.key} @ ${route}`;
+      if (this.layout.has(key)) continue;
+      const entry = { key, rule: v.rule, detail: v.detail, page: state.page, state: state.label, n: state.n };
+      this.layout.set(key, entry);
+      fresh.push(entry);
+    }
+    state.layout = fresh.map((v) => v.key);
+    return fresh;
   }
 
   async press(c, option) {
@@ -334,15 +489,15 @@ export class Crawler {
   }
 
   report() {
-    const body = { fixture: this.name, states: this.states.length, findings: this.findings, visited: this.states.map((s) => `${s.page} · ${s.label}${s.problems.length ? " ✗" : ""}`) };
+    const body = { fixture: this.name, states: this.states.length, findings: this.findings, layout: [...this.layout.values()], visited: this.states.map((s) => `${s.page} · ${s.label}${s.problems.length ? " ✗" : ""}`) };
     writeFileSync(join(this.dir, "crawl.json"), JSON.stringify(body, null, 2));
     return body;
   }
 }
 
 /** One journey's crawl, recorded as steps: one per pass, then a step that fails with every finding. */
-export async function crawl(t, name, passes) {
-  const c = new Crawler(t, name);
+export async function crawl(t, name, passes, options) {
+  const c = new Crawler(t, name, options);
   for (const [step, fn] of passes) await t.step(step, () => fn(c));
   const r = c.report();
   const pages = new Set(c.states.map((s) => s.page)).size;
@@ -354,5 +509,30 @@ export async function crawl(t, name, passes) {
       throw new Error([...seen].map(([p, at]) => `${p}  @ ${at.slice(0, 3).join(" | ")}${at.length > 3 ? ` (+${at.length - 3})` : ""}`).join("\n"));
     }
   });
+  if (c.guard) await t.step("No new layout violation: overlapping text, cut-off text, raw paths or placeholders, more than one primary button", () => holdBaseline(c));
   return r;
+}
+
+/**
+ * Compares what the crawl measured with `layout-baseline.json`. A violation the file doesn't list fails; one it lists that is gone is reported so it can be removed.
+ * `LAYOUT_BASELINE=write` rewrites this fixture's list from the run (for the first baseline, or after fixing violations).
+ */
+function holdBaseline(c) {
+  const all = existsSync(LAYOUT_BASELINE) ? JSON.parse(readFileSync(LAYOUT_BASELINE, "utf8")) : {};
+  const known = new Set(all[c.name] ?? []);
+  const found = [...c.layout.values()];
+  const fresh = found.filter((v) => !known.has(v.key));
+  const gone = [...known].filter((k) => !c.layout.has(k));
+  console.log(`       layout: ${found.length} violations, ${fresh.length} new, ${gone.length} fixed since the baseline`);
+  if (c.reportOnly) {
+    for (const v of found) console.log(`       ${v.key}\n           ${v.detail}  (${v.page} › ${v.state})`);
+    return;
+  }
+  if (process.env.LAYOUT_BASELINE === "write") {
+    all[c.name] = found.map((v) => v.key).sort();
+    writeFileSync(LAYOUT_BASELINE, `${JSON.stringify(Object.fromEntries(Object.entries(all).sort()), null, 2)}\n`);
+    return;
+  }
+  if (gone.length) console.log(`       no longer seen (remove from e2e/layout-baseline.json): ${gone.slice(0, 8).join(" | ")}${gone.length > 8 ? ` (+${gone.length - 8})` : ""}`);
+  if (fresh.length) throw new Error(fresh.map((v) => `${v.key}\n    ${v.detail}  (${v.page} › ${v.state})`).join("\n"));
 }

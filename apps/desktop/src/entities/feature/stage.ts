@@ -66,5 +66,8 @@ export function headline(feature: FeatureView): { text: string; tone: Tone } {
   if (!stage) return { text: tr(statusText)("shippedHeadline"), tone: "ok" };
   const tone: Tone =
     stage.status === "needs_you" ? "you" : stage.status === "failed" ? "bad" : stage.status === "active" ? "accent" : "neutral";
-  return { text: `${STAGE_LABEL[stage.id]} · ${stage.note}`, tone };
+  const label = STAGE_LABEL[stage.id];
+  // "Checks · Checks failed" says the stage twice.
+  const text = !stage.note ? label : stage.note.toLowerCase().includes(label.toLowerCase()) ? stage.note : `${label} · ${stage.note}`;
+  return { text, tone };
 }

@@ -9,7 +9,7 @@ import { usePendingLink } from "../shared/pendingLink";
 import { useSessionJump } from "../shared/sessionJump";
 import { domainHit, filterCommands, hitTarget, linkRows, mergeResults, score, SESSION_RANK, sessionRow, type Command } from "./palette";
 
-const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "none" | "move" | "open" | "close" | "Features" | "Screens" | "Domains" | "Docs" | "Designs" | "Sessions" | "Links" | "Go to" | "Actions" | "screen" | "doc" | "heading" | "design" | "inDoc" | "domain" | "endpoint" | "table" | "session" | "untitled" | "askDocs" | "askDocsHint" | "allSessions" | "allSessionsHint" | "linked" | "collected" | "start" | "startPr" | "startIssue"> = {
+const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "none" | "move" | "open" | "close" | "Features" | "Screens" | "Domains" | "Docs" | "Designs" | "Sessions" | "Links" | "Next" | "Go to" | "Actions" | "screen" | "doc" | "heading" | "design" | "inDoc" | "domain" | "endpoint" | "table" | "session" | "untitled" | "askDocs" | "askDocsHint" | "allSessions" | "allSessionsHint" | "linked" | "collected" | "start" | "startPr" | "startIssue"> = {
   en: {
     palette: "Command palette",
     placeholder: "Search features, screens, endpoints, docs, sessions, pages and actions…",
@@ -24,6 +24,7 @@ const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "non
     Domains: "Domains",
     Docs: "Docs",
     Designs: "Designs",
+    Next: "Next step",
     "Go to": "Go to",
     Actions: "Actions",
     screen: "Screen",
@@ -62,6 +63,7 @@ const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "non
     Domains: "도메인",
     Docs: "문서",
     Designs: "디자인",
+    Next: "다음 할 일",
     "Go to": "이동",
     Actions: "동작",
     screen: "화면",
@@ -188,7 +190,7 @@ export function CommandPalette({ commands, only, onClose }: { commands: Command[
     // A question (several words, or ending in a question mark) can be asked of the docs straight from here.
     const askable = !only && !!repo && !pasted && (typed.endsWith("?") || typed.split(/\s+/).length >= 3);
     const askHit: Command[] = askable ? [{ id: "ask-docs", label: t("askDocs", { query: typed }), hint: t("askDocsHint"), group: "Docs", rank: typed.endsWith("?") ? 95 : 35, run: () => go({ name: "docs", view: "ask", q: typed }) }] : [];
-    return (typed ? mergeResults(local, [...linkHits, ...askHit, ...hits, ...domainHits, ...sessionHits], query) : filterCommands(local, query)).slice(0, 40);
+    return (typed ? mergeResults(local, [...linkHits, ...askHit, ...hits, ...domainHits, ...sessionHits], query) : filterCommands(local, query)).slice(0, 60);
   }, [commands, only, query, hits, domainHits, sessionHits, linkHits, repo, pasted, go, t]);
   useEffect(() => {
     ref.current?.showModal();
@@ -245,9 +247,16 @@ export function CommandPalette({ commands, only, onClose }: { commands: Command[
                 onMouseMove={() => setIndex(i)}
                 onClick={() => run(c)}
               >
-                <span className={styles.label}>{c.label}</span>
+                <span className={styles.label} title={c.label}>
+                  {c.label}
+                </span>
                 {c.tag && <span className={styles.tag}>{c.tag}</span>}
-                {c.hint && <span className={c.tag ? styles.detail : styles.hint}>{c.hint}</span>}
+                {c.hint && (
+                  <span className={styles.detail} title={c.hint}>
+                    {c.hint}
+                  </span>
+                )}
+                {c.keys && <span className={styles.keys}>{c.keys}</span>}
               </button>
             </li>
           );

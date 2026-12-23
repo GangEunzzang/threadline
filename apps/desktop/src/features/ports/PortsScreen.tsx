@@ -3,7 +3,8 @@ import { PORTS_LIVE_MS, usePorts } from "../../entities/ports";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
-import { ScreenHeader } from "../../shared/ScreenHeader";
+import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
+import { Page, PageTitle, Truncate } from "../../shared/ui";
 import { groupPorts, type PortGroup } from "./model";
 import { portsText } from "./PortsPanel";
 import { Conflicts, PortRows, PortsHead, PortsSkeleton } from "./PortsTable";
@@ -24,7 +25,7 @@ const text: Dict<"work" | "one" | "many" | "none" | "sub" | "open" | "repoOnly">
     one: "열린 포트 {n}개",
     many: "열린 포트 {n}개",
     none: "열린 포트 없음",
-    sub: "모든 저장소에서 기능이 이 Mac에 시작한 서버 · 다른 프로그램의 포트는 제외",
+    sub: "모든 저장소에서 기능이 이 Mac에 띄운 서버예요. 다른 프로그램의 포트는 빼고 보여 줘요.",
     open: "{title} 열기",
     repoOnly: "기능에 속하지 않음",
   },
@@ -50,19 +51,17 @@ export function PortsScreen() {
   return (
     <>
       <ScreenHeader crumbs={[{ label: t("work"), to: { name: "work" } }, { label: p("title") }]} />
-      <div className={styles.page}>
-        <section className={styles.hero}>
-          <h1 className={styles.heroTitle}>{v && v.items.length > 0 ? t.plural(v.items.length, "one", "many") : p("title")}</h1>
-          <p className={styles.heroSub}>{t("sub")}</p>
-        </section>
+      <div className={screenStyles.body}>
+        <Page>
+        <PageTitle title={v && v.items.length > 0 ? t.plural(v.items.length, "one", "many") : p("title")} sub={t("sub")} />
         {ports.error && !v && <Notice action={<Button onClick={() => void ports.refetch()}>{p("retry")}</Button>}>{p("loadFailed", { error: ports.error.message })}</Notice>}
         {v && <Conflicts conflicts={v.conflicts} />}
         {v && !v.available ? (
-          <StateCard icon="ports" tone="you" size="inline" title={p("missingTitle")} actions={<Button onClick={() => void ports.refetch()}>{p("again")}</Button>}>
+          <StateCard icon="ports" tone="you" title={p("missingTitle")} actions={<Button onClick={() => void ports.refetch()}>{p("again")}</Button>}>
             {p("missingBody")}
           </StateCard>
         ) : v && groups.length === 0 ? (
-          <StateCard icon="ports" size="inline" title={p("emptyTitle")}>
+          <StateCard icon="ports" title={p("emptyTitle")}>
             {p("emptyAllBody")}
           </StateCard>
         ) : !ports.error || v ? (
@@ -73,7 +72,7 @@ export function PortsScreen() {
               <section key={g.key} className={styles.group} aria-label={g.feature ? `${g.feature} · ${g.title ?? ""}` : g.repoName}>
                 <button className={styles.groupHead} onClick={() => open(g)} disabled={!g.feature} aria-label={t("open", { title: g.feature ? `${g.feature} · ${g.title ?? ""}` : g.repoName })}>
                   {g.feature && <span className={styles.groupId}>{g.feature}</span>}
-                  <span className={styles.groupTitle}>{g.feature ? g.title : t("repoOnly")}</span>
+                  <Truncate className={styles.groupTitle}>{g.feature ? (g.title ?? "") : t("repoOnly")}</Truncate>
                   <span className={styles.groupRepo}>{g.repoName}</span>
                 </button>
                 <PortRows items={g.items} />
@@ -81,6 +80,7 @@ export function PortsScreen() {
             ))}
           </div>
         ) : null}
+        </Page>
       </div>
     </>
   );

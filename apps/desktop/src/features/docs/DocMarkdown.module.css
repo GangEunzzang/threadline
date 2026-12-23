@@ -118,7 +118,7 @@
 .page blockquote { margin: 4px 0 10px; padding: 3px 0 3px 16px; border-left: 3px solid var(--tl-ink); color: var(--tl-ink); }
 .page blockquote > :last-child { margin-bottom: 0; }
 .page hr { margin: 14px 0; }
-.page code { font-size: 0.86em; color: color-mix(in srgb, var(--tl-bad) 82%, var(--tl-ink)); }
+.page code { font-size: 0.86em; color: inherit; }
 .page .pre { padding: 16px 18px; border: 0; background: var(--tl-sunken); box-shadow: inset 0 0 0 1px var(--tl-line); font-size: var(--tl-size-body); }
 .page .pre code { color: inherit; font-size: inherit; }
 .page .codeBlock, .page .tableWrap { margin: 6px 0 12px; }

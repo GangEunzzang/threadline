@@ -9,7 +9,9 @@ import { isSendKey } from "../../shared/isSendKey";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
+import { homeRelative } from "../../shared/pathText";
 import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
+import { Page, PageTitle, Path, Segmented } from "../../shared/ui";
 import { useDraft } from "../../shared/useDraft";
 import { BranchFrom, startParams } from "./BranchFrom";
 import { IssuePicker } from "./IssuePicker";
@@ -19,6 +21,7 @@ import styles from "./NewFeature.module.css";
 type Step = "spec" | "design" | "build" | "checks" | "ship";
 
 const copy: Dict<
+  | "titleIssue" | "leadIssue" | "titleQuick" | "leadQuick" | "titleWorktree" | "leadWorktree"
   | Step | `${Step}Text` | "features" | "newFeature" | "title" | "lead" | "startFrom" | "describe" | "fromIssue" | "label" | "placeholder"
   | "copyCheckout" | "external" | "managed" | "copyHint" | "dirty" | "loadingTrees" | "criterion" | "defaultAgent" | "quick" | "worktree" | "startTask" | "existing" | "noWorktrees" | "isolated" | "startFailed" | "agent"
   | "draftSaved" | "toStart" | "starting" | "startSpec" | "how" | "agentDoes" | "youDecide"
@@ -38,6 +41,12 @@ const copy: Dict<
     newFeature: "New feature",
     title: "What do you want to build?",
     lead: "Describe it like you would to a teammate. The first line becomes the title.",
+    titleIssue: "Which issue do you start from?",
+    leadIssue: "The issue becomes the spec, and the feature stays linked to it.",
+    titleQuick: "What should the agent do right away?",
+    leadQuick: "A small job with no spec step: the agent starts at once in a folder of its own.",
+    titleWorktree: "Which work folder do you open?",
+    leadWorktree: "Carry on in a feature folder, or copy a Git work folder into a new feature.",
     startFrom: "Start from",
     describe: "Describe it",
     fromIssue: "From an issue",
@@ -58,7 +67,7 @@ const copy: Dict<
     copyHint: "Copies the branch and its local changes into a new worktree.",
     loadingTrees: "Loading worktrees…",
     label: "Describe the feature",
-    placeholder: "Let customers pick a reason when they cancel an order\nOps should see which reasons come up most",
+    placeholder: "What should change, in a line\nWho needs it and why, and anything that must stay as it is",
     draftSaved: "Draft saved · ",
     toStart: " to start",
     starting: "Starting…",
@@ -82,6 +91,12 @@ const copy: Dict<
     newFeature: "새 기능",
     title: "무엇을 만들고 싶나요?",
     lead: "동료에게 말하듯 설명해 주세요. 첫 줄이 제목이 돼요.",
+    titleIssue: "어느 이슈에서 시작할까요?",
+    leadIssue: "이슈가 스펙이 되고, 기능은 그 이슈에 연결돼요.",
+    titleQuick: "에이전트에게 바로 무엇을 시킬까요?",
+    leadQuick: "스펙 단계 없이 하는 작은 작업이에요. 에이전트가 새 작업 폴더에서 바로 시작해요.",
+    titleWorktree: "어느 작업 폴더를 열까요?",
+    leadWorktree: "기능 작업 폴더에서 이어 가거나, Git 작업 폴더를 새 기능으로 복사해요.",
     startFrom: "시작 방법",
     describe: "직접 설명",
     fromIssue: "이슈에서 시작",
@@ -102,7 +117,7 @@ const copy: Dict<
     copyHint: "브랜치와 로컬 변경을 새 작업 폴더에 복사해요.",
     loadingTrees: "작업 폴더 불러오는 중…",
     label: "기능 설명",
-    placeholder: "주문을 취소할 때 고객이 이유를 고를 수 있게 해 주세요\n운영팀은 어떤 이유가 많은지 봐야 해요",
+    placeholder: "무엇이 어떻게 바뀌면 좋을지 한 줄로 적어 주세요\n누가 왜 필요한지, 그대로 두어야 할 것도 적어 주세요",
     draftSaved: "초안 저장됨 · ",
     toStart: "로 시작",
     starting: "시작하는 중…",
@@ -210,27 +225,23 @@ export function NewFeatureScreen({ repo, from: start }: { repo: RepoInfo; from?:
     <>
       <ScreenHeader crumbs={[{ label: t("features"), to: { name: "features" } }, { label: t("newFeature") }]} />
       <div className={screenStyles.body}>
-        <div className={styles.wrap}>
-          <div className={styles.column}>
-            <div className={styles.heading}>
-              <h1 className={styles.title}>{t("title")}</h1>
-              <p className={styles.lead}>{t("lead")}</p>
-            </div>
+        <Page width="narrow">
+            <PageTitle
+              title={t(mode === "issue" ? "titleIssue" : mode === "quick" ? "titleQuick" : mode === "worktree" ? "titleWorktree" : "title")}
+              sub={t(mode === "issue" ? "leadIssue" : mode === "quick" ? "leadQuick" : mode === "worktree" ? "leadWorktree" : "lead")}
+            />
             <div className={styles.startRow}>
-              <span className={styles.modes} role="tablist" aria-label={t("startFrom")}>
-                <button role="tab" aria-selected={mode === "write"} className={mode === "write" ? styles.modeOn : styles.mode} onClick={() => switchMode("write")}>
-                  {t("describe")}
-                </button>
-                <button role="tab" aria-selected={mode === "issue"} className={mode === "issue" ? styles.modeOn : styles.mode} onClick={() => switchMode("issue")}>
-                  {t("fromIssue")}
-                </button>
-                <button role="tab" aria-selected={mode === "quick"} className={mode === "quick" ? styles.modeOn : styles.mode} onClick={() => switchMode("quick")}>
-                  {t("quick")}
-                </button>
-                <button role="tab" aria-selected={mode === "worktree"} className={mode === "worktree" ? styles.modeOn : styles.mode} onClick={() => switchMode("worktree")}>
-                  {t("worktree")}
-                </button>
-              </span>
+              <Segmented
+                label={t("startFrom")}
+                value={mode}
+                onChange={switchMode}
+                options={[
+                  { value: "write", label: t("describe") },
+                  { value: "issue", label: t("fromIssue") },
+                  { value: "quick", label: t("quick") },
+                  { value: "worktree", label: t("worktree") },
+                ]}
+              />
               {mode !== "worktree" && !created && <BranchFrom repo={repo.path} value={from} onChange={setFrom} />}
             </div>
             {mode === "worktree" ? (
@@ -245,22 +256,22 @@ export function NewFeatureScreen({ repo, from: start }: { repo: RepoInfo; from?:
                     )}
                     {external.length > 0 && (
                       <optgroup label={t("external")}>
-                        {external.map((tree) => <option key={tree.path} value={tree.path}>{tree.branch} · {tree.path}</option>)}
+                        {external.map((tree) => <option key={tree.path} value={tree.path}>{tree.branch} · {homeRelative(tree.path)}</option>)}
                       </optgroup>
                     )}
                   </select>
-                  {selected && <Button kind="primary" onClick={() => go({ name: "feature", id: selected.feature })}>{t("existing")}</Button>}
+                  {selected && <Button onClick={() => go({ name: "feature", id: selected.feature })}>{t("existing")}</Button>}
                 </div>
                 {worktrees.error && <Notice>{worktrees.error.message}</Notice>}
                 {checkouts.error && <Notice>{checkouts.error.message}</Notice>}
-                {(copied || selected) && <code className={styles.branchNote}>{(copied || selected)?.path}</code>}
+                {(copied || selected) && <Path value={(copied || selected)?.path ?? ""} />}
                 {copied && (
                   <>
                     <p className={styles.branchNote}>{copied.dirty && <strong>{t("dirty")} · </strong>}{t("copyHint")}</p>
                     <label htmlFor="checkout-idea" className="tl-sr-only">{t("label")}</label>
                     <textarea id="checkout-idea" className={styles.input} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("placeholder")} />
                     <div className={styles.actions}>
-                      <Button kind="primary" disabled={!text.trim() || create.isPending} onClick={submit}>
+                      <Button disabled={!text.trim() || create.isPending} onClick={submit}>
                         {create.isPending ? t("starting") : t("copyCheckout")}
                       </Button>
                     </div>
@@ -338,8 +349,7 @@ export function NewFeatureScreen({ repo, from: start }: { repo: RepoInfo; from?:
                 ))}
               </ol>
             )}
-          </div>
-        </div>
+        </Page>
       </div>
     </>
   );

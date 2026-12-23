@@ -42,9 +42,10 @@ export const REVIEW_PACKS = {
       bar = await t.feature("Free shipping bar\nShow how far the cart is from free shipping.", { message: "Build the free-shipping bar" });
       await captureFeature(t, bar.id);
     });
-    await t.step("All work opens the review, newest first", async () => {
+    await t.step("All work's Done inbox opens the review, newest first", async () => {
       await t.page.reload();
-      await t.tap(main(t).getByRole("button", { name: "Review finished" }));
+      await t.tap(main(t).getByRole("button", { name: /^Done inbox/ }));
+      await t.tap(main(t).getByRole("button", { name: "Review one by one" }));
       await t.see(pack(t, bar.id), 15_000);
     });
     await t.step("The pack shows what was asked, the diff by area, the screen it changed, a replay, checks and the PR", async () => {
