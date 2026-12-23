@@ -876,6 +876,8 @@ pub trait DocFiles: Send + Sync {
     /// None when the doc doesn't exist.
     fn read(&self, root: &Path, path: &str) -> PortResult<Option<String>>;
     fn write(&self, root: &Path, path: &str, text: &str) -> PortResult<()>;
+    /// Removes the generated docs in `dir` that aren't in `keep`: parts of a reference page whose group is gone. Docs written by hand stay.
+    fn keep_generated(&self, _root: &Path, _dir: &str, _keep: &[String]) {}
     /// An image a doc shows, as a data URL.
     fn image(&self, root: &Path, path: &str) -> PortResult<String>;
     /// Recent commits, newest first, and the paths changed but not committed yet. Empty outside git.

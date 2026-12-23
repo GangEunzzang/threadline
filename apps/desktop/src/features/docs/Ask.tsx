@@ -8,14 +8,16 @@ import { useAsk } from "./api";
 import styles from "./Ask.module.css";
 
 const text: Dict<
-  | "title" | "help" | "label" | "placeholder" | "ask" | "searching" | "answering" | "stop" | "notFound" | "notFoundBody" | "closest" | "sources" | "others" | "cite" | "save" | "saving" | "saved" | "savedBody"
+  | "title" | "help" | "label" | "placeholder" | "example" | "examples" | "ask" | "searching" | "answering" | "stop" | "notFound" | "notFoundBody" | "closest" | "sources" | "others" | "cite" | "save" | "saving" | "saved" | "savedBody"
   | "noAgent" | "noAgentBody" | "setUp" | "failed" | "answer" | "closePeek" | "src_doc" | "src_reference" | "src_wiki" | "src_rule" | "src_decision" | "src_code" | "open"
 > = {
   en: {
     title: "Ask the docs",
     help: "Answers come only from this repository’s docs, rules, decisions and code, with a link to each source.",
     label: "Question",
-    placeholder: "How does checkout work?",
+    placeholder: "Ask about this repository",
+    example: "How does the “{area}” area work?",
+    examples: "Things you can ask",
     ask: "Ask",
     searching: "Looking through the docs and code…",
     answering: "Found {n} passages. {agent} is writing the answer…",
@@ -48,7 +50,9 @@ const text: Dict<
     title: "문서에 묻기",
     help: "이 저장소의 문서, 규칙, 결정, 코드에서만 답하고 근거마다 링크를 달아요.",
     label: "질문",
-    placeholder: "결제는 어떻게 동작하나요?",
+    placeholder: "이 저장소에 대해 물어보세요",
+    example: "‘{area}’ 영역은 어떻게 동작하나요?",
+    examples: "이렇게 물어볼 수 있어요",
     ask: "묻기",
     searching: "문서와 코드를 찾는 중…",
     answering: "관련 내용 {n}개를 찾았어요. {agent}가 답을 쓰는 중…",
@@ -99,9 +103,11 @@ export function withCitations(answer: string, known: Set<number>, cite: (n: numb
   return out;
 }
 
-type Props = { repo: string; question?: string; agentName: (id: string) => string; onOpenDoc: (path: string, anchor: string | null) => void; onSetUp: () => void };
+type Props = {
+  /** Area names to offer as example questions while nothing has been asked. */
+  examples?: string[]; repo: string; question?: string; agentName: (id: string) => string; onOpenDoc: (path: string, anchor: string | null) => void; onSetUp: () => void };
 
-export function Ask({ repo, question, agentName, onOpenDoc, onSetUp }: Props) {
+export function Ask({ repo, question, agentName, examples = [], onOpenDoc, onSetUp }: Props) {
   const t = useT(text);
   const { start, ask, stop, save } = useAsk(repo);
   const [value, setValue] = useState(question ?? "");
@@ -166,6 +172,17 @@ export function Ask({ repo, question, agentName, onOpenDoc, onSetUp }: Props) {
           {t("ask")}
         </Button>
       </form>
+      {!ask && !start.isPending && examples.length > 0 && (
+        <ul className={styles.examples} aria-label={t("examples")}>
+          {examples.map((area) => (
+            <li key={area}>
+              <button type="button" className={styles.example} onClick={() => (setValue(t("example", { area })), inputRef.current?.focus())}>
+                {t("example", { area })}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {start.error && <Notice onDismiss={() => start.reset()}>{start.error.message}</Notice>}
       {(save.error ?? stop.error) && <Notice onDismiss={() => (save.reset(), stop.reset())}>{(save.error ?? stop.error)?.message ?? ""}</Notice>}
       {start.isPending && (

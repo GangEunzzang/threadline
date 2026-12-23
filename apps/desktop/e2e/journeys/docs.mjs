@@ -4,6 +4,35 @@ import { git } from "../lib/repo.mjs";
 import { richShop } from "../lib/rich.mjs";
 import { execFile } from "node:child_process";
 import { BIN, mcp } from "../lib/cli.mjs";
+import { BIG, bigRepoFiles } from "../lib/bigrepo.mjs";
+
+/** A hand-written doc as long as the longest generated ones: an index table of every section, then a section each with a table and a code block. */
+function longDoc(sections) {
+  const rows = Array.from({ length: sections }, (_, i) => `| [Section ${i + 1}](#section-${i + 1}) | \`GET /items/${i + 1}\` | Reads item ${i + 1} and what belongs to it |`).join("\n");
+  const body = Array.from({ length: sections }, (_, i) => `## Section ${i + 1}\n\nWhat item ${i + 1} is for, and \`app/items/service_${i + 1}.py\` where it lives.\n\n| Name | Type | Notes |\n|---|---|---|\n| \`id\` | \`int\` | The item |\n| \`status\` | \`str\` | Active unless archived |\n\n\`\`\`sh\ncurl \"$BASE_URL/items/${i + 1}\"\n\`\`\`\n`).join("\n");
+  return `# Every item, in one long page\n\n${sections} sections.\n\n| Section | Endpoint | Summary |\n|---|---|---|\n${rows}\n\n${body}`;
+}
+
+/**
+ * Watches the page's main thread while `act` runs: the longest stretch it could not run a timer, in milliseconds.
+ * A blocked thread is what a frozen window is, and this reads the same in Chromium and WebKit.
+ */
+async function longestStall(page, act) {
+  await page.evaluate(() => {
+    const w = window;
+    w.__stall = { max: 0, last: performance.now() };
+    w.__stallTimer = setInterval(() => {
+      const now = performance.now();
+      w.__stall.max = Math.max(w.__stall.max, now - w.__stall.last - 10);
+      w.__stall.last = now;
+    }, 10);
+  });
+  await act();
+  return page.evaluate(() => (clearInterval(window.__stallTimer), Math.round(window.__stall.max)));
+}
+
+// why: the harness serves an unminified development build on shared CI runners, where the same work takes several times longer than in the app; the page this guards used to block for seconds.
+const STALL_BUDGET_MS = 400;
 
 const docsBlock = (changes) => "One doc describes the cart total.\n\n```docs\n" + JSON.stringify(changes) + "\n```";
 
@@ -231,7 +260,7 @@ export default {
       const reply = docsBlock([{ path: "docs/account/how-to.md", reason: "Account had no how-to", content: "# How to see past orders\n\n1. Sign in.\n2. Open Order history.\n" }]);
       t.scenario([{ mode: "plan", match: "\"Account\" area", text: reply, result: reply }]);
       const account = t.page.getByRole("region", { name: "Gaps" }).getByRole("listitem", { name: /^Account: \d+ of 100/ });
-      await t.tap(account.getByRole("listitem").filter({ hasText: "No how-to" }).getByRole("button", { name: "Draft this" }));
+      await t.tap(account.locator("div").filter({ hasText: "No how-to" }).getByRole("button", { name: "Draft this" }));
       await t.see(t.page.getByRole("button", { name: /docs\/account\/how-to\.md/ }).first(), 30_000);
       const prompt = t.calls("claude").map((c) => c.prompt ?? "").find((p) => p.includes('"Account" area')) ?? "";
       if (!prompt.includes("src/account") || !prompt.includes("how-to page")) throw new Error("the round wasn't scoped to the area's code and gap");
@@ -265,9 +294,9 @@ export default {
     });
     await t.step("Change its purpose by hand", async () => {
       await t.tap(t.page.getByRole("complementary", { name: "About this doc" }).getByRole("button", { name: "Change purpose" }));
-      await t.tap(t.page.getByRole("menuitem", { name: "Reference", exact: true }));
+      await t.tap(t.page.getByRole("menuitem", { name: "Look-up", exact: true }));
       await t.until(() => existsSync(join(t.repo, "threadline/docs.json")) && JSON.parse(readFileSync(join(t.repo, "threadline/docs.json"), "utf8")).docs.some((d) => d.path === "docs/runbooks/deploy.md" && d.purpose === "reference" && d.purpose_by === "hand"), { what: "the purpose in threadline/docs.json" });
-      await t.see(t.page.getByRole("region", { name: "Reference" }).getByRole("button", { name: "Deploy" }));
+      await t.see(t.page.getByRole("region", { name: "Look-up" }).getByRole("button", { name: "Deploy" }));
     });
     await t.step("Dark", async () => {
       await t.theme("dark");
@@ -350,7 +379,7 @@ export default {
     await t.step("Orders API's docs", async () => {
       await t.open(t.fixture("api"), { name: "docs" });
       await t.tap(orders());
-      await t.see(about().getByText("Pinned to code"), 20_000);
+      await t.see(about().getByText("Code this doc names"), 20_000);
     });
     await t.step("Pin the suggested handler", async () => {
       await t.tap(about().getByRole("button", { name: "Pin", exact: true }).first());
@@ -917,6 +946,78 @@ export default {
       if (a.length !== b.length || changed !== 1 || !after.includes("Edited here. ")) throw new Error(`${changed} lines changed`);
       await t.page.keyboard.press("Escape");
       await t.see(article.getByText(/Edited here\./));
+    });
+  },
+
+  "Open a very long doc": async (t) => {
+    const sections = 3000;
+    await t.step("A backend with 1,051 endpoints and a 3,000-section doc", async () => {
+      await t.open(t.fixture("bigco", { files: { ...bigRepoFiles(), "docs/every-item-in-one-long-page.md": longDoc(sections) } }), { name: "docs" });
+      await t.until(
+        async () => {
+          const v = await t.rpc("docs.get", { repo: t.repo });
+          return v.generated.some((g) => g.page === "api" && g.items === BIG.endpoints) && v.docs.some((d) => d.path === "docs/every-item-in-one-long-page.md") && v.docs.some((d) => d.path === "threadline/reference/api/accounts.md");
+        },
+        { timeout: 90_000, what: "the docs and the reference pages" }, // why: the daemon reads 1,051 routes and writes 43 reference pages and the wiki before the list settles
+      );
+      await t.page.reload();
+    });
+    const main = t.page.locator("main");
+    const nodes = () => t.page.evaluate(() => document.querySelectorAll("main *").length);
+    await t.step("It opens without blocking the window", async () => {
+      const row = main.getByRole("button", { name: "Every item, in one long page", exact: true });
+      await t.see(row, 30_000);
+      const stall = await longestStall(t.page, async () => {
+        await t.tap(row);
+        await t.see(main.getByRole("heading", { name: "Every item, in one long page", level: 1 }));
+        await t.see(main.getByRole("heading", { name: "Section 1", exact: true }));
+      });
+      if (stall > STALL_BUDGET_MS) throw new Error(`opening the doc blocked the main thread for ${stall} ms (budget ${STALL_BUDGET_MS})`);
+      const n = await nodes();
+      if (n > 8000) throw new Error(`${n} elements mounted for a doc that shows one screen of it`);
+      await t.see(main.getByText(`60 of ${sections.toLocaleString("en-US")} rows`));
+    });
+    await t.step("Typing in the search does not draw the doc again", async () => {
+      const stall = await longestStall(t.page, async () => {
+        await main.getByLabel("Search titles and text").pressSequentially("section", { delay: 20 });
+        await t.see(main.getByRole("region", { name: "Results" }).getByRole("button").first());
+      });
+      if (stall > STALL_BUDGET_MS) throw new Error(`typing blocked the main thread for ${stall} ms (budget ${STALL_BUDGET_MS})`);
+      await main.getByLabel("Search titles and text").fill("");
+    });
+    await t.step("A link to a section far down lands on it", async () => {
+      await t.tap(main.getByRole("button", { name: "Show 300 more rows" }));
+      const stall = await longestStall(t.page, async () => {
+        await t.tap(main.getByRole("link", { name: "Section 290", exact: true }));
+        const heading = main.getByRole("heading", { name: "Section 290", exact: true });
+        await t.see(heading);
+        await t.until(async () => (await heading.boundingBox())?.y < 400, { what: "the heading in view" });
+      });
+      if (stall > STALL_BUDGET_MS) throw new Error(`jumping blocked the main thread for ${stall} ms (budget ${STALL_BUDGET_MS})`);
+      const n = await nodes();
+      if (n > 12_000) throw new Error(`${n} elements mounted after one jump`);
+    });
+    await t.step("Scrolling back up brings the earlier sections", async () => {
+      await main.getByRole("heading", { name: "Section 290", exact: true }).hover();
+      await t.page.mouse.wheel(0, -6000);
+      await t.see(main.getByRole("heading", { name: "Section 285", exact: true }));
+    });
+    await t.step("The API reference is an index with a page per group", async () => {
+      await t.tap(main.getByRole("button", { name: "API reference", exact: true }));
+      await t.see(main.getByRole("heading", { name: "API reference", level: 1 }));
+      await t.see(main.getByText("1,051 endpoints, read from FastAPI routes."));
+      const stall = await longestStall(t.page, async () => {
+        await t.tap(main.getByRole("link", { name: "accounts", exact: true }));
+        await t.see(main.getByRole("heading", { name: "API · accounts", level: 1 }));
+      });
+      if (stall > STALL_BUDGET_MS) throw new Error(`opening a group blocked the main thread for ${stall} ms (budget ${STALL_BUDGET_MS})`);
+      await t.see(main.getByText("25 endpoints in accounts."));
+      await t.see(main.locator("aside").getByRole("button", { name: "accounts", exact: true }));
+    });
+    await t.step("Korean, dark", async () => {
+      await t.lang("ko");
+      await t.theme("dark");
+      await t.see(main.getByRole("heading", { name: "API · accounts", level: 1 }));
     });
   },
 };

@@ -3056,6 +3056,19 @@
               "pass_when": "The README opens in the editor from the Edit button, typing changes exactly one line of the file, and Esc shows the saved text",
               "watch_out": "The caret starts at the top when the editor is opened from the button instead of a click.",
               "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Open a very long doc",
+              "steps": [
+                "Open a backend with 1,051 endpoints and a 3,000-section doc",
+                "Sidebar → Docs → the long doc",
+                "Type in the search",
+                "Follow a link to a section far down, then scroll up",
+                "Open API reference, then one group"
+              ],
+              "pass_when": "Opening, typing and jumping never block the page's main thread past the budget, only a few screens of the doc are mounted, the far section is in view, and the API reference is an index that links to a page per group",
+              "watch_out": "The budget is measured as the longest stretch the main thread could not run a timer, not as elapsed time.",
+              "command": "node apps/desktop/e2e/run.mjs docs"
             }
           ]
         },

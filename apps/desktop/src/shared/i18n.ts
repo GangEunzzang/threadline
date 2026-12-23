@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { create } from "zustand";
 
 export type Lang = "en" | "ko";
@@ -52,7 +53,7 @@ function make<K extends string>(dict: Dict<K>, lang: Lang): T<K> {
 /** In components: `const t = useT(text)` with a module-level `text` dictionary. */
 export function useT<K extends string>(dict: Dict<K>): T<K> {
   const lang = useLang((s) => s.lang);
-  return make(dict, lang);
+  return useMemo(() => make(dict, lang), [dict, lang]);
 }
 
 /** Outside components (helpers, stores): reads the current language once. */
