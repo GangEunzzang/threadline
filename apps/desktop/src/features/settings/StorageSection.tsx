@@ -40,11 +40,11 @@ const text: Dict<
     count: "실행 기록 {n}개",
     videos: "영상 {size}",
     kept: "보관 {n}개",
-    none: "실행 기록 없음",
+    none: "실행 기록이 없어요.",
     clean: "지금 정리",
     cleaning: "정리 중…",
     freed: "{size} 정리됨",
-    nothing: "정리할 것 없음",
+    nothing: "정리할 것이 없어요.",
     keep: "영상 보관",
     keepMeta: "화면마다 적용돼요. 마지막 실패와 보관한 실행의 영상은 항상 남겨요.",
     keepOne: "최근 1회",
@@ -95,7 +95,7 @@ export function StorageSection({ repo }: { repo: RepoInfo }) {
             </span>
             {v && <progress className={styles.progress} max={100} value={used(v)} aria-label={t("usageLabel")} />}
           </span>
-          <Button disabled={!v || busy || v.runs === 0} onClick={() => clean.mutate()}>
+          <Button disabled={!v || busy || v.runs === 0} title={v && v.runs === 0 ? t("none") : undefined} onClick={() => clean.mutate()}>
             {clean.isPending ? t("cleaning") : t("clean")}
           </Button>
         </div>

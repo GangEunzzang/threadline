@@ -61,7 +61,7 @@ const text: Dict<
     copy: "JSON으로 복사",
     copied: "복사됨",
     off: "꺼짐",
-    none: "“{query}”와 맞는 단축키 없음",
+    none: "“{query}”에 맞는 단축키가 없어요.",
     fixed: "입력 칸 고정 키",
     changeLabel: "{action} 단축키 바꾸기",
     resetLabel: "{action} 단축키를 {keys}로 되돌리기",

@@ -53,7 +53,7 @@ const text: Dict<Key> = {
     checking: "업데이트 확인 중…",
     checkNow: "지금 확인",
     loading: "에이전트 찾는 중…",
-    none: "이 Mac에서 찾은 에이전트 CLI 없음",
+    none: "이 Mac에서 찾은 에이전트 CLI가 없어요.",
     out: "{version} 출시",
     upToDate: "최신",
     unknown: "확인 불가",
@@ -172,9 +172,9 @@ export function AgentClisSection({ repo }: { repo?: string }) {
       <SectionTitle
         aside={
           <span className={styles.headRight}>
-            <span className={settings.rowMeta}>{updates.isFetching || refresh.isPending ? t("checking") : checkedMs > 0 ? t("checked", { when: ago(checkedMs) }) : ""}</span>
+            {!(updates.isFetching || refresh.isPending) && checkedMs > 0 && <span className={settings.rowMeta}>{t("checked", { when: ago(checkedMs) })}</span>}
             <Button onClick={() => refresh.mutate()} disabled={refresh.isPending || updates.isFetching}>
-              {t("checkNow")}
+              {updates.isFetching || refresh.isPending ? t("checking") : t("checkNow")}
             </Button>
           </span>
         }

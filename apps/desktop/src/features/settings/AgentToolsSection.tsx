@@ -6,6 +6,7 @@ import { useT, type Dict } from "../../shared/i18n";
 import { useMachine, useSetMachine } from "../../shared/machine";
 import { Notice } from "../../shared/Notice";
 import own from "./AgentTools.module.css";
+import { allowRule } from "./allowRule";
 import styles from "./Settings.module.css";
 import { SectionTitle } from "./SectionTitle";
 import { useAgentToolCounts } from "../../shared/agentToolCounts";
@@ -17,7 +18,7 @@ const SHOWN = 6;
 const text: Dict<
   | "title" | "mode" | "tools" | "all" | "off" | "toolsMeta" | "allMeta" | "offMeta" | "leftOut" | "hooks" | "plugins" | "rules"
   | "servers" | "skills" | "noServers" | "noSkills" | "yours" | "repo" | "showAll" | "showLess" | "mcpNote" | "loading" | "failed"
-  | "allowedTitle" | "noAllowed" | "remove" | "pluginList" | "codex" | "codexMeta" | "upFront" | "upFrontMeta" | "allowAll" | "allowAllLabel" | "allAllowed" | "allAllowedLabel" | "everywhere" | "everyAgent" | "everyAgentMeta" | "openHub" | "open"
+  | "allowedTitle" | "noAllowed" | "remove" | "rulePrefix" | "ruleExact" | "ruleServer" | "ruleTool" | "pluginList" | "codex" | "codexMeta" | "upFront" | "upFrontMeta" | "allowAll" | "allowAllLabel" | "allAllowed" | "allAllowedLabel" | "everywhere" | "everyAgent" | "everyAgentMeta" | "openHub" | "open"
 > = {
   en: {
     title: "What agents can use",
@@ -44,6 +45,10 @@ const text: Dict<
     loading: "Reading your setup…",
     failed: "Couldn’t read what agents can use.",
     allowedTitle: "Commands always allowed in this repository",
+    rulePrefix: "Commands that start with",
+    ruleExact: "The command",
+    ruleServer: "Every tool of",
+    ruleTool: "A tool of {server}",
     noAllowed: "Nothing yet. Tools you allow for good from the chat show here.",
     remove: "Remove",
     pluginList: "Plugins: {list}",
@@ -86,6 +91,10 @@ const text: Dict<
     loading: "설정 읽는 중…",
     failed: "에이전트가 쓸 수 있는 것을 읽지 못했어요.",
     allowedTitle: "이 저장소에서 항상 허용한 명령",
+    rulePrefix: "이렇게 시작하는 명령",
+    ruleExact: "이 명령",
+    ruleServer: "이 서버의 모든 도구",
+    ruleTool: "{server} 서버의 도구",
     noAllowed: "아직 없어요. 대화에서 항상 허용한 도구가 여기 보여요.",
     remove: "지우기",
     pluginList: "플러그인: {list}",
@@ -104,6 +113,20 @@ const text: Dict<
     allAllowedLabel: "{name} 도구 항상 허용 그만하기",
   },
 };
+
+/** An always-allowed rule in words, with what it names as a code chip; the rule as written is the tooltip. */
+function AllowedRule({ rule }: { rule: string }) {
+  const t = useT(text);
+  const r = allowRule(rule);
+  const [label, value] =
+    r.kind === "prefix" ? [t("rulePrefix"), r.value] : r.kind === "exact" ? [t("ruleExact"), r.value] : r.kind === "server" ? [t("ruleServer"), r.server] : r.kind === "tool" ? [t("ruleTool", { server: r.server }), r.tool] : [r.tool, r.value];
+  return (
+    <span className={own.rule} title={rule}>
+      <span>{label}</span>
+      {value && <code className={own.ruleValue}>{value}</code>}
+    </span>
+  );
+}
 
 type ServerLink = { allowed: (tool: AgentTool) => "repo" | "everywhere" | null; toggle: (tool: AgentTool) => void; busy: boolean };
 
@@ -246,7 +269,7 @@ export function AgentToolsSection({ repo }: { repo: RepoInfo }) {
         {v && v.allowed.length === 0 && <p className={styles.none}>{t("noAllowed")}</p>}
         {v?.allowed.map((rule) => (
           <div key={rule} className={styles.row}>
-            <code className={own.rule}>{rule}</code>
+            <AllowedRule rule={rule} />
             <Button kind="ghost" disabled={forget.isPending} onClick={() => forget.mutate(rule)}>
               {t("remove")}
             </Button>

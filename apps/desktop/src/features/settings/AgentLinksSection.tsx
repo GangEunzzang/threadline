@@ -20,7 +20,7 @@ const text: Dict<
   | "update"
   | "connected"
   | "outdated"
-  | "notFound"
+  | "notFound" | "copyConfig"
   | "guide"
   | "missing"
   | "manual"
@@ -38,6 +38,7 @@ const text: Dict<
     connected: "Connected",
     outdated: "Points at another copy",
     notFound: "Not on this Mac",
+    copyConfig: "Copy the settings file’s path",
     guide: "Guide installed as a skill",
     missing: "This copy of Threadline has no command-line tool. Build it with cargo build -p tl-cli, or use a released app.",
     manual: "Any other MCP client: run this command.",
@@ -55,6 +56,7 @@ const text: Dict<
     connected: "연결됨",
     outdated: "다른 Threadline에 연결됨",
     notFound: "이 Mac에 없음",
+    copyConfig: "설정 파일 경로 복사",
     guide: "안내를 스킬로 설치함",
     missing: "이 Threadline에는 명령줄 도구가 없어요. cargo build -p tl-cli로 만들거나 배포된 앱을 써 주세요.",
     manual: "다른 MCP 클라이언트용 명령",
@@ -101,7 +103,7 @@ export function AgentLinksSection() {
         ))}
       </div>
       {command && (
-        <>
+        <div className={styles.labelled}>
           <p className={styles.help}>{t("manual")}</p>
           <span className={phone.command}>
             <code title={command}>
@@ -116,7 +118,7 @@ export function AgentLinksSection() {
               {copied ? t("copied") : t("copy")}
             </button>
           </span>
-        </>
+        </div>
       )}
     </section>
   );
@@ -138,7 +140,7 @@ function Row({ link, canConnect, busy, onChange }: { link: AgentLink; canConnect
         ) : state === "absent" ? (
           <span className={styles.rowMeta}>{t("notFound")}</span>
         ) : (
-          <Path value={link.config} />
+          <Path value={link.config} label={t("copyConfig")} />
         )}
         {link.guide_installed && <span className={styles.rowMeta}>{t("guide")}</span>}
       </span>

@@ -6,6 +6,10 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Changed
 
+- **Settings rows are tidied up**: a row has one control at its right, and **Send test** and **Remove folder** are text links under the row's text instead of buttons beside a switch; helper lines sit under the card they explain and read as sentences in Korean; connection rows drop the letter tile and the shared stand-in glyph, so the service's name carries the row; a limit's reset time is muted text, not an orange sentence; Notion and Confluence start at the same height as every other page; **Tools for agents** has a headline.
+- **Fewer machine values in Settings**: an always-allowed rule reads "Commands that start with `pnpm test`" instead of `Bash(pnpm test:*)`, and the capture folder and an agent's settings file are a labelled copy button rather than a path with a hash or an id in it.
+- **One name per theme**: Settings and the command palette read theme names from one list (Korean: 라이트, 다크, Solarized 라이트 …).
+- **Repository setup → Secrets and environment**: the name, where it is kept and the value each have a label above the input; the placeholder is only an example.
 - **Settings never makes the destructive action the loudest one**: **Disconnect** on Notion and Confluence is a quiet button and **Open Docs**, **Connect**, **Choose pages**, **Review and publish** and **Restart to update** are secondary, so no Settings page shows a filled button outside an open form. **Review and publish** says "Switch on a kind of doc first" while nothing is switched on. A journey walks all 21 pages in Korean at 1440×900 (Solarized dark) and 1728×1084 (light) and fails on a filled button that disconnects, deletes or clears.
 - **Diagnostics says what happened in words**: a crash is "The background service stopped" and an error "The window hit an error", with the count and the last time; the program's own message is quoted under it behind a folded **Technical detail** line instead of being the row's title.
 - A button no longer fades between enabled and disabled, so one that became usable while the window was covered doesn't stay looking disabled.

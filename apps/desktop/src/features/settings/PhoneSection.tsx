@@ -75,7 +75,7 @@ const text: Dict<
     expired: "코드 만료",
     fingerprint: "인증서 SHA-256",
     devices: "연결된 휴대폰",
-    noDevices: "연결된 휴대폰 없음",
+    noDevices: "연결된 휴대폰이 없어요.",
     paired: "{when} 연결",
     seen: "{when} 접속",
     push: "알림 켜짐",

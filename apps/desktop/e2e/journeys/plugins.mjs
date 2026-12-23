@@ -84,7 +84,7 @@ export default {
       await t.lang("ko");
       const h = t.page.getByRole("heading", { name: "플러그인", exact: true });
       await h.scrollIntoViewIfNeeded();
-      await t.see("추가한 플러그인 없음");
+      await t.see("추가한 플러그인이 없어요.");
       await t.see(t.page.getByRole("button", { name: "예제 추가" }));
     });
   },
