@@ -344,7 +344,7 @@ impl App {
     fn make_run_feature(&self, a: &Automation, run_id: &str, from: Option<&str>) -> AppResult<FeatureId> {
         let driver = self.agent_driver(a.agent.as_deref())?;
         if !driver.detect().installed {
-            return Err(AppError::Rejected(t!("{} isn’t installed on this Mac.", "이 Mac에 {}가 설치돼 있지 않아요.", driver.label())));
+            return Err(AppError::Rejected(t!("{} isn’t installed on this Mac.", "이 Mac에 {}이(가) 설치돼 있지 않아요.", driver.label())));
         }
         let from = match from {
             Some(branch) if self.inner.ports.vcs.has_remote(&self.inner.repo) => self.branch_from(Some(&format!("origin/{branch}")))?,

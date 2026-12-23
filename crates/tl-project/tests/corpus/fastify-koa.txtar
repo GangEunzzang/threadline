@@ -1,0 +1,84 @@
+Fastify and Koa side by side: typed Fastify plugins registered inside plugins, a schema with nested braces before the
+handler, a prefix constant, shorthand options, and Koa routers merged through a combined router.
+-- package.json --
+{ "private": true, "workspaces": ["edge", "back"] }
+-- edge/package.json --
+{ "name": "edge", "dependencies": { "fastify": "5" } }
+-- edge/src/main.ts --
+import Fastify from "fastify";
+import v1 from "./v1/index.js";
+
+const PREFIX = "/v1";
+const server = Fastify({ logger: true });
+
+server.get("/", async () => ({ hello: "안녕 (hi)" }));
+server.register(v1, { prefix: PREFIX });
+await server.listen({ port: 3000 });
+-- edge/src/v1/index.ts --
+import type { FastifyInstance } from "fastify";
+import { bookRoutes } from "./books.js";
+
+export default async function v1(app: FastifyInstance) {
+  await app.register(bookRoutes, { prefix: "/books" });
+  app.get("/status", status);
+}
+-- edge/src/v1/books.ts --
+import type { FastifyPluginAsync } from "fastify";
+
+export const bookRoutes: FastifyPluginAsync = async (fastify) => {
+  fastify.get<{ Params: { id: string } }>(
+    "/:id",
+    {
+      schema: { params: { type: "object", properties: { id: { type: "string" } } }, response: { 200: bookSchema } },
+      preHandler: fastify.auth([verifyJwt]),
+    },
+    async (request) => readBook(request.params.id),
+  );
+  fastify.route({
+    method: "POST",
+    url: "/",
+    handler: createBook,
+  });
+};
+-- back/package.json --
+{ "name": "back", "dependencies": { "koa": "2", "@koa/router": "13" } }
+-- back/src/app.js --
+const Koa = require("koa");
+const routes = require("./routes");
+
+const app = new Koa();
+app.use(routes.routes()).use(routes.allowedMethods());
+app.listen(4000);
+-- back/src/routes/index.js --
+const Router = require("@koa/router");
+const members = require("./members");
+const points = require("./points");
+
+const router = new Router({ prefix: "/internal" });
+router.use(members.routes());
+router.use("/points", points.routes());
+module.exports = router;
+-- back/src/routes/members.js --
+const Router = require("@koa/router");
+
+const router = new Router({ prefix: "/members" });
+router.get("list", "/", listMembers); // 이름 붙인 경로
+router.del("/:id", requireAuth, removeMember);
+module.exports = router;
+-- back/src/routes/points.js --
+const Router = require("@koa/router");
+
+const router = new Router();
+router.post("/:memberId/spend", async (ctx) => {
+  ctx.body = { ok: true };
+});
+module.exports = router;
+-- expect --
+frameworks Fastify, Koa
+GET / | edge/src/main.ts |
+GET /v1/status | edge/src/v1/index.ts | status
+GET /v1/books/:id | edge/src/v1/books.ts |
+POST /v1/books/ | edge/src/v1/books.ts | createBook
+GET /internal/members/ | back/src/routes/members.js | listMembers
+DELETE /internal/members/:id | back/src/routes/members.js | removeMember | auth=requireAuth
+POST /internal/points/:memberId/spend | back/src/routes/points.js |

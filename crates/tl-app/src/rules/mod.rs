@@ -185,7 +185,7 @@ impl App {
 
     /// The text of a rule file Threadline has read: in the repository, in an agent's folder, or in a folder the person allowed.
     pub fn rules_read(&self, path: &str) -> AppResult<String> {
-        self.rules_built().texts.get(path).cloned().ok_or_else(|| AppError::Rejected(t!("{path} isn't one of this repository's rule files.", "{path}는 이 저장소의 규칙 파일이 아니에요.")))
+        self.rules_built().texts.get(path).cloned().ok_or_else(|| AppError::Rejected(t!("{path} isn't one of this repository's rule files.", "{path}은(는) 이 저장소의 규칙 파일이 아니에요.")))
     }
 
     /// Points a broken pointer at the file it most likely means, in the rule file itself.

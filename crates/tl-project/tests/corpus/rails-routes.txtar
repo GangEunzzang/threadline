@@ -1,0 +1,100 @@
+Rails: nested resources with `path:`, `except:`, `param:`, shallow nesting, concerns, `scope module:`, a constraint
+block, member and collection shorthand, comments with `do` and `end`, an engine, and models with an STI child.
+-- config/application.rb --
+module Shop
+  class Application < Rails::Application
+  end
+end
+-- config/routes.rb --
+Rails.application.routes.draw do
+  # 관리자 화면은 아래 namespace 에서 do ... end
+  concern :commentable do
+    resources :comments, only: %i[index create]
+  end
+
+  resources :articles, param: :slug, except: %i[new edit destroy], concerns: :commentable do
+    post :publish, on: :member # 발행 (예약 포함)
+    collection do
+      get "drafts"
+    end
+  end
+
+  resources :accounts, only: :show, path: "members" do
+    resources :cards, only: [:index, :destroy], shallow: true
+  end
+
+  scope module: "public" do
+    get "about" => "pages#about", as: :about
+  end
+
+  constraints(subdomain: "api") do
+    namespace :internal, path: "int" do
+      get :status, to: "status#show"
+    end
+  end
+
+  # get "/ghost", to: "ghost#show"
+end
+-- app/controllers/articles_controller.rb --
+class ArticlesController < ApplicationController
+  before_action :require_login, except: %i[index show]
+
+  # 목록
+  def index; end
+
+  def show
+  end
+
+  def create
+  end
+
+  def publish
+  end
+end
+-- app/models/application_record.rb --
+class ApplicationRecord < ActiveRecord::Base
+  self.abstract_class = true
+end
+-- app/models/article.rb --
+class Article < ApplicationRecord
+  belongs_to :author, class_name: "Account"
+  has_many :comments, as: :commentable, dependent: :destroy
+end
+-- app/models/notice.rb --
+# 공지는 글의 한 종류
+class Notice < Article
+end
+-- app/models/account.rb --
+class Account < ApplicationRecord
+  has_many :articles, foreign_key: :author_id, inverse_of: :author
+end
+-- db/schema.rb --
+ActiveRecord::Schema[8.0].define(version: 2026_01_01_000000) do
+  create_table "accounts", force: :cascade do |t|
+    t.string "name", comment: "이름"
+  end
+
+  create_table "articles", force: :cascade do |t|
+    t.bigint "author_id", null: false
+    t.string "type"
+    t.string "slug"
+  end
+end
+-- expect --
+frameworks ActiveRecord, Rails
+GET /articles | app/controllers/articles_controller.rb | articles#index | auth=
+POST /articles | app/controllers/articles_controller.rb | articles#create | auth=require_login
+GET /articles/:slug | app/controllers/articles_controller.rb | articles#show | auth=
+PATCH /articles/:slug | app/controllers/articles_controller.rb | articles#update
+PUT /articles/:slug | app/controllers/articles_controller.rb | articles#update
+POST /articles/:slug/publish | app/controllers/articles_controller.rb | articles#publish | auth=require_login
+GET /articles/drafts | app/controllers/articles_controller.rb | articles#drafts
+GET /articles/:article_slug/comments | config/routes.rb | comments#index
+POST /articles/:article_slug/comments | config/routes.rb | comments#create
+GET /members/:id | config/routes.rb | accounts#show
+GET /members/:account_id/cards | config/routes.rb | cards#index
+DELETE /cards/:id | config/routes.rb | cards#destroy
+GET /about | config/routes.rb | public/pages#about
+GET /int/status | config/routes.rb | internal/status#show
+table articles | Article | app/models/article.rb | Account, Comment
+table accounts | Account | app/models/account.rb | Article

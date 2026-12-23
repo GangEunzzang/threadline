@@ -48,7 +48,7 @@ const text: Dict<
     collapse: "{name} 아래 문서 숨기기",
     loading: "Notion에 공유된 문서를 물어보는 중…",
     empty: "아직 통합과 공유된 문서가 없어요. Notion에서 ••• → 연결 → 통합 추가.",
-    none: "“{q}”와 맞는 것이 없어요.",
+    none: "“{q}”와(과) 맞는 것이 없어요.",
     more: "공유된 문서와 데이터베이스 중 처음 1,000개만 보여요.",
     cancel: "취소",
     read: "문서 {n}개 읽기",

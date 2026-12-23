@@ -59,7 +59,7 @@ impl App {
         let from = feature.last_run.as_ref().map(|r| r.agent.clone());
         let driver = self.agent_driver(agent.or(from.as_deref()))?;
         if !driver.detect().installed {
-            return Err(AppError::Rejected(t!("{agent} isn’t installed on this Mac.", "이 Mac에 {agent}가 설치돼 있지 않아요.", agent = driver.label())));
+            return Err(AppError::Rejected(t!("{agent} isn’t installed on this Mac.", "이 Mac에 {agent}이(가) 설치돼 있지 않아요.", agent = driver.label())));
         }
         let usage = &self.inner.ports.usage;
         let account = usage.choose(driver.id(), None, None);

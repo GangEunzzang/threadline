@@ -1,0 +1,125 @@
+NestJS: a global prefix with an exclusion, several paths in one decorator, a controller with no path, decorators over several lines, TypeORM entities with a base class, a queue processor and a cron job.
+-- package.json --
+{ "name": "api", "dependencies": { "@nestjs/core": "11", "typeorm": "0.3", "@nestjs/schedule": "4", "@nestjs/bullmq": "10" } }
+-- src/main.ts --
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+async function bootstrap() {
+  const app = await NestFactory.create(AppModule);
+  app.setGlobalPrefix("api", { exclude: ["health"] });
+  await app.listen(process.env.PORT ?? 3000);
+}
+void bootstrap();
+-- src/app.module.ts --
+import { Module } from "@nestjs/common";
+import { AppController } from "./app.controller";
+import { TicketsController } from "./tickets/tickets.controller";
+
+@Module({ controllers: [AppController, TicketsController] })
+export class AppModule {}
+-- src/app.controller.ts --
+import { Controller, Get } from "@nestjs/common";
+
+@Controller()
+export class AppController {
+  @Get("health")
+  health(): string {
+    return "정상";
+  }
+
+  @Get()
+  root() {
+    return { docs: "/docs" };
+  }
+}
+-- src/tickets/tickets.controller.ts --
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, UseGuards } from "@nestjs/common";
+import { CreateTicketDto } from "./dto/create-ticket.dto";
+
+/**
+ * 문의 (티켓).
+ * @Get("ghost") 는 예전 경로예요.
+ */
+@Controller("tickets")
+@UseGuards(SessionGuard)
+export class TicketsController {
+  constructor(private readonly tickets: TicketsService) {}
+
+  @Get(["", "all"])
+  list(): Promise<TicketDto[]> {
+    return this.tickets.all();
+  }
+
+  @Post()
+  @HttpCode(201)
+  @ApiOperation({
+    summary: "문의 만들기 (고객)",
+    description: "본문의 title은 80자까지 }",
+  })
+  async create(
+    @Body() dto: CreateTicketDto,
+    @CurrentUser() user: User,
+  ): Promise<TicketDto> {
+    return this.tickets.create(dto, user);
+  }
+
+  @Delete(":ticketId/messages/:messageId")
+  removeMessage(@Param("ticketId") ticketId: string) {}
+}
+-- src/tickets/ticket.entity.ts --
+import { Column, Entity, JoinTable, ManyToMany, ManyToOne, OneToMany, PrimaryGeneratedColumn } from "typeorm";
+
+export abstract class Base {
+  @PrimaryGeneratedColumn("uuid") id: string;
+}
+
+@Entity({ name: "tickets", schema: "support" })
+export class Ticket extends Base {
+  @Column({ type: "varchar", comment: "제목 (한글)" })
+  title: string;
+
+  @ManyToOne(() => Member, (m) => m.tickets, { nullable: false })
+  member: Member;
+
+  @OneToMany("TicketMessage", "ticket")
+  messages: TicketMessage[];
+
+  @ManyToMany(() => Label)
+  @JoinTable()
+  labels: Label[];
+}
+
+@Entity()
+export class TicketMessage extends Base {
+  @ManyToOne(() => Ticket, (t) => t.messages)
+  ticket: Ticket;
+}
+-- src/tickets/tickets.jobs.ts --
+import { Processor, WorkerHost } from "@nestjs/bullmq";
+import { Cron, CronExpression } from "@nestjs/schedule";
+
+@Processor("ticket-mail")
+export class TicketMailProcessor extends WorkerHost {
+  async process(job) {}
+}
+
+export class TicketJobs {
+  @Cron("0 0 4 * * *", { name: "close-old" })
+  closeOld() {}
+}
+-- src/tickets/tickets.controller.spec.ts --
+@Controller("spec")
+class T { @Get("x") x() {} }
+-- expect --
+frameworks NestJS, TypeORM
+GET /health | src/app.controller.ts | AppController.health
+GET /api | src/app.controller.ts | AppController.root
+GET /api/tickets | src/tickets/tickets.controller.ts | TicketsController.list | auth=SessionGuard | res=TicketDto[]
+GET /api/tickets/all | src/tickets/tickets.controller.ts | TicketsController.list | auth=SessionGuard
+POST /api/tickets | src/tickets/tickets.controller.ts | TicketsController.create | auth=SessionGuard | req=CreateTicketDto | res=TicketDto
+DELETE /api/tickets/:ticketId/messages/:messageId | src/tickets/tickets.controller.ts | TicketsController.removeMessage | auth=SessionGuard
+table tickets | Ticket | src/tickets/ticket.entity.ts | Label, Member, TicketMessage
+table ticket_message | TicketMessage | src/tickets/ticket.entity.ts | Ticket
+job consumer ticket-mail | src/tickets/tickets.jobs.ts | ticket-mail
+job cron closeOld | src/tickets/tickets.jobs.ts | 0 0 4 * * *

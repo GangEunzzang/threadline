@@ -68,10 +68,10 @@ const text: Dict<"under" | "h" | "m" | "s" | "running" | "no_tokens" | "ended" |
     m: "{m}분 {s}초",
     s: "{s}초",
     running: "아직 실행 중",
-    no_tokens: "{agent}는 토큰을 알려 주지 않아 시간만 표시해요.",
-    ended: "{agent}가 토큰을 알리기 전에 실행이 끝났어요.",
+    no_tokens: "{agent}은(는) 토큰을 알려 주지 않아 시간만 표시해요.",
+    ended: "{agent}이(가) 토큰을 알리기 전에 실행이 끝났어요.",
     no_price: "가격표에 {model} 가격이 없어요.",
-    no_model: "{agent}가 모델을 알려 주지 않아 비용을 추정할 수 없어요.",
+    no_model: "{agent}이(가) 모델을 알려 주지 않아 비용을 추정할 수 없어요.",
     someUnpriced: "실행 {n}건은 비용 없음: {why}",
   },
 };

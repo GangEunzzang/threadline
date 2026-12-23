@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { create } from "zustand";
+import { JOSA, josa, pick } from "./josa";
 
 export type Lang = "en" | "ko";
 export type LangPref = "system" | Lang;
@@ -30,9 +31,20 @@ export const useLang = create<{ pref: LangPref; lang: Lang; setPref: (p: LangPre
 }));
 document.documentElement.lang = resolve(saved);
 
-/** `{name}` in the text is replaced by `vars.name`. */
+const fill = (text: string, vars: Vars) => text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+
+/** `{name}` in the text is replaced by `vars.name`; a Korean particle written as `이(가)`, `을(를)`, `은(는)`, `와(과)`, `(으)로` or `(이)` follows the word before it. */
 export function format(text: string, vars?: Vars): string {
-  return vars ? text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : text;
+  if (!vars) return josa(text);
+  const marks = text.includes("(") ? text.match(JOSA) : null;
+  if (!marks) return fill(text, vars);
+  let out = "";
+  text.split(JOSA).forEach((part, i) => {
+    out += fill(part, vars);
+    const m = marks[i];
+    if (m) out += pick(m, out);
+  });
+  return out;
 }
 
 function lookup<K extends string>(dict: Dict<K>, lang: Lang, key: K, vars?: Vars): string {

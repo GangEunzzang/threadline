@@ -529,10 +529,10 @@ impl App {
     /// The source around a handler, table or job, read from the repository's own checkout.
     pub fn domain_source(&self, path: &str, line: u32) -> AppResult<domains::SourceExcerpt> {
         if !tl_core::docs::safe_path(path) {
-            return Err(AppError::Rejected(t!("{path} isn't a file of this repository.", "{path}는 이 저장소의 파일이 아니에요.")));
+            return Err(AppError::Rejected(t!("{path} isn't a file of this repository.", "{path}은(는) 이 저장소의 파일이 아니에요.")));
         }
         let content = self.inner.ports.files.read(self.repo(), path)?;
-        let text = content.body.ok_or_else(|| AppError::Rejected(t!("{path} can't be shown as text.", "{path}는 텍스트로 볼 수 없어요.")))?;
+        let text = content.body.ok_or_else(|| AppError::Rejected(t!("{path} can't be shown as text.", "{path}은(는) 텍스트로 볼 수 없어요.")))?;
         Ok(domains::excerpt(path, &text, line))
     }
 

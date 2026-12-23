@@ -71,7 +71,7 @@ impl App {
     pub fn draft_wiki(&self, path: &str) -> AppResult<DocsView> {
         let page = self.inner.reference.lock().ok().and_then(|s| s.wiki.iter().find(|p| p.path == path).cloned());
         let Some(page) = page.filter(|p| !p.by_hand) else {
-            return Err(AppError::Rejected(t!("{path} isn't a wiki page Threadline keeps.", "{path}는 Threadline이 관리하는 위키 문서가 아니에요.")));
+            return Err(AppError::Rejected(t!("{path} isn't a wiki page Threadline keeps.", "{path}은(는) Threadline이 관리하는 위키 문서가 아니에요.")));
         };
         if self.updating(path) {
             return Err(AppError::Rejected(t!("The text of {title} is already being drafted.", "{title} 글을 이미 만들고 있어요.", title = page.title)));

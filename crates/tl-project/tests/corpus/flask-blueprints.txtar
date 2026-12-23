@@ -1,0 +1,127 @@
+Flask: an application factory, nested blueprints, a blueprint whose prefix is replaced when it is registered,
+class views, converters in paths, and Korean docstrings with a route in them.
+-- requirements.txt --
+Flask==3.0
+Flask-SQLAlchemy
+celery
+-- web/__init__.py --
+from flask import Flask
+
+from .admin import admin
+from .blog.views import bp as blog
+from .shop import shop_bp
+
+
+def create_app():
+    app = Flask(__name__)
+    app.register_blueprint(blog, url_prefix="/articles")
+    app.register_blueprint(shop_bp)
+    app.register_blueprint(admin, url_prefix="/admin")
+
+    @app.route("/ping")
+    def ping():
+        return "pong"
+
+    return app
+-- web/admin/__init__.py --
+from flask import Blueprint
+
+from .reports import reports
+
+admin = Blueprint("admin", __name__)
+admin.register_blueprint(reports, url_prefix="/reports")
+
+
+@admin.get("/")
+def dashboard():
+    return ""
+-- web/admin/reports.py --
+from flask import Blueprint
+from flask_login import login_required
+
+reports = Blueprint("reports", __name__)
+
+
+@reports.route("/<uuid:report_id>.csv")
+@login_required
+def download(report_id):
+    """보고서를 CSV로 내려받습니다 (최대 10,000줄)."""
+    return ""
+-- web/blog/__init__.py --
+-- web/blog/views.py --
+from flask import Blueprint, request
+
+bp = Blueprint("blog", __name__, url_prefix="/blog")
+
+
+@bp.route("/")
+def index():
+    """글 목록.
+
+    @bp.route("/old")
+    def old(): ...
+    """
+    return ""
+
+
+@bp.route("/<int:post_id>", methods=["GET", "POST"])
+def post(post_id):
+    return request.method
+
+
+@bp.route(
+    "/<int:post_id>/comments",
+    methods=("POST",),
+)
+def add_comment(post_id):
+    return ""
+-- web/shop.py --
+from flask import Blueprint
+from flask.views import MethodView
+
+shop_bp = Blueprint("shop", __name__, url_prefix="/shop")
+
+
+class CartView(MethodView):
+    def get(self, cart_id):
+        return ""
+
+    def delete(self, cart_id):
+        return ""
+
+
+shop_bp.add_url_rule("/carts/<int:cart_id>", view_func=CartView.as_view("cart"))
+-- web/models.py --
+from . import db
+
+
+class Post(db.Model):
+    __tablename__ = "posts"
+    id = db.Column(db.Integer, primary_key=True)
+    author_id = db.Column(db.Integer, db.ForeignKey("author.id"))
+
+
+class Author(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    posts = db.relationship("Post", backref="author", lazy=True)
+-- web/tasks.py --
+from celery import shared_task
+
+
+@shared_task(name="blog.rebuild_index")
+def rebuild_index():
+    """검색 색인을 다시 만듭니다."""
+-- expect --
+frameworks Celery, Flask, SQLAlchemy
+GET /ping | web/__init__.py | ping
+GET /admin/ | web/admin/__init__.py | dashboard
+GET /admin/reports/{report_id}.csv | web/admin/reports.py | download | auth=login_required
+GET /articles/ | web/blog/views.py | index
+GET /articles/{post_id} | web/blog/views.py | post
+POST /articles/{post_id} | web/blog/views.py | post
+POST /articles/{post_id}/comments | web/blog/views.py | add_comment
+GET /shop/carts/{cart_id} | web/shop.py | CartView
+DELETE /shop/carts/{cart_id} | web/shop.py | CartView
+table posts | Post | web/models.py | author
+table author | Author | web/models.py | Post
+job task blog.rebuild_index | web/tasks.py |
