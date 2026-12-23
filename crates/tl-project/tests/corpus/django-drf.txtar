@@ -133,6 +133,7 @@ from django.db import models
 
 class Ghost(models.Model): ...
 -- expect --
+# served by: django . config.urls
 frameworks Django, Django ORM
 GET /api/orders/ | orders/views.py | OrderViewSet.list | auth=IsAuthenticated
 GET /api/orders/{pk}/ | orders/views.py | OrderViewSet.retrieve | auth=IsAuthenticated

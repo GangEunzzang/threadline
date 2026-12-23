@@ -17,7 +17,8 @@ import org.springframework.web.bind.annotation.*;
 
 @RequestMapping(OrderApi.BASE)
 public interface OrderApi {
-    String BASE = "/api/v1/orders";
+    String ROOT = "/api/v1";
+    String BASE = ROOT + "/orders";
 
     /** 주문 하나. */
     @GetMapping("/{orderId}")

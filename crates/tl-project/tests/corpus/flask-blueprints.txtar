@@ -112,6 +112,7 @@ from celery import shared_task
 def rebuild_index():
     """검색 색인을 다시 만듭니다."""
 -- expect --
+# served by: flask . web:create_app()
 frameworks Celery, Flask, SQLAlchemy
 GET /ping | web/__init__.py | ping
 GET /admin/ | web/admin/__init__.py | dashboard

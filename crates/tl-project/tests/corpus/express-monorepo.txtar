@@ -25,9 +25,11 @@ export const app = express();
 
 // 예: https://shop.example.com/api/orders/1 → orderRoutes
 app.use(express.json());
-app.use("/api/orders", requireUser, orderRoutes);
+const API = "/api";
+const REPORTS = `${API}/reports`;
+app.use(API + "/orders", requireUser, orderRoutes);
 app.use("/api/users/:userId/carts", carts);
-app.use("/api/reports", makeReports({ limit: 10 }));
+app.use(REPORTS, makeReports({ limit: 10 }));
 app.use("/api", (req, res, next) => next());
 
 app

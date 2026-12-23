@@ -127,7 +127,18 @@ def delete_coupon(coupon_id: int) -> None: ...
 -- shop/api/admin/refunds.py --
 from fastapi import APIRouter
 
+_ONE = "/{refund_id}"
+_NOTES = _ONE + "/notes"
+_NOTE = f"{_NOTES}/{{note_id}}"
 router = APIRouter(prefix="/refunds")
+
+
+@router.get(_NOTES)
+def list_notes(refund_id: int): ...
+
+
+@router.delete(_NOTE)
+def drop_note(refund_id: int, note_id: int): ...
 
 
 @router.put("/{refund_id}/approve")
@@ -246,6 +257,7 @@ def create_app() -> FastAPI:
 
 app = create_app()
 -- expect --
+# served by: fastapi . shop.main:app
 frameworks FastAPI
 GET /api/v1/orders/ | shop/api/orders/router.py | list_orders | auth=CurrentUser | res=list[OrderOut]
 POST /api/v1/orders/ | shop/api/orders/router.py | create_order | auth=get_current_user | req=OrderIn | res=OrderOut
@@ -258,6 +270,8 @@ GET /api/v1/admin/coupons | shop/api/admin/coupons.py | list_coupons | auth=requ
 HEAD /api/v1/admin/coupons | shop/api/admin/coupons.py | list_coupons | auth=require_admin
 POST /api/v1/admin/coupons | shop/api/admin/coupons.py | create_coupon | auth=require_admin | req=CouponIn | res=CouponOut
 DELETE /api/v1/admin/coupons/{coupon_id} | shop/api/admin/coupons.py | delete_coupon | auth=require_admin
+GET /api/v1/admin/refunds/{refund_id}/notes | shop/api/admin/refunds.py | list_notes
+DELETE /api/v1/admin/refunds/{refund_id}/notes/{note_id} | shop/api/admin/refunds.py | drop_note
 PUT /api/v1/admin/refunds/{refund_id}/approve | shop/api/admin/refunds.py | approve | auth=require_admin
 GET /api/v1/health | shop/api/health.py | health | auth=
 GET /api/v1/healthz | shop/api/health.py | health | auth=

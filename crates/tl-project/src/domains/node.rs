@@ -113,11 +113,17 @@ pub(crate) fn passed_on(text: &str) -> Vec<(String, JsImport)> {
 pub(crate) fn path_consts<'a>(texts: impl Iterator<Item = &'a str>) -> HashMap<String, String> {
     let mut out: HashMap<String, String> = HashMap::new();
     let mut clashing: Vec<String> = Vec::new();
-    for line in texts.flat_map(str::lines).filter(|l| l.contains("\"/") || l.contains("'/") || l.contains("`/")) {
+    let mut joined: Vec<(&str, &str)> = Vec::new();
+    for line in texts.flat_map(str::lines).filter(|l| l.contains("\"/") || l.contains("'/") || l.contains("`/") || l.contains("`${")) {
         let line = line.trim().trim_start_matches("export ").trim_start_matches("const ").trim_start_matches("let ").trim_start_matches("static ").trim_start_matches("readonly ");
         let name = ident(line);
         let Some(value) = line[name.len()..].split_once(['=', ':']).filter(|(between, _)| between.trim().is_empty() && !name.is_empty()).map(|(_, v)| v) else { continue };
         let value = value.trim().strip_prefix("string").map(|v| v.trim_start().trim_start_matches('=')).unwrap_or(value);
+        let value = value.trim().trim_end_matches([';', ',']);
+        if split_top(value, b'+').len() > 1 || value.starts_with('`') && value.contains("${") {
+            joined.push((name, value));
+            continue;
+        }
         let Some(path) = str_lit(value).filter(|v| v.starts_with('/') && !v.contains([' ', '$'])) else { continue };
         match out.get(name) {
             Some(old) if *old != path => clashing.push(name.to_string()),
@@ -127,6 +133,15 @@ pub(crate) fn path_consts<'a>(texts: impl Iterator<Item = &'a str>) -> HashMap<S
         }
     }
     out.retain(|k, _| !clashing.contains(k));
+    for _ in 0..4 {
+        for (name, expr) in &joined {
+            if !out.contains_key(*name) && !clashing.iter().any(|c| c == name)
+                && let Some(path) = path_value(expr, &out).filter(|p| p.starts_with('/') && !p.contains('{'))
+            {
+                out.insert(name.to_string(), path);
+            }
+        }
+    }
     out
 }
 
