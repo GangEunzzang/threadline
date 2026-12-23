@@ -29,7 +29,7 @@ impl TermAgents {
 
     pub fn report(&self, pane: &str, agent: &str, call: &HookCall, now_ms: i64) -> Result<Option<Change>, String> {
         let owner = self.owners.lock().ok().and_then(|o| o.get(pane).cloned());
-        let Some((repo, feature)) = owner else { return Err(t!("{pane} isn't one of Threadline's terminals.", "{pane}은 Threadline 터미널이 아니에요.", pane = pane)) };
+        let Some((repo, feature)) = owner else { return Err(t!("{pane} isn't one of Threadline's terminals.", "{pane}은(는) Threadline 터미널이 아니에요.", pane = pane)) };
         let outcome = hook_outcome(call);
         let mut states = self.states.lock().map_err(|_| "lock")?;
         match outcome {

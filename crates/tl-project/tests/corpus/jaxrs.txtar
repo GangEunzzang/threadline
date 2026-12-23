@@ -1,0 +1,31 @@
+JAX-RS on Quarkus: a class path without slashes, a method with no path of its own, a sub-path with a regex parameter, and
+a guard on the class.
+-- pom.xml --
+<project><dependencies><dependency><groupId>io.quarkus</groupId><artifactId>quarkus-rest</artifactId></dependency></dependencies></project>
+-- src/main/java/com/acme/stock/StockResource.java --
+package com.acme.stock;
+
+import jakarta.annotation.security.RolesAllowed;
+import jakarta.ws.rs.*;
+
+/** 재고. */
+@Path("stock")
+@RolesAllowed("staff")
+public class StockResource {
+    @GET
+    @Produces("application/json")
+    public List<StockItem> all() { return List.of(); }
+
+    @PUT
+    @Path("/{sku: [A-Z0-9]+}")
+    public StockItem replace(@PathParam("sku") String sku, StockItem item) { return item; }
+
+    @DELETE
+    @Path("{sku}")
+    public void drop(@PathParam("sku") String sku) {}
+}
+-- expect --
+frameworks JAX-RS
+GET /stock | src/main/java/com/acme/stock/StockResource.java | StockResource.all | auth=RolesAllowed(staff) | res=List<StockItem>
+PUT /stock/{sku} | src/main/java/com/acme/stock/StockResource.java | StockResource.replace | req=StockItem | res=StockItem
+DELETE /stock/{sku} | src/main/java/com/acme/stock/StockResource.java | StockResource.drop

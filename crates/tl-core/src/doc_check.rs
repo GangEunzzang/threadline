@@ -262,7 +262,7 @@ pub fn style(doc: &str, text: &str, style: &DocStyle) -> Vec<Finding> {
             let h = t[hashes..].trim();
             if heads.iter().any(|(_, x)| x == h) && heading_problem(h, case, &proper) {
                 let want = if case == HeadingCase::Sentence { crate::t!("sentence case", "문장형 대소문자") } else { crate::t!("title case", "제목형 대소문자") };
-                out.push(Finding { doc: doc.into(), line: *n, rule: CheckRule::HeadingCase, level, message: crate::t!("Write “{h}” in {want}", "“{h}”를 {want}로"), pin: None });
+                out.push(Finding { doc: doc.into(), line: *n, rule: CheckRule::HeadingCase, level, message: crate::t!("Write “{h}” in {want}", "“{h}”을(를) {want}(으)로"), pin: None });
             }
         }
     }

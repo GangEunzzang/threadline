@@ -1,0 +1,152 @@
+Spring in a multi-module Gradle build: an interface that carries the mappings, class mappings with several paths and
+constants, `path =` and `consumes`, Kotlin with expression bodies, nested annotations over several lines, text blocks,
+Korean Javadoc holding an annotation, JPA with a mapped superclass, and a client interface that is not a controller.
+-- settings.gradle.kts --
+include(":order", ":member")
+-- order/build.gradle.kts --
+dependencies { implementation("org.springframework.boot:spring-boot-starter-web") }
+-- order/src/main/resources/application.yml --
+server:
+  port: 8080
+  servlet:
+    context-path: /shop
+-- order/src/main/java/com/acme/order/OrderApi.java --
+package com.acme.order;
+
+import org.springframework.web.bind.annotation.*;
+
+@RequestMapping(OrderApi.BASE)
+public interface OrderApi {
+    String BASE = "/api/v1/orders";
+
+    /** 주문 하나. */
+    @GetMapping("/{orderId}")
+    OrderDto read(@PathVariable long orderId);
+
+    @PostMapping(consumes = "application/json", path = "")
+    OrderDto create(@RequestBody NewOrder body);
+}
+-- order/src/main/java/com/acme/order/OrderController.java --
+package com.acme.order;
+
+import org.springframework.web.bind.annotation.*;
+
+/**
+ * 주문 API.
+ * 예: @GetMapping("/ghost") 는 v0 에서 없어졌습니다.
+ */
+@RestController
+class OrderController implements OrderApi {
+    @Override
+    public OrderDto read(long orderId) { return null; }
+
+    @Override
+    public OrderDto create(NewOrder body) { return null; }
+}
+-- order/src/main/java/com/acme/order/ReceiptController.java --
+package com.acme.order;
+
+@RestController
+@RequestMapping({"/api/receipts", "/api/invoices"})
+public class ReceiptController {
+
+    private static final String HTML = """
+        <a href="@GetMapping('/not-this')">영수증 (PDF)</a>
+        """;
+
+    @Operation(
+        summary = "영수증 보내기 (이메일)",
+        responses = {
+            @ApiResponse(responseCode = "200", description = "보냈어요"),
+        })
+    @RequestMapping(
+        value = "/{id}/send",
+        method = {RequestMethod.POST, RequestMethod.PUT})
+    public ResponseEntity<Void> send(
+            @PathVariable("id") Long id,
+            @RequestBody @Valid SendRequest request) {
+        return ResponseEntity.ok().build();
+    }
+}
+-- order/src/main/java/com/acme/order/PayClient.java --
+package com.acme.order;
+
+@FeignClient(name = "pay", url = "https://pay.example.com")
+public interface PayClient {
+    @PostMapping("/charges")
+    Charge charge(@RequestBody ChargeRequest request);
+}
+-- order/src/main/java/com/acme/order/Order.java --
+package com.acme.order;
+
+import jakarta.persistence.*;
+
+@Entity
+@Table(name = "orders", indexes = @Index(columnList = "member_id"))
+public class Order extends BaseEntity {
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "member_id")
+    private Member member;
+
+    /** 품목 (여러 개) */
+    @OneToMany(mappedBy = "order", cascade = CascadeType.ALL)
+    private final List<OrderLine> lines = new ArrayList<>();
+
+    @Column(length = 200)
+    private String memo;
+}
+-- order/src/main/java/com/acme/order/OrderLine.java --
+package com.acme.order;
+
+import jakarta.persistence.*;
+
+@Entity
+public class OrderLine extends BaseEntity {
+    @ManyToOne
+    private Order order;
+}
+-- order/src/main/java/com/acme/order/BaseEntity.java --
+package com.acme.order;
+
+@MappedSuperclass
+public abstract class BaseEntity {
+    @Id @GeneratedValue private Long id;
+}
+-- member/build.gradle.kts --
+dependencies { implementation("org.springframework.boot:spring-boot-starter-web") }
+-- member/src/main/kotlin/com/acme/member/MemberController.kt --
+package com.acme.member
+
+import org.springframework.web.bind.annotation.*
+
+@RestController
+@RequestMapping(path = ["/api/members"])
+class MemberController(
+    private val members: MemberService, // 회원 (탈퇴 포함)
+) {
+    @GetMapping
+    fun list(@RequestParam(required = false) q: String?): List<MemberDto> = members.search(q)
+
+    @Secured("ROLE_ADMIN")
+    @DeleteMapping("{memberId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun remove(@PathVariable memberId: Long) {
+        members.remove(memberId)
+    }
+}
+-- order/src/test/java/com/acme/order/OrderControllerTest.java --
+@RestController
+class Fake { @GetMapping("/fake") String x() { return ""; } }
+-- expect --
+frameworks JPA, Spring
+GET /shop/api/v1/orders/{orderId} | order/src/main/java/com/acme/order/OrderApi.java | OrderApi.read | res=OrderDto
+POST /shop/api/v1/orders | order/src/main/java/com/acme/order/OrderApi.java | OrderApi.create | req=NewOrder | res=OrderDto
+POST /shop/api/receipts/{id}/send | order/src/main/java/com/acme/order/ReceiptController.java | ReceiptController.send | req=SendRequest
+PUT /shop/api/receipts/{id}/send | order/src/main/java/com/acme/order/ReceiptController.java | ReceiptController.send
+POST /shop/api/invoices/{id}/send | order/src/main/java/com/acme/order/ReceiptController.java | ReceiptController.send
+PUT /shop/api/invoices/{id}/send | order/src/main/java/com/acme/order/ReceiptController.java | ReceiptController.send
+GET /api/members | member/src/main/kotlin/com/acme/member/MemberController.kt | MemberController.list | auth= | res=List<MemberDto>
+DELETE /api/members/{memberId} | member/src/main/kotlin/com/acme/member/MemberController.kt | MemberController.remove | auth=Secured(ROLE_ADMIN)
+table orders | Order | order/src/main/java/com/acme/order/Order.java | Member, OrderLine
+table order_line | OrderLine | order/src/main/java/com/acme/order/OrderLine.java | Order
+call http FeignClient | pay.example.com | order/src/main/java/com/acme/order/PayClient.java

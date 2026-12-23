@@ -22,7 +22,8 @@ describe("specScreens", () => {
   it("matches names, ids and routes, and keeps new screens apart", () => {
     const spec = "Slots\n\n## Screens\n- Checkout\n- cart (/cart)\n- New: Delivery slots\n- Nowhere\n\n## Risks\n- Slow feed";
     const refs = map.map.areas.flatMap((a) => a.screens.map((s) => ({ ...s, area: a.name })));
-    expect(specScreens(spec, refs)).toEqual({ ids: ["checkout", "cart"], fresh: ["Delivery slots", "Nowhere"] });
+    expect(specScreens(spec, refs)).toEqual({ ids: ["checkout", "cart"], fresh: ["Delivery slots", "Nowhere"], unknown: [] });
+    expect(specScreens(spec, [])).toEqual({ ids: [], fresh: ["Delivery slots"], unknown: ["Checkout", "cart (/cart)", "Nowhere"] });
     expect(specSection(spec, "Risks")).toEqual(["Slow feed"]);
     expect(specSection("A\n\n## Done when\n- \n", "done when")).toEqual([]);
   });
@@ -35,7 +36,7 @@ describe("saysNoScreens", () => {
   });
 
   it("is not a new screen in the spec", () => {
-    expect(specScreens("X\n\n## Screens\n- None. No screen changes.\n", [])).toEqual({ ids: [], fresh: [] });
+    expect(specScreens("X\n\n## Screens\n- None. No screen changes.\n", [])).toEqual({ ids: [], fresh: [], unknown: [] });
   });
 });
 

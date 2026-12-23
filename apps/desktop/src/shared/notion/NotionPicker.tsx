@@ -25,7 +25,7 @@ const text: Dict<"search" | "page" | "database" | "row" | "empty" | "none" | "mo
     database: "데이터베이스",
     row: "데이터베이스 행",
     empty: "아직 통합과 공유된 문서가 없어요.",
-    none: "“{q}”와 맞는 것이 없어요.",
+    none: "“{q}”와(과) 맞는 것이 없어요.",
     more: "더 보기",
     cancel: "취소",
     choose: "선택",

@@ -123,7 +123,7 @@ impl App {
             .and_then(|d| d.rounds.iter().find(|r| r.round == round))
             .is_some_and(|r| r.variants.iter().any(|v| v.key == key));
         if !found {
-            return Err(AppError::Rejected(t!("There is no design {key} in round {round}.", "{round}회차에 디자인 시안 {key}가 없어요.")));
+            return Err(AppError::Rejected(t!("There is no design {key} in round {round}.", "{round}회차에 디자인 시안 {key}이(가) 없어요.")));
         }
         if !design_open(&feature) {
             return Err(AppError::Rejected(t!("A design is already approved, or building has started.", "이미 승인한 디자인이 있거나 빌드를 시작했어요.")));

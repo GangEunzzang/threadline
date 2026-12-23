@@ -38,7 +38,7 @@ const text: Dict<
     fixLabel: "{repo}의 PR 점검",
     until: "이걸 마치면 {repo}의 PR 점검을 지켜봐요.",
     checkAgain: "다시 확인",
-    otherHost: "점검은 GitHub에서 읽어요. {repo}는 {host}에 푸시해서 PR을 지켜보지 않아요.",
+    otherHost: "점검은 GitHub에서 읽어요. {repo}은(는) {host}에 푸시해서 PR을 지켜보지 않아요.",
     noRemote: "{repo}에는 origin 원격이 없어 지켜볼 PR이 없어요.",
     rateLimited: "GitHub 요청 한도를 다 썼어요. {when}에 다시 확인해요. 지금 보이는 건 마지막으로 읽은 상태예요.",
     failed: "{repo}의 점검을 읽지 못했어요: {message}",

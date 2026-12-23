@@ -17,8 +17,8 @@ const text: Dict<"title" | "help" | "none" | "filesOne" | "filesMany" | "endpoin
   },
   ko: {
     title: "바뀐 도메인",
-    help: "바뀐 파일이 들어 있는 지도의 도메인",
-    none: "바뀐 파일 중 지도의 도메인에 속한 것 없음",
+    help: "바뀐 파일이 들어 있는 지도의 도메인이에요.",
+    none: "바뀐 파일 중에 지도의 도메인에 속한 게 없어요.",
     filesOne: "파일 {n}개",
     filesMany: "파일 {n}개",
     endpointsOne: "그 안의 엔드포인트 {n}개",

@@ -3,10 +3,10 @@ import { RunHistory } from "../features/session";
 import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureId, type FeatureView, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { IssueBadge } from "../entities/linear";
 import { GateCard, isDesignDraft, needOf, useInbox, usePins } from "../entities/feature";
-import { BehindBar, ChangesPanel, ChatColumn, HandoffButton, HandoffDialog, SessionSide, useFeature, useSessionPanel, useSessionSide } from "../features/session";
+import { BehindBar, ChangesPanel, ChatColumn, type BuildView, HandoffButton, HandoffDialog, SessionSide, useFeature, useSessionPanel, useSessionSide } from "../features/session";
 import { DocMarkdown } from "../features/docs";
 import { featureKey, FilesPanel, useFiles, type MarkdownRenderer } from "../features/files";
 import { DesignPanel } from "../features/design";
@@ -21,6 +21,7 @@ import { useT, type Dict } from "../shared/i18n";
 import { Notice } from "../shared/Notice";
 import { keys } from "../shared/queryKeys";
 import { ScreenHeader } from "../shared/ScreenHeader";
+import { Truncate } from "../shared/ui";
 import { useRoute } from "../shared/route";
 import { OpenInButton } from "../features/open-in";
 import { LinkedRepos } from "../features/projects";
@@ -129,7 +130,7 @@ const text: Dict<
     checks: "점검",
     ship: "출시",
     shipped: "출시됨",
-    working: "{agent}가 작업하고 있어요",
+    working: "{agent}이(가) 작업하고 있어요",
     subChat: "왼쪽 채팅에 적어 주세요. 에이전트는 자기 브랜치에서 작업해요.",
     subBelow: "아래에서 하나를 골라 주세요.",
     subDone: "이 기능은 끝났어요.",
@@ -249,7 +250,8 @@ function useNextStep(repo: string, f: FeatureView, onOpen: (t: Tab) => void) {
   return { act, busy: runChecks.isPending || approve.isPending, error: approve.error };
 }
 
-function NextStep({ repo, f, active, next, attempts }: { repo: string; f: FeatureView; active: Tab; next: ReturnType<typeof useNextStep>; attempts: boolean }) {
+/** `line`: the same step as one compact line, for a view whose content takes the whole stage. */
+function NextStep({ repo, f, active, next, attempts, line }: { repo: string; f: FeatureView; active: Tab; next: ReturnType<typeof useNextStep>; attempts: boolean; line?: boolean }) {
   const t = useT(text);
   const need = needOf(f);
   const go = useRoute((s) => s.go);
@@ -258,11 +260,11 @@ function NextStep({ repo, f, active, next, attempts }: { repo: string; f: Featur
   const shipped = f.stages.find((s) => s.id === "ship")?.status === "done";
   const limited = !!f.paused && !working;
   const picking = attempts && !working && !limited;
-  if (f.gate) return <div className={styles.nextGate}><GateCard repo={repo} id={f.id} gate={f.gate} /></div>;
+  if (f.gate) return line ? null : <div className={styles.nextGate}><GateCard repo={repo} id={f.id} gate={f.gate} /></div>;
   if (!need && !working && !shipped && !limited && !picking) return null;
   const limitNote = f.stages.find((s) => s.id === "build")?.note || t("limitHit");
   const tone = limited || (need && !picking) ? (need?.kind === "failed" ? styles.nextBad : styles.nextYou) : picking ? styles.nextYou : shipped ? styles.nextOk : styles.nextWork;
-  const title = limited ? (need?.text ?? limitNote) : picking ? t("pickAttempt") : need ? need.text : shipped ? t("shipped") : t("working", { agent: agentName(f.last_run?.agent ?? "claude_code") });
+  const title = limited ? (need?.text ?? limitNote) : picking ? t("pickAttempt") : need ? (need.step ?? need.text) : shipped ? t("shipped") : t("working", { agent: agentName(f.last_run?.agent ?? "claude_code") });
   const onTab = !!need && !need.chat && need.tab === active;
   const sub = limited
     ? t("subLimit")
@@ -277,14 +279,22 @@ function NextStep({ repo, f, active, next, attempts }: { repo: string; f: Featur
         : shipped
           ? t("subDone")
           : t("subWorking");
+  const kicker = need || limited || picking ? t("nextStep") : shipped ? t("done") : t("inProgress");
   return (
-    <div className={`${styles.next} ${tone}`} role="status">
-      <span className={styles.nextText}>
-        <span className={styles.nextKicker}>{need || limited || picking ? t("nextStep") : shipped ? t("done") : t("inProgress")}</span>
-        <span className={styles.nextTitle}>{title}</span>
-        {sub && <span className={styles.nextSub}>{sub}</span>}
-      </span>
-      {(limited || (need?.start && !picking)) && (
+    <div className={`${line ? styles.nextLine : styles.next} ${tone}`} role="status">
+      {line ? (
+        <span className={styles.nextLineText} title={`${kicker} · ${title}`}>
+          <span className={styles.nextKicker} aria-label={kicker} />
+          <Truncate className={styles.nextLineTitle}>{title}</Truncate>
+        </span>
+      ) : (
+        <span className={styles.nextText}>
+          <span className={styles.nextKicker}>{kicker}</span>
+          <span className={styles.nextTitle}>{title}</span>
+          {sub && <span className={styles.nextSub}>{sub}</span>}
+        </span>
+      )}
+      {!line && (limited || (need?.start && !picking)) && (
         <Button kind="ghost" onClick={() => document.getElementById("composer")?.focus()}>
           {t("writeInChat")}
         </Button>
@@ -382,6 +392,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
     localStorage.setItem(tabNeedKey, needMark(f));
     setActiveState(t);
   };
+  const [buildView, setBuildView] = useState<BuildView>("progress");
   const [tool, setToolState] = useState<Tool | null>(null);
   const side = useSessionSide(f.id);
   const closeSide = useSessionPanel((s) => s.close);
@@ -486,6 +497,10 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
       }
     },
   });
+  const sideOpen = !!side;
+  useLayoutEffect(() => {
+    toolRef.current?.scrollTo(0, 0);
+  }, [active, shown, sideOpen]);
   const reviewing = !shown && !side && active === "changes";
   const editingDesign = designEditing && !shown && !side && active === "design";
   const chatHidden = wide && (reviewing || (!shown && !side && (active === "spec" || active === "design")));
@@ -774,7 +789,8 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             </div>
           )}
           {(() => {
-            const fill = reviewing || editingDesign;
+            const diffing = reviewing && !attemptsOpen && buildView === "review" && !!f.last_run && f.build_started && f.files.length > 0 && !f.gate;
+            const fill = diffing || editingDesign;
             const head = (
               <div className={styles.sideHead}>
                 {shown !== "cloud" && !side && !editingDesign && <CloudBar repo={repo.path} feature={f} />}
@@ -785,9 +801,8 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             );
             return (
               <>
-                {fill && head}
                 <div ref={toolRef} tabIndex={-1} className={fill ? styles.sideBodyFill : styles.sideBody} role="tabpanel">
-                  {!fill && head}
+                  {!diffing && head}
             {side && <SessionSide repo={repo.path} feature={f} />}
             {shown === "preview" && <PreviewPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
             {shown === "browser" && <AgentBrowserPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
@@ -800,7 +815,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             {shown === "files" && <FilesPanel repo={repo.path} repoName={repo.name} feature={f} renderMarkdown={renderMarkdown} />}
             {!shown && !side && active === "spec" && <SpecPanel key={`${f.id}-${f.spec_approved}`} repo={repo.path} feature={f} wide={wide} onWide={setWide} />}
             {!shown && !side && active === "design" && <DesignPanel repo={repo.path} feature={f} wide={wide} onWide={setWide} onEditing={setDesignEditing} />}
-            {reviewing && (
+            {reviewing && !diffing && (
               <div className={styles.linkedSlot}>
                 <LinkedRepos repo={repo.path} repoName={repo.name} feature={f} />
               </div>
@@ -816,6 +831,10 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
                 feature={f}
                 wide={wide}
                 onWide={setWide}
+                view={buildView}
+                onView={setBuildView}
+                fill={diffing}
+                next={diffing ? <NextStep repo={repo.path} f={f} active={active} next={next} attempts={attemptsOpen} line /> : undefined}
                 extra={
                   canTryMany ? (
                     <Button kind={f.last_run ? "ghost" : "secondary"} title={t("tryManyTitle")} icon={<Icon name="stack" size={14} />} onClick={() => setTryMany(true)}>

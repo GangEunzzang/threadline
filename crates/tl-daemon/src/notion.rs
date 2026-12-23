@@ -149,7 +149,7 @@ impl NotionDesk {
     /// A page read from Notion with its blocks as Notion keeps them. Pictures Notion hosts are asked for again once their links ran out.
     pub fn page(&self, app: &App, path: &str) -> Result<NotionPage, String> {
         let state = app.notion_state();
-        let doc = state.docs.values().find(|d| d.path == path).ok_or_else(|| t!("{path} wasn't read from Notion.", "{path}는 Notion에서 가져온 문서가 아니에요."))?;
+        let doc = state.docs.values().find(|d| d.path == path).ok_or_else(|| t!("{path} wasn't read from Notion.", "{path}은(는) Notion에서 가져온 문서가 아니에요."))?;
         let file = blocks_path(&doc.path);
         let mine: Option<serde_json::Value> = app.notion_read(&mine_path(&doc.path), false).and_then(|t| serde_json::from_str(&t).ok());
         let mut kept: serde_json::Value = app.notion_read(&file, false).and_then(|t| serde_json::from_str(&t).ok()).ok_or_else(|| t!("{} hasn't been read with its blocks yet. Sync again.", "{} 문서의 블록을 아직 읽지 않았어요. 다시 동기화해 주세요.", doc.title))?;
@@ -471,7 +471,7 @@ impl NotionDesk {
         {
             let _held = self.writing.lock().map_err(|e| e.to_string())?;
             let mut state = app.notion_state();
-            let doc = state.docs.values_mut().find(|d| d.path == path).ok_or_else(|| t!("{path} wasn't read from Notion.", "{path}는 Notion에서 가져온 문서가 아니에요."))?;
+            let doc = state.docs.values_mut().find(|d| d.path == path).ok_or_else(|| t!("{path} wasn't read from Notion.", "{path}은(는) Notion에서 가져온 문서가 아니에요."))?;
             let kept: serde_json::Value = app.notion_read(&blocks_path(path), false).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
             app.notion_write(&mine_path(path), &serde_json::json!({ "blocks": blocks }).to_string(), false)?;
             app.notion_write(path, &md::page_markdown(&kept["page"], blocks.as_array().map(Vec::as_slice).unwrap_or(&[])), state.in_repo)?;

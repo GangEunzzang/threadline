@@ -59,7 +59,7 @@ impl App {
     /// One file's diff since the review point.
     pub fn diff_since_review(&self, id: &FeatureId, path: &str, point: &str, options: DiffOptions) -> AppResult<String> {
         if !self.changes_since_review(id, point)?.iter().any(|f| f.path == path) {
-            return Err(AppError::Rejected(t!("{path} hasn’t changed since your last review.", "{path}는 마지막 검토 뒤로 바뀌지 않았어요.")));
+            return Err(AppError::Rejected(t!("{path} hasn’t changed since your last review.", "{path}은(는) 마지막 검토 뒤로 바뀌지 않았어요.")));
         }
         let run = self.run_of(id)?;
         Ok(self.inner.ports.vcs.diff_since(Path::new(&run.worktree), point, path, options)?)
@@ -67,14 +67,14 @@ impl App {
 
     /// An image as it was (`old`) or is now, as a data URL; None when that side has no file.
     pub fn file_image(&self, id: &FeatureId, path: &str, old: bool, since: Option<&str>) -> AppResult<Option<String>> {
-        let mime = image_type(path).ok_or_else(|| AppError::Rejected(t!("{path} isn’t an image.", "{path}는 이미지가 아니에요.")))?;
+        let mime = image_type(path).ok_or_else(|| AppError::Rejected(t!("{path} isn’t an image.", "{path}은(는) 이미지가 아니에요.")))?;
         let run = self.run_of(id)?;
         let known = match since {
             Some(point) => self.changes_since_review(id, point)?.iter().any(|f| f.path == path),
             None => self.load(id)?.files.iter().any(|f| f.path == path),
         };
         if !known {
-            return Err(AppError::Rejected(t!("{path} isn’t one of this feature’s changes.", "{path}는 이 기능에서 바꾼 파일이 아니에요.")));
+            return Err(AppError::Rejected(t!("{path} isn’t one of this feature’s changes.", "{path}은(는) 이 기능에서 바꾼 파일이 아니에요.")));
         }
         let rev = old.then(|| since.unwrap_or(&run.base));
         let bytes = self.inner.ports.vcs.file_bytes(Path::new(&run.worktree), rev, path)?;

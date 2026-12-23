@@ -441,7 +441,7 @@ pub fn blocker_for(probe: &Probe, state: &ProbeState, facts: &MachineFacts, need
         Probe::Avd => {
             b.id = "avd".into();
             b.title = t!("No Android virtual device yet", "Android 가상 기기가 아직 없어요");
-            b.detail = t!("Threadline makes a Pixel 7 on Android 15 called {name}. The system image is about 1.5 GB.", "Android 15 Pixel 7 기기({name})를 만들어요. 시스템 이미지는 약 1.5GB예요.", name = crate::android::AVD_NAME);
+            b.detail = t!("Threadline makes a Pixel 7 on Android 15 called {name}. The system image is about 1.5 GB.", "Android 15 Pixel 7 기기({name})을(를) 만들어요. 시스템 이미지는 약 1.5GB예요.", name = crate::android::AVD_NAME);
             if let Some(command) = crate::android::create_avd_command(&facts.android) {
                 b.fixes.push(BlockerFix { label: t!("Create it", "만들기"), action: FixAction::Command { command } });
             }

@@ -4,7 +4,7 @@
 .summary dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .summary dd.branchRow { display: flex; align-items: baseline; gap: var(--tl-space-3); font-family: var(--tl-mono); }
 .branchName { flex: 0 1 auto; min-width: 0; }
-.branchTarget { flex: 0 0 auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.branchTarget { composes: truncate from "../../shared/ui/ui.module.css"; flex: 0 0 auto; max-width: 40%; }
 .arrow { flex: none; color: var(--tl-muted); }
 .confirmBranch { margin: 0 0 var(--tl-space-3); font-family: var(--tl-mono); font-size: var(--tl-size-meta); color: var(--tl-ink); }
 .confirmBranch ~ p { margin: 0 0 var(--tl-space-3); }
@@ -69,7 +69,7 @@ details[open] > .fold .chevron { transform: none; }
 .prChecks, .prComments { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .prCheck { display: flex; align-items: center; gap: 10px; font-size: var(--tl-size-body); }
 .prCheck > span:first-child { flex: none; width: 72px; font-size: var(--tl-size-meta); font-weight: var(--tl-weight-medium); white-space: nowrap; }
-.prCheckName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prCheckName { composes: truncate from "../../shared/ui/ui.module.css"; flex: 1; }
 .prComment { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: var(--tl-radius-control); background: var(--tl-sunken); }
 .prCommentWho { font-size: var(--tl-size-meta); color: var(--tl-muted); font-weight: var(--tl-weight-strong); }
 .prCommentBody { white-space: pre-wrap; line-height: 1.5; }
@@ -101,7 +101,7 @@ details[open] > .fold .chevron { transform: none; }
 .stackRowOn { background: var(--tl-selected); cursor: default; }
 .stackDot { width: 9px; height: 9px; border-radius: 50%; justify-self: center; background: currentColor; }
 .stackText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.stackName { font-weight: var(--tl-weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stackName { composes: truncate from "../../shared/ui/ui.module.css"; font-weight: var(--tl-weight-medium); }
 .stackOn { font-size: var(--tl-size-meta); color: var(--tl-muted); }
 .stackBadge { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font-size: var(--tl-size-meta); white-space: nowrap; background: var(--tl-sunken); }
 .stackMuted { color: var(--tl-sub); }
@@ -112,7 +112,7 @@ details[open] > .fold .chevron { transform: none; }
 
 .thread { display: flex; flex-direction: column; gap: 10px; padding: 12px 0 4px; border-top: 1px solid var(--tl-line); }
 .threadHead { display: flex; align-items: center; gap: 8px; font-size: var(--tl-size-meta); color: var(--tl-sub); }
-.threadWhere { flex: 1; min-width: 0; font-family: var(--tl-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.threadWhere { composes: truncate from "../../shared/ui/ui.module.css"; flex: 1; font-family: var(--tl-mono); }
 .badgeOpen, .badgeOk { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; font-size: var(--tl-size-meta); }
 .badgeOpen { background: var(--tl-you-soft); color: var(--tl-you); }
 .badgeOk { background: var(--tl-ok-soft); color: var(--tl-ok); }
@@ -156,3 +156,8 @@ details[open] > .fold .chevron { transform: none; }
 
 .reviewLabel { display: grid; gap: var(--tl-space-2); }
 .reviewLabel input { height: var(--tl-control); padding: 0 var(--tl-space-4); border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); background: var(--tl-panel); }
+.optionsLoading { min-height: 232px; display: flex; flex-direction: column; gap: var(--tl-space-5); padding: var(--tl-space-6); border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); }
+.bone { height: 10px; border-radius: var(--tl-radius-sm); background: var(--tl-soft); }
+.bone:nth-child(1) { width: 38%; }
+.bone:nth-child(2) { width: 72%; }
+.bone:nth-child(3) { width: 54%; }

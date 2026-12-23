@@ -23,7 +23,7 @@ const text: Dict<
 > = {
   en: {
     terminal: "Terminal",
-    runsInFolder: "Runs in the {branch} folder.",
+    runsInFolder: "Runs in this feature’s folder.",
     runsInRepo: "Runs in the repository.",
     continue: "Continue this chat here",
     continueTitle: "Opens this agent session in a pane, so you can keep talking to it in its own terminal",
@@ -60,7 +60,7 @@ const text: Dict<
   },
   ko: {
     terminal: "터미널",
-    runsInFolder: "{branch} 기능 폴더에서 실행해요",
+    runsInFolder: "이 기능의 폴더에서 실행해요",
     runsInRepo: "저장소에서 실행해요",
     continue: "여기서 대화 이어 가기",
     continueTitle: "이 에이전트 세션을 창으로 열기",
@@ -77,7 +77,7 @@ const text: Dict<
     closeTab: "탭 닫기",
     shell: "셸",
     chat: "{agent} · 이 대화",
-    emptyTitle: "열린 터미널 없음",
+    emptyTitle: "열린 터미널이 없어요",
     empty: "셸과 에이전트를 이 기능 폴더에서 실행해요. 창을 닫아도 계속 돌아가요.",
     newShell: "새 터미널",
     loading: "불러오는 중…",
@@ -89,7 +89,7 @@ const text: Dict<
     ended: "종료됨",
     sameFolder: "같은 폴더와 브랜치",
     resize: "끌어서 크기 조절",
-    hooksOffer: "이 터미널의 {agents}가 끝나거나 나를 기다릴 때 알 수 있어요.",
+    hooksOffer: "이 터미널의 {agents}이(가) 끝나거나 나를 기다릴 때 알 수 있어요.",
     hooksOn: "켜기",
     hooksWhy: "훅은 이 터미널의 에이전트가 작업 중인지, 나를 기다리는지, 끝났는지 알려 줘요. 이미 있는 훅은 그대로 두고, 설정 → 에이전트 훅에서 언제든 뺄 수 있어요. 설정에 들어가는 내용은 이래요.",
     hooksUntrusted: "{agents}에 Threadline 훅이 있지만 신뢰하기 전에는 실행하지 않아서, 아직 여기에 상태가 보이지 않아요.",
@@ -205,7 +205,9 @@ export function TerminalPanel({ repo, feature, onOpenFile, onOpenUrl, onToChat }
       <div className={styles.head}>
         <div className={styles.headText}>
           <h2 className={styles.title}>{t("terminal")}</h2>
-          <span className={styles.sub}>{feature.last_run ? t("runsInFolder", { branch: feature.last_run.branch }) : t("runsInRepo")}</span>
+          <span className={styles.sub} title={feature.last_run?.branch}>
+            {feature.last_run ? t("runsInFolder") : t("runsInRepo")}
+          </span>
         </div>
         <span className={styles.headActions}>
           {empty && <QuickMenu repo={repo} feature={feature.id} open={commandsOpen} onOpen={setCommandsOpen} onRun={runQuick} />}

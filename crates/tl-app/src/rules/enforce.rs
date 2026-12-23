@@ -122,7 +122,7 @@ impl App {
         let ports = &self.inner.ports;
         let (checks, error) = match self.read_checks() {
             Ok(f) => (f.checks, None),
-            Err(e) => (Vec::new(), Some(t!("{CONFIG} can't be read: {e}", "{CONFIG}를 읽을 수 없어요: {e}"))),
+            Err(e) => (Vec::new(), Some(t!("{CONFIG} can't be read: {e}", "{CONFIG}을(를) 읽을 수 없어요: {e}"))),
         };
         let mut corrections = self.correction_groups();
         let mut rows = rule_checks::rows(&checks, &ports.vcs.check_log(self.repo()), ports.clock.now_ms());
@@ -152,7 +152,7 @@ impl App {
                 check.id = if asked.is_empty() { rule_checks::new_id(&check.rule, &check.check, &taken) } else { asked };
                 if taken.contains(&check.id) {
                     let id = &check.id;
-                    return Err(AppError::Rejected(t!("Another check already has the id {id}. Pick a different one.", "{id}는 다른 검사가 쓰고 있는 id예요. 다른 이름을 골라 주세요.")));
+                    return Err(AppError::Rejected(t!("Another check already has the id {id}. Pick a different one.", "{id}은(는) 다른 검사가 쓰고 있는 id예요. 다른 이름을 골라 주세요.")));
                 }
                 file.checks.push(check);
             }
