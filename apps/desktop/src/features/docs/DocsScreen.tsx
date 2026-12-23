@@ -214,8 +214,8 @@ const text: Dict<
     reviewMenu: "살펴볼 문서",
     more: "더 보기",
     tidy: "정리",
-    countsNotion: "Notion {n}",
-    countsConfluence: "Confluence {n}",
+    countsNotion: "Notion {n}개",
+    countsConfluence: "Confluence {n}개",
     metaShow: "저장소 메타 보기",
     notion: "Notion",
     fromNotion: "Notion에서 가져왔어요. Notion에서 수정하면 다음 동기화 때 반영돼요.",
@@ -1015,20 +1015,25 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               )}
             </span>
           )}
-          <span className={styles.stripTotal}>{counts}</span>
-          {notionOn && notion.data && notion.data.docs.length > 0 && (
-            <button
-              className={styles.stripItem}
-              title={t("notionJump")}
-              onClick={() => {
-                setQuery("");
-                setFilter("all");
-                setNotionJump((n) => n + 1);
-              }}
-            >
-              {t("countsNotion", { n: notion.data.docs.length })}
-            </button>
-          )}
+          <span className={styles.stripTotal}>
+            {counts}
+            {notionOn && notion.data && notion.data.docs.length > 0 && (
+              <>
+                {" · "}
+                <button
+                  className={styles.stripLink}
+                  title={t("notionJump")}
+                  onClick={() => {
+                    setQuery("");
+                    setFilter("all");
+                    setNotionJump((n) => n + 1);
+                  }}
+                >
+                  {t("countsNotion", { n: notion.data.docs.length })}
+                </button>
+              </>
+            )}
+          </span>
           {docs.data?.reading_code && (
             <span className={styles.stripBusy} role="status" title={t("readingCodeHelp")}>
               <span className={styles.spin} aria-hidden />
@@ -1143,7 +1148,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
               <div className={styles.docGrid}>
                 <div className={styles.article}>
                 {error && <Notice onDismiss={clearErrors}>{error.message}</Notice>}
-                <DocsHealth check={check.data ?? null} checking={check.isFetching} score={score} docs={counted} drafts={drafts} busy={actions.gap.isPending} onOpen={(p) => open(p)} onDraft={(area, need) => actions.gap.mutate({ area, need })} onUpdate={(p) => actions.update.mutate(p)} onStop={(id) => stop.mutate(id)} onTidy={() => setTidying(true)} />
+                <DocsHealth check={check.data ?? null} checking={check.isFetching} score={score} docs={all} outside={all.length - counted.length} drafts={drafts} busy={actions.gap.isPending} onOpen={(p) => open(p)} onDraft={(area, need) => actions.gap.mutate({ area, need })} onUpdate={(p) => actions.update.mutate(p)} onStop={(id) => stop.mutate(id)} onTidy={() => setTidying(true)} />
                 </div>
               </div>
             ) : showDb ? (

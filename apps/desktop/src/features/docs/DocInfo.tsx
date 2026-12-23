@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { KINDS, mapScreens } from "../../entities/ia";
 import { useLang, useT, type Dict } from "../../shared/i18n";
 import { areaLabel } from "../../shared/areaLabel";
-import { ago } from "../../shared/time";
+import { absoluteDate, ago } from "../../shared/time";
 import { usePopover } from "../../shared/usePopover";
 import { useKindLabel } from "./kinds";
 import { PURPOSES } from "./model";
@@ -13,7 +13,7 @@ import { usePurposeLabel } from "./purposes";
 import styles from "./Docs.module.css";
 
 const text: Dict<
-  | "generated" | "generatedFrom" | "generatedHelp" | "regenerate" | "regenerating" | "items_api" | "items_database" | "items_environment" | "items_cli" | "purpose" | "changePurpose" | "noPurpose" | "purposeWhy" | "about" | "type" | "unsorted" | "pickType" | "area" | "none" | "screens" | "noScreens" | "linkScreen" | "features" | "refs" | "changed" | "unknown" | "changeType" | "status" | "obsolete"
+  | "generated" | "generatedFrom" | "generatedHelp" | "regenerate" | "regenerating" | "items_api" | "items_database" | "items_environment" | "items_cli" | "purpose" | "changePurpose" | "noPurpose" | "purposeWhy" | "about" | "type" | "unsorted" | "pickType" | "area" | "none" | "screens" | "noScreens" | "linkScreen" | "features" | "refs" | "changed" | "changeType" | "status" | "obsolete"
 > = {
   en: {
     about: "About this doc",
@@ -41,7 +41,6 @@ const text: Dict<
     features: "Features",
     refs: "Points at",
     changed: "Last changed",
-    unknown: "A while ago",
     changeType: "Change type",
     status: "Status",
     obsolete: "Obsolete",
@@ -72,7 +71,6 @@ const text: Dict<
     features: "기능",
     refs: "가리키는 파일",
     changed: "마지막 수정",
-    unknown: "오래전",
     changeType: "종류 바꾸기",
     status: "상태",
     obsolete: "더 이상 맞지 않음",
@@ -243,10 +241,12 @@ export function DocInfo({ doc, outline, map, features, busy, onFile, onScreen, o
           />
         </div>
       )}
-      <div className={styles.prop}>
-        <span className={styles.propLabel}>{t("changed")}</span>
-        <span className={styles.propValue}>{doc.changed_ms ? ago(doc.changed_ms) : t("unknown")}</span>
-      </div>
+      {doc.changed_ms ? (
+        <div className={styles.prop}>
+          <span className={styles.propLabel}>{t("changed")}</span>
+          <span className={styles.propValue} title={absoluteDate(doc.changed_ms, { time: true })}>{ago(doc.changed_ms)}</span>
+        </div>
+      ) : null}
       {footer}
       </div>
       </div>

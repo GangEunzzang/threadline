@@ -4,15 +4,15 @@ import { CappedList, Truncate } from "../../shared/ui";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useLang, useT, type Dict } from "../../shared/i18n";
 import { areaLabel } from "../../shared/areaLabel";
-import { band, DRAFTABLE, draftArea, withGaps } from "./model";
+import { band, DRAFTABLE, draftArea, scoredDocs, withGaps } from "./model";
 import styles from "./Docs.module.css";
 
 const text: Dict<
   | "title" | "ok" | "you" | "bad" | "scoredMap" | "scoredDomains" | "scoredFolders" | "scoredNone" | "breakdown" | "outOf"
   | "coverage" | "freshness" | "links" | "duplicates" | "orphans"
-  | "unscored" | "unscoredStale" | "coverageDetail" | "coverageDomains" | "coverageFolders" | "coverageNone" | "freshnessDetail" | "linksDetail" | "linksNone" | "duplicatesDetail" | "orphansDetail"
+  | "unscored" | "unscoredStale" | "unscoredOutside" | "unscoredOutsideStale" | "scoredAll" | "scoredAllOutside" | "coverageDomains" | "coverageFolders" | "coverageDetail" | "coverageNone" | "freshnessDetail" | "linksDetail" | "linksNone" | "duplicatesDetail" | "orphansDetail"
   | "gaps" | "noGaps" | "noGapsBody" | "no_docs" | "no_overview" | "no_reference" | "no_how_to" | "stale" | "staleOne" | "broken" | "brokenOne" | "duplicatesGap"
-  | "draft" | "update" | "fixLinks" | "drafting" | "stop" | "tidy" | "brokenTitle" | "orphansTitle" | "anchor" | "areaScore" | "more" | "points" | "line" | "copyCommand" | "copied"
+  | "draft" | "draftOverview" | "draftReference" | "draftHowTo" | "update" | "fixLinks" | "drafting" | "stop" | "tidy" | "brokenTitle" | "orphansTitle" | "anchor" | "areaScore" | "more" | "points" | "line" | "copyCommand" | "copied"
   | "rule_stale_pin" | "rule_missing_pin" | "rule_broken_link" | "rule_broken_anchor" | "rule_missing_file" | "rule_missing_symbol" | "rule_term" | "rule_banned" | "rule_heading_case"
   | "errorsOne" | "errors" | "warningsOne" | "warnings" | "docsOne" | "docsN" | "pinsOne" | "pinsN" | "checkTitle" | "checkSummary" | "checking" | "checkClean" | "checkHint" | "error" | "warning"
 > = {
@@ -38,11 +38,15 @@ const text: Dict<
     coverageNone: "An overview, a reference and a how-to",
     unscored: "{scored} of {total} docs are scored. Agent rules, changelogs and repo files ({n}) are left out.",
     unscoredStale: "{scored} of {total} docs are scored. Agent rules, changelogs and repo files ({n}, {stale} of them possibly out of date) are left out.",
+    unscoredOutside: "{scored} docs are scored: of {repo} in the repository and {outside} from Notion or Confluence, agent rules, changelogs and repo files ({n}) are left out.",
+    unscoredOutsideStale: "{scored} docs are scored: of {repo} in the repository and {outside} from Notion or Confluence, agent rules, changelogs and repo files ({n}, {stale} of them possibly out of date) are left out.",
+    scoredAll: "All {scored} docs are scored.",
+    scoredAllOutside: "All {scored} docs are scored: {repo} in the repository and {outside} from Notion or Confluence.",
     freshnessDetail: "{bad} of {of} scored docs may be out of date",
     linksDetail: "{bad} of {of} links lead nowhere",
     linksNone: "No links between docs yet",
-    duplicatesDetail: "{bad} of {of} docs look like copies",
-    orphansDetail: "{bad} of {of} docs belong nowhere and nothing links to them",
+    duplicatesDetail: "{bad} of {of} scored docs look like copies",
+    orphansDetail: "{bad} of {of} scored docs belong nowhere and nothing links to them",
     gaps: "Gaps",
     noGaps: "No gaps",
     noGapsBody: "Every area has an overview, a reference and a how-to, and nothing is stale or broken.",
@@ -56,6 +60,9 @@ const text: Dict<
     brokenOne: "1 with broken links",
     duplicatesGap: "{n} look like copies",
     draft: "Draft this",
+    draftOverview: "Draft overview",
+    draftReference: "Draft reference",
+    draftHowTo: "Draft how-to",
     update: "Draft update",
     fixLinks: "Fix the links",
     points: "{n} of 100",
@@ -117,11 +124,15 @@ const text: Dict<
     coverageNone: "설명, 레퍼런스, 방법 안내",
     unscored: "문서 {total}개 중 {scored}개에 점수를 매겨요. 에이전트 규칙, 변경 기록, 저장소 파일 {n}개는 빼요.",
     unscoredStale: "문서 {total}개 중 {scored}개에 점수를 매겨요. 에이전트 규칙, 변경 기록, 저장소 파일 {n}개(그중 {stale}개는 오래됐을 수 있음)는 빼요.",
+    unscoredOutside: "저장소 문서 {repo}개와 Notion·Confluence 문서 {outside}개 중 {scored}개에 점수를 매겨요. 에이전트 규칙, 변경 기록, 저장소 파일 {n}개는 빼요.",
+    unscoredOutsideStale: "저장소 문서 {repo}개와 Notion·Confluence 문서 {outside}개 중 {scored}개에 점수를 매겨요. 에이전트 규칙, 변경 기록, 저장소 파일 {n}개(그중 {stale}개는 오래됐을 수 있음)는 빼요.",
+    scoredAll: "문서 {scored}개 모두에 점수를 매겨요.",
+    scoredAllOutside: "저장소 문서 {repo}개와 Notion·Confluence 문서 {outside}개, 모두 {scored}개에 점수를 매겨요.",
     freshnessDetail: "점수 매기는 문서 {of}개 중 {bad}개가 오래됐을 수 있어요",
     linksDetail: "링크 {of}개 중 {bad}개가 끊겼어요",
     linksNone: "아직 문서 사이 링크 없음",
-    duplicatesDetail: "문서 {of}개 중 {bad}개가 중복으로 보여요",
-    orphansDetail: "문서 {of}개 중 {bad}개는 소속도, 들어오는 링크도 없어요",
+    duplicatesDetail: "점수 매기는 문서 {of}개 중 {bad}개가 중복으로 보여요",
+    orphansDetail: "점수 매기는 문서 {of}개 중 {bad}개는 소속도, 들어오는 링크도 없어요",
     gaps: "빈칸",
     noGaps: "빈칸 없음",
     noGapsBody: "모든 영역에 설명, 레퍼런스, 방법 안내가 있고 오래되거나 끊긴 곳이 없어요.",
@@ -135,6 +146,9 @@ const text: Dict<
     brokenOne: "끊긴 링크 있는 문서 1",
     duplicatesGap: "중복으로 보임 {n}",
     draft: "초안 만들기",
+    draftOverview: "설명 초안",
+    draftReference: "레퍼런스 초안",
+    draftHowTo: "방법 안내 초안",
     update: "수정안 만들기",
     fixLinks: "링크 고치기",
     points: "{n}점",
@@ -197,7 +211,10 @@ type Props = {
   check: DocCheckReport | null;
   checking: boolean;
   score: DocsScore;
+  /** Every doc the score was worked out from: the repository's and the ones read from Notion or Confluence. */
   docs: DocEntry[];
+  /** How many of `docs` were read from outside the repository. */
+  outside: number;
   drafts: DocDraft[];
   busy: boolean;
   onOpen: (path: string) => void;
@@ -208,7 +225,7 @@ type Props = {
 };
 
 /** The docs' score with its parts, each area's gaps with a way to draft what's missing, and the links and docs that lead nowhere. */
-export function DocsHealth({ check, checking, score, docs, drafts, busy, onOpen, onDraft, onUpdate, onStop, onTidy }: Props) {
+export function DocsHealth({ check, checking, score, docs, outside, drafts, busy, onOpen, onDraft, onUpdate, onStop, onTidy }: Props) {
   const [copied, setCopied] = useState(false);
   const lang = useLang((s) => s.lang);
   const t = useT(text);
@@ -217,9 +234,11 @@ export function DocsHealth({ check, checking, score, docs, drafts, busy, onOpen,
   const areas = withGaps(score.areas);
   const covered = score.areas.filter((a) => !a.gaps.some((g) => COVERAGE_GAPS.includes(g.kind))).length;
   const scored = score.areas.length === 0 ? t("scoredNone") : t(score.source === "domains" ? "scoredDomains" : score.source === "folders" ? "scoredFolders" : "scoredMap", { n: score.areas.length });
-  const left = docs.filter((d) => d.obsolete || UNSCORED.includes(d.kind));
-  const leftStale = left.filter((d) => d.stale).length;
-  const counts = { scored: docs.length - left.length, total: docs.length, n: left.length, stale: leftStale };
+  const scoredCount = scoredDocs(score);
+  const left = Math.max(0, docs.length - scoredCount);
+  const leftStale = Math.min(left, docs.filter((d) => (d.obsolete || UNSCORED.includes(d.kind)) && d.stale).length);
+  const counts = { scored: scoredCount, total: docs.length, repo: docs.length - outside, outside, n: left, stale: leftStale };
+  const which = left === 0 ? (outside > 0 ? "scoredAllOutside" : "scoredAll") : outside > 0 ? (leftStale > 0 ? "unscoredOutsideStale" : "unscoredOutside") : leftStale > 0 ? "unscoredStale" : "unscored";
   const detail = (part: ScorePart, bad: number, of: number) => {
     switch (part) {
       case "coverage":
@@ -255,9 +274,9 @@ export function DocsHealth({ check, checking, score, docs, drafts, busy, onOpen,
           </span>
         </div>
         <p className={styles.muted}>{scored}</p>
-        {left.length > 0 && (
+        {docs.length > 0 && (
           <p className={styles.muted} data-testid="docs-unscored">
-            {t(leftStale > 0 ? "unscoredStale" : "unscored", counts)}
+            {t(which, counts)}
           </p>
         )}
       </header>
@@ -299,56 +318,61 @@ export function DocsHealth({ check, checking, score, docs, drafts, busy, onOpen,
               const running = drafting(a.name);
               return (
                 <li key={a.name} className={styles.area} aria-label={t("areaScore", { name: a.name, score: a.score })}>
-                  {a.gaps.map((g, n) => (
-                    <div key={g.kind} className={styles.gapRow}>
-                      {n === 0 ? (
-                        <span className={styles.areaName}>
-                          <span className={`${styles.bandDot} ${styles[`band_${band(a.score)}`]}`} aria-hidden />
-                          <Truncate>{areaLabel(a.name, lang)}</Truncate>
+                  {a.gaps.map((g, n) => {
+                    const kind = g.kind;
+                    return (
+                      <div key={kind} className={styles.gapRow}>
+                        <span className={styles.areaName}>{n === 0 && <Truncate>{areaLabel(a.name, lang)}</Truncate>}</span>
+                        <span className={styles.gapText}>
+                          <span className={styles.gapLabel}>{gapLabel(kind, g.docs.length)}</span>
+                          {g.docs.length > 0 && (
+                            <span className={styles.gapDocs}>
+                              {g.docs.slice(0, 2).map((p) => (
+                                <button key={p} className={styles.gapDoc} title={title(p)} onClick={() => onOpen(p)}>
+                                  {title(p)}
+                                </button>
+                              ))}
+                              {g.docs.length > 2 && <span className={styles.muted}>{t("more", { n: g.docs.length - 2 })}</span>}
+                            </span>
+                          )}
                         </span>
-                      ) : (
-                        <span className={styles.areaName} aria-hidden />
-                      )}
-                      <span className={styles.gapText}>
-                        {gapLabel(g.kind, g.docs.length)}
-                        {g.docs.length > 0 && (
-                          <span className={styles.gapDocs}>
-                            {g.docs.slice(0, 2).map((p) => (
-                              <button key={p} className={styles.gapDoc} title={title(p)} onClick={() => onOpen(p)}>
-                                {title(p)}
-                              </button>
-                            ))}
-                            {g.docs.length > 2 && <span className={styles.muted}>{t("more", { n: g.docs.length - 2 })}</span>}
-                          </span>
-                        )}
-                      </span>
-                      <span className={styles.areaScore}>{n === 0 ? t("points", { n: a.score }) : ""}</span>
-                      <span className={styles.gapAction}>
-                        {g.kind === "duplicates" ? (
-                          <Button kind="ghost" onClick={onTidy}>
-                            {t("tidy")}
-                          </Button>
-                        ) : running ? (
-                          <>
-                            <span className={styles.working}>{t("drafting")}</span>
-                            <Button kind="ghost" onClick={() => onStop(running.feature)}>
-                              {t("stop")}
+                        <span className={styles.areaScore}>
+                          {n === 0 && (
+                            <>
+                              <span className={`${styles.bandDot} ${styles[`band_${band(a.score)}`]}`} aria-hidden />
+                              {t("points", { n: a.score })}
+                            </>
+                          )}
+                        </span>
+                        <span className={styles.gapAction}>
+                          {kind === "duplicates" ? (
+                            <Button kind="ghost" onClick={onTidy}>
+                              {t("tidy")}
                             </Button>
-                          </>
-                        ) : g.kind === "stale" && g.docs.length === 1 ? (
-                          <Button kind="ghost" disabled={busy} onClick={() => g.docs[0] && onUpdate(g.docs[0])}>
-                            {t("update")}
-                          </Button>
-                        ) : (
-                          DRAFTABLE.includes(g.kind) && (
-                            <Button kind="ghost" disabled={busy} onClick={() => onDraft(a.name, g.kind)}>
-                              {t(g.kind === "stale" ? "update" : g.kind === "broken" ? "fixLinks" : "draft")}
+                          ) : running ? (
+                            n === 0 && (
+                              <>
+                                <span className={styles.working}>{t("drafting")}</span>
+                                <Button kind="ghost" onClick={() => onStop(running.feature)}>
+                                  {t("stop")}
+                                </Button>
+                              </>
+                            )
+                          ) : kind === "stale" && g.docs.length === 1 ? (
+                            <Button kind="ghost" disabled={busy} onClick={() => g.docs[0] && onUpdate(g.docs[0])}>
+                              {t("update")}
                             </Button>
-                          )
-                        )}
-                      </span>
-                    </div>
-                  ))}
+                          ) : (
+                            DRAFTABLE.includes(kind) && (
+                              <Button kind="ghost" disabled={busy} onClick={() => onDraft(a.name, kind)}>
+                                {t(kind === "stale" ? "update" : kind === "broken" ? "fixLinks" : kind === "no_overview" ? "draftOverview" : kind === "no_reference" ? "draftReference" : kind === "no_how_to" ? "draftHowTo" : "draft")}
+                              </Button>
+                            )
+                          )}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </li>
               );
             }}
