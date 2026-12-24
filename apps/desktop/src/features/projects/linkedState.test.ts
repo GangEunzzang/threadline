@@ -9,12 +9,15 @@ const status = (shipped: Partial<NonNullable<LinkedStatus["link"]["shipped"]>> |
     folder: "/c/web/.threadline/worktrees/api-FEAT-1",
     branch: "thread/feat-1",
     base: "b",
+    from: null,
+    kind: "ui",
     checks: null,
     shipped: shipped && { commit: "c", url: null, at_ms: 0, merged: false, closed: false, pending: false, failing: [], ...shipped },
   },
   files: [],
   error: null,
   check_command: null,
+  place: 1,
   ...extra,
 });
 

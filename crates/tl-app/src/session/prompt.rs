@@ -302,7 +302,7 @@ pub fn draft(feature: &FeatureView, map: &tl_core::map::FeatureMap) -> String {
          Screens on the app's map (name, area, route: journeys):\n{screens}\n\n\
          Write the whole spec in plain, short sentences, so the person only edits it. Use exactly these sections, in this order: \
          the title on the first line, then ## Problem, ## Who it's for, ## Done when (checkable items), ## Out of scope, \
-         ## Screens (one per line, using the map's screen names; prefix a screen that doesn't exist yet with \"New: \"), \
+         {across}## Screens (one per line, using the map's screen names; prefix a screen that doesn't exist yet with \"New: \"), \
          ## Journeys (one line each: name: steps; what passes), ## Risks.\n\
          Reply with one sentence, then the spec in a block:\n```spec\n<the spec in Markdown>\n```\n\
          then the decisions only the person can make, at most 5, each with 2 to 4 short answers, the one you'd recommend first:\n\
@@ -311,8 +311,13 @@ pub fn draft(feature: &FeatureView, map: &tl_core::map::FeatureMap) -> String {
         id = feature.id,
         title = feature.title,
         request = feature.spec.trim(),
+        across = if feature.planned.is_empty() && feature.linked.is_empty() { "" } else { ACROSS_REPOS },
     )
 }
+
+const ACROSS_REPOS: &str = "## Shared API (what the repositories agree on before any of them is built: method and path, request and response fields, errors; \
+     say \"No API change\" when none is needed), ## Work by repository (a ### heading with each repository's name, then its tasks as bullets; \
+     write \"Nothing to change\" under one this feature doesn't touch), ";
 
 pub fn ask(feature: &FeatureView, question: &str) -> String {
     format!(

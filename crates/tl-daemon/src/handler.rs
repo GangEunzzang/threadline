@@ -60,9 +60,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::FeaturesList { repo } => json(repos.get(&repo)?.list_features().map_err(e)?),
         Request::FeatureGet { repo, id } => json(repos.get(&repo)?.feature(&id).map_err(e)?),
         Request::FeatureThread { repo, id } => json(repos.get(&repo)?.thread(&id).map_err(e)?),
-        Request::FeatureCreate { repo, description, from, on, only } => {
+        Request::FeatureCreate { repo, description, from, on, only, repos: picks } => {
             let app = repos.get(&repo)?;
-            let view = start(&app, from, on, || app.create_feature(&description)).map_err(e)?;
+            let view = start(&app, from, on, picks, || app.create_feature(&description)).map_err(e)?;
             match only.filter(|o| !o.is_empty()) {
                 Some(folders) => json(app.set_partial_checkout(&view.id, &folders).map_err(e)?),
                 None => json(view),
@@ -162,9 +162,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::IssuesTrackers { repo } => json(repos.get(&repo)?.trackers()),
         Request::IssuesList { repo, source, query } => json(repos.get(&repo)?.issues(source, &query).map_err(e)?),
         Request::IssuesConnect { repo, source, fields } => json(repos.get(&repo)?.connect_tracker(source, &fields).map_err(e)?),
-        Request::FeatureFromIssue { repo, issue, from, on } => {
+        Request::FeatureFromIssue { repo, issue, from, on, repos: picks } => {
             let app = repos.get(&repo)?;
-            start(&app, from, on, || app.feature_from_issue(issue)).map_err(e).and_then(json)
+            start(&app, from, on, picks, || app.feature_from_issue(issue)).map_err(e).and_then(json)
         }
         Request::LinksFind { repo, query } => json(repos.get(&repo)?.find_link(&query).map_err(e)?),
         Request::FeatureFromLink { repo, url } => json(repos.get(&repo)?.feature_from_link(&url).map_err(e)?),
@@ -1009,8 +1009,9 @@ fn browser_preview(repos: &Repos, repo: &str, id: &tl_core::FeatureId, start: bo
 }
 
 /// Starts a new feature from a branch, a commit, or on top of another feature.
-fn start(app: &tl_app::App, from: Option<String>, on: Option<tl_core::FeatureId>, create: impl FnOnce() -> tl_app::AppResult<tl_core::FeatureView>) -> tl_app::AppResult<tl_core::FeatureView> {
-    match on {
+fn start(app: &tl_app::App, from: Option<String>, on: Option<tl_core::FeatureId>, picks: Option<Vec<tl_core::project::RepoPick>>, create: impl FnOnce() -> tl_app::AppResult<tl_core::FeatureView>) -> tl_app::AppResult<tl_core::FeatureView> {
+    let plans = app.check_picks(picks.unwrap_or_default())?;
+    let feature = match on {
         Some(parent) => {
             app.can_stack_on(&parent)?;
             let feature = create()?;
@@ -1021,7 +1022,8 @@ fn start(app: &tl_app::App, from: Option<String>, on: Option<tl_core::FeatureId>
             let feature = create()?;
             app.start_from(&feature.id, from)
         }
-    }
+    }?;
+    if plans.is_empty() { Ok(feature) } else { app.plan_repos(&feature.id, plans) }
 }
 
 /// Opens Terminal on the agent's sign-in for one account. The command names a folder, never a secret.

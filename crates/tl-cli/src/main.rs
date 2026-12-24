@@ -636,7 +636,17 @@ fn feature_new(ctx: &mut Ctx) -> Result<Out, Fail> {
     }
     let from = ctx.args.value("from").map(str::to_string);
     let only = ctx.args.value("only").map(|list| list.split(',').map(|f| f.trim().to_string()).filter(|f| !f.is_empty()).collect::<Vec<_>>());
-    let mut f: FeatureView = parse(ctx.call(Request::FeatureCreate { repo: repo.clone(), description, from, on: None, only })?)?;
+    let repos = match ctx.args.value("with") {
+        Some(list) => Some(
+            list.split(',')
+                .map(str::trim)
+                .filter(|r| !r.is_empty())
+                .map(|r| place::repo(Some(r)).map(|repo| tl_core::project::RepoPick { repo, from: None }).map_err(not_a_repo))
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
+        None => None,
+    };
+    let mut f: FeatureView = parse(ctx.call(Request::FeatureCreate { repo: repo.clone(), description, from, on: None, only, repos })?)?;
     if prompt.is_some() || ctx.args.flag("approve") {
         f = parse(ctx.call(Request::SpecApprove { repo: repo.clone(), id: f.id.clone() })?)?;
     }

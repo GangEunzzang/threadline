@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Stand-in for the GitHub CLI so no journey ever reaches a real account. `$TL_FAKE_DIR/gh.json` can script replies:
 // { "auth": true, "replies": [{ "args": "pr view", "stdout": "…", "code": 0 }] }
+// A reply with `in` answers only calls made from a folder whose path contains it.
 // A reply with `api` answers `gh api -i` the way GitHub does: { "args": "pulls/14", "api": { "status": 200, "etag": "\"a\"", "body": {…} } },
 // with a 304 when the call carries that ETag in If-None-Match.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -17,7 +18,7 @@ if (args[0] === "--version") {
 }
 const file = process.env.TL_FAKE_DIR && join(process.env.TL_FAKE_DIR, "gh.json");
 const script = file && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
-const reply = (script.replies ?? []).find((r) => line.includes(r.args));
+const reply = (script.replies ?? []).find((r) => line.includes(r.args) && (!r.in || process.cwd().includes(r.in)));
 const respond = ({ status = 200, etag = '"e2e"', body = null, headers = {} }) => {
   if (args.includes(`If-None-Match: ${etag}`)) {
     process.stdout.write("HTTP/2.0 304 Not Modified\r\n\r\n");

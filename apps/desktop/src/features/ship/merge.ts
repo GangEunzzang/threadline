@@ -23,6 +23,11 @@ export function mergeBlock(status: PrStatus, feature: FeatureView): MergeBlock {
   return null;
 }
 
+/** Other repositories of the feature whose pull request still waits to be merged. */
+export function openLinked(feature: FeatureView) {
+  return feature.linked.filter((l) => l.shipped?.url && !l.shipped.merged && !l.shipped.closed);
+}
+
 /** Auto-merge helps while checks or reviews still hold the merge back. */
 export function offerAutoMerge(status: PrStatus): boolean {
   const waiting = status.checks.some((c) => c.state === "pending") || ["BLOCKED", "UNSTABLE", "UNKNOWN"].includes(status.merge_state.toUpperCase());

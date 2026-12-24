@@ -553,7 +553,10 @@
             "apps/desktop/src/app/PinnedList.tsx",
             "apps/desktop/src/entities/link",
             "crates/tl-core/src/links.rs",
-            "crates/tl-app/src/links/mod.rs"
+            "crates/tl-app/src/links/mod.rs",
+            "apps/desktop/src/features/projects",
+            "crates/tl-app/src/projects",
+            "crates/tl-core/src/project.rs"
           ],
           "journeys": [
             {
@@ -716,6 +719,21 @@
               ],
               "pass_when": "Every page is in its group, the five rarely opened ones are behind the gear, Done shows only with something to review, the switcher says what the right side shows, no header button is cut off at 1024px, and the Docs strip has only Health, To review and Ask with the rest in ⋯",
               "watch_out": "Workers and Ports are chips only above zero; with none they are in ⋯",
+              "command": "node apps/desktop/e2e/run.mjs features"
+            },
+            {
+              "name": "Build one feature in several repositories",
+              "steps": [
+                "A web app, its API and a third repository are open; gh is a stand-in",
+                "New feature → Work with other repositories too… → group them as a project",
+                "Turn one repository off, pick the API's start branch, Start spec",
+                "Read the spec: Shared API and Work by repository",
+                "Build, then Ship → Open pull request",
+                "Merge",
+                "+ on the project in the sidebar"
+              ],
+              "pass_when": "The agent drafts from both repositories and changes both, each gets its own pull request, the API's merges before the web app's, and the sidebar starts the next feature with every repository on",
+              "watch_out": "The API is told apart by its code, so it merges first although the feature was started in the web app",
               "command": "node apps/desktop/e2e/run.mjs features"
             }
           ]

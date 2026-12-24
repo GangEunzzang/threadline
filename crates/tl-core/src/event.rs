@@ -171,7 +171,22 @@ pub enum EventKind {
     ReferenceAdded { url: String, title: Option<String> },
     ReferenceRemoved { url: String },
     /// Another repository of the project joins the feature, with its own folder on the same branch.
-    RepoLinked { repo: String, name: String, folder: String, branch: String, base: String },
+    RepoLinked {
+        repo: String,
+        name: String,
+        folder: String,
+        branch: String,
+        base: String,
+        #[serde(default)]
+        from: Option<String>,
+        #[serde(default)]
+        kind: crate::domains::RepoKind,
+    },
+    /// A repository picked for the feature before it has a folder; the folder is made when the agent first starts.
+    RepoPlanned { repo: String, name: String, from: Option<String> },
+    /// The feature's pull requests merge one after another as their checks pass, in the order of `project::merge_order`.
+    MergeQueued { style: crate::pr::MergeStyle },
+    MergeQueueEnded { error: Option<String> },
     RepoUnlinked { repo: String },
     LinkedChecksFinished { repo: String, command: String, ok: bool, output: String },
     LinkedShipped { repo: String, commit: String, url: Option<String> },

@@ -318,6 +318,94 @@ fn linked_pull_requests_link_to_each_other_and_are_watched_too() {
     let _ = std::fs::remove_dir_all(web.parent().expect("parent"));
 }
 
+/// A feature picked with a web repository beside its own, built, with both pull requests open. Returns the web folder's parent, to remove.
+fn across(k: &Kit, name: &str) -> (FeatureId, std::path::PathBuf) {
+    let dir = std::env::temp_dir().join(format!("tl-across-{name}-{}", std::process::id()));
+    let web = dir.join("web");
+    std::fs::create_dir_all(&web).expect("test dir");
+    let pick = |repo: String| tl_core::project::RepoPick { repo, from: None };
+    assert!(k.app.check_picks(vec![pick("/repo".into())]).is_err(), "its own repository");
+    assert!(k.app.check_picks(vec![pick(dir.join("gone").to_string_lossy().into_owned())]).is_err(), "no such folder");
+    let plans = k.app.check_picks(vec![pick(web.to_string_lossy().into_owned())]).expect("fits");
+    let f = k.app.create_feature("Add a coupon field").expect("creates");
+    let f = k.app.plan_repos(&f.id, plans).expect("plans");
+    assert_eq!((f.planned.len(), f.linked.len()), (1, 0), "no folder until the agent starts");
+    let f = k.app.draft_spec(&f.id).expect("drafts");
+    assert_eq!((f.planned.len(), f.linked.len()), (0, 1));
+    let prompt = k.prompts.lock().expect("lock").last().expect("prompt").0.clone();
+    assert!(prompt.contains("## Shared API") && prompt.contains("Read the code it touches in every one") && prompt.contains(&f.linked[0].folder), "{prompt}");
+    std::fs::create_dir_all(&f.linked[0].folder).expect("folder");
+    k.app.approve_spec(&f.id).expect("approves");
+    k.app.skip_design(&f.id).expect("skips design");
+    k.app.send_message(&f.id, "build it", SendOptions::default()).expect("runs");
+    k.app.verify_qa(&f.id).expect("verified");
+    k.app.ship(&f.id, ShipMethod::PullRequest).expect("ships");
+    (f.id, dir)
+}
+
+fn urls(k: &Kit, id: &FeatureId) -> (String, String) {
+    let f = k.app.feature(id).expect("loads");
+    (f.shipped.and_then(|s| s.url).expect("home"), f.linked[0].shipped.as_ref().and_then(|s| s.url.clone()).expect("web"))
+}
+
+#[test]
+fn pull_requests_merge_one_after_another_once_each_has_landed() {
+    let k = kit(done("Built both."));
+    let (id, dir) = across(&k, "queue");
+    let (home, web) = urls(&k, &id);
+    k.app.merge_pr(&id, MergeStyle::Squash, true).expect("queues");
+    assert_eq!(*k.prs.merges.lock().expect("lock"), vec![home.clone()], "the second waits for the first");
+    assert!(k.app.feature(&id).expect("loads").merge_queue.is_some_and(|q| q.running));
+
+    k.prs.states.lock().expect("lock").insert(home.clone(), "MERGED".into());
+    k.app.pr_status(&id).expect("sees it merged");
+    let f = k.app.feature(&id).expect("loads");
+    assert_ne!(f.group, FeatureGroup::Shipped, "the other repository's pull request is still open");
+    for _ in 0..200 {
+        if k.prs.merges.lock().expect("lock").len() > 1 {
+            break;
+        }
+        k.app.poll_prs();
+    }
+    assert_eq!(*k.prs.merges.lock().expect("lock"), vec![home, web.clone()]);
+
+    k.prs.states.lock().expect("lock").insert(web, "MERGED".into());
+    for _ in 0..200 {
+        k.app.poll_prs();
+    }
+    let f = k.app.feature(&id).expect("loads");
+    assert_eq!((f.merge_queue, f.group), (None, FeatureGroup::Shipped));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_closed_pull_request_stops_the_ones_after_it() {
+    let k = kit(done("Built both."));
+    let (id, dir) = across(&k, "closed");
+    let (home, _) = urls(&k, &id);
+    k.app.merge_pr(&id, MergeStyle::Squash, true).expect("queues");
+    k.prs.states.lock().expect("lock").insert(home.clone(), "CLOSED".into());
+    for _ in 0..200 {
+        k.app.poll_prs();
+    }
+    assert_eq!(*k.prs.merges.lock().expect("lock"), vec![home]);
+    let queue = k.app.feature(&id).expect("loads").merge_queue.expect("kept");
+    assert!(!queue.running && queue.error.is_some());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn what_is_left_merges_after_the_home_pull_request_landed() {
+    let k = kit(done("Built both."));
+    let (id, dir) = across(&k, "rest");
+    let (home, web) = urls(&k, &id);
+    k.prs.states.lock().expect("lock").insert(home, "MERGED".into());
+    k.app.pr_status(&id).expect("merged on GitHub");
+    k.app.merge_pr(&id, MergeStyle::Squash, false).expect("merges the rest");
+    assert_eq!(*k.prs.merges.lock().expect("lock"), vec![web]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 fn stacked(k: &Kit, parent: &FeatureId) -> FeatureId {
     k.app.can_stack_on(parent).expect("can stack");
     let f = k.app.create_feature("Gift cards at checkout").expect("creates");

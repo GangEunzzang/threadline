@@ -29,6 +29,10 @@ fn open_pr_url(feature: &FeatureView) -> AppResult<String> {
         .ok_or_else(|| AppError::Rejected(t!("The pull request isn't open anymore.", "PR이 더 이상 열려 있지 않아요.")))
 }
 
+fn linked_open(feature: &FeatureView) -> bool {
+    feature.linked.iter().any(|l| l.shipped.as_ref().is_some_and(|s| s.open_pr().is_some()))
+}
+
 /// The wait before the next look: short while checks run, long while nothing changes, longer after each failure.
 pub(crate) fn next_wait(status: Option<&PrStatus>, failures: u32) -> i64 {
     match status {
@@ -42,23 +46,46 @@ impl App {
     /// Merges the pull request now, or with `auto` once GitHub's requirements pass.
     pub fn merge_pr(&self, id: &FeatureId, style: MergeStyle, auto: bool) -> AppResult<PrStatus> {
         let feature = self.load(id)?;
-        let url = open_pr_url(&feature)?;
         if feature.shipped.as_ref().is_some_and(|s| s.stale) {
             return Err(AppError::Rejected(t!("The feature changed after the last push. Push the changes first.", "마지막 푸시 뒤에 기능이 바뀌었어요. 먼저 변경을 푸시해 주세요.")));
         }
-        self.merge_linked_prs(&feature, style, auto)?;
+        if linked_open(&feature) {
+            if auto {
+                self.queue_merges(id, style)?;
+            } else {
+                self.merge_in_order(id, &feature, style)?;
+            }
+            return self.home_status(id);
+        }
+        let url = open_pr_url(&feature)?;
         self.inner.ports.prs.merge(&self.inner.repo, &url, style, auto)?;
         self.pr_status(id)
     }
 
+    /// The home repository's pull request, or an empty status when only other repositories have one.
+    fn home_status(&self, id: &FeatureId) -> AppResult<PrStatus> {
+        if self.load(id)?.shipped.is_some_and(|s| s.url.is_some()) { self.pr_status(id) } else { Ok(PrStatus::default()) }
+    }
+
     pub fn cancel_auto_merge(&self, id: &FeatureId) -> AppResult<PrStatus> {
-        let url = open_pr_url(&self.load(id)?)?;
+        let feature = self.load(id)?;
+        if feature.merge_queue.is_some() {
+            self.stop_merges(id, &feature)?;
+            return self.home_status(id);
+        }
+        let url = open_pr_url(&feature)?;
         self.inner.ports.prs.cancel_auto_merge(&self.inner.repo, &url)?;
         self.pr_status(id)
     }
 
     pub fn mark_pr_ready(&self, id: &FeatureId) -> AppResult<PrStatus> {
-        let url = open_pr_url(&self.load(id)?)?;
+        let feature = self.load(id)?;
+        let url = open_pr_url(&feature)?;
+        for l in &feature.linked {
+            if let Some(url) = l.shipped.as_ref().and_then(|s| s.open_pr()) {
+                self.inner.ports.prs.mark_ready(std::path::Path::new(&l.repo), url).map_err(|e| AppError::Rejected(format!("{}: {e}", l.name)))?;
+            }
+        }
         self.inner.ports.prs.mark_ready(&self.inner.repo, &url)?;
         self.pr_status(id)
     }
@@ -88,7 +115,6 @@ impl App {
         }
     }
 
-    /// Looks at every open pull request that is due. The daemon calls this on a timer, so merges land without the Ship screen open.
     /// Looks at each linked repository's open pull request and records what changed. True while any of their checks still run.
     fn poll_linked_prs(&self, id: &FeatureId, feature: &FeatureView) -> bool {
         let mut pending = false;
@@ -96,16 +122,22 @@ impl App {
             let Some(ship) = l.shipped.as_ref() else { continue };
             let Some(url) = ship.open_pr() else { continue };
             let Ok(status) = self.inner.ports.prs.status(std::path::Path::new(&l.repo), url) else { continue };
-            let failing = status.settled_failures().unwrap_or_else(|| ship.failing.clone());
-            let now = (status.merged(), status.closed(), status.checks_pending(), failing);
-            pending |= now.2;
-            if now != (ship.merged, ship.closed, ship.pending, ship.failing.clone()) {
-                let _ = self.record(id, EventKind::LinkedPrChecked { repo: l.repo.clone(), merged: now.0, closed: now.1, pending: now.2, failing: now.3 });
-            }
+            pending |= status.checks_pending();
+            self.observe_linked(id, l, &status);
         }
         pending
     }
 
+    pub(crate) fn observe_linked(&self, id: &FeatureId, l: &tl_core::project::LinkedRepo, status: &PrStatus) {
+        let Some(ship) = l.shipped.as_ref() else { return };
+        let failing = status.settled_failures().unwrap_or_else(|| ship.failing.clone());
+        let now = (status.merged(), status.closed(), status.checks_pending(), failing);
+        if now != (ship.merged, ship.closed, ship.pending, ship.failing.clone()) {
+            let _ = self.record(id, EventKind::LinkedPrChecked { repo: l.repo.clone(), merged: now.0, closed: now.1, pending: now.2, failing: now.3 });
+        }
+    }
+
+    /// Looks at every open pull request that is due. The daemon calls this on a timer, so merges land without the Ship screen open.
     pub fn poll_prs(&self) -> usize {
         let now = self.inner.ports.clock.now_ms();
         let Ok(ids) = self.inner.ports.store.feature_ids() else { return 0 };
@@ -113,7 +145,7 @@ impl App {
         for id in ids {
             let Ok(feature) = self.load(&id) else { continue };
             let url = feature.shipped.as_ref().and_then(|s| s.open_pr()).map(str::to_string);
-            let linked_open = feature.linked.iter().any(|l| l.shipped.as_ref().is_some_and(|s| s.open_pr().is_some()));
+            let linked_open = linked_open(&feature);
             if url.is_none() && !linked_open {
                 if let Ok(mut polls) = self.inner.pr_polls.lock() {
                     polls.remove(&id);
@@ -126,6 +158,8 @@ impl App {
             }
             looked += 1;
             let linked_pending = self.poll_linked_prs(&id, &feature);
+            let queued = feature.merge_queue.as_ref().is_some_and(|q| q.running);
+            let linked_pending = linked_pending || queued;
             let next = match url.map(|u| self.inner.ports.prs.status(&self.inner.repo, &u)) {
                 Some(Ok(status)) => {
                     self.observe_pr(&id, &feature, &status);
@@ -135,6 +169,9 @@ impl App {
                 Some(Err(_)) => Poll { next_ms: now + next_wait(None, poll.failures + 1), failures: poll.failures + 1 },
                 None => Poll { next_ms: now + if linked_pending { WHILE_CHECKS_RUN_MS } else { WHILE_OPEN_MS }, failures: 0 },
             };
+            if queued {
+                self.advance_merges(&id);
+            }
             if let Ok(mut polls) = self.inner.pr_polls.lock() {
                 polls.insert(id, next);
             }

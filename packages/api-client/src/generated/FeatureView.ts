@@ -14,7 +14,9 @@ import type { FileChange } from "./FileChange";
 import type { GateView } from "./GateView";
 import type { Issue } from "./Issue";
 import type { LinkedRepo } from "./LinkedRepo";
+import type { MergeQueue } from "./MergeQueue";
 import type { PausedRun } from "./PausedRun";
+import type { PlannedRepo } from "./PlannedRepo";
 import type { PromptCacheView } from "./PromptCacheView";
 import type { QuestionView } from "./QuestionView";
 import type { QueuedMessage } from "./QueuedMessage";
@@ -115,4 +117,8 @@ cloud: CloudView | null, computer: ComputerAccess,
 /**
  * Other repositories of the project taking part in this feature.
  */
-linked: Array<LinkedRepo>, created_ms: number, updated_ms: number, };
+linked: Array<LinkedRepo>, 
+/**
+ * Repositories picked for the feature whose folders are made when the agent first starts.
+ */
+planned: Array<PlannedRepo>, merge_queue: MergeQueue | null, created_ms: number, updated_ms: number, };

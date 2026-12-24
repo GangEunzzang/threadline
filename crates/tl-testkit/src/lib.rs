@@ -328,6 +328,10 @@ pub struct ScriptedPrs {
     pub calls: Mutex<Vec<String>>,
     /// The host can't be reached.
     pub down: AtomicBool,
+    /// The addresses it was asked to merge, in order.
+    pub merges: Mutex<Vec<String>>,
+    /// States of single pull requests, where they differ from `status`.
+    pub states: Mutex<std::collections::HashMap<String, String>>,
     /// Your open pull requests as the host lists them, for the checks watcher.
     pub watched: Mutex<Vec<tl_core::ci::PrWatch>>,
 }
@@ -363,9 +367,15 @@ impl PullRequests for ScriptedPrs {
         self.call("status".into())?;
         let mut s = self.status.lock().map_err(|_| tl_core::ports::PortError::new("lock"))?.clone();
         s.url = url.into();
+        if let Some(state) = self.states.lock().ok().and_then(|m| m.get(url).cloned()) {
+            s.state = state;
+        }
         Ok(s)
     }
-    fn merge(&self, _dir: &Path, _url: &str, style: tl_core::MergeStyle, auto: bool) -> PortResult<()> {
+    fn merge(&self, _dir: &Path, url: &str, style: tl_core::MergeStyle, auto: bool) -> PortResult<()> {
+        if let Ok(mut m) = self.merges.lock() {
+            m.push(url.into());
+        }
         self.call(format!("merge {style:?}{}", if auto { " auto" } else { "" }))
     }
     fn mine(&self, _dir: &Path) -> Result<Vec<tl_core::ci::PrWatch>, tl_core::ci::CiProblem> {

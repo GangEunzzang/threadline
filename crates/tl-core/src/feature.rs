@@ -416,6 +416,11 @@ pub struct FeatureView {
     pub computer: crate::computer::ComputerAccess,
     /// Other repositories of the project taking part in this feature.
     pub linked: Vec<crate::project::LinkedRepo>,
+    /// Repositories picked for the feature whose folders are made when the agent first starts.
+    #[serde(default)]
+    pub planned: Vec<crate::project::PlannedRepo>,
+    #[serde(default)]
+    pub merge_queue: Option<crate::project::MergeQueue>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub created_ms: i64,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
@@ -983,9 +988,27 @@ impl FeatureView {
                 | EventKind::GateResolved { .. } => {}
                 | EventKind::RepoLinked { .. }
                 | EventKind::RepoUnlinked { .. }
+                | EventKind::RepoPlanned { .. }
+                | EventKind::MergeQueued { .. }
+                | EventKind::MergeQueueEnded { .. }
                 | EventKind::LinkedChecksFinished { .. }
                 | EventKind::LinkedShipped { .. }
                 | EventKind::LinkedPrChecked { .. } => {}
+            }
+        }
+
+        let linked = crate::project::linked_repos(events);
+        let linked_ships: Vec<&crate::project::LinkedShip> = linked.iter().filter_map(|l| l.shipped.as_ref()).filter(|s| s.url.is_some()).collect();
+        if linked_ships.iter().any(|s| s.open_pr().is_some()) {
+            facts.pr_merged = false;
+        } else if let Some(s) = shipped.as_mut().filter(|s| s.method == ShipMethod::PullRequest && s.url.is_none() && !linked_ships.is_empty()) {
+            // Only the other repositories changed: the feature lands with their pull requests.
+            if linked_ships.iter().any(|l| l.merged) {
+                s.merged_ms = Some(updated_ms);
+                facts.pr_merged = true;
+            } else {
+                s.closed = true;
+                facts.pr_closed = true;
             }
         }
 
@@ -1065,7 +1088,9 @@ impl FeatureView {
             accounts,
             cloud: crate::cloud::CloudView::project(events),
             computer: crate::computer::ComputerAccess::project(events),
-            linked: crate::project::linked_repos(events),
+            linked,
+            planned: crate::project::planned_repos(events),
+            merge_queue: crate::project::merge_queue(events),
             created_ms,
             updated_ms,
         })

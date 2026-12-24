@@ -13,4 +13,8 @@ error: string | null,
 /**
  * The check command from that repository's setup.
  */
-check_command: string | null, };
+check_command: string | null, 
+/**
+ * Its place, from 1, in the order the feature's pull requests merge.
+ */
+place: number, };

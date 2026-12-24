@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type FeatureView, type ShipOptions } from "@threadline/api-client";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Button, Icon, StateCard } from "@threadline/ui";
@@ -10,6 +10,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useDraft, usePrStatus, useShip, useShipOptions } from "./api";
 import { Checklist, checklist, failedScreens } from "./Checklist";
 import { PrPanel } from "./PrPanel";
+import { RestMerge } from "./RestMerge";
+import { keys } from "../../shared/queryKeys";
 import { Timeline } from "./Timeline";
 import { StackCard } from "./StackCard";
 import { Threads } from "./Threads";
@@ -28,7 +30,7 @@ const text: Dict<
   | "openPrAction" | "updateBody" | "openBody" | "stillWorking" | "nothingYet" | "screensWarn"
   | "mergedOnGithub" | "readingBranch" | "mergedAt" | "prClosed" | "closedBody" | "asDraft" | "prOpenTitle"
   | "confirmTitle" | "confirmBody" | "noOrigin" | "signInFirst" | "publish" | "publishing" | "publishHelp" | "orAdd" | "remoteUrl" | "addRemote" | "adding" | "shipAnyway"
-  | "nothingYetTitle" | "stillWorkingTitle" | "failedOne" | "failedMany" | "confirmFailed"
+  | "othersOnly" | "othersBody" | "othersMerged" | "nothingYetTitle" | "stillWorkingTitle" | "failedOne" | "failedMany" | "confirmFailed"
   | "publishTitle" | "publishAction" | "publishAccount" | "publishAccountCli" | "publishRepo" | "publishVisibility" | "publishPrivate" | "publishPushes" | "publishBody" | "publishRecordHere" | "publishFold"
 > = {
   en: {
@@ -66,6 +68,9 @@ const text: Dict<
     readingBranch: "Reading the branch…",
     stillWorkingTitle: "The agent is still working",
     stillWorking: "You can ship when it finishes.",
+    othersOnly: "Pull requests open in the other repositories",
+    othersMerged: "Merged in the other repositories",
+    othersBody: "This repository had no changes, so it has no pull request.",
     nothingYetTitle: "Nothing to ship yet",
     nothingYet: "Ship opens once the agent has changed something.",
     failedOne: "{n} check before merging hasn’t passed. You can still merge.",
@@ -136,6 +141,9 @@ const text: Dict<
     readingBranch: "브랜치를 읽는 중…",
     stillWorkingTitle: "에이전트가 작업하고 있어요",
     stillWorking: "작업이 끝나면 출시할 수 있어요.",
+    othersOnly: "다른 저장소에 PR을 열었어요",
+    othersMerged: "다른 저장소에서 병합했어요",
+    othersBody: "이 저장소는 바뀐 게 없어서 PR을 열지 않았어요.",
     nothingYetTitle: "아직 출시할 변경이 없어요",
     nothingYet: "에이전트가 무언가를 바꾸면 출시가 열려요.",
     failedOne: "병합 전 확인 {n}개가 아직 통과하지 못했어요. 그래도 병합할 수 있어요.",
@@ -179,6 +187,14 @@ function Shipped({ feature, host }: { feature: FeatureView; host: string }) {
   if (!s || s.stale) return null;
   const pr = s.method === "pull_request";
   const merged = pr && s.merged_ms != null;
+  if (pr && !s.url) {
+    return (
+      <section className={merged ? styles.shipped : styles.prOpen} aria-label={t("shipped")}>
+        <p className={merged ? styles.shippedTitle : styles.openTitle}>{t(merged ? "othersMerged" : "othersOnly")}</p>
+        <p className={styles.help}>{t("othersBody")}</p>
+      </section>
+    );
+  }
   if (pr && s.closed && !merged) {
     return (
       <section className={styles.prOpen} aria-label={t("shipped")}>
@@ -485,7 +501,13 @@ function Options({ repo, feature, options, failed }: { repo: string; feature: Fe
 export function ShipPanel({ repo, feature }: { repo: string; feature: FeatureView }) {
   const t = useT(text);
   const run = feature.last_run;
-  const ready = !!run && !run.running && feature.files.length > 0;
+  const others = useQuery({
+    queryKey: keys.linked(repo, feature.id),
+    queryFn: () => call("linked.status", { repo, id: feature.id }),
+    enabled: feature.linked.length > 0 && feature.files.length === 0,
+  });
+  const changed = feature.files.length > 0 || (others.data ?? []).some((o) => o.files.length > 0);
+  const ready = !!run && !run.running && changed;
   const s = feature.shipped;
   const settled = !!s && !s.stale && !(s.method === "pull_request" && s.closed && s.merged_ms == null);
   const options = useShipOptions(repo, feature.id, feature.updated_ms, ready && !settled);
@@ -506,6 +528,7 @@ export function ShipPanel({ repo, feature }: { repo: string; feature: FeatureVie
       <Shipped feature={feature} host={HOST_LABEL[pr.data?.host ?? options.data?.host ?? "github"]} />
       <StackCard repo={repo} feature={feature} />
       <PrPanel repo={repo} feature={feature} status={pr.data} loading={pr.isFetching} error={pr.error} onRefresh={() => void pr.refetch()} />
+      <RestMerge repo={repo} feature={feature} />
       <Threads repo={repo} feature={feature} />
       <Checklist items={items} />
       {options.error && <Notice>{options.error.message}</Notice>}

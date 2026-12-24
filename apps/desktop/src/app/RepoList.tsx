@@ -11,7 +11,7 @@ import { GLOBAL_VIEWS, useRoute } from "../shared/route";
 import { PinnedList } from "./PinnedList";
 import styles from "./Shell.module.css";
 
-const text: Dict<"working" | "waiting" | "remove" | "removeTitle" | "repos" | "add" | "reposCount" | "reposOne" | "hostState" | "connected" | "connecting" | "installing" | "reconnecting" | "offline" | "failed" | "missing" | "not_repo" | "no_commits"> = {
+const text: Dict<"working" | "waiting" | "remove" | "removeTitle" | "repos" | "add" | "reposCount" | "reposOne" | "hostState" | "connected" | "connecting" | "installing" | "reconnecting" | "offline" | "failed" | "missing" | "not_repo" | "no_commits" | "newIn"> = {
   en: {
     missing: "Folder not found",
     not_repo: "Not a git repository",
@@ -31,6 +31,7 @@ const text: Dict<"working" | "waiting" | "remove" | "removeTitle" | "repos" | "a
     removeTitle: "Remove from the sidebar (nothing is deleted)",
     repos: "Repositories",
     add: "Add a repository",
+    newIn: "New feature in {name}",
   },
   ko: {
     missing: "폴더 없음",
@@ -51,6 +52,7 @@ const text: Dict<"working" | "waiting" | "remove" | "removeTitle" | "repos" | "a
     removeTitle: "사이드바에서 빼기 (아무것도 지우지 않아요)",
     repos: "저장소",
     add: "저장소 추가",
+    newIn: "{name}에 새 기능",
   },
 };
 
@@ -106,6 +108,13 @@ export function RepoList({ connected }: { connected: boolean }) {
   const repos = useRoute((s) => s.repos);
   const current = useRoute((s) => s.repo);
   const setRepo = useRoute((s) => s.setRepo);
+  const go = useRoute((s) => s.go);
+  const startIn = (members: RepoInfo[]) => {
+    const home = members.find((r) => r.path === current?.path) ?? members[0];
+    if (!home) return;
+    if (home.path !== current?.path) setRepo(home);
+    go({ name: "new" });
+  };
   const projects = useProjects(connected);
   const hosts = useHosts(connected && repos.some((r) => r.path.startsWith("ssh://")));
   const groups = groupRepos(repos, projects.data ?? []);
@@ -124,6 +133,9 @@ export function RepoList({ connected }: { connected: boolean }) {
               <li className={styles.projectHead} title={g.project.name}>
                 <span className={styles.projectName}>{g.project.name}</span>
                 <span className={styles.projectCount}>{t.plural(g.project.repos.length, "reposOne", "reposCount")}</span>
+                <button className={styles.projectNew} onClick={() => startIn(g.repos)} aria-label={t("newIn", { name: g.project.name })} title={t("newIn", { name: g.project.name })}>
+                  <Icon name="plus" size={12} />
+                </button>
               </li>
             )}
             {g.repos.map((r) => (

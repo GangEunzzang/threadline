@@ -270,6 +270,13 @@ impl App {
         };
         let home = self.inner.ports.usage.home(driver.id(), &account);
         let (branch, worktree, base, _) = self.ensure_worktree(id, feature)?;
+        let joined;
+        let feature = if feature.planned.is_empty() || purpose == RunPurpose::Docs {
+            feature
+        } else {
+            joined = self.join_planned(id, feature, &branch, matches!(purpose, RunPurpose::SpecReview | RunPurpose::SpecAsk))?;
+            &joined
+        };
         let remote = if purpose == RunPurpose::Docs { None } else { self.cloud_before_run(id, feature, driver.id(), std::path::Path::new(&worktree))? };
         let in_cloud = remote.is_some();
         let movable = if options.fresh { None } else { self.resumable(id, driver.as_ref(), &account)? };
@@ -449,7 +456,7 @@ impl App {
         extra_dirs.extend(feature.linked.iter().map(|l| std::path::PathBuf::from(&l.folder)));
         extra_dirs.sort();
         extra_dirs.dedup();
-        let prompt = match tl_core::project::agent_note(&self.home_name(), &feature.linked) {
+        let prompt = match tl_core::project::agent_note(&self.home_name(), &feature.linked, read_only) {
             Some(note) if purpose != RunPurpose::Compact => format!("{note}\n\n{prompt}"),
             _ => prompt,
         };
