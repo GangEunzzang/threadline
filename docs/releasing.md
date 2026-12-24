@@ -89,7 +89,7 @@ Installed apps check `stable.json` or `beta.json` on the rolling **update-manife
 
 ### Update from source
 
-An app installed with `pnpm app:install` records the checkout it was built from (`THREADLINE_SOURCE_DIR`, set by `app:build`). It ignores the channels and instead compares that checkout with `origin/main`. Update fast-forwards it (a detached checkout follows `origin/main`; a dirty checkout or another branch is left alone), runs `pnpm install --frozen-lockfile` and `pnpm app:install`, and restarts. `pnpm app:install` signs with the local identity from `scripts/local-signing.sh` (see CONTRIBUTING.md → Run from source), so the update keeps the Mac's privacy permissions.
+An app installed with `pnpm app:install` records the checkout and the commit it was built from (`THREADLINE_SOURCE_DIR` and `THREADLINE_SOURCE_COMMIT`, set by `scripts/app-build.sh`) and carries the last release's version; Settings → Updates shows it with the commits added since. It ignores the channels and instead compares its own commit with `origin/main`, so a checkout that moved on while its build failed still shows the update. A version that failed to build is not built again on its own. Update fast-forwards it (a detached checkout follows `origin/main`; a dirty checkout or another branch is left alone), runs `pnpm install --frozen-lockfile` and `pnpm app:install`, and restarts. `pnpm app:install` signs with the local identity from `scripts/local-signing.sh` (see CONTRIBUTING.md → Run from source), so the update keeps the Mac's privacy permissions.
 
 ### Restarting
 

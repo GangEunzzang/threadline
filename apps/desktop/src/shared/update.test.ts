@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterCheck, noteLines, readBlocker, readStep, type UpdateInfo } from "./update";
+import { afterCheck, CHECK_EVERY_MS, checkDue, failedBefore, noteLines, readBlocker, readStep, type UpdateInfo } from "./update";
 
 const found: UpdateInfo = { available: true, version: "0.2.0", notes: null, from_source: false, behind: 0 };
 const none: UpdateInfo = { ...found, available: false };
@@ -10,6 +10,19 @@ describe("updates", () => {
     expect(afterCheck("ask", found)).toBe("notify");
     expect(afterCheck("off", found)).toBe("notify");
     expect(afterCheck("auto", none)).toBe("none");
+  });
+
+  it("does not build a version that failed again on its own", () => {
+    expect(failedBefore("0.2.0", found)).toBe(true);
+    expect(failedBefore("0.1.9", found)).toBe(false);
+    expect(failedBefore(null, found)).toBe(false);
+    expect(failedBefore("0.2.0", none)).toBe(false);
+  });
+
+  it("checks again once an hour has passed, also after sleep", () => {
+    expect(checkDue(null, 0)).toBe(true);
+    expect(checkDue(1000, 1000 + CHECK_EVERY_MS - 1)).toBe(false);
+    expect(checkDue(1000, 1000 + CHECK_EVERY_MS * 9)).toBe(true);
   });
 
   it("reads why an install did not start", () => {

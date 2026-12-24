@@ -41,6 +41,8 @@ pub struct UpdateState {
     prefs: Prefs,
     /// The checkout this app was built from with `pnpm app:install`; such builds update from source.
     source: Option<String>,
+    /// Commits a source build has on top of the release `version` names.
+    ahead: Option<u32>,
 }
 
 #[derive(Serialize, Default)]
@@ -51,7 +53,7 @@ pub struct Available {
     from_source: bool,
     /// New commits on origin/main, for a source build.
     behind: u32,
-    /// The commit the source checkout is on, for a source build.
+    /// The commit this app was built from, for a source build.
     current: Option<String>,
 }
 
@@ -105,6 +107,27 @@ pub fn manifest_url(channel: Channel) -> String {
 
 fn source_dir() -> Option<PathBuf> {
     option_env!("THREADLINE_SOURCE_DIR").map(PathBuf::from).filter(|p| p.join(".git").exists())
+}
+
+/// The commit the running app was built from. The checkout's HEAD is not it: a checkout can move on while the build of it fails.
+fn running_commit(dir: &Path, built: Option<&str>) -> Result<String, String> {
+    if let Some(built) = built.filter(|c| !c.is_empty())
+        && let Ok(commit) = git(dir, &["rev-parse", "--verify", "--quiet", &format!("{built}^{{commit}}")])
+    {
+        return Ok(commit);
+    }
+    git(dir, &["rev-parse", "HEAD"])
+}
+
+fn check_source(dir: &Path, built: Option<&str>) -> Result<Available, String> {
+    git(dir, &["fetch", "-q", "origin", "main"])?;
+    let running = running_commit(dir, built)?;
+    let range = format!("{running}..origin/main");
+    let behind: u32 = git(dir, &["rev-list", "--count", &range])?.parse().unwrap_or(0);
+    let version = git(dir, &["rev-parse", "--short", "origin/main"])?;
+    let notes = git(dir, &["log", "--format=%s", "-n", "5", &range]).ok().filter(|s| !s.is_empty());
+    let current = git(dir, &["rev-parse", "--short", &running]).ok();
+    Ok(Available { available: behind > 0, version, notes, from_source: true, behind, current })
 }
 
 /// A GUI app does not inherit the shell PATH (nvm, volta and friends live there), so take the login shell's and add the usual places.
@@ -202,7 +225,12 @@ async fn restart(app: &AppHandle, bridge: &Bridge) {
 
 #[tauri::command]
 pub fn update_state(app: AppHandle) -> UpdateState {
-    UpdateState { version: app.package_info().version.to_string(), prefs: load_prefs(&prefs_path()), source: source_dir().map(|p| p.display().to_string()) }
+    UpdateState {
+        version: app.package_info().version.to_string(),
+        prefs: load_prefs(&prefs_path()),
+        source: source_dir().map(|p| p.display().to_string()),
+        ahead: option_env!("THREADLINE_SOURCE_AHEAD").and_then(|n| n.parse().ok()),
+    }
 }
 
 #[tauri::command]
@@ -217,17 +245,7 @@ pub fn update_prefs(prefs: Prefs) -> Result<(), String> {
 #[tauri::command]
 pub async fn update_check(app: AppHandle, pending: State<'_, Arc<Pending>>) -> Result<Available, String> {
     if let Some(dir) = source_dir() {
-        let dir2 = dir.clone();
-        return tokio::task::spawn_blocking(move || {
-            git(&dir2, &["fetch", "-q", "origin", "main"])?;
-            let behind: u32 = git(&dir2, &["rev-list", "--count", "HEAD..origin/main"])?.parse().unwrap_or(0);
-            let version = git(&dir2, &["rev-parse", "--short", "origin/main"])?;
-            let notes = git(&dir2, &["log", "--format=%s", "-n", "5", "HEAD..origin/main"]).ok().filter(|s| !s.is_empty());
-            let current = git(&dir2, &["rev-parse", "--short", "HEAD"]).ok();
-            Ok(Available { available: behind > 0, version, notes, from_source: true, behind, current })
-        })
-        .await
-        .map_err(|e| e.to_string())?;
+        return tokio::task::spawn_blocking(move || check_source(&dir, option_env!("THREADLINE_SOURCE_COMMIT"))).await.map_err(|e| e.to_string())?;
     }
     let prefs = load_prefs(&prefs_path());
     let url = tauri::Url::parse(&manifest_url(prefs.channel)).map_err(|e| e.to_string())?;
@@ -360,6 +378,34 @@ mod tests {
         assert!(p.starts_with("/Users/a/.nvm/versions/node/v24/bin:/usr/bin:"));
         assert!(p.ends_with(":/bin"));
         assert_eq!(p.matches("/usr/bin").count(), 1);
+    }
+
+    #[test]
+    fn a_checkout_that_moved_on_does_not_make_the_running_app_up_to_date() {
+        let root = std::env::temp_dir().join(format!("tl-source-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let origin = root.join("origin");
+        std::fs::create_dir_all(&origin).expect("dir");
+        let commit = |name: &str| {
+            git(&origin, &["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", name]).expect("commit");
+            git(&origin, &["rev-parse", "HEAD"]).expect("head")
+        };
+        git(&origin, &["init", "-q", "-b", "main"]).expect("init");
+        let built = commit("one");
+        git(&root, &["clone", "-q", "origin", "work"]).expect("clone");
+        let work = root.join("work");
+        let newest = commit("two");
+        git(&work, &["pull", "-q", "--ff-only"]).expect("pull");
+
+        let old_app = check_source(&work, Some(&built)).expect("check");
+        assert!(old_app.available, "the checkout is on main but the app is not");
+        assert_eq!((old_app.behind, old_app.notes.as_deref()), (1, Some("two")));
+        assert!(built.starts_with(old_app.current.as_deref().expect("current")));
+
+        assert!(!check_source(&work, Some(&newest)).expect("check").available);
+        assert!(!check_source(&work, Some("0000000000000000000000000000000000000000")).expect("check").available, "an unknown commit falls back to the checkout");
+        assert!(!check_source(&work, None).expect("check").available);
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
