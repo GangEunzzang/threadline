@@ -2,10 +2,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn main() {
-    // `pnpm app:install` sets this so a source build knows which checkout it came from.
-    println!("cargo:rerun-if-env-changed=THREADLINE_SOURCE_DIR");
-    if let Ok(dir) = std::env::var("THREADLINE_SOURCE_DIR") {
-        println!("cargo:rustc-env=THREADLINE_SOURCE_DIR={dir}");
+    // `scripts/app-build.sh` sets these so a source build knows which checkout and commit it came from.
+    for name in ["THREADLINE_SOURCE_DIR", "THREADLINE_SOURCE_COMMIT", "THREADLINE_SOURCE_AHEAD"] {
+        println!("cargo:rerun-if-env-changed={name}");
+        if let Ok(value) = std::env::var(name) {
+            println!("cargo:rustc-env={name}={value}");
+        }
     }
     build_voice_helper();
     tauri_build::build()

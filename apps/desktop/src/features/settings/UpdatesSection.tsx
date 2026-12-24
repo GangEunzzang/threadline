@@ -19,9 +19,10 @@ function Link({ href, children }: { href: string; children: ReactNode }) {
 
 export function UpdatesSection() {
   const t = useT(updateText);
-  const { version, source, prefs, phase, info, blocker, step, checkedAt, setPrefs, check, install, restart, cancelWait } = useUpdate();
+  const { version, source, ahead, prefs, phase, info, blocker, step, checkedAt, setPrefs, check, install, restart, cancelWait } = useUpdate();
   const fromSource = source !== null;
   const next = info?.version ?? "";
+  const build = ahead ? t.plural(ahead, "sourceBuildOne", "sourceBuild", { version }) : t("current", { version });
 
   const status = (() => {
     if (phase === "waiting" && blocker?.kind === "busy") {
@@ -81,8 +82,8 @@ export function UpdatesSection() {
     const when = checkedAt ? t("checked", { when: ago(checkedAt) }) : t("neverChecked");
     if (fromSource) {
       return {
-        title: checkedAt ? t("sourceUpToDate", { version: info?.current ?? version }) : t("current", { version }),
-        meta: <>{when}</>,
+        title: checkedAt ? t("sourceUpToDate", { version: info?.current ?? version }) : build,
+        meta: <>{checkedAt ? `${build} · ${when}` : when}</>,
         path: source,
         action: checkButton,
       };

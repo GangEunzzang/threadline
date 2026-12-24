@@ -13,7 +13,7 @@ export const updateText: Dict<
   | "restartTitle" | "restartMeta" | "restart" | "restarting"
   | "errorTitle" | "errorMeta" | "dirtyTitle" | "dirtyMeta" | "branchTitle" | "branchMeta" | "buildFailTitle" | "buildFailMeta" | "close" | "retry"
   | "upToDate" | "sourceUpToDate" | "current" | "checked" | "neverChecked" | "whatsNew" | "changes" | "checkNow" | "checking"
-  | "mode" | "modeMeta" | "auto" | "ask" | "off" | "channel" | "channelMeta" | "sourceRow" | "sourceRowMeta"
+  | "mode" | "modeMeta" | "auto" | "ask" | "off" | "channel" | "channelMeta" | "sourceRow" | "sourceRowMeta" | "sourceBuildOne" | "sourceBuild"
 > = {
   en: {
     updates: "Updates",
@@ -73,6 +73,8 @@ export const updateText: Dict<
     channel: "Version track",
     channelMeta: "Beta gets new features before Stable.",
     sourceRow: "Built from source",
+    sourceBuildOne: "Threadline {version} + {n} commit",
+    sourceBuild: "Threadline {version} + {n} commits",
     sourceRowMeta: "Follows main in this folder instead of releases. Uncommitted changes are never touched.",
   },
   ko: {
@@ -133,6 +135,8 @@ export const updateText: Dict<
     channel: "받을 버전",
     channelMeta: "베타는 새 기능을 안정판보다 먼저 받아요.",
     sourceRow: "소스에서 빌드한 앱",
+    sourceBuildOne: "Threadline {version} + 커밋 {n}개",
+    sourceBuild: "Threadline {version} + 커밋 {n}개",
     sourceRowMeta: "릴리스 대신 이 폴더의 main을 따라가요. 저장 안 한 변경이 있으면 건드리지 않아요.",
   },
 };

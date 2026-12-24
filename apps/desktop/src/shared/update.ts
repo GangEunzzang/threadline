@@ -6,7 +6,7 @@ export type UpdateMode = "auto" | "ask" | "off";
 export type UpdateChannel = "stable" | "beta";
 export type UpdatePrefs = { mode: UpdateMode; channel: UpdateChannel };
 export type UpdateInfo = { available: boolean; version: string; notes: string | null; from_source: boolean; behind: number; current?: string | null };
-type UpdateStateDto = { version: string; prefs: UpdatePrefs; source: string | null };
+type UpdateStateDto = { version: string; prefs: UpdatePrefs; source: string | null; ahead?: number | null };
 
 /** What stopped an install, read from the shell's error string. */
 export type Blocker = { kind: "busy"; running: number } | { kind: "dirty" } | { kind: "branch" } | { kind: "build"; log: string } | { kind: "other"; message: string };
@@ -49,18 +49,31 @@ export function afterCheck(mode: UpdateMode, info: UpdateInfo): "install" | "not
   return mode === "auto" ? "install" : "notify";
 }
 
-export const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+/** A version that did not build is not built again on its own; a newer one or the person's Try again is. */
+export function failedBefore(failed: string | null, info: UpdateInfo): boolean {
+  return info.available && failed === info.version;
+}
+
+export const CHECK_EVERY_MS = 60 * 60 * 1000;
+
+export function checkDue(lastTry: number | null, now: number): boolean {
+  return lastTry === null || now - lastTry >= CHECK_EVERY_MS;
+}
+
 export const WAIT_RETRY_MS = 15 * 1000;
 
 type Store = {
   version: string;
   source: string | null;
+  ahead: number | null;
   prefs: UpdatePrefs;
   phase: Phase;
   info: UpdateInfo | null;
   blocker: Blocker | null;
   step: Step | null;
   checkedAt: number | null;
+  triedAt: number | null;
+  failed: { version: string; blocker: Blocker } | null;
   load: () => Promise<void>;
   setPrefs: (p: Partial<UpdatePrefs>) => Promise<void>;
   check: (manual?: boolean) => Promise<void>;
@@ -75,15 +88,18 @@ let retry: ReturnType<typeof setTimeout> | null = null;
 export const useUpdate = create<Store>((set, get) => ({
   version: "",
   source: null,
+  ahead: null,
   prefs: { mode: "ask", channel: "stable" },
   phase: "idle",
   info: null,
   blocker: null,
   step: null,
   checkedAt: null,
+  triedAt: null,
+  failed: null,
   load: async () => {
     const s = await invoke<UpdateStateDto>("update_state");
-    set({ version: s.version, source: s.source, prefs: s.prefs });
+    set({ version: s.version, source: s.source, ahead: s.ahead ?? null, prefs: s.prefs });
   },
   setPrefs: async (p) => {
     const prefs = { ...get().prefs, ...p };
@@ -92,10 +108,15 @@ export const useUpdate = create<Store>((set, get) => ({
   },
   check: async (manual = false) => {
     if (["downloading", "waiting", "ready", "restarting"].includes(get().phase)) return;
-    set({ phase: "checking", blocker: null });
+    set({ phase: "checking", blocker: null, triedAt: Date.now() });
     try {
       const info = await invoke<UpdateInfo>("update_check");
       set({ info, checkedAt: Date.now(), phase: info.available ? "available" : "idle" });
+      const { failed } = get();
+      if (failed && failedBefore(failed.version, info)) {
+        set({ phase: "error", blocker: failed.blocker });
+        return;
+      }
       if (afterCheck(get().prefs.mode, info) === "install") await get().install();
     } catch (e) {
       set({ phase: manual ? "error" : "idle", blocker: manual ? readBlocker(e) : null });
@@ -107,7 +128,9 @@ export const useUpdate = create<Store>((set, get) => ({
     try {
       await invoke("update_download");
     } catch (e) {
-      set({ phase: "error", blocker: readBlocker(e), step: null });
+      const blocker = readBlocker(e);
+      const version = get().info?.version;
+      set({ phase: "error", blocker, step: null, failed: blocker.kind === "build" && version ? { version, blocker } : null });
       return;
     }
     await get().restart();
@@ -134,7 +157,7 @@ export const useUpdate = create<Store>((set, get) => ({
   dismiss: () => set((s) => (s.phase === "error" ? { phase: s.info?.available ? "available" : "idle", blocker: null } : {})),
 }));
 
-/** Loads the prefs, checks on launch and every few hours unless updates are off, and follows install progress. */
+/** Loads the prefs, checks on launch, every hour and on coming back to the window after that long, unless updates are off, and follows install progress. */
 let started = false;
 
 export function startUpdates() {
@@ -148,7 +171,10 @@ export function startUpdates() {
       if (useUpdate.getState().prefs.mode !== "off") void useUpdate.getState().check();
     })
     .catch(() => undefined);
-  setInterval(() => {
-    if (useUpdate.getState().prefs.mode !== "off") void useUpdate.getState().check();
-  }, CHECK_EVERY_MS);
+  const checkIfDue = () => {
+    const s = useUpdate.getState();
+    if (s.version && s.prefs.mode !== "off" && checkDue(s.triedAt, Date.now())) void s.check();
+  };
+  setInterval(checkIfDue, 60 * 1000);
+  window.addEventListener("focus", checkIfDue);
 }
