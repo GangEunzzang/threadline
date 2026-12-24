@@ -4,6 +4,7 @@ import { Button } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
+import { useProjectDialog } from "../../shared/projectDialog";
 import { remoteOf, repoLabel, useProjects } from "../../shared/projects";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
@@ -11,7 +12,7 @@ import styles from "./Settings.module.css";
 import { SectionTitle } from "./SectionTitle";
 
 const text: Dict<
-  | "title" | "help" | "create" | "name" | "namePlaceholder" | "save" | "cancel" | "none" | "repos" | "reposOne" | "thisMac" | "ssh"
+  | "title" | "help" | "create" | "name" | "save" | "cancel" | "none" | "repos" | "reposOne" | "thisMac" | "ssh"
   | "addRepo" | "pick" | "remove" | "removeRepo" | "rename" | "delete" | "deleteTitle" | "noOthers" | "inProject"
 > = {
   en: {
@@ -19,7 +20,6 @@ const text: Dict<
     help: "Group repositories you build together, like a web app and its API. A feature can then span them: one folder per repository, one chat.",
     create: "New project",
     name: "Name",
-    namePlaceholder: "Shop",
     save: "Save",
     cancel: "Cancel",
     none: "No projects yet.",
@@ -42,7 +42,6 @@ const text: Dict<
     help: "웹 앱과 API처럼 함께 만드는 저장소를 묶어요. 기능 하나가 여러 저장소에 걸칠 수 있어요. 저장소마다 폴더 하나, 대화는 하나.",
     create: "새 프로젝트",
     name: "이름",
-    namePlaceholder: "Shop",
     save: "저장",
     cancel: "취소",
     none: "아직 프로젝트가 없어요.",
@@ -188,60 +187,25 @@ function ProjectCard({ project, known, projects }: { project: Project; known: Re
 
 export function ProjectsSection({ repo }: { repo: RepoInfo }) {
   const t = useT(text);
-  const client = useQueryClient();
   const projects = useProjects();
   const opened = useRoute((s) => s.repos);
-  const [creating, setCreating] = useState(false);
-  const [name, setName] = useState("");
+  const show = useProjectDialog((s) => s.show);
   const known = opened.some((r) => r.path === repo.path) ? opened : [...opened, repo];
-  const create = useMutation({
-    mutationFn: () => call("projects.create", { name, repos: [repo.path] }),
-    onSuccess: () => {
-      setCreating(false);
-      setName("");
-      void client.invalidateQueries({ queryKey: keys.projects });
-    },
-  });
   const list = projects.data ?? [];
   return (
     <section className={styles.section}>
       <div className={styles.sectionHead}>
         <SectionTitle>{t("title")}</SectionTitle>
-        {!creating && <Button onClick={() => setCreating(true)}>{t("create")}</Button>}
+        <Button onClick={() => show({ from: repo.path })}>{t("create")}</Button>
       </div>
       <p className={styles.help}>{t("help")}</p>
       {projects.error && <Notice>{projects.error.message}</Notice>}
       <div className={styles.card}>
         {projects.isPending && <div className={styles.skeleton} aria-hidden />}
-        {!projects.isPending && list.length === 0 && !creating && <p className={styles.none}>{t("none")}</p>}
+        {!projects.isPending && list.length === 0 && <p className={styles.none}>{t("none")}</p>}
         {list.map((p) => (
           <ProjectCard key={p.id} project={p} known={known} projects={list} />
         ))}
-        {creating && (
-          <div className={styles.form}>
-            <label className={styles.field}>
-              {t("name")}
-              <input
-                className={styles.input}
-                value={name}
-                placeholder={t("namePlaceholder")}
-                autoFocus
-                onChange={(e) => setName(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && name.trim() && create.mutate()}
-              />
-            </label>
-            {create.error && <Notice onDismiss={() => create.reset()}>{create.error.message}</Notice>}
-            <div className={styles.formFoot}>
-              <p className={styles.help}>{where(repo.path, t)}</p>
-              <Button kind="ghost" onClick={() => setCreating(false)}>
-                {t("cancel")}
-              </Button>
-              <Button kind="primary" disabled={!name.trim() || create.isPending} onClick={() => create.mutate()}>
-                {t("create")}
-              </Button>
-            </div>
-          </div>
-        )}
       </div>
     </section>
   );

@@ -14,6 +14,9 @@ pub enum Request {
     RepoOpen { path: String },
     #[serde(rename = "repo.recent")]
     RepoRecent,
+    /// Git repositories in the folder a repository sits in, the ones worked on last first.
+    #[serde(rename = "repo.nearby")]
+    RepoNearby { path: String },
     /// Whether a sidebar repository's folder is still there, without opening it.
     #[serde(rename = "repo.check")]
     RepoCheck { path: String },

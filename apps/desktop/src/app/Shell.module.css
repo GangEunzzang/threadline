@@ -68,8 +68,11 @@
 .reposAdd[aria-current="page"] { background: var(--tl-selected); color: var(--tl-ink); }
 .repoList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; max-height: 40vh; overflow: auto; }
 .repoItem { position: relative; }
-.projectNew { flex: none; width: 22px; height: 22px; margin-left: auto; border: 0; border-radius: var(--tl-radius-sm); background: none; color: var(--tl-muted); display: grid; place-items: center; }
-.projectNew:hover { background: var(--tl-hover); color: var(--tl-ink); }
+.projectEdit { margin-left: auto; }
+.projectNew, .projectEdit { flex: none; width: 22px; height: 22px; border: 0; border-radius: var(--tl-radius-sm); background: none; color: var(--tl-muted); display: grid; place-items: center; }
+.projectNew:hover, .projectEdit:hover { background: var(--tl-hover); color: var(--tl-ink); }
+.repoGroup { display: flex; align-items: center; gap: 8px; width: 100%; height: var(--tl-control); margin-top: 1px; padding: 0 8px; border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-muted); font: inherit; font-size: var(--tl-size-meta); text-align: left; }
+.repoGroup:hover { background: var(--tl-hover); color: var(--tl-ink); }
 .projectHead { display: flex; align-items: center; gap: 6px; padding: 8px 8px 2px; min-width: 0; }
 .projectName { font-size: var(--tl-size-meta); font-weight: var(--tl-weight-strong); color: var(--tl-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .projectCount { flex: none; font-size: var(--tl-size-micro); color: var(--tl-muted); }

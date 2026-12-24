@@ -16,6 +16,3 @@
 .offer { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--tl-space-3); padding: var(--tl-space-1) 0; border: 0; background: none; color: var(--tl-sub); font: inherit; font-size: var(--tl-size-meta); cursor: pointer; }
 .offer:hover { color: var(--tl-ink); }
 .offer:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 2px; border-radius: var(--tl-radius-sm); }
-.foot { display: flex; align-items: center; gap: var(--tl-space-3); flex-wrap: wrap; }
-.grow { flex: 1; }
-.nameInput { width: 200px; height: 30px; padding: 0 var(--tl-space-4); border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); background: var(--tl-panel); color: var(--tl-ink); font: inherit; font-size: var(--tl-size-meta); }
