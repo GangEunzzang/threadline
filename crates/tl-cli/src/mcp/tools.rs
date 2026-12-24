@@ -96,6 +96,7 @@ pub const TOOLS: &[Tool] = &[
                     "description": { "type": "string", "description": "What to build. The first line becomes the title." },
                     "from": { "type": "string", "description": "Branch to start from (default: the repository's default branch)." },
                     "only": { "type": "array", "items": { "type": "string" }, "description": "Check out only these folders (like apps/web) in the feature's folder, for a big monorepo." },
+                    "repos": { "type": "array", "items": { "type": "string" }, "description": "Other repositories the feature changes too (names or paths), such as the web app that calls this API. Each gets its own folder, branch and pull request." },
                     "message": { "type": "string", "description": "Approve the spec and send this to the agent to start building." },
                     "agent": { "type": "string", "enum": ["claude", "codex"], "description": "Agent for the build (default: the repository's)." }
                 }),
@@ -1547,7 +1548,11 @@ fn create_feature(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     let repo = s.repo(args)?;
     let from = text(args, "from").map(str::to_string);
     let only = args.get("only").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>());
-    let mut f: FeatureView = parse(s.call(Request::FeatureCreate { repo: repo.clone(), description, from, on: None, only })?)?;
+    let mut repos = Vec::new();
+    for other in args.get("repos").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+        repos.push(tl_core::project::RepoPick { repo: s.repo(&json!({ "repo": other }))?, from: None });
+    }
+    let mut f: FeatureView = parse(s.call(Request::FeatureCreate { repo: repo.clone(), description, from, on: None, only, repos: (!repos.is_empty()).then_some(repos) })?)?;
     if let Some(message) = text(args, "message") {
         f = parse(s.call(Request::SpecApprove { repo: repo.clone(), id: f.id.clone() })?)?;
         f = parse(s.call(Request::MessageSend { repo, id: f.id.clone(), text: message.to_string(), agent, allow_commands: None, attachments: Vec::new(), target: None, model: None })?)?;

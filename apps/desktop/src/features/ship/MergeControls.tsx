@@ -4,13 +4,14 @@ import { useState } from "react";
 import { Notice } from "../../shared/Notice";
 import { useT, type Dict } from "../../shared/i18n";
 import { saveMethod, savedMethod, usePrAction } from "./api";
-import { allowedMethods, mergeBlock, offerAutoMerge, pickMethod } from "./merge";
+import { allowedMethods, mergeBlock, offerAutoMerge, openLinked, pickMethod } from "./merge";
+import { MergeQueueLine } from "./MergeQueueLine";
 import styles from "./Ship.module.css";
 import { HOST_LABEL } from "../../shared/hosts";
 
 const text: Dict<
   | "squash" | "merge" | "rebase" | "method" | "mergeNow" | "auto" | "autoOn" | "autoOff" | "confirm" | "cancel" | "draft" | "ready"
-  | "stale" | "conflicts" | "working" | "merging"
+  | "stale" | "conflicts" | "working" | "merging" | "confirmAll"
 > = {
   en: {
     squash: "Squash and merge",
@@ -29,6 +30,7 @@ const text: Dict<
     conflicts: "It conflicts with {base}. Update the branch, then push again.",
     working: "Working…",
     merging: "Merging…",
+    confirmAll: "{method} {n} pull requests on {host}, one repository after another? This can’t be undone from here.",
   },
   ko: {
     squash: "스쿼시 병합",
@@ -47,6 +49,7 @@ const text: Dict<
     conflicts: "{base}와(과) 충돌해요. 브랜치를 업데이트한 뒤 다시 푸시해 주세요.",
     working: "처리하는 중…",
     merging: "병합하는 중…",
+    confirmAll: "{host}에서 PR {n}개를 저장소 순서대로 {method}할까요? 여기서는 되돌릴 수 없어요.",
   },
 };
 
@@ -58,6 +61,8 @@ export function MergeControls({ repo, feature, status }: { repo: string; feature
   if (status.state.toUpperCase() !== "OPEN") return null;
   const method = pickMethod(chosen, status);
   const block = mergeBlock(status, feature);
+  const others = openLinked(feature);
+  const offerAuto = offerAutoMerge(status) || (status.auto_merge_allowed && !status.draft && others.some((l) => l.shipped?.pending));
   const busy = action.isPending;
   const base = status.base || feature.shipped?.target || "main";
   const host = HOST_LABEL[status.host];
@@ -79,6 +84,8 @@ export function MergeControls({ repo, feature, status }: { repo: string; feature
             {busy ? t("working") : t("ready")}
           </Button>
         </div>
+      ) : feature.merge_queue?.running ? (
+        <MergeQueueLine feature={feature} busy={busy} onStop={() => action.mutate({ kind: "auto_off" })} />
       ) : status.auto_merge ? (
         <div className={styles.mergeRow}>
           <span className={styles.autoOn}>{t("autoOn", { method: t(status.auto_merge), host })}</span>
@@ -88,7 +95,7 @@ export function MergeControls({ repo, feature, status }: { repo: string; feature
         </div>
       ) : confirming ? (
         <div className={styles.mergeRow} role="group" aria-label={t("mergeNow")}>
-          <span className={styles.confirmText}>{t("confirm", { method: t(method), base, host })}</span>
+          <span className={styles.confirmText}>{others.length ? t("confirmAll", { method: t(method), n: others.length + 1, host }) : t("confirm", { method: t(method), base, host })}</span>
           <Button kind="ghost" disabled={busy} onClick={() => setConfirming(false)} autoFocus>
             {t("cancel")}
           </Button>
@@ -106,7 +113,7 @@ export function MergeControls({ repo, feature, status }: { repo: string; feature
             ))}
           </select>
           <span className={styles.mergeActions}>
-            {offerAutoMerge(status) && (
+            {offerAuto && (
               <Button disabled={busy || !!block} onClick={() => run(true)}>
                 {busy && action.variables?.kind === "merge" && action.variables.auto ? t("working") : t("auto")}
               </Button>
@@ -118,6 +125,7 @@ export function MergeControls({ repo, feature, status }: { repo: string; feature
         </div>
       )}
       {block && block !== "draft" && <p className={styles.blocked}>{t(block, { base })}</p>}
+      {!action.error && feature.merge_queue?.error && <Notice>{feature.merge_queue.error}</Notice>}
       {action.error && <Notice onDismiss={() => action.reset()}>{action.error.message}</Notice>}
     </div>
   );

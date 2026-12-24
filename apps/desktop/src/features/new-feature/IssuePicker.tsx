@@ -4,6 +4,7 @@ import {
   type Issue,
   type IssueSource,
   type RepoInfo,
+  type RepoPick,
 } from "@threadline/api-client";
 import { useState } from "react";
 import { defaultTracker } from "./tracker";
@@ -53,7 +54,7 @@ const text: Dict<
   },
 };
 
-export function IssuePicker({ repo, from }: { repo: RepoInfo; from: string }) {
+export function IssuePicker({ repo, from, repos }: { repo: RepoInfo; from: string; repos: RepoPick[] }) {
   const t = useT(text);
   const client = useQueryClient();
   const go = useRoute((s) => s.go);
@@ -80,7 +81,7 @@ export function IssuePicker({ repo, from }: { repo: RepoInfo; from: string }) {
   });
   const start = useMutation({
     mutationFn: (issue: Issue) =>
-      call("feature.from_issue", { repo: repo.path, issue, ...startParams(from) }),
+      call("feature.from_issue", { repo: repo.path, issue, ...startParams(from), ...(repos.length ? { repos } : {}) }),
     onSuccess: (f) => {
       void client.invalidateQueries({ queryKey: keys.features(repo.path) });
       go({ name: "feature", id: f.id });

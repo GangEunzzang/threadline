@@ -15,6 +15,8 @@ import { Page, PageTitle, Path, Segmented } from "../../shared/ui";
 import { useDraft } from "../../shared/useDraft";
 import { BranchFrom, startParams } from "./BranchFrom";
 import { IssuePicker } from "./IssuePicker";
+import { RepoPicker } from "./RepoPicker";
+import { useRepoChoice } from "./repoChoice";
 import { PartialCheckout, usePartialChoice } from "./PartialCheckout";
 import styles from "./NewFeature.module.css";
 
@@ -148,6 +150,8 @@ export function NewFeatureScreen({ repo, from: start }: { repo: RepoInfo; from?:
   const [picked, setPicked] = useState<FeatureId | "">("");
   const [created, setCreated] = useState<FeatureId | null>(null);
   const [only, setOnly] = usePartialChoice();
+  const choice = useRepoChoice(repo.path);
+  const repos = choice.picks.length ? { repos: choice.picks } : {};
   const worktrees = useQuery({
     queryKey: ["worktrees", repo.path],
     queryFn: () => call("worktrees.list", { repo: repo.path }),
@@ -191,7 +195,7 @@ export function NewFeatureScreen({ repo, from: start }: { repo: RepoInfo; from?:
         ? await call("feature.get", { repo: repo.path, id: created })
         : copied && mode === "worktree"
           ? await call("worktrees.copy", { repo: repo.path, path: copied.path, description })
-          : await call("feature.create", { repo: repo.path, description, ...startParams(from), ...(only?.length ? { only } : {}) });
+          : await call("feature.create", { repo: repo.path, description, ...startParams(from), ...(only?.length ? { only } : {}), ...repos });
       setCreated(feature.id);
       client.setQueryData(keys.feature(repo.path, feature.id), feature);
       void client.invalidateQueries({ queryKey: keys.features(repo.path) });
@@ -242,8 +246,9 @@ export function NewFeatureScreen({ repo, from: start }: { repo: RepoInfo; from?:
                   { value: "worktree", label: t("worktree") },
                 ]}
               />
-              {mode !== "worktree" && !created && <BranchFrom repo={repo.path} value={from} onChange={setFrom} />}
+              {mode !== "worktree" && !created && choice.members.length === 0 && <BranchFrom repo={repo.path} value={from} onChange={setFrom} />}
             </div>
+            {mode === "issue" && <RepoPicker repo={repo} choice={choice} from={from} onFrom={setFrom} disabled={false} />}
             {mode === "worktree" ? (
               <div className={styles.box}>
                 <div className={styles.startRow}>
@@ -279,7 +284,7 @@ export function NewFeatureScreen({ repo, from: start }: { repo: RepoInfo; from?:
                 )}
               </div>
             ) : mode === "issue" ? (
-              <IssuePicker repo={repo} from={from} />
+              <IssuePicker repo={repo} from={from} repos={choice.picks} />
             ) : (
               <div className={styles.box}>
                 <label htmlFor="idea" className="tl-sr-only">
@@ -317,6 +322,7 @@ export function NewFeatureScreen({ repo, from: start }: { repo: RepoInfo; from?:
                     </div>
                   </>
                 )}
+                {!created && <RepoPicker repo={repo} choice={choice} from={from} onFrom={setFrom} disabled={create.isPending} inset />}
                 {!created && <PartialCheckout repo={repo.path} value={only} onChange={setOnly} disabled={create.isPending} />}
                 <div className={styles.actions}>
                   <span className={styles.hint}>

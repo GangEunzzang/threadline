@@ -93,9 +93,9 @@ const text: Dict<
   },
 };
 
-const headings: Dict<"problem" | "who" | "doneWhen" | "outOfScope" | "screens" | "journeys" | "risks" | "decisions"> = {
-  en: { problem: "Problem", who: "Who it’s for", doneWhen: "Done when", outOfScope: "Out of scope", screens: "Screens", journeys: "Journeys", risks: "Risks", decisions: "Decisions" },
-  ko: { problem: "문제", who: "대상", doneWhen: "완료 조건", outOfScope: "범위 밖", screens: "화면", journeys: "사용 흐름", risks: "위험", decisions: "결정" },
+const headings: Dict<"problem" | "who" | "doneWhen" | "outOfScope" | "screens" | "journeys" | "risks" | "decisions" | "sharedApi" | "byRepo"> = {
+  en: { problem: "Problem", who: "Who it’s for", doneWhen: "Done when", outOfScope: "Out of scope", screens: "Screens", journeys: "Journeys", risks: "Risks", decisions: "Decisions", sharedApi: "Shared API", byRepo: "Work by repository" },
+  ko: { problem: "문제", who: "대상", doneWhen: "완료 조건", outOfScope: "범위 밖", screens: "화면", journeys: "사용 흐름", risks: "위험", decisions: "결정", sharedApi: "공유 API", byRepo: "저장소별 작업" },
 };
 
 const STANDARD: Record<string, keyof (typeof headings)["en"]> = {
@@ -108,6 +108,8 @@ const STANDARD: Record<string, keyof (typeof headings)["en"]> = {
   journeys: "journeys",
   risks: "risks",
   decisions: "decisions",
+  "shared api": "sharedApi",
+  "work by repository": "byRepo",
 };
 
 /** The spec template's own headings, which the app wrote and can show in the reader's language. */

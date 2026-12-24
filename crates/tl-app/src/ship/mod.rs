@@ -260,6 +260,7 @@ impl App {
                 })?;
                 (commit, None)
             }
+            ShipMethod::PullRequest if feature.files.is_empty() && open_pr.is_none() && !linked_prs.is_empty() => (ports.vcs.head(worktree)?, None),
             ShipMethod::PullRequest if open_pr.is_some() => {
                 ports.vcs.push(worktree, &run.branch)?;
                 (ports.vcs.head(worktree)?, open_pr)
@@ -280,10 +281,8 @@ impl App {
                 (ports.vcs.head(worktree)?, Some(url))
             }
         };
-        if let Some(url) = &url
-            && linked_prs.iter().any(|p| feature.linked.iter().any(|l| l.name == p.name && l.shipped.is_none()))
-        {
-            let mut prs = vec![crate::projects::OpenedPr { name: self.home_name(), url: url.clone(), dir: worktree.to_path_buf() }];
+        if linked_prs.iter().any(|p| feature.linked.iter().any(|l| l.name == p.name && l.shipped.is_none())) {
+            let mut prs: Vec<crate::projects::OpenedPr> = url.iter().map(|url| crate::projects::OpenedPr { name: self.home_name(), url: url.clone(), dir: worktree.to_path_buf() }).collect();
             prs.extend(linked_prs);
             self.link_prs(id, &prs, &body);
         }

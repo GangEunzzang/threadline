@@ -52,7 +52,7 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `list_repos` | Repositories open in Threadline | — |
 | `all_work` | Every feature by state, with `next` | `threadline status` |
 | `done_inbox` | What finished in the last two weeks | — |
-| `create_feature` | Start a feature from a description; `message` also starts the build; `only` checks out just those folders in a big monorepo | `threadline feature new "…" [--only apps/web,packages/ui]` |
+| `create_feature` | Start a feature from a description; `message` also starts the build; `only` checks out just those folders in a big monorepo; `repos` takes in other repositories, each with its own folder, branch and pull request | `threadline feature new "…" [--only apps/web,packages/ui] [--with ../web,../mobile]` |
 | `get_feature` | Spec, questions, designs, checks, files, last reply, pull request | `threadline feature show FEAT-3` |
 | `edit_spec` | Replace the spec | — |
 | `answer_spec_question` | Answer an open spec question by id | — |

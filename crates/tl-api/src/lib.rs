@@ -63,6 +63,10 @@ pub enum Request {
         #[serde(default)]
         #[ts(optional)]
         only: Option<Vec<String>>,
+        /// Other repositories of the project the feature works in too.
+        #[serde(default)]
+        #[ts(optional)]
+        repos: Option<Vec<tl_core::project::RepoPick>>,
     },
     /// The repository's tracked folders, and whether it's big enough to offer a partial checkout.
     #[serde(rename = "repo.layout")]
@@ -218,7 +222,7 @@ pub enum Request {
     #[serde(rename = "issues.connect")]
     IssuesConnect { repo: String, source: tl_core::IssueSource, fields: std::collections::BTreeMap<String, String> },
     #[serde(rename = "feature.from_issue")]
-    FeatureFromIssue { repo: String, issue: tl_core::Issue, #[serde(default)] #[ts(optional)] from: Option<String>, #[serde(default)] #[ts(optional)] on: Option<FeatureId> },
+    FeatureFromIssue { repo: String, issue: tl_core::Issue, #[serde(default)] #[ts(optional)] from: Option<String>, #[serde(default)] #[ts(optional)] on: Option<FeatureId>, #[serde(default)] #[ts(optional)] repos: Option<Vec<tl_core::project::RepoPick>> },
     /// Features and collected threads tied to a pull request or issue address, an issue key or `#12`.
     #[serde(rename = "links.find")]
     LinksFind { repo: String, query: String },
@@ -2144,7 +2148,7 @@ impl Request {
             FeaturesList { repo }
             | FeatureGet { repo, .. }
             | FeatureThread { repo, .. }
-            | FeatureCreate { repo, .. }
+            | FeatureCreate { repo, repos: None, .. }
             | SpecAnswer { repo, .. }
             | SpecApprove { repo, .. }
             | MessageSend { repo, .. }

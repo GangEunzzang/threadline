@@ -71,3 +71,9 @@ export function groupRepos(repos: RepoInfo[], projects: Project[]): RepoGroup[] 
   }
   return groups;
 }
+
+/** Repositories that can share a feature with `repo`: they live on the same machine. */
+export function sameMachine(repo: string, others: string[]) {
+  const host = remoteOf(repo)?.host ?? null;
+  return others.filter((o) => o !== repo && (remoteOf(o)?.host ?? null) === host);
+}

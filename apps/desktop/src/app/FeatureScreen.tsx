@@ -24,7 +24,7 @@ import { ScreenHeader } from "../shared/ScreenHeader";
 import { Truncate } from "../shared/ui";
 import { useRoute } from "../shared/route";
 import { OpenInButton } from "../features/open-in";
-import { LinkedRepos } from "../features/projects";
+import { LinkedRepos, RepoStrip } from "../features/projects";
 import { LinksPanel, linksOf } from "../entities/link";
 import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -813,6 +813,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             {shown === "workers" && <WorkersScreen repo={repo} id={f.id} embedded />}
             {shown === "runs" && <RunHistory repo={repo.path} feature={f} onChecks={() => setTab("checks")} />}
             {shown === "files" && <FilesPanel repo={repo.path} repoName={repo.name} feature={f} renderMarkdown={renderMarkdown} />}
+            {!shown && !side && active === "spec" && <RepoStrip repoName={repo.name} feature={f} />}
             {!shown && !side && active === "spec" && <SpecPanel key={`${f.id}-${f.spec_approved}`} repo={repo.path} feature={f} wide={wide} onWide={setWide} />}
             {!shown && !side && active === "design" && <DesignPanel repo={repo.path} feature={f} wide={wide} onWide={setWide} onEditing={setDesignEditing} />}
             {reviewing && !diffing && (
@@ -845,8 +846,8 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
               />
             )}
             {!shown && !side && active === "checks" && <ChecksPanel key={f.id} repo={repo.path} feature={f} />}
-            {!shown && !side && active === "ship" && <ShipPanel repo={repo.path} feature={f} />}
             {!shown && !side && active === "ship" && <LinkedRepos repo={repo.path} repoName={repo.name} feature={f} ship />}
+            {!shown && !side && active === "ship" && <ShipPanel repo={repo.path} feature={f} />}
                 </div>
               </>
             );

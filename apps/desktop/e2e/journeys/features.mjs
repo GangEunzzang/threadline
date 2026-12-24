@@ -2,8 +2,17 @@ import { git } from "../lib/repo.mjs";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
+
+const SHOTS = process.env.REPO_SHOTS;
+
+/** Keeps a picture of the screen when REPO_SHOTS names a folder. */
+async function keep(t, name) {
+  if (!SHOTS) return;
+  mkdirSync(SHOTS, { recursive: true });
+  await t.page.screenshot({ path: join(SHOTS, `${name}.png`) });
+}
 
 const PR_URL = "https://github.com/acme/shop/pull/12";
 const ISSUE_URL = "https://github.com/acme/shop/issues/9";
@@ -215,6 +224,109 @@ export default {
     });
   },
 
+
+  "Build one feature in several repositories": async (t) => {
+    const [api, web, docs] = [t.fixture("ledger"), t.fixture("ledger-web"), t.fixture("pocket")];
+    const names = [api, web, docs].map((p) => basename(p));
+    for (const [i, repo] of [api, web].entries()) {
+      const bare = join(t.work, "remotes", `${names[i]}.git`);
+      mkdirSync(bare, { recursive: true });
+      git(bare, "init", "-q", "--bare", "-b", "main");
+      git(repo, "remote", "add", "origin", bare);
+      git(repo, "push", "-q", "-u", "origin", "main");
+    }
+    const url = (n) => `https://github.com/acme/ledger/pull/${n}`;
+    const view = (state) => JSON.stringify({ state, isDraft: false, statusCheckRollup: [], reviews: [], comments: [], headRefOid: "", baseRefName: "main", mergeStateStatus: "CLEAN", autoMergeRequest: null });
+    const gh = (state) =>
+      t.gh({
+        auth: true,
+        replies: [
+          { args: "pr create", in: `${names[0]}/`, stdout: `${url(1)}\n` },
+          { args: "pr create", stdout: `${url(2)}\n` },
+          { args: "pr merge", stdout: "" },
+          { args: "pr view", stdout: view(state) },
+          { args: "api graphql", stdout: JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { nodes: [] } } } } }) },
+          { args: "pr list", stdout: "[]" },
+        ],
+      });
+    gh("OPEN");
+    await t.openAll([web, api, docs], { name: "new" });
+    const picker = t.page.getByRole("region", { name: "Repositories", exact: true }).last();
+    await t.step("Group the open repositories into a project from New feature", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Work with other repositories too…" }));
+      const offer = t.page.getByRole("list", { name: `Repositories to group with ${names[1]}` });
+      await offer.getByText(names[0]).click();
+      await offer.getByText(names[2]).click();
+      await keep(t, "group");
+      await t.tap(t.page.getByRole("button", { name: "Group as a project" }));
+      await t.see(picker.getByText("3 of 3"));
+    });
+    await t.step("Every repository is on; turn one off and start the API from main", async () => {
+      if (!(await picker.getByRole("checkbox", { name: `Include ${names[1]}` }).isDisabled())) throw new Error("the home repository can be turned off");
+      await picker.getByRole("checkbox", { name: `Include ${names[2]}` }).click();
+      await t.see(picker.getByText("2 of 3"));
+      await picker.getByRole("combobox", { name: `Start branch of ${names[0]}` }).selectOption({ label: "main" });
+    });
+    await keep(t, "picker");
+    const folder = (repo) => `../../../../${basename(repo)}/.threadline/worktrees/${names[1]}-FEAT-1`;
+    const spec = [
+      "Void an invoice", "", "## Problem", "A wrong invoice can't be taken back.", "", "## Done when", "- An invoice can be voided from its page", "",
+      "## Shared API", "- `POST /api/v1/invoices/{id}/void` → `{ id, status }`", "", "## Work by repository", `### ${names[0]}`, "- Add the endpoint", "", `### ${names[1]}`, "- Add the button",
+    ].join("\n");
+    t.scenario([
+      { match: "Draft the spec", mode: "plan", result: `Drafted.\n\`\`\`spec\n${spec}\n\`\`\`\n\`\`\`questions\n[]\n\`\`\`` },
+      { mode: "edit", edits: { "void.md": "The button.\n", [`${folder(api)}/void.md`]: "The endpoint.\n" }, text: "Built both sides." },
+    ]);
+    await t.step("The agent drafts one spec from both repositories", async () => {
+      await t.page.getByLabel("Describe the feature").fill("Void an invoice");
+      await t.tap(t.page.getByRole("button", { name: "Start spec" }));
+      await t.see(t.page.getByRole("heading", { name: "Shared API" }), 40_000);
+      await t.see(t.page.getByRole("heading", { name: "Work by repository" }));
+      const strip = t.page.getByRole("list", { name: "Repositories in this feature" });
+      await t.see(strip.getByText(names[0], { exact: true }));
+      const prompt = t.calls("claude").find((c) => c.prompt?.includes("Draft the spec")).prompt;
+      if (!prompt.includes("spans 2 repositories") || !prompt.includes(`${names[1]}-FEAT-1`)) throw new Error(prompt);
+      const f = await t.rpc("feature.get", { repo: t.repo, id: "FEAT-1" });
+      if (f.linked.length !== 1 || f.linked[0].from !== "main" || f.linked[0].kind !== "backend") throw new Error(JSON.stringify(f.linked));
+    });
+    await keep(t, "spec");
+    await t.step("Build both and open a pull request for each", async () => {
+      await t.rpc("spec.approve", { repo: t.repo, id: "FEAT-1" });
+      await t.rpc("design.skip", { repo: t.repo, id: "FEAT-1" });
+      await t.rpc("message.send", { repo: t.repo, id: "FEAT-1", text: "Build it", attachments: [] });
+      await t.idle("FEAT-1");
+      await t.tap(t.page.getByRole("tab", { name: /Ship/ }));
+      const both = t.page.getByRole("region", { name: "Repositories in this feature" });
+      await t.see(both.getByLabel("Merges 1"), 20_000);
+      const text = await both.innerText();
+      if (text.indexOf(names[0]) > text.lastIndexOf(names[1])) throw new Error(`the API should merge first:\n${text}`);
+      await t.tap(t.page.getByRole("button", { name: "Open pull request" }));
+      await t.see(t.page.getByText("Pull request open against main").first(), 20_000);
+    });
+    await keep(t, "ship");
+    await t.step("Merge: the API goes first", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Merge", exact: true }));
+      await t.see("Squash and merge 2 pull requests on GitHub, one repository after another?", 10_000);
+      await t.tap(t.page.getByRole("group", { name: "Merge" }).getByRole("button", { name: "Merge", exact: true }));
+      const merged = await t.until(() => {
+        const calls = t.calls("gh").filter((c) => c.args[0] === "pr" && c.args[1] === "merge").map((c) => c.args.find((a) => a.startsWith("https://")));
+        return calls.length === 2 && calls;
+      }, { what: "both merges" });
+      if (merged.join() !== [url(1), url(2)].join()) throw new Error(`merged in the wrong order: ${merged}`);
+      gh("MERGED");
+    });
+    await t.step("New feature in the project, from the sidebar", async () => {
+      await t.tap(t.page.getByRole("button", { name: `New feature in ${names[1]}` }));
+      await t.see(picker.getByText("3 of 3"));
+    });
+    await t.step("In Korean and dark", async () => {
+      await t.lang("ko");
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("button", { name: `${names[1]}에 새 기능` }));
+      await t.see("켜 둔 저장소 모두에서 에이전트가 작업해요. 저장소마다 브랜치와 PR이 따로 생겨요.");
+    });
+    await keep(t, "picker-ko");
+  },
 
   "Start from a pull request link": async (t) => {
     const repo = t.fixture();

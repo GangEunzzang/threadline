@@ -1,4 +1,6 @@
+use crate::domains::RepoKind;
 use crate::event::{Event, EventKind};
+use crate::pr::MergeStyle;
 use crate::t;
 use serde::{Deserialize, Serialize};
 
@@ -117,8 +119,91 @@ pub struct LinkedRepo {
     pub folder: String,
     pub branch: String,
     pub base: String,
+    /// The branch or commit its folder started from; none follows the default branch.
+    #[serde(default)]
+    pub from: Option<String>,
+    #[serde(default)]
+    pub kind: RepoKind,
     pub checks: Option<LinkedChecks>,
     pub shipped: Option<LinkedShip>,
+}
+
+/// A repository to take into a new feature, and the branch or commit to start it from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct RepoPick {
+    pub repo: String,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub from: Option<String>,
+}
+
+/// A picked repository whose folder isn't made yet.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct PlannedRepo {
+    pub repo: String,
+    pub name: String,
+    pub from: Option<String>,
+}
+
+pub fn planned_repos(events: &[Event]) -> Vec<PlannedRepo> {
+    let mut planned: Vec<PlannedRepo> = Vec::new();
+    for e in events {
+        match &e.kind {
+            EventKind::RepoPlanned { repo, name, from } => {
+                planned.retain(|p| p.repo != *repo);
+                planned.push(PlannedRepo { repo: repo.clone(), name: name.clone(), from: from.clone() });
+            }
+            EventKind::RepoLinked { repo, .. } | EventKind::RepoUnlinked { repo } => planned.retain(|p| p.repo != *repo),
+            _ => {}
+        }
+    }
+    planned
+}
+
+/// Merging the feature's pull requests one after another, and why it last stopped.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct MergeQueue {
+    pub style: MergeStyle,
+    pub running: bool,
+    pub error: Option<String>,
+}
+
+pub fn merge_queue(events: &[Event]) -> Option<MergeQueue> {
+    let mut queue: Option<MergeQueue> = None;
+    for e in events {
+        match &e.kind {
+            EventKind::MergeQueued { style } => queue = Some(MergeQueue { style: *style, running: true, error: None }),
+            EventKind::MergeQueueEnded { error: Some(error) } => {
+                if let Some(q) = queue.as_mut() {
+                    q.running = false;
+                    q.error = Some(error.clone());
+                }
+            }
+            EventKind::MergeQueueEnded { error: None } | EventKind::Shipped { .. } => queue = None,
+            _ => {}
+        }
+    }
+    queue
+}
+
+fn merge_rank(kind: RepoKind) -> u8 {
+    match kind {
+        RepoKind::Backend => 0,
+        RepoKind::Both | RepoKind::Unknown => 1,
+        RepoKind::Ui => 2,
+    }
+}
+
+/// The order the pull requests merge in: what serves the others first, screens last. `None` is the feature's own repository,
+/// which goes before others of its kind.
+pub fn merge_order(home: RepoKind, linked: &[LinkedRepo]) -> Vec<Option<&LinkedRepo>> {
+    let mut seats: Vec<(u8, Option<&LinkedRepo>)> = vec![(merge_rank(home), None)];
+    seats.extend(linked.iter().map(|l| (merge_rank(l.kind), Some(l))));
+    seats.sort_by_key(|(rank, _)| *rank);
+    seats.into_iter().map(|(_, l)| l).collect()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -167,15 +252,17 @@ pub struct LinkedStatus {
     pub error: Option<String>,
     /// The check command from that repository's setup.
     pub check_command: Option<String>,
+    /// Its place, from 1, in the order the feature's pull requests merge.
+    pub place: u32,
 }
 
 pub fn linked_repos(events: &[Event]) -> Vec<LinkedRepo> {
     let mut linked: Vec<LinkedRepo> = Vec::new();
     for e in events {
         match &e.kind {
-            EventKind::RepoLinked { repo, name, folder, branch, base } => {
+            EventKind::RepoLinked { repo, name, folder, branch, base, from, kind } => {
                 linked.retain(|l| l.repo != *repo);
-                linked.push(LinkedRepo { repo: repo.clone(), name: name.clone(), folder: folder.clone(), branch: branch.clone(), base: base.clone(), checks: None, shipped: None });
+                linked.push(LinkedRepo { repo: repo.clone(), name: name.clone(), folder: folder.clone(), branch: branch.clone(), base: base.clone(), from: from.clone(), kind: *kind, checks: None, shipped: None });
             }
             EventKind::RepoUnlinked { repo } => linked.retain(|l| l.repo != *repo),
             EventKind::LinkedChecksFinished { repo, command, ok, output } => {
@@ -209,19 +296,19 @@ pub fn linked_folder(linked_root: &std::path::Path, home_name: &str, feature: &s
     linked_root.join(".threadline").join("worktrees").join(format!("{home}-{feature}"))
 }
 
-/// Told to the agent on every build run, so it knows where the other parts of the feature live.
-pub fn agent_note(home_name: &str, linked: &[LinkedRepo]) -> Option<String> {
+/// Told to the agent on every run, so it knows where the other parts of the feature live. `reading` is a run that changes nothing.
+pub fn agent_note(home_name: &str, linked: &[LinkedRepo], reading: bool) -> Option<String> {
     if linked.is_empty() {
         return None;
     }
-    let mut note = format!(
-        "This feature spans {} repositories. You're in {home_name} (the current folder). Make the changes each repository needs in its own folder:",
-        linked.len() + 1
-    );
+    let task = if reading { "Read the code it touches in every one of them, not only this one:" } else { "Make the changes each repository needs in its own folder:" };
+    let mut note = format!("This feature spans {} repositories. You're in {home_name} (the current folder). {task}", linked.len() + 1);
     for l in linked {
         note.push_str(&format!("\n- {}: {} (branch {})", l.name, l.folder, l.branch));
     }
-    note.push_str("\nKeep each repository's changes inside its own folder.");
+    if !reading {
+        note.push_str("\nKeep each repository's changes inside its own folder. Where they talk to each other, build both sides to the spec's Shared API.");
+    }
     Some(note)
 }
 
@@ -277,7 +364,7 @@ mod tests {
 
     #[test]
     fn linked_repos_follow_the_thread() {
-        let link = |repo: &str| EventKind::RepoLinked { repo: repo.into(), name: repo.trim_start_matches("/c/").into(), folder: format!("{repo}/.threadline/worktrees/api-FEAT-1"), branch: "thread/feat-1-x".into(), base: "abc".into() };
+        let link = |repo: &str| EventKind::RepoLinked { repo: repo.into(), name: repo.trim_start_matches("/c/").into(), folder: format!("{repo}/.threadline/worktrees/api-FEAT-1"), branch: "thread/feat-1-x".into(), base: "abc".into(), from: None, kind: RepoKind::Unknown };
         let events = vec![
             ev(link("/c/web"), 1),
             ev(link("/c/infra"), 2),
@@ -299,10 +386,42 @@ mod tests {
     }
 
     #[test]
+    fn picked_repos_wait_for_their_folder() {
+        let plan = |repo: &str| EventKind::RepoPlanned { repo: repo.into(), name: repo.trim_start_matches("/c/").into(), from: Some("origin/next".into()) };
+        let linked = EventKind::RepoLinked { repo: "/c/web".into(), name: "web".into(), folder: "/f".into(), branch: "b".into(), base: "c".into(), from: Some("origin/next".into()), kind: RepoKind::Ui };
+        let events = vec![ev(plan("/c/web"), 1), ev(plan("/c/app"), 2), ev(plan("/c/docs"), 3), ev(EventKind::RepoUnlinked { repo: "/c/docs".into() }, 4), ev(linked, 5)];
+        assert_eq!(planned_repos(&events).iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), vec!["app"]);
+        assert_eq!(linked_repos(&events)[0].from.as_deref(), Some("origin/next"));
+    }
+
+    #[test]
+    fn a_backend_merges_before_the_screens_that_call_it() {
+        let repo = |name: &str, kind| LinkedRepo { repo: format!("/c/{name}"), name: name.into(), folder: String::new(), branch: String::new(), base: String::new(), from: None, kind, checks: None, shipped: None };
+        let names = |home, linked: &[LinkedRepo]| merge_order(home, linked).into_iter().map(|l| l.map_or("home".to_string(), |l| l.name.clone())).collect::<Vec<_>>();
+        assert_eq!(names(RepoKind::Ui, &[repo("app", RepoKind::Ui), repo("api", RepoKind::Backend)]), vec!["api", "home", "app"]);
+        assert_eq!(names(RepoKind::Backend, &[repo("web", RepoKind::Ui)]), vec!["home", "web"]);
+        assert_eq!(names(RepoKind::Unknown, &[repo("web", RepoKind::Unknown)]), vec!["home", "web"]);
+    }
+
+    #[test]
+    fn a_stopped_merge_queue_keeps_its_reason_until_the_next_try() {
+        let mut events = vec![ev(EventKind::MergeQueued { style: MergeStyle::Squash }, 1)];
+        assert!(merge_queue(&events).is_some_and(|q| q.running));
+        events.push(ev(EventKind::MergeQueueEnded { error: Some("web: closed".into()) }, 2));
+        assert_eq!(merge_queue(&events).map(|q| (q.running, q.error)), Some((false, Some("web: closed".into()))));
+        events.push(ev(EventKind::MergeQueued { style: MergeStyle::Merge }, 3));
+        assert_eq!(merge_queue(&events), Some(MergeQueue { style: MergeStyle::Merge, running: true, error: None }));
+        events.push(ev(EventKind::MergeQueueEnded { error: None }, 4));
+        assert_eq!(merge_queue(&events), None);
+    }
+
+    #[test]
     fn notes_and_links_name_the_other_repos() {
-        assert!(agent_note("api", &[]).is_none());
-        let web = LinkedRepo { repo: "/c/web".into(), name: "web".into(), folder: "/c/web/.threadline/worktrees/api-FEAT-1".into(), branch: "thread/feat-1".into(), base: "b".into(), checks: None, shipped: None };
-        let note = agent_note("api", &[web]).expect("note");
+        assert!(agent_note("api", &[], false).is_none());
+        let web = LinkedRepo { repo: "/c/web".into(), name: "web".into(), folder: "/c/web/.threadline/worktrees/api-FEAT-1".into(), branch: "thread/feat-1".into(), base: "b".into(), from: None, kind: RepoKind::Ui, checks: None, shipped: None };
+        let reading = agent_note("api", std::slice::from_ref(&web), true).expect("note");
+        assert!(reading.contains("Read the code") && !reading.contains("Make the changes"));
+        let note = agent_note("api", &[web], false).expect("note");
         assert!(note.contains("2 repositories") && note.contains("/c/web/.threadline/worktrees/api-FEAT-1"));
         let prs = vec![("api".to_string(), "https://x/api/1".to_string()), ("web".to_string(), "https://x/web/2".to_string())];
         let links = pr_links("FEAT-1", &prs, "api");

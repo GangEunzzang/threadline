@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureId, type FeatureView } from "@threadline/api-client";
 import { Icon } from "@threadline/ui";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { keys } from "../../shared/queryKeys";
 import styles from "./NewFeature.module.css";
@@ -21,7 +21,7 @@ function stackable(f: FeatureView): boolean {
   return !!f.last_run && !landed;
 }
 
-const text: Dict<"label" | "latest" | "loading" | "local" | "remote" | "failed" | "commit" | "sha" | "shaLabel" | "features" | "onFeature"> = {
+const text: Dict<"label" | "latest" | "loading" | "local" | "remote" | "failed" | "commit" | "sha" | "shaLabel" | "features" | "onFeature" | "ofRepo"> = {
   en: {
     label: "Branch from",
     latest: "{name} · latest",
@@ -34,6 +34,7 @@ const text: Dict<"label" | "latest" | "loading" | "local" | "remote" | "failed" 
     shaLabel: "Commit to start from",
     features: "On top of a feature",
     onFeature: "{id} · {title}",
+    ofRepo: "Start branch of {name}",
   },
   ko: {
     label: "시작 브랜치",
@@ -47,16 +48,29 @@ const text: Dict<"label" | "latest" | "loading" | "local" | "remote" | "failed" 
     shaLabel: "시작할 커밋",
     features: "기능 위에 쌓기",
     onFeature: "{id} · {title}",
+    ofRepo: "{name} 시작 브랜치",
   },
 };
 
+type Props = {
+  repo: string;
+  value: string;
+  onChange: (v: string) => void;
+  /** Names the repository instead of showing "Branch from", for a row that already belongs to it. */
+  name?: string;
+  disabled?: boolean;
+  /** Offer to stack on another feature. */
+  stack?: boolean;
+};
+
 /** The branch or commit a new feature starts from. Empty means the repository's default, fetched fresh. */
-export function BranchFrom({ repo, value, onChange }: { repo: string; value: string; onChange: (v: string) => void }) {
+export function BranchFrom({ repo, value, onChange, name, disabled = false, stack = true }: Props) {
   const t = useT(text);
+  const id = useId();
   const [commit, setCommit] = useState(false);
   const list = useQuery({ queryKey: ["branches", repo], queryFn: () => call("branches.list", { repo }), staleTime: 60_000, retry: false });
-  const features = useQuery({ queryKey: keys.features(repo), queryFn: () => call("features.list", { repo }) });
-  const parents = (features.data ?? []).filter(stackable);
+  const features = useQuery({ queryKey: keys.features(repo), queryFn: () => call("features.list", { repo }), enabled: stack });
+  const parents = stack ? (features.data ?? []).filter(stackable) : [];
   if (list.error) return <span className={styles.branchNote}>{t("failed")}</span>;
   const d = list.data;
   const local = d?.local.filter((b) => b !== d.default) ?? [];
@@ -68,10 +82,12 @@ export function BranchFrom({ repo, value, onChange }: { repo: string; value: str
   return (
     <span className={styles.branch}>
       <Icon name="branch" size={13} color="var(--tl-muted)" />
-      <label className={styles.branchLabel} htmlFor="branch-from">
-        {t("label")}
-      </label>
-      <select id="branch-from" className={styles.branchSelect} value={commit ? COMMIT : value} disabled={!d} onChange={(e) => pick(e.target.value)}>
+      {!name && (
+        <label className={styles.branchLabel} htmlFor={id}>
+          {t("label")}
+        </label>
+      )}
+      <select id={id} aria-label={name ? t("ofRepo", { name }) : undefined} className={styles.branchSelect} value={commit ? COMMIT : value} disabled={!d || disabled} onChange={(e) => pick(e.target.value)}>
         {!d ? (
           <option value="">{t("loading")}</option>
         ) : (
@@ -114,6 +130,7 @@ export function BranchFrom({ repo, value, onChange }: { repo: string; value: str
           value={value}
           placeholder={t("sha")}
           aria-label={t("shaLabel")}
+          disabled={disabled}
           spellCheck={false}
           autoFocus
           onChange={(e) => onChange(e.target.value.trim())}

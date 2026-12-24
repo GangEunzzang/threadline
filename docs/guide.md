@@ -732,10 +732,11 @@ Agents get the full manual from `threadline guide`, the `guide` tool or [For age
 
 ### Projects: one feature across repositories
 
-- **Settings → Projects → New project** groups repositories you build together, such as a web app and its API. The sidebar shows a project's repositories together under its name. A repository belongs to one project at a time.
-- On a feature's **Build** step, **Add a repo from …** takes another repository of the project into the feature. It gets its own folder on the feature's branch (in that repository's `.threadline/worktrees/`, prepared with its own setup), and the agent works in every folder in the same chat.
+- **New feature → Work with other repositories too…** groups open repositories you build together, such as a web app and its API; **Settings → Projects → New project** does the same. The sidebar shows a project's repositories together under its name. A repository belongs to one project at a time.
+- **New feature** then lists the project's repositories, all switched on, each with the branch it starts from. Turn off the ones this feature doesn't need; the one you're in is the home and stays on. The **+** beside a project in the sidebar opens the same page. The agent reads every one of them and drafts one spec with a **Shared API** and **Work by repository**; the folders are made when it first starts.
+- Later, on a feature's **Build** step, **Add a repo from …** takes another repository of the project into the feature. It gets its own folder on the feature's branch (in that repository's `.threadline/worktrees/`, prepared with its own setup), and the agent works in every folder in the same chat.
 - Each repository's row shows its branch, changed files and diffs. **Run checks** runs that repository's own check command in its folder. **Take out** removes it from the feature and leaves its folder and branch.
-- **Ship** commits each folder. A local merge merges every repository; a pull request opens one per repository, each linking to the others, and merging the feature's pull request merges them together. Each repository's row shows its pull request's state (checks running, failing, merged), and sending failures to the agent includes the other repositories' failing checks.
+- **Ship** commits each folder. A local merge merges every repository; a pull request opens one per repository, each linking to the others (a repository with no changes gets none). The numbers beside the repositories are the order they merge in: backends first, then what calls them. **Merge** goes through them in that order and stops at the first that can't be merged; **Merge when checks pass** turns on the next one once the one before has landed, while Threadline is running. **Merge the rest** finishes what was left. Each repository's row shows its pull request's state (checks running, failing, merged), and sending failures to the agent includes the other repositories' failing checks.
 
 ### Remote hosts (SSH)
 
