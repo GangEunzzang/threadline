@@ -1,5 +1,6 @@
 export const keys = {
   recent: ["recent"] as const,
+  nearby: (repo: string) => ["nearby", repo] as const,
   agents: ["agents"] as const,
   bots: ["bots"] as const,
   pings: ["pings"] as const,

@@ -16,6 +16,8 @@ type RouteState = {
   setRepo: (repo: RepoInfo | null) => void;
   /** Repositories kept in the sidebar, in the order they were added. */
   repos: RepoInfo[];
+  /** Puts repositories in the sidebar without switching to them. */
+  addRepos: (added: RepoInfo[]) => void;
   removeRepo: (path: string) => void;
   /** Points a sidebar repository at where its folder is now, keeping its place in the list. */
   replaceRepo: (from: string, repo: RepoInfo) => void;
@@ -97,6 +99,12 @@ export const useRoute = create<RouteState>((set) => ({
       const view = savedPage(repo);
       remember(repo, view);
       return { repo, view, history: [], repos };
+    }),
+  addRepos: (added) =>
+    set((s) => {
+      const repos = [...s.repos, ...added.filter((a) => !s.repos.some((r) => r.path === a.path))];
+      keepRepos(repos);
+      return { repos };
     }),
   removeRepo: (path) =>
     set((s) => {

@@ -4,6 +4,7 @@ import { Icon } from "@threadline/ui";
 import { Fragment } from "react";
 import { needOf } from "../entities/feature";
 import { useT, type Dict } from "../shared/i18n";
+import { useProjectDialog } from "../shared/projectDialog";
 import { groupRepos, hostOf, hostTone, useHosts, useProjects } from "../shared/projects";
 import { keys } from "../shared/queryKeys";
 import { headOf, useRepoHealth } from "../shared/repoHealth";
@@ -11,7 +12,7 @@ import { GLOBAL_VIEWS, useRoute } from "../shared/route";
 import { PinnedList } from "./PinnedList";
 import styles from "./Shell.module.css";
 
-const text: Dict<"working" | "waiting" | "remove" | "removeTitle" | "repos" | "add" | "reposCount" | "reposOne" | "hostState" | "connected" | "connecting" | "installing" | "reconnecting" | "offline" | "failed" | "missing" | "not_repo" | "no_commits" | "newIn"> = {
+const text: Dict<"working" | "waiting" | "remove" | "removeTitle" | "repos" | "add" | "reposCount" | "reposOne" | "hostState" | "connected" | "connecting" | "installing" | "reconnecting" | "offline" | "failed" | "missing" | "not_repo" | "no_commits" | "newIn" | "group" | "edit"> = {
   en: {
     missing: "Folder not found",
     not_repo: "Not a git repository",
@@ -32,6 +33,8 @@ const text: Dict<"working" | "waiting" | "remove" | "removeTitle" | "repos" | "a
     repos: "Repositories",
     add: "Add a repository",
     newIn: "New feature in {name}",
+    group: "Group into a project…",
+    edit: "Edit {name}",
   },
   ko: {
     missing: "폴더 없음",
@@ -53,6 +56,8 @@ const text: Dict<"working" | "waiting" | "remove" | "removeTitle" | "repos" | "a
     repos: "저장소",
     add: "저장소 추가",
     newIn: "{name}에 새 기능",
+    group: "프로젝트로 묶기…",
+    edit: "{name} 편집",
   },
 };
 
@@ -109,6 +114,7 @@ export function RepoList({ connected }: { connected: boolean }) {
   const current = useRoute((s) => s.repo);
   const setRepo = useRoute((s) => s.setRepo);
   const go = useRoute((s) => s.go);
+  const showProject = useProjectDialog((s) => s.show);
   const startIn = (members: RepoInfo[]) => {
     const home = members.find((r) => r.path === current?.path) ?? members[0];
     if (!home) return;
@@ -133,6 +139,9 @@ export function RepoList({ connected }: { connected: boolean }) {
               <li className={styles.projectHead} title={g.project.name}>
                 <span className={styles.projectName}>{g.project.name}</span>
                 <span className={styles.projectCount}>{t.plural(g.project.repos.length, "reposOne", "reposCount")}</span>
+                <button className={styles.projectEdit} onClick={() => showProject({ project: g.project?.id })} aria-label={t("edit", { name: g.project.name })} title={t("edit", { name: g.project.name })}>
+                  <Icon name="edit" size={12} />
+                </button>
                 <button className={styles.projectNew} onClick={() => startIn(g.repos)} aria-label={t("newIn", { name: g.project.name })} title={t("newIn", { name: g.project.name })}>
                   <Icon name="plus" size={12} />
                 </button>
@@ -147,6 +156,12 @@ export function RepoList({ connected }: { connected: boolean }) {
           </Fragment>
         ))}
       </ul>
+      {repos.length > 0 && (
+        <button className={styles.repoGroup} onClick={() => showProject({ from: current?.path })} disabled={!connected}>
+          <Icon name="group" size={13} />
+          {t("group")}
+        </button>
+      )}
     </section>
   );
 }

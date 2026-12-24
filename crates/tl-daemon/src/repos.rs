@@ -592,10 +592,61 @@ impl Repos {
     }
 }
 
+const NEARBY_MAX: usize = 60;
+
+/// Repositories next to `path`, newest work first. Worktrees, whose `.git` is a file, are left out.
+pub fn nearby(path: &str) -> Vec<RepoInfo> {
+    if tl_core::remote::split_key(path).is_some() {
+        return Vec::new();
+    }
+    let own = Path::new(path);
+    let Some(parent) = own.parent().filter(|p| p.parent().is_some()) else { return Vec::new() };
+    let at_home = std::env::var_os("HOME").is_some_and(|h| Path::new(&h) == parent);
+    let Ok(entries) = std::fs::read_dir(parent) else { return Vec::new() };
+    let mut found: Vec<(std::time::SystemTime, RepoInfo)> = entries
+        .flatten()
+        .filter_map(|e| {
+            let (dir, name) = (e.path(), e.file_name().to_string_lossy().into_owned());
+            // macOS asks for permission when these are looked into, and nobody asked for that here.
+            let guarded = at_home && matches!(name.as_str(), "Desktop" | "Documents" | "Downloads" | "Library" | "Movies" | "Music" | "Pictures");
+            if name.starts_with('.') || guarded || dir == own {
+                return None;
+            }
+            let git = dir.join(".git");
+            let head = std::fs::read_to_string(git.join("HEAD")).ok()?;
+            let touched = ["index", "HEAD"].iter().filter_map(|f| git.join(f).metadata().ok()?.modified().ok()).max()?;
+            let branch = head.trim().strip_prefix("ref: refs/heads/").unwrap_or_default().to_string();
+            Some((touched, RepoInfo { path: dir.to_string_lossy().into_owned(), name, branch }))
+        })
+        .collect();
+    found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.name.cmp(&b.1.name)));
+    found.into_iter().take(NEARBY_MAX).map(|(_, r)| r).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use tl_api::RepoState;
+
+    #[test]
+    fn repositories_next_to_one_are_found_without_worktrees_and_plain_folders() {
+        let dir = std::env::temp_dir().join(format!("tl-daemon-nearby-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for name in ["api", "web", "app"] {
+            std::fs::create_dir_all(dir.join(name).join(".git")).expect("dir");
+            std::fs::write(dir.join(name).join(".git/HEAD"), "ref: refs/heads/feat/x\n").expect("head");
+        }
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        std::fs::File::options().write(true).open(dir.join("app/.git/HEAD")).and_then(|f| f.set_modified(old)).expect("older");
+        std::fs::create_dir_all(dir.join("notes")).expect("plain folder");
+        std::fs::create_dir_all(dir.join("web-worktree")).expect("worktree");
+        std::fs::write(dir.join("web-worktree/.git"), "gitdir: ../web/.git/worktrees/x\n").expect("link");
+        let found = nearby(&dir.join("api").to_string_lossy());
+        assert_eq!(found.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["web", "app"]);
+        assert_eq!(found[0].branch, "feat/x");
+        assert!(nearby("ssh://box/srv/api").is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_moved_folder_is_told_apart_from_a_plain_one() {

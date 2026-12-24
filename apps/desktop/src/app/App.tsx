@@ -22,6 +22,7 @@ import { PluginPanelScreen } from "../features/plugins";
 import { SessionsScreen } from "../features/session-history";
 import { BriefScreen, DoneScreen, ReportScreen, ReviewScreen, useAnyFeature, useNeedsYouCount, useRepoNeedsYou, WorkScreen } from "../features/work";
 import { furthest, GuidePanel } from "../features/guide";
+import { ProjectDialog } from "../features/projects";
 import { NewFeatureScreen } from "../features/new-feature";
 import { WorkersScreen } from "../features/orchestration";
 import { ThreadScreen } from "../features/threads";
@@ -178,6 +179,7 @@ function Screens() {
           {guideOpen && <GuidePanel feature={view.name === "feature" ? (feature.data ?? null) : furthest(features.data ?? [])} onShow={view.name === "feature" ? showTab : undefined} onShortcuts={() => setShortcuts(true)} />}
         </div>
       </main>
+      <ProjectDialog />
       {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
       {palette && <CommandPalette commands={commands} only={palette === "features" ? "Features" : undefined} onClose={() => setPalette(false)} />}
     </div>

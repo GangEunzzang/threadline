@@ -724,13 +724,15 @@
             {
               "name": "Build one feature in several repositories",
               "steps": [
-                "A web app, its API and a third repository are open; gh is a stand-in",
-                "New feature → Work with other repositories too… → group them as a project",
+                "Only the web app is open; its API and a third repository sit next to it on disk; gh is a stand-in",
+                "Sidebar → Group into a project… (also New feature → Work with other repositories too…): pick the two found nearby",
+                "Pencil on the project: take one out, put it back, rename it",
                 "Turn one repository off, pick the API's start branch, Start spec",
                 "Read the spec: Shared API and Work by repository",
                 "Build, then Ship → Open pull request",
                 "Merge",
-                "+ on the project in the sidebar"
+                "+ on the project in the sidebar",
+                "Pencil → Ungroup"
               ],
               "pass_when": "The agent drafts from both repositories and changes both, each gets its own pull request, the API's merges before the web app's, and the sidebar starts the next feature with every repository on",
               "watch_out": "The API is told apart by its code, so it merges first although the feature was started in the web app",

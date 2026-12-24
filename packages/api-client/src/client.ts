@@ -209,6 +209,7 @@ export type Results = {
   "daemon.shutdown": null;
   "repo.open": RepoInfo;
   "repo.recent": RepoInfo[];
+  "repo.nearby": RepoInfo[];
   "repo.check": RepoHealth;
   "repo.relocate": RepoInfo;
   "repo.setup": SetupReport;

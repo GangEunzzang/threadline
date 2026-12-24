@@ -6,6 +6,7 @@ import { useGuide } from "../shared/guide";
 import { APP_LABELS, useOpenApps, useOpenIn } from "../shared/openIn";
 import { SETTINGS_SECTIONS } from "../features/settings";
 import { useLang, useT, type Dict } from "../shared/i18n";
+import { useProjectDialog } from "../shared/projectDialog";
 import { useRoute } from "../shared/route";
 import { usePromptInsert, useRepoPrompts } from "../shared/savedPrompts";
 import { useQuickCommands, useQuickRun } from "../shared/quickCommands";
@@ -18,7 +19,7 @@ import type { Command } from "./palette";
 
 const text: Dict<
   | "work" | "workHint" | "done" | "doneHint" | "brief" | "briefHint" | "review" | "reviewHint" | "report" | "reportHint" | "askDocs" | "askDocsHint" | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "ports" | "portsHint" | "settings" | "settingsHint" | "agentTools" | "agentToolsHint" | "docs" | "docsHint" | "rules" | "rulesHint" | "decisions" | "decisionsHint" | "issues" | "issuesHint"
-  | "themeNamed" | "setup" | "setupHint" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample"
+  | "themeNamed" | "setup" | "setupHint" | "switchTo" | "addRepo" | "groupRepos" | "hideGuide" | "showGuide" | "shortcuts" | "sample"
   | "runAll" | "runFailing" | "runStale" | "runHint"
   | "runCommand" | "runCommandHint"
   | "pin" | "unpin" | "pinned" | "nextStep" | "shippedHint" | "insertPrompt" | "openIn" | "openInHint" | "editShortcuts" | "pluginHint"
@@ -75,6 +76,7 @@ const text: Dict<
     setup: "Repository setup",
     switchTo: "Switch to {name}",
     addRepo: "Add a repository",
+    groupRepos: "Group repositories into a project",
     hideGuide: "Hide getting started",
     showGuide: "Show getting started",
     shortcuts: "Keyboard shortcuts",
@@ -144,6 +146,7 @@ const text: Dict<
     setup: "저장소 설정",
     switchTo: "{name} 저장소로 전환",
     addRepo: "저장소 추가",
+    groupRepos: "저장소를 프로젝트로 묶기",
     hideGuide: "시작 가이드 숨기기",
     showGuide: "시작 가이드 보기",
     shortcuts: "키보드 단축키",
@@ -244,6 +247,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     { id: "go-setup", label: t("setup"), hint: t("setupHint"), group: "Go to", run: onSetup },
     ...repos.filter((r) => r.path !== current?.path).map((r) => ({ id: `repo-${r.path}`, label: t("switchTo", { name: r.name }), hint: r.branch && r.branch !== "HEAD" ? r.branch : undefined, group: "Go to" as const, run: () => setRepo(r) })),
     { id: "a-switch", label: t("addRepo"), group: "Actions", run: () => setRepo(null) },
+    { id: "a-group", label: t("groupRepos"), group: "Actions", run: () => useProjectDialog.getState().show() },
     { id: "a-guide", label: guide.open ? t("hideGuide") : t("showGuide"), group: "Actions", run: () => guide.setOpen(!guide.open) },
     { id: "a-shortcuts", label: t("shortcuts"), keys: keys("shortcuts"), group: "Actions", run: onShortcuts },
     { id: "a-edit-shortcuts", label: t("editShortcuts"), group: "Actions", run: () => go({ name: "shortcuts" }) },

@@ -250,15 +250,44 @@ export default {
         ],
       });
     gh("OPEN");
-    await t.openAll([web, api, docs], { name: "new" });
+    await t.open(web, { name: "features" });
     const picker = t.page.getByRole("region", { name: "Repositories", exact: true }).last();
-    await t.step("Group the open repositories into a project from New feature", async () => {
+    const sidebar = t.page.getByRole("region", { name: "Repositories", exact: true }).first();
+    const dialog = t.page.getByRole("dialog", { name: "Group repositories into a project" });
+    await t.step("With one repository open, New feature offers the ones next to it on disk", async () => {
+      await t.tap(t.page.getByRole("button", { name: "New feature" }).first());
       await t.tap(t.page.getByRole("button", { name: "Work with other repositories too…" }));
-      const offer = t.page.getByRole("list", { name: `Repositories to group with ${names[1]}` });
-      await offer.getByText(names[0]).click();
-      await offer.getByText(names[2]).click();
+      await t.see(dialog.getByRole("checkbox", { name: names[0], exact: true }));
+      if (!(await dialog.getByRole("button", { name: "Group as a project" }).isDisabled())) throw new Error("one repository can be grouped alone");
+      await t.page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+    });
+    await t.step("Group them from the sidebar; the ones not open yet are opened", async () => {
+      await t.tap(sidebar.getByRole("button", { name: "Group into a project…" }));
+      await dialog.getByRole("searchbox", { name: "Find a repository" }).fill(names[0]);
+      await dialog.getByRole("checkbox", { name: names[0], exact: true }).check();
+      await dialog.getByRole("searchbox", { name: "Find a repository" }).fill("");
+      await dialog.getByRole("checkbox", { name: names[2], exact: true }).check();
+      await dialog.getByLabel("Project name").fill("Ledger");
       await keep(t, "group");
-      await t.tap(t.page.getByRole("button", { name: "Group as a project" }));
+      await t.tap(dialog.getByRole("button", { name: "Group as a project" }));
+      await dialog.waitFor({ state: "hidden" });
+      for (const name of names) await t.see(sidebar.getByRole("button", { name: new RegExp(`^${name} main`) }));
+      await t.see(picker.getByText("3 of 3"));
+      await keep(t, "sidebar");
+    });
+    await t.step("Edit the project: take a repository out, put it back, rename it", async () => {
+      const edit = t.page.getByRole("dialog", { name: "Edit project" });
+      const change = async (name, fill, box) => {
+        await t.tap(sidebar.getByRole("button", { name: `Edit ${name}` }));
+        await box(edit.getByRole("checkbox", { name: names[2], exact: true }));
+        await edit.getByLabel("Project name").fill(fill);
+        await t.tap(edit.getByRole("button", { name: "Save" }));
+        await edit.waitFor({ state: "hidden" });
+      };
+      await change("Ledger", "Books", (b) => b.uncheck());
+      await t.see(picker.getByText("2 of 2"));
+      await change("Books", "Ledger", (b) => b.check());
       await t.see(picker.getByText("3 of 3"));
     });
     await t.step("Every repository is on; turn one off and start the API from main", async () => {
@@ -316,16 +345,27 @@ export default {
       gh("MERGED");
     });
     await t.step("New feature in the project, from the sidebar", async () => {
-      await t.tap(t.page.getByRole("button", { name: `New feature in ${names[1]}` }));
+      await t.tap(t.page.getByRole("button", { name: "New feature in Ledger" }));
       await t.see(picker.getByText("3 of 3"));
     });
     await t.step("In Korean and dark", async () => {
       await t.lang("ko");
       await t.theme("dark");
-      await t.tap(t.page.getByRole("button", { name: `${names[1]}에 새 기능` }));
+      await t.tap(t.page.getByRole("button", { name: "Ledger에 새 기능" }));
       await t.see("켜 둔 저장소 모두에서 에이전트가 작업해요. 저장소마다 브랜치와 PR이 따로 생겨요.");
     });
     await keep(t, "picker-ko");
+    await t.step("Ungroup it: the repositories stay in the sidebar", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Ledger 편집" }));
+      const edit = t.page.getByRole("dialog", { name: "프로젝트 편집" });
+      await t.see(edit.getByRole("checkbox", { name: names[0], exact: true }));
+      await keep(t, "edit-ko");
+      await t.tap(edit.getByRole("button", { name: "묶음 풀기" }));
+      await edit.waitFor({ state: "hidden" });
+      await t.see(t.page.getByRole("button", { name: "다른 저장소와 함께 작업…" }));
+      for (const name of names) await t.see(t.page.getByRole("button", { name: `사이드바에서 ${name} 빼기` }));
+      if ((await t.rpc("projects.list")).length) throw new Error("the project is still there");
+    });
   },
 
   "Start from a pull request link": async (t) => {

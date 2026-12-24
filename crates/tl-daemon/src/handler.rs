@@ -43,6 +43,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         }
         Request::RepoOpen { path } => json(repos.open(&path)?.1),
         Request::RepoRecent => json(repos.recent()),
+        Request::RepoNearby { path } => json(crate::repos::nearby(&path)),
         Request::RepoCheck { path } => json(crate::repos::Repos::check(&path)),
         Request::RepoRelocate { from, to } => json(repos.relocate(&from, &to)?),
         Request::RepoSetup { repo } => json(repos.get(&repo)?.setup_report().map_err(e)?),
