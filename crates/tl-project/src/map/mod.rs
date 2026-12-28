@@ -2,6 +2,7 @@ mod calls;
 mod config;
 mod journeys;
 mod routes;
+mod runner;
 mod shape;
 
 use crate::scan_files;
@@ -84,6 +85,7 @@ pub(crate) fn draft(repo: &Path, test_command: Option<&str>, scope: &ScanScope) 
     let tests = journeys::tests(repo, &files, &index);
     let pairs: Vec<(String, String)> = found.iter().map(|f| (f.route.clone(), f.file.clone())).collect();
     let linked = journeys::link(&pairs, &imports, &tests);
+    let runner = test_command.and_then(|c| runner::Runner::new(repo, c));
     let mut ids: Vec<String> = Vec::new();
     for f in &found {
         let base = screen_id(&f.route);
@@ -120,7 +122,7 @@ pub(crate) fn draft(repo: &Path, test_command: Option<&str>, scope: &ScanScope) 
         let sh = &shaped[i];
         let journeys = linked[i]
             .iter()
-            .map(|(name, path)| Journey { name: name.clone(), steps: vec![], pass_when: format!("The test in {path} passes"), watch_out: String::new(), command: test_command.map(String::from) })
+            .map(|(name, path)| Journey { name: name.clone(), steps: vec![], pass_when: runner::pass_when(path), watch_out: String::new(), command: runner.as_ref().map(|r| r.command(path)).or_else(|| test_command.map(String::from)) })
             .collect();
         let screen = MapScreen { id: ids[i].clone(), name: sh.name.clone(), route: f.route.clone(), files: vec![f.file.clone()], journeys, parent: sh.parent.map(|p| ids[p].clone()), kind: sh.kind, locked: false };
         match areas.iter_mut().find(|a| a.name == sh.area) {
@@ -135,7 +137,11 @@ pub(crate) fn draft(repo: &Path, test_command: Option<&str>, scope: &ScanScope) 
 impl FeatureMaps for LocalMaps {
     fn read(&self, repo: &Path) -> PortResult<Option<FeatureMap>> {
         match fs::read_to_string(self.records.path(repo, FILE)) {
-            Ok(text) => serde_json::from_str(&text).map(Some).map_err(|e| PortError(format!("{FILE}: {e}"))),
+            Ok(text) => {
+                let mut map: FeatureMap = serde_json::from_str(&text).map_err(|e| PortError(format!("{FILE}: {e}")))?;
+                runner::narrow(repo, &mut map);
+                Ok(Some(map))
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(PortError(e.to_string())),
         }

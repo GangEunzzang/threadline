@@ -36,6 +36,7 @@ struct Parts {
     processes: Arc<FakeProcesses>,
     probes: Arc<FakeProbes>,
     harness: Arc<Harness>,
+    project: Arc<FakeProject>,
 }
 
 fn parts() -> Parts {
@@ -43,6 +44,7 @@ fn parts() -> Parts {
     let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(ScriptedAgent { script: vec![AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }], prompts })];
     let clock: Arc<dyn tl_core::ports::Clock> = Arc::new(FixedClock::default());
     let (maps, processes, probes, harness) = (Arc::new(MemoryMaps::default()), Arc::new(FakeProcesses::default()), Arc::new(FakeProbes::default()), Arc::new(Harness::default()));
+    let project = Arc::new(FakeProject::default());
     let ports = Ports {
         records: tl_core::ports::in_repo(),
         capture: Arc::new(tl_testkit::MemoryCapture::default()),
@@ -58,7 +60,7 @@ fn parts() -> Parts {
         agents: agents.into(),
         checks: harness.clone(),
         prs: Arc::new(ScriptedPrs::default()),
-        project: Arc::new(FakeProject::default()),
+        project: project.clone(),
         config: Arc::new(MemoryConfig(Mutex::new(Some(RepoConfig::default())))),
         designs: Arc::new(FakeDesigns),
         captures: Arc::new(FakeCaptures),
@@ -78,7 +80,7 @@ fn parts() -> Parts {
         terminals: Arc::new(FakeTerminals::default()),
     };
     let app = App::new(Path::new("/repo"), ports, Arc::new(|_: &tl_core::Event| {})).expect("app");
-    Parts { app, maps, processes, probes, harness }
+    Parts { app, maps, processes, probes, harness, project }
 }
 
 fn screen(id: &str, command: &str) -> MapScreen {
@@ -446,4 +448,49 @@ fn with_the_setting_off_a_service_on_old_code_asks_before_restarting() {
     wait_until("it to ask", || p.app.queue_view().ready.is_some_and(|r| r.phase == ReadyPhase::Asking));
     assert_eq!(status(&p, "metro"), Some(ReadyStatus::NeedsYou));
     assert!(started(&p).is_empty());
+}
+
+#[test]
+fn a_run_waits_for_the_whole_install_and_a_missing_package_is_never_a_mac_program() {
+    let p = parts();
+    let write = |path: &str, body: &str| p.project.written.lock().expect("lock").push((path.into(), body.into()));
+    let installs = || started(&p).iter().filter(|s| s.1 == "yarn install").count();
+    write("package.json", r#"{"devDependencies":{"vitest":"4"}}"#);
+    write("yarn.lock", "");
+    map(&p, vec![screen("login", "yarn test")]);
+    p.probes.set(Probe::Cli { name: "vitest".into() }, ProbeState::Missing);
+
+    assert!(!p.app.get_ready(ReadyGoal::All { scope: RunScope::All }, false).expect("checks").go);
+    wait_until("the install to start", || installs() == 1);
+    write("node_modules", "");
+    wait_until("it to see the install still going", || p.app.queue_view().ready.is_some_and(|r| r.items.iter().any(|i| i.detail.contains("still being installed"))));
+    assert!(!started(&p).iter().any(|s| s.0.ends_with("#map#login")), "the folder is there, the install isn't done");
+
+    p.app.ready_anyway();
+    wait_until("the run to start", || running(&p, "#map#login"));
+    finish_last(&p, "#map#login", 127, "$ vitest\n/bin/sh: vitest: command not found");
+    wait_until("Run all to wait for the packages", || status(&p, "deps") == Some(ReadyStatus::Starting));
+    assert_eq!(status(&p, "cli:vitest"), None);
+    assert_eq!(installs(), 1, "the install going on is waited for, not started over");
+
+    write("node_modules/.bin/vitest", "");
+    finish_last(&p, "#ready#deps", 0, "Done");
+    wait_until("the run to go again", || running(&p, "#map#login"));
+    finish_last(&p, "#map#login", 0, "passed");
+    wait_until("Run all to end", || p.app.queue_view().batch.is_some_and(|b| b.finished_ms.is_some()));
+}
+
+#[test]
+fn an_install_that_failed_is_not_ready_because_its_folder_exists() {
+    let p = parts();
+    let write = |path: &str, body: &str| p.project.written.lock().expect("lock").push((path.into(), body.into()));
+    write("package.json", "{}");
+    write("yarn.lock", "");
+    map(&p, vec![screen("login", "yarn test")]);
+    p.app.get_ready(ReadyGoal::All { scope: RunScope::All }, false).expect("checks");
+    wait_until("the install to start", || running(&p, "#ready#deps"));
+    write("node_modules", "");
+    finish_last(&p, "#ready#deps", 1, "network");
+    wait_until("the install to be tried again", || running(&p, "#ready#deps"));
+    assert!(!started(&p).iter().any(|s| s.0.ends_with("#map#login")));
 }
