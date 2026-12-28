@@ -177,8 +177,11 @@ impl Processes for ShellProcesses {
             && p.exit.is_none()
             && matches!(p.child.try_wait(), Ok(None))
         {
-            kill_group(&p.child);
+            let id = p.child.id();
+            // Reaped here while the group is stopped, so the ended shell isn't waited for as if it still ran.
+            let stopping = thread::spawn(move || crate::orphans::stop_group(id));
             let _ = p.child.wait();
+            let _ = stopping.join();
         }
     }
 
@@ -306,6 +309,35 @@ mod tests {
 
     fn group_alive(pgid: u32) -> bool {
         !crate::orphans::members(pgid).is_empty()
+    }
+
+    /// A test runner opens its web server in a group of its own, which a signal to the runner's group never reaches.
+    #[test]
+    fn stopping_a_command_stops_the_server_it_opened_in_its_own_group() {
+        let dir = std::env::temp_dir();
+        for all in [false, true] {
+            let pid_file = dir.join(format!("tl-own-group-{}-{all}.pid", std::process::id()));
+            let _ = std::fs::remove_file(&pid_file);
+            let p = ShellProcesses::default();
+            let runner = format!("perl -e 'if (!($p = fork)) {{ setpgrp(0, 0); exec \"sleep\", \"65\" }} open F, \">\", \"{0}.new\"; print F $p; close F; rename \"{0}.new\", \"{0}\"; sleep 65'", pid_file.display());
+            p.start("repo#map#shop", &dir, &runner).expect("starts");
+            let mut server = None;
+            for _ in 0..200 {
+                server = std::fs::read_to_string(&pid_file).ok().and_then(|s| s.trim().parse::<u32>().ok()).filter(|g| group_alive(*g));
+                if server.is_some() {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+            let server = server.expect("the server started in its own group");
+            if all {
+                p.stop_all();
+            } else {
+                p.stop("repo#map#shop");
+            }
+            assert!(!group_alive(server), "the server was left running");
+            let _ = std::fs::remove_file(pid_file);
+        }
     }
 
     /// A journey command that leaves a helper behind (idb_companion, say) and ends: shutting the service down must not take the helper with it.

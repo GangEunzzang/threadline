@@ -1,4 +1,4 @@
-use crate::workspace::answers;
+use crate::workspace::{answers, replies};
 use crate::{App, AppError, AppResult};
 use std::time::{Duration, Instant};
 use tl_core::map::{all_one_page, MapScreen, PhotoPhase, PhotosView};
@@ -8,6 +8,12 @@ use tl_core::t;
 
 const POLL: Duration = Duration::from_millis(300);
 const START_LIMIT: Duration = Duration::from_secs(180);
+/// A dev server builds its first page before it says anything.
+const REPLY_LIMIT: Duration = Duration::from_secs(90);
+
+fn silent(url: &str) -> String {
+    t!("The server at {url} takes connections but never answers, so it is probably stuck. Stop it, then take the photos again.", "{url} 서버가 켜져 있지만 응답하지 않아요. 멈춘 것 같으니 그 서버를 끈 뒤 다시 찍어 주세요.")
+}
 
 #[derive(Default)]
 pub(crate) struct Photos {
@@ -109,6 +115,7 @@ impl App {
             match shot {
                 Ok(p) => looks.push((p.look, &s.id)),
                 Err(e) if looks.is_empty() => return Err(e.to_string()),
+                Err(_) if answers(&app.url) && !replies(&app.url, REPLY_LIMIT / 3, || self.photos_stopped()) && !self.photos_stopped() => return Err(silent(&app.url)),
                 Err(_) => {}
             }
             if all_one_page(&looks.iter().map(|l| l.0).collect::<Vec<_>>()) {
@@ -128,7 +135,8 @@ impl App {
             let other = port_of(&app.url).and_then(|p| ports.probes.port_holder(p).map(|h| (h, p))).filter(|(h, _)| h.dir.as_ref().is_some_and(|d| !checkout_of(d, &top)));
             return match other {
                 Some((h, port)) => Err(t!("{}. Stop it, then take the photos again.", "{}. 그걸 끈 뒤 다시 찍어 주세요.", holder_title(&h, port, &std::env::var("HOME").unwrap_or_default()))),
-                None => Ok(()),
+                None if replies(&app.url, REPLY_LIMIT, || self.photos_stopped()) || self.photos_stopped() => Ok(()),
+                None => Err(silent(&app.url)),
             };
         }
         let env = self.run_env(None, self.repo()).map_err(|e| e.to_string())?;

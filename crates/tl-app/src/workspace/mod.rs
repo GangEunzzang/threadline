@@ -180,8 +180,50 @@ pub(crate) fn answers(url: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Whether the server at `url` sends anything back within `limit`; a hung one takes the connection and stays silent.
+pub(crate) fn replies(url: &str, limit: std::time::Duration, stop: impl Fn() -> bool) -> bool {
+    use std::io::{ErrorKind, Read, Write};
+    use std::net::{TcpStream, ToSocketAddrs};
+    if !url.starts_with("http://") {
+        return answers(url);
+    }
+    let rest = url.trim_start_matches("http://");
+    let host = rest.split('/').next().unwrap_or_default();
+    let target = if host.contains(':') { host.to_string() } else { format!("{host}:80") };
+    let wait = std::time::Duration::from_millis(200);
+    let Some(mut to) = target.to_socket_addrs().ok().and_then(|mut all| all.find_map(|a| TcpStream::connect_timeout(&a, wait).ok())) else { return false };
+    let path = &rest[host.len()..];
+    let path = if path.is_empty() { "/" } else { path };
+    if to.set_read_timeout(Some(wait)).is_err() || write!(to, "GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n").is_err() {
+        return false;
+    }
+    let begun = std::time::Instant::now();
+    while begun.elapsed() < limit && !stop() {
+        match to.read(&mut [0u8; 1]) {
+            Ok(n) => return n > 0,
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted) => {}
+            Err(_) => return false,
+        }
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_server_that_takes_the_connection_and_says_nothing_does_not_reply() {
+        use std::io::Write;
+        let limit = std::time::Duration::from_millis(500);
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("binds");
+        let url = format!("http://{}", silent.local_addr().expect("address"));
+        assert!(super::answers(&url));
+        assert!(!super::replies(&url, limit, || false));
+        let talks = std::net::TcpListener::bind("127.0.0.1:0").expect("binds");
+        let url = format!("http://{}/shop", talks.local_addr().expect("address"));
+        std::thread::spawn(move || talks.accept().map(|(mut s, _)| s.write_all(b"HTTP/1.1 500 Oops\r\n\r\n")));
+        assert!(super::replies(&url, std::time::Duration::from_secs(5), || false));
+    }
+
     #[test]
     fn picked_pages_map_back_to_the_app() {
         assert_eq!(super::upstream_url("http://localhost:5501/cart?x=1", "http://localhost:5501/", "http://localhost:3000"), "http://localhost:3000/cart?x=1");
