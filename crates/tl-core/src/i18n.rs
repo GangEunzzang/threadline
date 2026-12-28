@@ -69,7 +69,7 @@ fn final_of(text: &str) -> (bool, bool) {
         'l' => (true, true),
         'm' | 'n' => (true, false),
         _ if w.ends_with("ng") || w.ends_with("ck") => (true, false),
-        'e' if !upper && matches!(before, 'l' | 'm' | 'n') && w.len() > 3 => (true, before == 'l'),
+        'e' if !upper && matches!(before, 'l'..='n') && w.len() > 3 => (true, before == 'l'),
         'k' | 'p' | 't' if matches!(before, 'a' | 'e' | 'i' | 'o' | 'u') => (true, false),
         _ => (false, false),
     }
