@@ -27,6 +27,7 @@ export const keys = {
   shipOptions: (repo: string, id: string, version: number) => ["ship-options", repo, id, version] as const,
   designVariants: (repo: string, id: string, round: number) => ["design-variants", repo, id, round] as const,
   designFile: (repo: string, id: string, path: string, version: number) => ["design-file", repo, id, path, version] as const,
+  testAccount: (repo: string) => ["test-account", repo] as const,
   library: (repo: string) => ["library", repo] as const,
   capture: (repo: string, screen: string) => ["capture", repo, screen] as const,
   system: (repo: string, set?: string | null) => (set ? (["system", repo, set] as const) : (["system", repo] as const)),

@@ -82,6 +82,7 @@ pub mod resources;
 pub mod listening;
 pub mod review;
 pub mod secrets;
+pub mod test_account;
 pub mod prototype;
 pub mod ready;
 pub mod record;

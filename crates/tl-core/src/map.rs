@@ -122,7 +122,7 @@ pub enum PhotoPhase {
     /// The app is starting.
     Starting,
     Taking,
-    /// Every page looks the same, as when each one shows the sign-in page.
+    /// Every page looks the same, as when each one shows the sign-in page, or the test account didn't get in; `error` says why.
     SignIn,
     Failed,
     Done,

@@ -2,9 +2,11 @@ use crate::workspace::{answers, replies};
 use crate::{App, AppError, AppResult};
 use std::time::{Duration, Instant};
 use tl_core::map::{all_one_page, MapScreen, PhotoPhase, PhotosView};
+use tl_core::ports::Photographed;
 use tl_core::ready::{checkout_of, holder_title};
 use tl_core::setup::Preview;
 use tl_core::t;
+use tl_core::test_account::is_sign_in_page;
 
 const POLL: Duration = Duration::from_millis(300);
 const START_LIMIT: Duration = Duration::from_secs(180);
@@ -49,6 +51,11 @@ impl App {
         {
             change(v);
         }
+    }
+
+    fn sign_in_needed(&self, why: String) -> PhotoPhase {
+        self.update_photos(|v| v.error = Some(why));
+        PhotoPhase::SignIn
     }
 
     fn photos_stopped(&self) -> bool {
@@ -97,6 +104,15 @@ impl App {
         self.start_for_photos(app)?;
         let base = app.url.trim_end_matches('/');
         let mut looks: Vec<(u64, &str)> = Vec::new();
+        let mut account = match self.test_account() {
+            Ok(a) => a,
+            Err(e) => return Ok(self.sign_in_needed(e)),
+        };
+        let no_account = account.is_none();
+        let (mut walled, mut opened) = (0, 0);
+        // Once signed in, a sign-in page usually leads away, so it goes first.
+        let mut screens: Vec<&MapScreen> = screens.iter().collect();
+        screens.sort_by_key(|s| !s.page().is_some_and(is_sign_in_page));
         for s in screens {
             if self.photos_stopped() {
                 return Ok(PhotoPhase::Done);
@@ -105,10 +121,32 @@ impl App {
                 v.phase = PhotoPhase::Taking;
                 v.current = Some(s.name.clone());
             });
-            let shot = captures.photograph(self.repo(), &s.id, &format!("{base}{}", s.page().unwrap_or("/")));
+            let url = format!("{base}{}", s.page().unwrap_or("/"));
+            let mut shot = captures.photograph(self.repo(), &s.id, &url);
+            let form = |p: &Photographed| p.asks_password && (p.led_to.is_some() || !s.page().is_some_and(is_sign_in_page));
+            // Taken, so the account is sent once: repeated wrong tries can lock it.
+            if shot.as_ref().is_ok_and(form)
+                && let Some(account) = account.take()
+            {
+                if let Err(e) = captures.sign_in_with(&url, &account) {
+                    captures.forget_photo(self.repo(), &s.id);
+                    return Ok(self.sign_in_needed(e.to_string()));
+                }
+                shot = captures.photograph(self.repo(), &s.id, &url);
+                if shot.as_ref().is_ok_and(form) {
+                    captures.forget_photo(self.repo(), &s.id);
+                    return Ok(self.sign_in_needed(t!("The test account went through, but the app asked to sign in again.", "테스트 계정을 넣었지만 앱이 다시 로그인을 요청했어요.")));
+                }
+            }
+            if shot.as_ref().is_ok_and(form) {
+                walled += 1;
+                captures.forget_photo(self.repo(), &s.id);
+            } else if !s.page().is_some_and(is_sign_in_page) {
+                opened += 1;
+            }
             self.update_photos(|v| {
                 v.done += 1;
-                if shot.as_ref().map_or(true, |s| s.led_to.is_some()) {
+                if shot.as_ref().map_or(true, |s| s.led_to.is_some() || form(s)) {
                     v.missed.push(s.name.clone());
                 }
             });
@@ -118,6 +156,9 @@ impl App {
                 Err(_) if answers(&app.url) && !replies(&app.url, REPLY_LIMIT / 3, || self.photos_stopped()) && !self.photos_stopped() => return Err(silent(&app.url)),
                 Err(_) => {}
             }
+            if no_account && walled >= 2 && opened == 0 {
+                return Ok(PhotoPhase::SignIn);
+            }
             if all_one_page(&looks.iter().map(|l| l.0).collect::<Vec<_>>()) {
                 for (_, id) in &looks {
                     captures.forget_photo(self.repo(), id);
@@ -125,7 +166,7 @@ impl App {
                 return Ok(PhotoPhase::SignIn);
             }
         }
-        Ok(PhotoPhase::Done)
+        Ok(if no_account && walled > 0 { PhotoPhase::SignIn } else { PhotoPhase::Done })
     }
 
     fn start_for_photos(&self, app: &Preview) -> Result<(), String> {

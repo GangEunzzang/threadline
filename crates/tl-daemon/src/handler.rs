@@ -315,6 +315,8 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::MapPinRun { repo, run, pinned } => json(repos.get(&repo)?.pin_run(&run, pinned).map_err(e)?),
         Request::MapPhotosTake { repo, screen } => json(repos.get(&repo)?.take_photos(screen.as_deref()).map_err(e)?),
         Request::MapPhotosStop { repo } => json(repos.get(&repo)?.stop_photos()),
+        Request::MapTestAccount { repo } => json(repos.get(&repo)?.test_account_view()),
+        Request::MapSetTestAccount { repo, account } => json(repos.get(&repo)?.set_test_account(account).map_err(e)?),
         Request::MapPhotosSignIn { repo } => json(repos.get(&repo)?.sign_in_for_photos().map_err(e)?),
         Request::MapPhoto { repo, screen, full } => json(repos.get(&repo)?.screen_photo(&screen, full)),
         Request::MapClearBatch { repo } => json(repos.get(&repo)?.clear_batch()),

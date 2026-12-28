@@ -689,11 +689,15 @@ pub trait DesignFiles: Send + Sync {
 pub struct PageShot {
     pub png: Vec<u8>,
     pub url: String,
+    /// A password field is on the page.
+    pub asks_password: bool,
 }
 
 /// Photographs pages in one browser kept open between them.
 pub trait PageCamera: Send + Sync {
     fn shoot(&self, profile: &Path, url: &str) -> PortResult<PageShot>;
+    /// Opens `url`, fills in the sign-in form it leads to and sends it once. The profile keeps the session.
+    fn sign_in(&self, profile: &Path, url: &str, account: &crate::test_account::TestAccount) -> PortResult<()>;
     fn close(&self);
 }
 
@@ -703,6 +707,8 @@ pub struct Photographed {
     pub look: u64,
     /// Where the page led instead of its own address. No picture is kept then.
     pub led_to: Option<String>,
+    /// The page that opened has a password field.
+    pub asks_password: bool,
 }
 
 pub trait Captures: Send + Sync {
@@ -717,6 +723,10 @@ pub trait Captures: Send + Sync {
     fn write_png(&self, out: &Path, png_base64: &str) -> PortResult<()>;
     /// Photographs a map screen at its own address, so what the page keeps for its origin applies.
     fn photograph(&self, _repo: &Path, _screen: &str, _url: &str) -> PortResult<Photographed> {
+        Err(PortError::new("not supported"))
+    }
+    /// Signs in once at the form `url` leads to, for the photos that follow.
+    fn sign_in_with(&self, _url: &str, _account: &crate::test_account::TestAccount) -> PortResult<()> {
         Err(PortError::new("not supported"))
     }
     /// When a map screen was last photographed.

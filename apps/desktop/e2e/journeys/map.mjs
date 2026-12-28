@@ -25,12 +25,13 @@ const READY_PORT = "Get ready: another checkout's server holds the port";
 const READY_AUTO = "Get ready: Docker starts without asking by default";
 const READY_AGAIN = "A single run whose helper dies runs again by itself";
 const PHOTOS = "See the web app's real screens on the map";
+const ACCOUNT = "Sign in to the web app with a test account";
 const BIGGER = "See the device bigger: resize then focus then pop out";
 const ANDROID_RUN = "Run journeys on an Android emulator";
 
 // Blocker journeys run on a pretend Mac (fakes/mac): nothing real starts, installs or opens.
 export const env = ({ fakeDir, journey }) => {
-  if (journey === PHOTOS) return { THREADLINE_CHROME: headlessChromium() };
+  if (journey === PHOTOS || journey === ACCOUNT) return { THREADLINE_CHROME: headlessChromium() };
   if (journey === DOCKER_OFF || journey === ALWAYS) return pretendMac({ fakeDir, tools: ["docker"], apps: ["Docker"], state: { docker: "stopped" } });
   if (journey === DOCKER_MISSING) return pretendMac({ fakeDir, tools: ["brew"], apps: ["Docker"], state: {} });
   if (journey === SIMULATOR) return pretendMac({ fakeDir, state: { simulator: "shutdown" } });
@@ -729,12 +730,12 @@ createServer((q, r) => {
     });
     await t.step("Pages that all look the same mean signing in first", async () => {
       await t.tap(strip.getByRole("button", { name: "Take photos" }));
-      await t.see(strip.getByRole("button", { name: "Open the sign-in browser" }), 60_000);
+      await t.see(strip.getByRole("button", { name: "Sign in myself" }), 60_000);
       if (await photos().count()) throw new Error("the sign-in page was kept as a screen's picture");
     });
     await t.step("Signed in, every page gets its own picture", async () => {
       writeFileSync(join(t.repo, "signed-in"), "");
-      await t.tap(strip.getByRole("button", { name: "I signed in, take again" }));
+      await t.rpc("map.photos_take", { repo: t.repo, screen: null });
       await t.see(strip.getByText("Photographed 6 screens"), 60_000);
       await t.until(async () => (await photos().count()) === 6, { what: "six cards with a picture" });
       await t.tap(strip.getByRole("button", { name: "OK" }));
@@ -752,6 +753,63 @@ createServer((q, r) => {
     await t.step("Korean", async () => {
       await t.lang("ko");
       await t.see(t.page.getByRole("button", { name: "실제 화면 찍기" }));
+    });
+  },
+
+  [ACCOUNT]: async (t) => {
+    const port = await new Promise((resolve) => {
+      const s = createServer().listen(0, "127.0.0.1", () => {
+        const { port } = s.address();
+        s.close(() => resolve(port));
+      });
+    });
+    const config = JSON.parse(readFileSync(join(FIXTURES, "shop/threadline/config.json"), "utf8"));
+    const names = ["home", "cart", "login", "orders"];
+    const secret = `p"w' 한`;
+    // Like a React app: only typed input events count, the pages send you to /login themselves, and each try is counted.
+    const server = `import { createServer } from "node:http";
+import { appendFileSync } from "node:fs";
+const form = \`<form><input name="search" type="hidden"><input id="i" type="text"><input id="p" type="password"><button type="submit">Go</button></form><p id="m"></p><script>
+const typed = {}; for (const k of ["i", "p"]) document.getElementById(k).addEventListener("input", (e) => typed[k] = e.target.value);
+document.querySelector("form").onsubmit = async (e) => { e.preventDefault(); const r = await fetch("/try", { method: "POST", body: JSON.stringify(typed) }); if (r.ok) { localStorage.token = "yes"; location.href = "/"; } else document.getElementById("m").textContent = "Wrong ID or password"; };
+</script>\`;
+createServer((q, r) => {
+  r.setHeader("content-type", "text/html");
+  if (q.method === "POST") { let b = ""; q.on("data", (d) => b += d).on("end", () => { appendFileSync("tries.log", "x"); const a = JSON.parse(b); r.statusCode = a.i === "tester" && a.p === ${JSON.stringify(secret)} ? 200 : 401; r.end(); }); return; }
+  if (q.url === "/login") return r.end(\`<script>if (localStorage.token) location.replace("/")</script>\${form}\`);
+  r.end(\`<script>if (!localStorage.token) location.replace("/login")</script><h1 style="font-size:\${q.url.length * 20}px">\${q.url}</h1>\`);
+}).listen(${port}, "127.0.0.1");
+`;
+    const screens = names.map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), route: id === "home" ? "/" : `/${id}`, files: ["index.html"], journeys: [] }));
+    const files = (env) => ({ "server.mjs": server, ".env.e2e": env, "threadline/config.json": { ...config, preview: { command: "node server.mjs", url: `http://127.0.0.1:${port}` } }, "threadline/map.json": { areas: [{ name: "Shop", screens }] } });
+    const strip = t.page.getByRole("region", { name: "Take photos" });
+    const tries = () => (existsSync(join(t.repo, "tries.log")) ? readFileSync(join(t.repo, "tries.log"), "utf8").length : 0);
+    await t.open(t.fixture("shop", { files: files("E2E_LOGIN_ID=tester\nE2E_LOGIN_PASSWORD=out-of-date\n") }), { name: "map" });
+    await t.step("Pages behind a sign-in ask for a test account and offer the repository's own", async () => {
+      await t.tap(strip.getByRole("button", { name: "Take photos" }));
+      await t.see(strip.getByText("tester", { exact: true }), 60_000);
+      await t.see(strip.getByText(".env.e2e", { exact: true }));
+    });
+    await t.step("A wrong password is tried once and said plainly", async () => {
+      await t.tap(strip.getByRole("button", { name: "Sign in with it" }));
+      await t.see(strip.getByText(/didn't let the test account in/), 60_000);
+      await t.see(strip.getByRole("button", { name: "Take again" }));
+      if (tries() !== 1) throw new Error(`the account was tried ${tries()} times`);
+    });
+    await t.step("The right one signs in and every page is photographed", async () => {
+      await strip.getByLabel("Test account ID").fill("tester");
+      await strip.getByLabel("Password").fill(secret);
+      await t.tap(strip.getByRole("button", { name: "Save and sign in" }));
+      await t.see(strip.getByText("Photographed 4 screens"), 60_000);
+      if (tries() !== 2) throw new Error(`the account was tried ${tries()} times`);
+    });
+    await t.step("The password never comes back to the window", async () => {
+      const view = await t.rpc("map.test_account", { repo: t.repo });
+      if (view.id !== "tester" || JSON.stringify(view).includes("한")) throw new Error(JSON.stringify(view));
+    });
+    await t.step("Forgetting it", async () => {
+      await t.rpc("map.set_test_account", { repo: t.repo, account: null });
+      if ((await t.rpc("map.test_account", { repo: t.repo })).id !== null) throw new Error("the account was kept");
     });
   },
 
