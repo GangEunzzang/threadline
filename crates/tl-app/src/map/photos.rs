@@ -2,7 +2,7 @@ use crate::workspace::{answers, replies};
 use crate::{App, AppError, AppResult};
 use std::time::{Duration, Instant};
 use tl_core::map::{all_one_page, MapScreen, PhotoPhase, PhotosView};
-use tl_core::ports::Photographed;
+use tl_core::ports::{Photographed, PortResult};
 use tl_core::ready::{checkout_of, holder_title};
 use tl_core::setup::Preview;
 use tl_core::t;
@@ -26,6 +26,16 @@ pub(crate) struct Photos {
 fn port_of(url: &str) -> Option<u16> {
     let host = url.split("://").nth(1)?.split('/').next()?;
     host.rsplit_once(':').map_or(Some(if url.starts_with("https") { 443 } else { 80 }), |(_, p)| p.parse().ok())
+}
+
+/// Whether a page that opened is the app asking to sign in. A page that keeps its own address and has a password field counts only
+/// while no page has opened: after that the field is the page's own, such as a code to enter a test.
+fn asks_to_sign_in(shot: &Photographed, page: &str, opened: u32) -> bool {
+    shot.asks_password
+        && match &shot.led_to {
+            Some(to) => opened == 0 || is_sign_in_page(to),
+            None => opened == 0 && !is_sign_in_page(page),
+        }
 }
 
 impl App {
@@ -109,11 +119,13 @@ impl App {
             Err(e) => return Ok(self.sign_in_needed(e)),
         };
         let no_account = account.is_none();
-        let (mut walled, mut opened) = (0, 0);
+        let mut refused = None;
+        let (mut walled, mut opened, mut waited) = (0, 0, false);
         // Once signed in, a sign-in page usually leads away, so it goes first.
         let mut screens: Vec<&MapScreen> = screens.iter().collect();
         screens.sort_by_key(|s| !s.page().is_some_and(is_sign_in_page));
-        for s in screens {
+        let mut screens = std::collections::VecDeque::from(screens);
+        while let Some(s) = screens.pop_front() {
             if self.photos_stopped() {
                 return Ok(PhotoPhase::Done);
             }
@@ -123,30 +135,40 @@ impl App {
             });
             let url = format!("{base}{}", s.page().unwrap_or("/"));
             let mut shot = captures.photograph(self.repo(), &s.id, &url);
-            let form = |p: &Photographed| p.asks_password && (p.led_to.is_some() || !s.page().is_some_and(is_sign_in_page));
+            let page = s.page().unwrap_or("/");
+            let asks = |shot: &PortResult<Photographed>| shot.as_ref().is_ok_and(|p| asks_to_sign_in(p, page, opened));
+            if asks(&shot) && shot.as_ref().is_ok_and(|p| p.led_to.is_none()) && !waited {
+                // One page with a password field may be about something else, so it waits for a second.
+                waited = true;
+                captures.forget_photo(self.repo(), &s.id);
+                screens.push_back(s);
+                continue;
+            }
             // Taken, so the account is sent once: repeated wrong tries can lock it.
-            if shot.as_ref().is_ok_and(form)
+            if asks(&shot)
                 && let Some(account) = account.take()
             {
-                if let Err(e) = captures.sign_in_with(&url, &account) {
-                    captures.forget_photo(self.repo(), &s.id);
-                    return Ok(self.sign_in_needed(e.to_string()));
-                }
+                let done = captures.sign_in_with(&url, &account).map_err(|e| e.to_string());
                 shot = captures.photograph(self.repo(), &s.id, &url);
-                if shot.as_ref().is_ok_and(form) {
-                    captures.forget_photo(self.repo(), &s.id);
-                    return Ok(self.sign_in_needed(t!("The test account went through, but the app asked to sign in again.", "테스트 계정을 넣었지만 앱이 다시 로그인을 요청했어요.")));
+                let why = done.err().or_else(|| asks(&shot).then(|| t!("The test account went through, but the app asked to sign in again.", "테스트 계정을 넣었지만 앱이 다시 로그인을 요청했어요.")));
+                if let Some(why) = why {
+                    if opened == 0 {
+                        captures.forget_photo(self.repo(), &s.id);
+                        return Ok(self.sign_in_needed(why));
+                    }
+                    refused = Some(why);
                 }
             }
-            if shot.as_ref().is_ok_and(form) {
+            let asked = asks(&shot);
+            if asked {
                 walled += 1;
                 captures.forget_photo(self.repo(), &s.id);
-            } else if !s.page().is_some_and(is_sign_in_page) {
+            } else if !is_sign_in_page(page) && shot.as_ref().is_ok_and(|p| p.led_to.is_none()) {
                 opened += 1;
             }
             self.update_photos(|v| {
                 v.done += 1;
-                if shot.as_ref().map_or(true, |s| s.led_to.is_some() || form(s)) {
+                if shot.as_ref().map_or(true, |s| s.led_to.is_some()) || asked {
                     v.missed.push(s.name.clone());
                 }
             });
@@ -166,7 +188,11 @@ impl App {
                 return Ok(PhotoPhase::SignIn);
             }
         }
-        Ok(if no_account && walled > 0 { PhotoPhase::SignIn } else { PhotoPhase::Done })
+        Ok(match refused {
+            Some(why) if walled * 2 > opened => self.sign_in_needed(why),
+            _ if no_account && walled > 0 => PhotoPhase::SignIn,
+            _ => PhotoPhase::Done,
+        })
     }
 
     fn start_for_photos(&self, app: &Preview) -> Result<(), String> {
@@ -227,6 +253,20 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pages_own_password_field_is_not_a_sign_in_once_pages_open() {
+        let shot = |led_to: Option<&str>, asks_password| Photographed { look: 0, led_to: led_to.map(String::from), asks_password };
+        assert!(asks_to_sign_in(&shot(Some("/login"), true), "/orders", 0));
+        assert!(asks_to_sign_in(&shot(Some("/login"), true), "/orders", 9));
+        assert!(asks_to_sign_in(&shot(None, true), "/orders", 0));
+        assert!(!asks_to_sign_in(&shot(None, true), "/enter-test", 9));
+        assert!(!asks_to_sign_in(&shot(Some("/exam/enter"), true), "/exam", 9));
+        assert!(!asks_to_sign_in(&shot(None, true), "/login", 0));
+        assert!(!asks_to_sign_in(&shot(None, false), "/orders", 0));
+    }
+
     #[test]
     fn reads_the_port_of_an_address() {
         assert_eq!(super::port_of("http://localhost:3000/app"), Some(3000));

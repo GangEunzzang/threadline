@@ -764,9 +764,9 @@ createServer((q, r) => {
       });
     });
     const config = JSON.parse(readFileSync(join(FIXTURES, "shop/threadline/config.json"), "utf8"));
-    const names = ["home", "cart", "login", "orders"];
+    const names = ["home", "cart", "login", "exam", "orders"];
     const secret = `p"w' 한`;
-    // Like a React app: only typed input events count, the pages send you to /login themselves, and each try is counted.
+    // Like a React app: only typed input events count, the pages send you to /login themselves, and each try is counted. A signed-in page keeps a request open for good, and /exam has a password field of its own.
     const server = `import { createServer } from "node:http";
 import { appendFileSync } from "node:fs";
 const form = \`<form><input name="search" type="hidden"><input id="i" type="text"><input id="p" type="password"><button type="submit">Go</button></form><p id="m"></p><script>
@@ -777,7 +777,9 @@ createServer((q, r) => {
   r.setHeader("content-type", "text/html");
   if (q.method === "POST") { let b = ""; q.on("data", (d) => b += d).on("end", () => { appendFileSync("tries.log", "x"); const a = JSON.parse(b); r.statusCode = a.i === "tester" && a.p === ${JSON.stringify(secret)} ? 200 : 401; r.end(); }); return; }
   if (q.url === "/login") return r.end(\`<script>if (localStorage.token) location.replace("/")</script>\${form}\`);
-  r.end(\`<script>if (!localStorage.token) location.replace("/login")</script><h1 style="font-size:\${q.url.length * 20}px">\${q.url}</h1>\`);
+  if (q.url === "/exam") return r.end(\`<h1>Enter the exam code</h1>\${form.split("<script>")[0]}\`);
+  if (q.url === "/open") return r.write("still here");
+  r.end(\`<script>if (!localStorage.token) location.replace("/login"); fetch("/open")</script><h1 style="font-size:\${q.url.length * 20}px">\${q.url}</h1>\`);
 }).listen(${port}, "127.0.0.1");
 `;
     const screens = names.map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), route: id === "home" ? "/" : `/${id}`, files: ["index.html"], journeys: [] }));
@@ -791,16 +793,17 @@ createServer((q, r) => {
       await t.see(strip.getByText(".env.e2e", { exact: true }));
     });
     await t.step("A wrong password is tried once and said plainly", async () => {
-      await t.tap(strip.getByRole("button", { name: "Sign in with it" }));
-      await t.see(strip.getByText(/didn't let the test account in/), 60_000);
-      await t.see(strip.getByRole("button", { name: "Take again" }));
+      await t.tap(strip.getByRole("button", { name: "Sign in with this account" }));
+      await t.see(strip.getByText(/Wrong ID or password/), 60_000);
+      await t.see(strip.getByRole("button", { name: "Try again" }));
       if (tries() !== 1) throw new Error(`the account was tried ${tries()} times`);
     });
     await t.step("The right one signs in and every page is photographed", async () => {
+      await t.tap(strip.getByRole("button", { name: "Use another account" }));
       await strip.getByLabel("Test account ID").fill("tester");
       await strip.getByLabel("Password").fill(secret);
       await t.tap(strip.getByRole("button", { name: "Save and sign in" }));
-      await t.see(strip.getByText("Photographed 4 screens"), 60_000);
+      await t.see(strip.getByText("Photographed 5 screens"), 60_000);
       if (tries() !== 2) throw new Error(`the account was tried ${tries()} times`);
     });
     await t.step("The password never comes back to the window", async () => {

@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type MapView, type PhotosView } from "@threadline/api-client";
 import { Button } from "@threadline/ui";
-import { TestAccountForm } from "../../entities/test-account";
+import { TestAccountPrompt } from "../../entities/test-account";
+import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { photosAsk } from "./photosModel";
 import styles from "./Photos.module.css";
 
-const text: Dict<"offer" | "offerHelp" | "take" | "again" | "starting" | "taking" | "stop" | "signIn" | "signInHelp" | "openSignIn" | "opening" | "signedIn" | "signInFailed" | "failed" | "doneOne" | "doneMany" | "missedOne" | "missedMany" | "ok" | "later"> = {
+const text: Dict<"offer" | "offerHelp" | "take" | "again" | "starting" | "taking" | "stop" | "signIn" | "signInHelp" | "openSignIn" | "opening" | "signedIn" | "signInFailed" | "failed" | "doneOne" | "doneMany" | "missedOne" | "missedMany" | "ok" | "later" | "missedMore"> = {
   en: {
     offer: "See the real screens here",
     offerHelp: "Threadline starts your web app and photographs each page. It only opens them; nothing is clicked.",
@@ -16,8 +17,8 @@ const text: Dict<"offer" | "offerHelp" | "take" | "again" | "starting" | "taking
     starting: "Starting your web app…",
     taking: "Taking photos · {done} of {total} · {name}",
     stop: "Stop",
-    signIn: "The app is probably asking to sign in",
-    signInHelp: "Give a test account once and Threadline signs in by itself from now on.",
+    signIn: "These screens need a sign-in",
+    signInHelp: "Pick a test account once. From then on Threadline signs in and takes the photos by itself.",
     signInFailed: "Couldn’t sign in",
     openSignIn: "Sign in myself",
     opening: "Opening…",
@@ -29,6 +30,7 @@ const text: Dict<"offer" | "offerHelp" | "take" | "again" | "starting" | "taking
     missedMany: "{n} didn’t open or led to another page: {names}",
     ok: "OK",
     later: "Not now",
+    missedMore: "{n} more",
   },
   ko: {
     offer: "실제 화면을 여기서 볼 수 있어요",
@@ -38,8 +40,8 @@ const text: Dict<"offer" | "offerHelp" | "take" | "again" | "starting" | "taking
     starting: "웹을 켜는 중…",
     taking: "화면 찍는 중 · {total}개 중 {done}개 · {name}",
     stop: "멈추기",
-    signIn: "로그인이 필요한 것 같아요",
-    signInHelp: "테스트 계정을 한 번만 넣으면 다음부터는 알아서 로그인하고 찍어요.",
+    signIn: "로그인해야 볼 수 있는 화면이에요",
+    signInHelp: "테스트 계정을 한 번만 정하면, 다음부터는 알아서 로그인하고 찍어요.",
     signInFailed: "로그인하지 못했어요",
     openSignIn: "직접 로그인하기",
     opening: "여는 중…",
@@ -51,6 +53,7 @@ const text: Dict<"offer" | "offerHelp" | "take" | "again" | "starting" | "taking
     missedMany: "열리지 않거나 다른 페이지로 넘어간 화면 {n}개: {names}",
     ok: "확인",
     later: "나중에",
+    missedMore: "{n}개 더 보기",
   },
 };
 
@@ -78,9 +81,35 @@ export function PhotosStrip({ repo, view, take, stop }: { repo: string; view: Ma
   if (!ask) return null;
   const again = (
     <Button kind={ask === "offer" ? "primary" : "secondary"} disabled={take.isPending} onClick={() => take.mutate()}>
-      {t(ask === "offer" ? "take" : ask === "sign_in" && signIn.isSuccess ? "signedIn" : "again")}
+      {t(ask === "offer" ? "take" : ask === "sign_in" ? "signedIn" : "again")}
     </Button>
   );
+  const dismiss = (label: "stop" | "later" | "ok") => (
+    <Button kind="ghost" disabled={stop.isPending} onClick={() => stop.mutate()}>
+      {t(label)}
+    </Button>
+  );
+  const notice = error && <Notice onDismiss={() => (take.reset(), signIn.reset())}>{error.message}</Notice>;
+  if (ask === "sign_in")
+    return (
+      <section className={styles.signIn} aria-label={t("take")}>
+        <div className={styles.words} role="status">
+          <strong>{t(p?.error ? "signInFailed" : "signIn")}</strong>
+          {p?.error ? <span className={styles.error}>{p.error}</span> : <span className={styles.help}>{t("signInHelp")}</span>}
+        </div>
+        <TestAccountPrompt repo={repo} onReady={() => take.mutate()}>
+          {signIn.isSuccess ? (
+            again
+          ) : (
+            <Button kind="ghost" disabled={signIn.isPending} onClick={() => signIn.mutate()}>
+              {signIn.isPending ? t("opening") : t("openSignIn")}
+            </Button>
+          )}
+          {dismiss("later")}
+        </TestAccountPrompt>
+        {notice}
+      </section>
+    );
   const taken = p ? p.done - p.missed.length : 0;
   return (
     <section className={styles.strip} aria-label={t("take")}>
@@ -88,31 +117,38 @@ export function PhotosStrip({ repo, view, take, stop }: { repo: string; view: Ma
         <strong>
           {ask === "offer" && t("offer")}
           {ask === "going" && p && (p.phase === "starting" ? t("starting") : t("taking", { done: p.done, total: p.total, name: p.current ?? "" }))}
-          {ask === "sign_in" && t(p?.error ? "signInFailed" : "signIn")}
           {ask === "failed" && t("failed")}
           {ask === "done" && t.plural(taken, "doneOne", "doneMany")}
         </strong>
         {ask === "offer" && <span className={styles.help}>{t("offerHelp")}</span>}
-        {ask === "sign_in" && !p?.error && <span className={styles.help}>{t("signInHelp")}</span>}
-        {(ask === "failed" || ask === "sign_in") && p?.error && <span className={styles.error}>{p.error}</span>}
-        {ask === "done" && p && p.missed.length > 0 && <span className={styles.help}>{t.plural(p.missed.length, "missedOne", "missedMany", { names: p.missed.join(", ") })}</span>}
-        {ask === "sign_in" && <TestAccountForm repo={repo} onSaved={() => take.mutate()} />}
+        {ask === "failed" && p?.error && <span className={styles.error}>{p.error}</span>}
+        {ask === "done" && p && p.missed.length > 0 && <Missed names={p.missed} />}
         {ask === "going" && p && <progress className={styles.bar} max={p.total} value={p.done} />}
       </div>
       <span className={styles.actions}>
-        {ask === "sign_in" && (
-          <Button kind="ghost" disabled={signIn.isPending} onClick={() => signIn.mutate()}>
-            {signIn.isPending ? t("opening") : t("openSignIn")}
-          </Button>
-        )}
-        {(ask === "offer" || ask === "failed" || (ask === "sign_in" && (signIn.isSuccess || p?.error))) && again}
-        {(ask === "going" || ask === "done" || ask === "sign_in") && (
-          <Button kind="ghost" disabled={stop.isPending} onClick={() => stop.mutate()}>
-            {t(ask === "going" ? "stop" : ask === "sign_in" ? "later" : "ok")}
-          </Button>
-        )}
+        {(ask === "offer" || ask === "failed") && again}
+        {ask === "going" && dismiss("stop")}
+        {ask === "done" && dismiss("ok")}
       </span>
-      {error && <Notice onDismiss={() => (take.reset(), signIn.reset())}>{error.message}</Notice>}
+      {notice}
     </section>
+  );
+}
+
+const MISSED_SHOWN = 5;
+
+function Missed({ names }: { names: string[] }) {
+  const t = useT(text);
+  const [all, setAll] = useState(false);
+  const shown = all ? names : names.slice(0, MISSED_SHOWN);
+  return (
+    <span className={styles.help}>
+      {t.plural(names.length, "missedOne", "missedMany", { names: shown.join(", ") })}
+      {shown.length < names.length && (
+        <button type="button" className={styles.more} onClick={() => setAll(true)}>
+          {t("missedMore", { n: names.length - shown.length })}
+        </button>
+      )}
+    </span>
   );
 }
