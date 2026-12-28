@@ -9,6 +9,7 @@ use tl_core::t;
 const TICK: Duration = Duration::from_millis(400);
 const RECHECK: Duration = Duration::from_secs(2);
 const TRIES: u32 = 3;
+const DEPS: &str = "deps";
 const GIVE_UP: Duration = Duration::from_secs(30 * 60);
 /// Times a screen of Run all is run again after the Mac was fixed, before it counts as blocked.
 pub(super) const HEALS: u32 = 2;
@@ -210,6 +211,34 @@ impl App {
         out
     }
 
+    fn install_key(&self) -> String {
+        format!("{}#ready#{DEPS}", self.repo().display())
+    }
+
+    fn is_package_tool(&self, probe: &Probe) -> bool {
+        matches!(probe, Probe::Cli { name } if self.inner.ports.project.package_tool(self.repo(), name))
+    }
+
+    /// Why the project's packages can't be used yet. A package manager makes node_modules long before it is done, so the folder alone doesn't count.
+    fn packages_missing(&self, history: &[Probe]) -> Option<String> {
+        let ports = &self.inner.ports;
+        if let Some(p) = ports.processes.view(&self.install_key()) {
+            if p.running {
+                return Some(t!("They are still being installed.", "설치 중"));
+            }
+            if p.exit_code != Some(0) {
+                return Some(t!("The last install didn’t finish.", "지난 설치가 끝나지 않음"));
+            }
+        }
+        if !ports.project.has_file(self.repo(), "node_modules") {
+            return Some(t!("There is no node_modules folder yet.", "node_modules 폴더 없음"));
+        }
+        history.iter().find_map(|p| match p {
+            Probe::Cli { name } if self.is_package_tool(p) && !ports.project.has_file(self.repo(), &format!("node_modules/.bin/{name}")) => Some(t!("{name} is missing from node_modules.", "node_modules에 {name} 없음")),
+            _ => None,
+        })
+    }
+
     fn ready_needs(&self, screens: &[MapScreen], history: &[Probe]) -> Vec<Need> {
         let ports = &self.inner.ports;
         let facts = ports.probes.facts();
@@ -265,24 +294,17 @@ impl App {
                     push(self.mac_need(&probe, &facts, None), &mut out);
                 }
             }
-            if !journey.trim_start().starts_with("cd ") && programs(journey).iter().any(|p| matches!(p.as_str(), "npm" | "npx" | "pnpm" | "yarn")) && ports.project.has_file(self.repo(), "package.json") && !ports.project.has_file(self.repo(), "node_modules") {
-                let pm = if ports.project.has_file(self.repo(), "pnpm-lock.yaml") {
-                    "pnpm"
-                } else if ports.project.has_file(self.repo(), "yarn.lock") {
-                    "yarn"
-                } else {
-                    "npm"
-                };
+            if !journey.trim_start().starts_with("cd ") && programs(journey).iter().any(|p| matches!(p.as_str(), "npm" | "npx" | "pnpm" | "yarn" | "bun" | "bunx")) && ports.project.has_file(self.repo(), "package.json") && let Some(detail) = self.packages_missing(history) {
                 push(
                     Need {
-                        id: "deps".into(),
+                        id: DEPS.into(),
                         title: t!("The project’s packages aren’t installed", "프로젝트 패키지 설치 안 됨"),
-                        detail: t!("There is no node_modules folder yet.", "node_modules 폴더 없음"),
+                        detail,
                         ready: false,
                         service: false,
                         rank: 0,
                         fix: Some(t!("Install", "설치")),
-                        command: Some(format!("{pm} install")),
+                        command: Some(self.install_command(self.repo()).into()),
                         runnable: true,
                         link: None,
                         asks: true,
@@ -293,7 +315,7 @@ impl App {
                 );
             }
         }
-        for p in history {
+        for p in history.iter().filter(|p| !self.is_package_tool(p)) {
             push(self.mac_need(p, &facts, None), &mut out);
         }
         let simulator = |p: &Probe| matches!(p, Probe::Simulator { .. } | Probe::IdbCompanion { .. });
@@ -509,8 +531,10 @@ impl App {
                     match at {
                         None => {
                             serial += 1;
-                            let key = format!("{}#ready#{serial}", self.repo().display());
-                            if ports.processes.start_with(&key, self.repo(), command, &self.ready_env()).is_ok() {
+                            let key = if n.id == DEPS { self.install_key() } else { format!("{}#ready#{serial}", self.repo().display()) };
+                            // An install still going from an earlier getting-ready is waited for, not started over.
+                            let going = n.id == DEPS && ports.processes.view(&key).is_some_and(|p| p.running);
+                            if going || ports.processes.start_with(&key, self.repo(), command, &self.ready_env()).is_ok() {
                                 let started_ms = ports.clock.now_ms();
                                 log.push((n.id.clone(), ReadyNote { at_ms: started_ms, fix: n.fix.clone().unwrap_or_else(|| t!("Start it", "켜기")), item: n.title.clone(), auto, took_s: None, ok: None }));
                                 fixes.push(Started { command: command.clone(), key, at: Instant::now(), started_ms, tries: 1, retry_at: None, noticed: false });
@@ -622,6 +646,7 @@ impl App {
         let facts = self.inner.ports.probes.facts();
         let named = r.needs.first().map(|b| b.title.clone()).or_else(|| {
             detect(&text).iter().find_map(|h| match (h, hint_probe(h)) {
+                (_, Some(p)) if self.is_package_tool(&p) => Some(t!("The project’s packages aren’t installed", "프로젝트 패키지 설치 안 됨")),
                 (_, Some(p)) => Some(blocker_for(&p, &self.inner.ports.probes.state(&p), &facts, None).title),
                 (tl_core::blocker::Hint::Prepare { label, .. }, None) => Some(t!("{label} isn’t ready", "{label} 준비 안 됨")),
                 _ => None,

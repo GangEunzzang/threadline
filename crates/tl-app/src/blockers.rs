@@ -2,7 +2,7 @@ use crate::{App, AppError, AppResult};
 use tl_core::blocker::{blocker_for, clear, describe, detect, hint_probe, install_for, prepare_blocker, wait_for, Blocker, BlockerView, FixAction, FixProgress, Hint, Probe, ProbeState};
 use tl_core::t;
 
-const PACKAGES: &str = "packages";
+pub(crate) const PACKAGES: &str = "packages";
 const LOCKS: [(&str, &str); 6] = [
     ("pnpm-lock.yaml", "pnpm install"),
     ("yarn.lock", "yarn install"),
@@ -30,6 +30,10 @@ pub(crate) struct Started {
 }
 
 impl App {
+    pub(crate) fn install_command(&self, dir: &std::path::Path) -> &'static str {
+        LOCKS.iter().find(|(lock, _)| self.inner.ports.project.has_file(dir, lock)).map_or("npm install", |(_, cmd)| cmd)
+    }
+
     /// The feature's checks ran in a folder with a package.json and no node_modules: its packages were never installed there. The card stays while its install is on show.
     pub fn missing_packages(&self, id: &tl_core::FeatureId, text: &str) -> Option<Blocker> {
         let feature = self.load(id).ok()?;
@@ -95,6 +99,20 @@ impl App {
             }
         }
         for hint in detect(text) {
+            if let Hint::Cli(name) = &hint
+                && ports.project.package_tool(self.repo(), name)
+            {
+                if !packages && !ports.project.has_file(self.repo(), &format!("node_modules/.bin/{name}")) {
+                    push(Blocker {
+                        id: PACKAGES.into(),
+                        title: t!("The project’s packages aren’t installed", "프로젝트 패키지 설치 안 됨"),
+                        detail: t!("The run needs {name}, which comes with them.", "실행에 필요한 {name}이(가) 패키지에 들어 있음"),
+                        fixes: vec![tl_core::blocker::BlockerFix { label: t!("Install", "설치"), action: FixAction::Command { command: self.install_command(self.repo()).into() } }],
+                        probe: None,
+                    });
+                }
+                continue;
+            }
             if packages && matches!(&hint, Hint::Cli(name) if install_for(name).is_none()) {
                 continue;
             }

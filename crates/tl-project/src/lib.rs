@@ -56,6 +56,10 @@ impl Project for LocalProject {
         self.at(dir, path).exists()
     }
 
+    fn package_tool(&self, dir: &Path, tool: &str) -> bool {
+        packages::provides(dir, tool)
+    }
+
     fn share(&self, from: &Path, to: &Path, link: bool) -> tl_core::ports::PortResult<tl_core::machine::Shared> {
         share(from, to, link)
     }
@@ -448,4 +452,5 @@ mod share_tests {
     }
 }
 mod files;
+mod packages;
 pub use files::LocalFiles;

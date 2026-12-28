@@ -4,6 +4,11 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ## Unreleased
 
+### Fixed
+
+- **A map run no longer starts before the project's packages are installed** (Map): Threadline took a `node_modules` folder for a finished install, so the first run in a fresh checkout could fail with `vitest: command not found`, the retry could start the install over, and Run all then waited for ever on "vitest isn't installed" with no button. It now waits for the install to finish, joins one that is already going, tries a failed one again, and never asks to install on the Mac a tool that comes with the project's packages.
+- **A drafted journey runs its own test file** (Map): every drafted screen ran the whole test command, so one failing test anywhere failed them all, and Playwright tests were handed to Vitest. A journey now runs its file with the runner that owns it (`yarn test src/cart.test.ts`, `yarn playwright test tests/login.spec.ts`), also in maps drafted before this.
+
 ### Changed
 
 - **An app built from source knows what it is running** (Settings → Updates): it compares the commit it was built from with `main`, where it used the source folder's and said "Up to date" after a build that failed. It shows the last release and the commits since ("Threadline 0.1.2 + 207 commits") instead of 0.1.0 for ever. Updates are looked for every hour, and on coming back to the window, instead of every 6 hours; a version that failed to build waits for **Try again** or a newer one.

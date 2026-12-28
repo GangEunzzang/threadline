@@ -180,6 +180,9 @@ impl Project for FakeProject {
     fn has_file(&self, _dir: &Path, path: &str) -> bool {
         self.written.lock().expect("lock").iter().any(|(p, _)| p == path)
     }
+    fn package_tool(&self, _dir: &Path, tool: &str) -> bool {
+        self.written.lock().expect("lock").iter().any(|(p, body)| p == "package.json" && body.contains(&format!("\"{tool}\"")))
+    }
     fn write_file(&self, _dir: &Path, path: &str, body: &str, _executable: bool) -> PortResult<()> {
         self.written.lock().expect("lock").push((path.into(), body.into()));
         Ok(())
