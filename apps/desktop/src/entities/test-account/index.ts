@@ -1,1 +1,1 @@
-export { TestAccountForm, useTestAccount } from "./TestAccountForm";
+export { TestAccountForm, TestAccountPrompt } from "./TestAccountForm";

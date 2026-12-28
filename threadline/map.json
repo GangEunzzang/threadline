@@ -2265,10 +2265,10 @@
               "steps": [
                 "Sidebar → Map",
                 "Take photos",
-                "Sign in with it, for the test account found in .env.e2e",
-                "Type another account → Save and sign in"
+                "Sign in with this account, for the test account found in .env.e2e",
+                "Use another account → Save and sign in"
               ],
-              "pass_when": "A wrong password is sent once and named as the reason; the right one signs in and all 4 pages are photographed",
+              "pass_when": "A wrong password is sent once and named as the reason; the right one signs in and all 5 pages are photographed, the one with a password field of its own included",
               "watch_out": "The account is kept in the keychain and filled in only on the app's own host.",
               "command": "node apps/desktop/e2e/run.mjs map --journey 'Sign in to the web app with a test account'"
             },

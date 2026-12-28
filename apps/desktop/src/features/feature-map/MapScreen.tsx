@@ -209,7 +209,7 @@ function AreaGrid({ repo, area, views, waitingIds, onWatch, gate, selected, onSe
   );
 }
 
-function AreaHead({ area, views }: { area: MapArea; views: MapScreenView[] }) {
+function AreaHead({ area, views, rules }: { area: MapArea; views: MapScreenView[]; rules: ReactNode }) {
   const t = useT(mapText);
   const ids = new Set(area.screens.map((s) => s.id));
   const mine = views.filter((v) => ids.has(v.id));
@@ -236,6 +236,7 @@ function AreaHead({ area, views }: { area: MapArea; views: MapScreenView[] }) {
           {t("failingCount", { n: failing })}
         </span>
       )}
+      {rules}
     </header>
   );
 }
@@ -522,8 +523,7 @@ export function ScreenMap({ repo, tabs }: { repo: RepoInfo; tabs?: ReactNode }) 
                 )}
                 {v.map.areas.map((a, i) => (
                   <section key={`${i}-${a.name}`} className={styles.area} aria-label={a.name}>
-                    <AreaHead area={a} views={v.screens} />
-                    <RulesHere repo={repo.path} where={{ area: a.name }} folded />
+                    <AreaHead area={a} views={v.screens} rules={<RulesHere repo={repo.path} where={{ area: a.name }} folded />} />
                     {layout === "grid" ? (
                       <AreaGrid repo={repo.path} area={a} views={v.screens} waitingIds={waitingIds} onWatch={watch} gate={gate} selected={selected} onSelect={select} tab={tab} onTab={setTab} />
                     ) : (

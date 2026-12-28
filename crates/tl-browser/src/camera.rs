@@ -15,10 +15,15 @@ use tl_core::test_account::TestAccount;
 const LOOK_EVERY: Duration = Duration::from_millis(400);
 /// A page that never settles, such as one with a moving picture, is taken as it is after this long.
 const PATIENCE: Duration = Duration::from_secs(25);
-const SIGN_IN_LIMIT: Duration = Duration::from_secs(30);
+/// The form stays on screen while a dev server builds the page after it.
+const SIGN_IN_LIMIT: Duration = Duration::from_secs(90);
+/// Looks with the form still there, new words on it and nothing loading before it counts as refused.
+const REFUSED: u32 = 10;
 const ANSWER: Duration = Duration::from_secs(10);
 /// Equal looks in a row before a page counts as still.
 const STILL: u32 = 2;
+/// Equal looks in a row that make a page still though a request never ends, as with a page that keeps a line open to its server.
+const STILL_BUSY: u32 = 12;
 
 struct Open {
     cdp: Cdp,
@@ -49,6 +54,12 @@ fn open(profile: &Path) -> Result<Open, String> {
                         b.remove(&id);
                     }
                 }
+                // The page left behind may never say its open requests ended.
+                "Page.frameNavigated" if p["frame"]["parentId"].is_null() => {
+                    if let Ok(mut b) = seen.lock() {
+                        b.clear();
+                    }
+                }
                 // An alert stops the page, and every answer from it, until it is closed.
                 "Page.javascriptDialogOpening" => poster.post(session, "Page.handleJavaScriptDialog", json!({ "accept": p["type"] == "beforeunload" })),
                 _ => {}
@@ -69,6 +80,9 @@ const choose = (e) => { e.focus(); e.select && e.select(); return document.activ
 
 /// Where a tab is and whether it still loads or asks for a password.
 struct Now {
+    /// The document is all there.
+    loaded: bool,
+    /// Nothing is being fetched either.
     ready: bool,
     href: String,
     host: String,
@@ -93,7 +107,7 @@ impl Tab<'_> {
         let v = self.run("return { ready: document.readyState === 'complete', href: location.href, host: location.hostname, password: !!password };").unwrap_or_default();
         let text = |k: &str| v[k].as_str().unwrap_or_default().to_string();
         let quiet = self.open.busy.lock().is_ok_and(|b| b.is_empty());
-        Now { ready: quiet && v["ready"] == true, href: text("href"), host: text("host"), asks_password: v["password"] == true }
+        Now { loaded: v["ready"] == true, ready: quiet && v["ready"] == true, href: text("href"), host: text("host"), asks_password: v["password"] == true }
     }
 
     fn go(&self, url: &str) -> Result<(), String> {
@@ -114,17 +128,23 @@ impl Tab<'_> {
             std::thread::sleep(LOOK_EVERY);
             let late = begun.elapsed() > PATIENCE;
             let now = self.now();
-            if !now.ready && !late {
+            if !now.loaded && !late {
                 same = 0;
                 continue;
             }
             let picture = self.ask("Page.captureScreenshot", json!({ "format": "png" }))?["data"].as_str().unwrap_or_default().to_string();
             same = if picture == last { same + 1 } else { 0 };
-            if same >= STILL || late {
+            if same >= (if now.ready { STILL } else { STILL_BUSY }) || late {
                 return Ok((picture, now));
             }
             last = picture;
         }
+    }
+
+    /// The lines of text on the page.
+    fn words(&self) -> Vec<String> {
+        let text = self.run("return document.body ? document.body.innerText : '';").unwrap_or_default();
+        text.as_str().unwrap_or_default().lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect()
     }
 
     fn write(&self, field: &str, text: &str) -> Result<(), String> {
@@ -192,6 +212,7 @@ impl Open {
             }
             tab.write("id", &account.id)?;
             tab.write("password", &account.password)?;
+            let before = tab.words();
             let pressed = tab.run("const b = password.form && password.form.querySelector('button[type=\"submit\"], input[type=\"submit\"], button:not([type])'); if (b && shown(b)) { b.click(); return true; } return false;")?;
             if pressed != true {
                 for kind in ["keyDown", "keyUp"] {
@@ -203,16 +224,24 @@ impl Open {
                 }
             }
             let begun = Instant::now();
-            let mut gone = 0;
-            while begun.elapsed() < SIGN_IN_LIMIT {
+            let (mut gone, mut refused) = (0, 0);
+            let mut said = String::new();
+            while begun.elapsed() < SIGN_IN_LIMIT && refused < REFUSED {
                 std::thread::sleep(LOOK_EVERY);
                 let now = tab.now();
-                gone = if now.ready && !now.asks_password && !now.href.is_empty() { gone + 1 } else { 0 };
+                gone = if now.loaded && !now.asks_password && !now.href.is_empty() { gone + 1 } else { 0 };
                 if gone > STILL {
                     return Ok(());
                 }
+                let words = if now.asks_password { tab.words() } else { Vec::new() };
+                said = words.into_iter().filter(|w| !before.contains(w)).collect::<Vec<_>>().join(" ").replace(&account.password, "•••").chars().take(160).collect();
+                refused = if now.ready && !said.is_empty() { refused + 1 } else { 0 };
             }
-            Err(t!("The app didn't let the test account in. Check the ID and password. Threadline tried once and won't try again by itself.", "테스트 계정으로 로그인되지 않았어요. 아이디와 비밀번호를 확인해 주세요. 한 번만 시도했고 알아서 다시 시도하지 않아요."))
+            Err(if said.is_empty() {
+                t!("The sign-in page stayed open for 90 seconds without saying why.", "로그인을 눌렀지만 90초 동안 로그인 화면에서 넘어가지 않았어요.")
+            } else {
+                t!("The app said: “{said}”", "앱에 이렇게 나왔어요: “{said}”")
+            })
         })
     }
 }
