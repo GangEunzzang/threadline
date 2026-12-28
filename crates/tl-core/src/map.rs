@@ -110,6 +110,48 @@ pub struct MapScreenView {
     pub out_of_date: Vec<crate::living::ChangeCause>,
     /// The newest agent update of this screen's journeys.
     pub repair: Option<crate::living::JourneyRepair>,
+    /// When the screen was last photographed in the running app.
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub photo: Option<i64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum PhotoPhase {
+    /// The app is starting.
+    Starting,
+    Taking,
+    /// Every page looks the same, as when each one shows the sign-in page.
+    SignIn,
+    Failed,
+    Done,
+}
+
+/// Photographing the map's screens in the running web app.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct PhotosView {
+    pub phase: PhotoPhase,
+    pub done: u32,
+    pub total: u32,
+    /// The screen being photographed now.
+    pub current: Option<String>,
+    pub error: Option<String>,
+    /// Screens whose page couldn't be photographed.
+    pub missed: Vec<String>,
+}
+
+impl PhotosView {
+    pub fn going(&self) -> bool {
+        matches!(self.phase, PhotoPhase::Starting | PhotoPhase::Taking)
+    }
+}
+
+/// Whether so many of the pages look the same that they are most likely one page, such as sign-in.
+pub fn all_one_page(looks: &[u64]) -> bool {
+    let most = looks.iter().map(|l| looks.iter().filter(|o| *o == l).count()).max().unwrap_or(0);
+    looks.len() >= 5 && most * 5 >= looks.len() * 4
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -123,6 +165,13 @@ pub struct RunningNow {
     pub step: Option<String>,
     pub done: u32,
     pub total: u32,
+}
+
+impl MapScreen {
+    /// The page to open for a photo: a web route that needs no value filled in.
+    pub fn page(&self) -> Option<&str> {
+        (self.kind != ScreenKind::Modal && self.route.starts_with('/') && !self.route.contains([':', '[', '{', '*', '$', ' ', '('])).then_some(self.route.as_str())
+    }
 }
 
 impl RunningNow {
@@ -148,6 +197,9 @@ pub struct MapView {
     /// Screens waiting to run one after another, such as auto-runs after a build.
     pub queue: crate::evidence::QueueView,
     pub living: crate::living::LivingView,
+    pub photos: Option<PhotosView>,
+    /// The repository has a web app to start and photograph.
+    pub can_photo: bool,
 }
 
 /// A map screen a feature changes, with the runs made in that feature's folder.
@@ -295,5 +347,19 @@ mod tests {
         assert_eq!(only_files, vec!["Coupon"], "without the feature's map, only journeys whose files changed");
         assert_eq!(journey_changes(None, Some(&mine), &[]).len(), 4, "a screen the feature adds brings all its journeys");
         assert!(journey_changes(None, None, &changed).is_empty());
+    }
+
+    #[test]
+    fn only_pages_without_a_value_to_fill_in_are_photographed() {
+        let at = |route: &str| MapScreen { route: route.into(), ..MapScreen::default() };
+        assert_eq!(at("/m/login").page(), Some("/m/login"));
+        assert!(["/student/[id]", "/t/:team", "Settings", ""].iter().all(|r| at(r).page().is_none()));
+    }
+
+    #[test]
+    fn many_equal_pages_are_one_page() {
+        assert!(all_one_page(&[1, 1, 1, 1, 2]));
+        assert!(!all_one_page(&[1, 1, 1, 1]), "too few to tell");
+        assert!(!all_one_page(&[1, 1, 1, 2, 3]));
     }
 }

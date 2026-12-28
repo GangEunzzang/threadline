@@ -1,12 +1,14 @@
 mod android;
 mod checkout;
 mod living;
+mod photos;
 mod prototype;
 mod queue;
 mod ready;
 mod repair;
 mod storage;
 
+pub(crate) use photos::Photos;
 pub(crate) use queue::Queue;
 
 use tl_core::t;
@@ -186,11 +188,12 @@ impl App {
                     mark: life.mark(&s.id),
                     out_of_date,
                     repair: life.repair_for(&s.id).cloned(),
+                    photo: self.inner.ports.captures.photo_at(self.repo(), &s.id),
                 }
             })
             .collect();
         let living = self.living_view(&life);
-        Ok(MapView { exists, map, screens, queue: self.queue_view(), living })
+        Ok(MapView { exists, map, screens, queue: self.queue_view(), living, photos: self.photos_view(), can_photo: self.can_photo() })
     }
 
     pub fn draft_map(&self) -> AppResult<FeatureMap> {

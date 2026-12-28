@@ -1,8 +1,10 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { macCalls, pretendAndroid, pretendMac, SIM_UDID } from "../lib/mac.mjs";
 import { FIXTURES, ROOT } from "../lib/paths.mjs";
+import { headlessChromium } from "../lib/chromium.mjs";
 import { batchDone, fleet, makeFrames } from "../lib/fleet.mjs";
 import { measureFps, measureUnits } from "../lib/stream.mjs";
 import { git } from "../lib/repo.mjs";
@@ -22,11 +24,13 @@ const READY_INSTALL = "Get ready: a missing tool is offered for install";
 const READY_PORT = "Get ready: another checkout's server holds the port";
 const READY_AUTO = "Get ready: Docker starts without asking by default";
 const READY_AGAIN = "A single run whose helper dies runs again by itself";
+const PHOTOS = "See the web app's real screens on the map";
 const BIGGER = "See the device bigger: resize then focus then pop out";
 const ANDROID_RUN = "Run journeys on an Android emulator";
 
 // Blocker journeys run on a pretend Mac (fakes/mac): nothing real starts, installs or opens.
 export const env = ({ fakeDir, journey }) => {
+  if (journey === PHOTOS) return { THREADLINE_CHROME: headlessChromium() };
   if (journey === DOCKER_OFF || journey === ALWAYS) return pretendMac({ fakeDir, tools: ["docker"], apps: ["Docker"], state: { docker: "stopped" } });
   if (journey === DOCKER_MISSING) return pretendMac({ fakeDir, tools: ["brew"], apps: ["Docker"], state: {} });
   if (journey === SIMULATOR) return pretendMac({ fakeDir, state: { simulator: "shutdown" } });
@@ -692,6 +696,62 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
     await t.step("Korean", async () => {
       await t.lang("ko");
       await t.see(t.page.getByText("통과", { exact: true }));
+    });
+  },
+
+  [PHOTOS]: async (t) => {
+    const port = await new Promise((resolve) => {
+      const s = createServer().listen(0, "127.0.0.1", () => {
+        const { port } = s.address();
+        s.close(() => resolve(port));
+      });
+    });
+    const config = JSON.parse(readFileSync(join(FIXTURES, "shop/threadline/config.json"), "utf8"));
+    const names = ["home", "cart", "orders", "help", "account", "gifts"];
+    const screen = (id) => ({ id, name: id[0].toUpperCase() + id.slice(1), route: id === "home" ? "/" : `/${id}`, files: [`${id}.html`], journeys: id === "home" ? [{ name: "Adds up", steps: [], pass_when: "The sums are right", watch_out: "", command: "sleep 2" }] : [] });
+    const colors = ["#d33", "#3a3", "#33d", "#dd3", "#3dd", "#d3d"];
+    const server = `import { createServer } from "node:http";
+import { existsSync } from "node:fs";
+const names = ${JSON.stringify(names)}, colors = ${JSON.stringify(colors)};
+createServer((q, r) => {
+  const i = Math.max(0, names.indexOf(q.url.slice(1)));
+  const signedIn = existsSync("signed-in");
+  r.setHeader("content-type", "text/html");
+  r.end(signedIn ? \`<body style="margin:0"><div style="width:\${(i + 1) * 150}px;height:900px;background:\${colors[i]}">\${names[i]}</div>\` : "<h1>Sign in</h1>");
+}).listen(${port}, "127.0.0.1");
+`;
+    const repo = t.fixture("shop", { files: { "server.mjs": server, "threadline/config.json": { ...config, preview: { command: "node server.mjs", url: `http://127.0.0.1:${port}` } }, "threadline/map.json": { areas: [{ name: "Shop", screens: [...names.map(screen), { ...screen("item"), route: "/item/[id]" }] }] } } });
+    await t.open(repo, { name: "map" });
+    const strip = t.page.getByRole("region", { name: "Take photos" });
+    const photos = () => t.page.locator('main img[src^="data:image/png"], [class*="tile"] img[src^="data:image/png"]');
+    await t.step("The map offers photos of the real pages", async () => {
+      await t.see(strip.getByText("See the real screens here"));
+    });
+    await t.step("Pages that all look the same mean signing in first", async () => {
+      await t.tap(strip.getByRole("button", { name: "Take photos" }));
+      await t.see(strip.getByRole("button", { name: "Open the sign-in browser" }), 60_000);
+      if (await photos().count()) throw new Error("the sign-in page was kept as a screen's picture");
+    });
+    await t.step("Signed in, every page gets its own picture", async () => {
+      writeFileSync(join(t.repo, "signed-in"), "");
+      await t.tap(strip.getByRole("button", { name: "I signed in, take again" }));
+      await t.see(strip.getByText("Photographed 6 screens"), 60_000);
+      await t.until(async () => (await photos().count()) === 6, { what: "six cards with a picture" });
+      await t.tap(strip.getByRole("button", { name: "OK" }));
+      await t.until(async () => (await strip.count()) === 0, { what: "the strip to go" });
+    });
+    await t.step("The app it started is stopped again", async () => {
+      await t.until(() => fetch(`http://127.0.0.1:${port}`).then(() => false, () => true), { what: "the port to be free" });
+    });
+    await t.step("A test that opens no screen shows the page's photo, and says so", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Run", exact: true }));
+      await t.see(runPanel(t).getByText(/A photo of this page from/), 20_000);
+      await t.see(t.page.getByText("Passing", { exact: true }), 20_000);
+      await t.see(runPanel(t).getByText(/not this run/));
+    });
+    await t.step("Korean", async () => {
+      await t.lang("ko");
+      await t.see(t.page.getByRole("button", { name: "실제 화면 찍기" }));
     });
   },
 

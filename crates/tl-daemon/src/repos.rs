@@ -478,7 +478,7 @@ impl Repos {
             project: Arc::new(tl_project::LocalProject::new(self.records.clone())),
             config: Arc::new(RepoConfigFile::new(self.records.clone())),
             designs: Arc::new(RepoDesignFiles),
-            captures: Arc::new(tl_project::ChromeCaptures::new(&self.data_dir)),
+            captures: Arc::new(tl_project::ChromeCaptures::new(&self.data_dir).with_camera(Arc::new(tl_browser::HeadlessCamera::default()))),
             systems: Arc::new(tl_project::LocalDesignSystems::new(self.records.clone())),
             processes: self.processes.clone(),
             issues: Arc::new(tl_project::Trackers),

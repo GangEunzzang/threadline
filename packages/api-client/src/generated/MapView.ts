@@ -2,10 +2,15 @@
 import type { FeatureMap } from "./FeatureMap";
 import type { LivingView } from "./LivingView";
 import type { MapScreenView } from "./MapScreenView";
+import type { PhotosView } from "./PhotosView";
 import type { QueueView } from "./QueueView";
 
 export type MapView = { exists: boolean, map: FeatureMap, screens: Array<MapScreenView>, 
 /**
  * Screens waiting to run one after another, such as auto-runs after a build.
  */
-queue: QueueView, living: LivingView, };
+queue: QueueView, living: LivingView, photos: PhotosView | null, 
+/**
+ * The repository has a web app to start and photograph.
+ */
+can_photo: boolean, };

@@ -87,3 +87,5 @@
   .title { animation: fade var(--tl-dur) var(--tl-ease-out) both; }
 }
 .tested { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.photo { display: flex; flex-direction: column; gap: var(--tl-space-3); margin: 0; min-width: 0; max-width: 100%; max-height: 100%; }
+.photoImg { display: block; min-height: 0; max-width: 100%; object-fit: contain; border: 1px solid var(--tl-line); border-radius: var(--tl-radius-card); }

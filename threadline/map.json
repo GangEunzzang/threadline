@@ -2261,6 +2261,19 @@
               "command": "node apps/desktop/e2e/run.mjs map"
             },
             {
+              "name": "See the web app's real screens on the map",
+              "steps": [
+                "Sidebar → Map",
+                "Take photos",
+                "Open the sign-in browser when every page looks the same",
+                "I signed in, take again",
+                "Run a screen whose test opens no page"
+              ],
+              "pass_when": "Each page without a value in its address has its own picture on its card and in the run panel, and the app Threadline started is stopped",
+              "watch_out": "The browser profile serves one browser at a time, so the sign-in window is closed before photos are taken.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
               "name": "The map drafts itself",
               "steps": [
                 "Open a set-up repository without threadline/map.json",

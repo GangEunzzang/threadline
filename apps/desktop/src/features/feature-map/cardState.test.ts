@@ -11,7 +11,7 @@ const view = (over: Partial<MapScreenView> = {}): MapScreenView => ({
   running: null,
   mark: null,
   out_of_date: [],
-  repair: null,
+  repair: null, photo: null,
   ...over,
 });
 const run = (steps: number, passed: number) => ({ id: "r", started_ms: 1, running: false, passed: steps === passed, steps, steps_passed: passed, cover: null, no_journey: false });

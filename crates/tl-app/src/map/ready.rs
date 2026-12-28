@@ -660,7 +660,7 @@ fn harness_missing(output: &str) -> bool {
     output.contains("Cannot find module") && output.contains("ctl.mjs") || (output.contains("No such file or directory") || output.contains("can't cd to")) && output.contains("cd:")
 }
 
-fn last_lines(text: &str, n: usize) -> String {
+pub(super) fn last_lines(text: &str, n: usize) -> String {
     let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
     lines[lines.len().saturating_sub(n)..].join("\n")
 }

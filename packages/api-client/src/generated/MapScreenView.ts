@@ -28,4 +28,8 @@ out_of_date: Array<ChangeCause>,
 /**
  * The newest agent update of this screen's journeys.
  */
-repair: JourneyRepair | null, };
+repair: JourneyRepair | null, 
+/**
+ * When the screen was last photographed in the running app.
+ */
+photo: number | null, };

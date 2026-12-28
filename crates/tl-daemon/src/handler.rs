@@ -313,6 +313,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             json(app.storage())
         }
         Request::MapPinRun { repo, run, pinned } => json(repos.get(&repo)?.pin_run(&run, pinned).map_err(e)?),
+        Request::MapPhotosTake { repo, screen } => json(repos.get(&repo)?.take_photos(screen.as_deref()).map_err(e)?),
+        Request::MapPhotosStop { repo } => json(repos.get(&repo)?.stop_photos()),
+        Request::MapPhotosSignIn { repo } => json(repos.get(&repo)?.sign_in_for_photos().map_err(e)?),
+        Request::MapPhoto { repo, screen, full } => json(repos.get(&repo)?.screen_photo(&screen, full)),
         Request::MapClearBatch { repo } => json(repos.get(&repo)?.clear_batch()),
         Request::BlockersFix { repo, blocker, fix } => json(repos.get(&repo)?.fix_blocker(blocker, fix as usize).map_err(e)?),
         Request::BlockersAuto { repo, id, on } => json(repos.get(&repo)?.set_blocker_auto(&id, on).map_err(e)?),

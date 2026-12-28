@@ -139,6 +139,7 @@ struct Inner {
     /// Whether the repository's agent was found, by agent, and when that was checked.
     agent_found: Mutex<Option<(std::time::Instant, String, bool)>>,
     queue: Mutex<map::Queue>,
+    photos: Mutex<map::Photos>,
     /// Held while map runs are finished and saved, so each finish is recorded once.
     settling: Mutex<()>,
     /// Held while the map follows the code, so two updates don't overwrite each other.
@@ -220,6 +221,7 @@ impl App {
                 publish,
                 runs: Mutex::new(HashMap::new()),
                 queue: Mutex::new(map::Queue::default()),
+                photos: Mutex::new(map::Photos::default()),
                 settling: Mutex::new(()),
                 living: Mutex::new(()),
                 checkout_fetch: Mutex::new(None),
