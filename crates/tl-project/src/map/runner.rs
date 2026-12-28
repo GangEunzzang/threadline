@@ -13,6 +13,13 @@ fn test_dir(config: &str) -> Option<String> {
     (!dir.is_empty() && !dir.contains("${") && !dir.starts_with("..")).then(|| format!("{dir}/"))
 }
 
+/// Whether a Playwright config runs every test again in other browsers beside Chromium. Each needs its own download, and a test that
+/// writes would write once per browser.
+fn many_browsers(config: &str) -> bool {
+    let has = |name: &str| ['\'', '"', '`'].iter().any(|q| config.split("name:").skip(1).any(|rest| rest.trim_start().starts_with(&format!("{q}{name}{q}"))));
+    has("chromium") && (has("firefox") || has("webkit"))
+}
+
 /// Runs one test file with the runner that owns it, where the project's test command would run every test there is.
 pub(crate) struct Runner<'a> {
     repo: &'a Path,
@@ -21,6 +28,7 @@ pub(crate) struct Runner<'a> {
     unit: bool,
     playwright: bool,
     e2e_dir: Option<String>,
+    one_browser: &'static str,
 }
 
 impl<'a> Runner<'a> {
@@ -37,8 +45,13 @@ impl<'a> Runner<'a> {
         let script = m.pointer("/scripts/test").and_then(|s| s.as_str()).unwrap_or_default();
         let unit = !script.contains(['&', ';', '|']) && script.split_whitespace().any(|w| matches!(w, "vitest" | "jest"));
         let playwright = lists(&m, "@playwright/test");
-        let e2e_dir = CONFIGS.iter().find_map(|c| fs::read_to_string(repo.join(c)).ok()).and_then(|c| test_dir(&c));
-        Some(Self { repo, all, exec, unit, playwright, e2e_dir })
+        let config = CONFIGS.iter().find_map(|c| fs::read_to_string(repo.join(c)).ok()).unwrap_or_default();
+        let one_browser = if many_browsers(&config) { " --project=chromium" } else { "" };
+        Some(Self { repo, all, exec, unit, playwright, e2e_dir: test_dir(&config), one_browser })
+    }
+
+    fn in_every_browser(&self, path: &str) -> String {
+        format!("{} playwright test {path}", self.exec)
     }
 
     pub fn command(&self, path: &str) -> String {
@@ -48,7 +61,7 @@ impl<'a> Runner<'a> {
         }
         let in_playwright = self.playwright && (self.e2e_dir.as_ref().is_some_and(|d| path.starts_with(d.as_str())) || fs::read_to_string(self.repo.join(path)).is_ok_and(|t| t.contains("@playwright/test")));
         if in_playwright {
-            return format!("{} playwright test {path}", self.exec);
+            return format!("{}{}", self.in_every_browser(path), self.one_browser);
         }
         match (self.unit, self.all) {
             (false, all) => all.into(),
@@ -65,14 +78,15 @@ pub(crate) fn pass_when(path: &str) -> String {
     format!("{BEFORE}{path}{AFTER}")
 }
 
-/// Points the journeys an older draft gave the whole test command at their own test file.
+/// Points the journeys an older draft gave the whole test command, or every browser, at their own test file in one browser.
 pub(crate) fn narrow(repo: &Path, map: &mut FeatureMap) {
     let journeys = || map.areas.iter().flat_map(|a| &a.screens).flat_map(|s| &s.journeys);
-    let Some(all) = journeys().filter(|j| j.pass_when.starts_with(BEFORE)).filter_map(|j| j.command.as_deref()).find(|c| Runner::new(repo, c).is_some()).map(str::to_string) else { return };
-    let Some(runner) = Runner::new(repo, &all) else { return };
+    let whole = |c: &str| ["npm test", "yarn test", "pnpm test", "bun run test"].into_iter().find(|all| c == *all || Runner::new(repo, all).is_some_and(|r| c.starts_with(&r.in_every_browser(""))));
+    let Some(all) = journeys().filter(|j| j.pass_when.starts_with(BEFORE)).filter_map(|j| j.command.as_deref()).find_map(whole) else { return };
+    let Some(runner) = Runner::new(repo, all) else { return };
     for j in map.areas.iter_mut().flat_map(|a| &mut a.screens).flat_map(|s| &mut s.journeys) {
-        if j.command.as_deref() == Some(all.as_str())
-            && let Some(path) = j.pass_when.strip_prefix(BEFORE).and_then(|p| p.strip_suffix(AFTER))
+        if let Some(path) = j.pass_when.strip_prefix(BEFORE).and_then(|p| p.strip_suffix(AFTER))
+            && j.command.as_deref().is_some_and(|c| c == all || c == runner.in_every_browser(path))
         {
             j.command = Some(runner.command(path));
         }
@@ -104,6 +118,12 @@ mod tests {
         narrow(&d, &mut map);
         let commands: Vec<_> = map.areas[0].screens[0].journeys.iter().map(|j| j.command.clone().unwrap_or_default()).collect();
         assert_eq!(commands, ["yarn test src/a.test.ts", "yarn test"], "a journey someone wrote keeps its command");
+
+        fs::write(d.join("playwright.config.ts"), "defineConfig({ testDir: './tests', projects: [{ name: 'setup' }, { name: 'chromium' }, { name: \"webkit\" }] })").expect("w");
+        let mut map = FeatureMap { areas: vec![MapArea { name: "A".into(), screens: vec![MapScreen { journeys: vec![journey("yarn test src/a.test.ts", "The test in src/a.test.ts passes"), journey("yarn playwright test tests/login.spec.ts", "The test in tests/login.spec.ts passes"), journey("yarn playwright test tests/login.spec.ts", "Signs in everywhere")], ..MapScreen::default() }] }] };
+        narrow(&d, &mut map);
+        let commands: Vec<_> = map.areas[0].screens[0].journeys.iter().map(|j| j.command.clone().unwrap_or_default()).collect();
+        assert_eq!(commands, ["yarn test src/a.test.ts", "yarn playwright test tests/login.spec.ts --project=chromium", "yarn playwright test tests/login.spec.ts"]);
 
         package("lint && vitest");
         assert_eq!(Runner::new(&d, "yarn test").expect("a runner").command("src/a.test.ts"), "yarn test");

@@ -13,6 +13,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- **A drafted Playwright journey runs in one browser** (Map): with Chromium, Firefox and WebKit in the project's config, each test ran three times, failed until all three were downloaded, and a test that writes wrote three times. It now runs with `--project=chromium`, also in maps drafted before this; a journey you wrote yourself keeps its command.
 - **A sign-in that worked is no longer called a failure** (Map photos): Threadline waited for the page after the sign-in to stop fetching, which a page that keeps a line open to its server never does, and then blamed the password. It now goes by the form being gone. When the app does refuse, its own words are shown. A page with a password field of its own, such as a code to enter a test, is photographed as it is: the account is no longer typed into it, and one page that asks for something else doesn't end the round.
 - **The sign-in panel on the Map asks one thing at a time**: the account it knows and one button; the fields show only for another account. An area's rules sit on the area's own line.
 - **Stopping a run stops the web server it opened** (Map, previews, checks): a test runner such as Playwright starts the server in a process group of its own, so stopping the run, or quitting or updating Threadline during one, left the server holding its port, cut off from its output and often stuck.
