@@ -2,6 +2,7 @@ mod android;
 mod checkout;
 mod living;
 mod photos;
+mod test_account;
 mod prototype;
 mod queue;
 mod ready;

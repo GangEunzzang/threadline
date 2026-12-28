@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type EnvRow, type EnvSource, type RunEnvView } from "@threadline/api-client";
 import { Badge, Button, Icon } from "@threadline/ui";
 import { useState } from "react";
+import { TestAccountForm } from "../../entities/test-account";
 import { Notice } from "../../shared/Notice";
 import { useT, type Dict } from "../../shared/i18n";
 import styles from "./SecretsEnv.module.css";
@@ -10,7 +11,7 @@ const text: Dict<
   | "intro" | "files" | "noFiles" | "fileVars" | "useFile" | "onePassword" | "opReady" | "opSignedOut" | "opMissing"
   | "vars" | "none" | "name" | "value" | "secretValue" | "reference" | "add" | "keychain" | "plain" | "op" | "file"
   | "remove" | "replaced" | "missing" | "markSecret" | "markPlain" | "hidden" | "never" | "loading" | "keep" | "source" | "newVar"
-  | "doppler" | "dopplerReady" | "dopplerSignedOut" | "dopplerMissing" | "dopplerRef" | "agents" | "giveAgents" | "keepAgents"
+  | "doppler" | "dopplerReady" | "dopplerSignedOut" | "dopplerMissing" | "dopplerRef" | "agents" | "giveAgents" | "keepAgents" | "testAccount" | "testAccountHelp"
 > = {
   en: {
     intro: "Variables for the preview, checks, journeys and deploys Threadline runs. Agents get only the ones marked for them.",
@@ -52,6 +53,8 @@ const text: Dict<
     agents: "Agents",
     giveAgents: "Give {name} to agents",
     keepAgents: "Keep {name} from agents",
+    testAccount: "Test account",
+    testAccountHelp: "Threadline signs in to your web app with it when it takes photos for the Map.",
   },
   ko: {
     intro: "Threadline이 실행하는 미리보기, 점검, 사용 흐름, 배포에 넣을 변수예요. 에이전트에는 표시한 것만 전달해요.",
@@ -93,6 +96,8 @@ const text: Dict<
     agents: "에이전트",
     giveAgents: "{name} 에이전트에 전달",
     keepAgents: "{name} 에이전트에 전달 안 함",
+    testAccount: "테스트 계정",
+    testAccountHelp: "지도에 쓸 실제 화면을 찍을 때 Threadline이 이 계정으로 웹에 로그인해요.",
   },
 };
 
@@ -202,6 +207,11 @@ export function SecretsEnv({ repo }: { repo: string }) {
             {t("add")}
           </Button>
         </div>
+      </div>
+      <div className={styles.group}>
+        <span className={styles.label}>{t("testAccount")}</span>
+        <span className={styles.meta}>{t("testAccountHelp")}</span>
+        <TestAccountForm repo={repo} />
       </div>
       {change.error && <Notice onDismiss={() => change.reset()}>{change.error.message}</Notice>}
       <span className={styles.meta}>{t("never")}</span>

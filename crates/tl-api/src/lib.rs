@@ -326,6 +326,11 @@ pub enum Request {
     MapPhotosStop { repo: String },
     #[serde(rename = "map.photos_sign_in")]
     MapPhotosSignIn { repo: String },
+    #[serde(rename = "map.test_account")]
+    MapTestAccount { repo: String },
+    /// Keeps the account photos sign in with, or forgets it.
+    #[serde(rename = "map.set_test_account")]
+    MapSetTestAccount { repo: String, account: Option<tl_core::test_account::TestAccountPick> },
     #[serde(rename = "map.photo")]
     MapPhoto { repo: String, screen: String, #[serde(default)] full: bool },
     #[serde(rename = "map.clear_batch")]

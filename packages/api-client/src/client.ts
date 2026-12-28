@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { PhotosView } from "./generated/PhotosView";
+import type { TestAccountView } from "./generated/TestAccountView";
 import type { RepoLayout } from "./generated/RepoLayout";
 import type { DaemonEvent } from "./generated/DaemonEvent";
 import type { RecordView } from "./generated/RecordView";
@@ -298,6 +299,8 @@ export type Results = {
   "map.photos_take": PhotosView;
   "map.photos_stop": PhotosView | null;
   "map.photos_sign_in": null;
+  "map.test_account": TestAccountView;
+  "map.set_test_account": TestAccountView;
   "map.photo": string | null;
   "qa.screens": FeatureScreens;
   "qa.run_screens": FeatureScreens;

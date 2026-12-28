@@ -8,6 +8,7 @@ use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::sync::Arc;
 use tl_core::ports::{Captures, PageCamera, Photographed, PortError, PortResult};
+use tl_core::test_account::TestAccount;
 use tl_core::Capture;
 
 const CHROME: &[&str] = &[
@@ -179,13 +180,17 @@ impl Captures for ChromeCaptures {
             let mut look = DefaultHasher::new();
             to.hash(&mut look);
             self.forget_photo(repo, screen);
-            return Ok(Photographed { look: look.finish(), led_to: Some(to) });
+            return Ok(Photographed { look: look.finish(), led_to: Some(to), asks_password: shot.asks_password });
         }
         let (small, look) = halved(&shot.png).ok_or_else(|| PortError::new(t!("The screenshot couldn’t be read.", "스크린샷을 읽지 못했어요.")))?;
         fs::create_dir_all(self.folder(repo)).map_err(|e| PortError::new(e.to_string()))?;
         fs::write(self.photo_file(repo, screen, true), shot.png).map_err(|e| PortError::new(e.to_string()))?;
         fs::write(self.photo_file(repo, screen, false), small).map_err(|e| PortError::new(e.to_string()))?;
-        Ok(Photographed { look, led_to: None })
+        Ok(Photographed { look, led_to: None, asks_password: shot.asks_password })
+    }
+
+    fn sign_in_with(&self, url: &str, account: &TestAccount) -> PortResult<()> {
+        self.camera.as_ref().ok_or_else(|| PortError::new("no camera"))?.sign_in(&self.profile, url, account)
     }
 
     fn end_photos(&self) {
