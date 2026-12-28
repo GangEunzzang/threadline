@@ -12,6 +12,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- **Stopping a run stops the web server it opened** (Map, previews, checks): a test runner such as Playwright starts the server in a process group of its own, so stopping the run, or quitting or updating Threadline during one, left the server holding its port, cut off from its output and often stuck.
+- **Take photos says when the server is stuck** (Map): a server that takes connections and never answers cost two minutes a page, for every page. The photos now stop and say which address isn't answering.
 - **The run panel no longer says it is getting an app ready** (Map) while a test that opens no screen runs. It says the test is running, and that a run left no picture when there is none.
 
 - **A map run no longer starts before the project's packages are installed** (Map): Threadline took a `node_modules` folder for a finished install, so the first run in a fresh checkout could fail with `vitest: command not found`, the retry could start the install over, and Run all then waited for ever on "vitest isn't installed" with no button. It now waits for the install to finish, joins one that is already going, tries a failed one again, and never asks to install on the Mac a tool that comes with the project's packages.

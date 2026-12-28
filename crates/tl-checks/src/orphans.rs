@@ -100,17 +100,69 @@ pub fn same_program(pid: u32) -> bool {
     std::path::Path::new(line.trim()).file_name().is_some_and(|n| n.to_string_lossy() == name)
 }
 
-/// Stops a whole process group: TERM, then KILL if it hasn't gone within two seconds.
-pub fn stop_group(pgid: u32) {
-    let _ = Command::new("kill").args(["-TERM", &format!("-{pgid}")]).stderr(Stdio::null()).status();
+/// Process groups of what `root` started that left its own group, such as the web server a test runner opens for itself.
+pub(crate) fn groups_below(root: u32) -> Vec<u32> {
+    groups_below_in(&output("ps", &["-axo", "pid=,ppid=,pgid="]), root)
+}
+
+fn groups_below_in(table: &str, root: u32) -> Vec<u32> {
+    let rows: Vec<[u32; 3]> = table
+        .lines()
+        .filter_map(|l| {
+            let mut n = l.split_whitespace().map(|w| w.parse().ok());
+            Some([n.next()??, n.next()??, n.next()??])
+        })
+        .collect();
+    let mut below = vec![root];
+    let mut groups = Vec::new();
+    let mut at = 0;
+    while let Some(&parent) = below.get(at) {
+        at += 1;
+        for &[pid, ppid, pgid] in &rows {
+            if ppid == parent && !below.contains(&pid) {
+                below.push(pid);
+                // Only a group its own leader made; a shared one may hold processes that aren't the command's.
+                if pgid != root && pid == pgid {
+                    groups.push(pgid);
+                }
+            }
+        }
+    }
+    groups
+}
+
+fn ends_within(pgid: u32, limit: Duration) -> bool {
     let start = Instant::now();
-    while start.elapsed() < Duration::from_secs(2) {
+    while start.elapsed() < limit {
         if members(pgid).is_empty() {
-            return;
+            return true;
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    let _ = Command::new("kill").args(["-KILL", &format!("-{pgid}")]).stderr(Stdio::null()).status();
+    false
+}
+
+const GRACE: Duration = Duration::from_secs(2);
+
+/// Stops a whole process group and the groups its processes made: TERM, then KILL if one hasn't gone within two seconds.
+pub fn stop_group(pgid: u32) {
+    let signal = |name: &str, group: u32| {
+        let _ = Command::new("kill").args([name, &format!("-{group}")]).stderr(Stdio::null()).status();
+    };
+    let below = groups_below(pgid);
+    signal("-TERM", pgid);
+    if !ends_within(pgid, GRACE) {
+        signal("-KILL", pgid);
+    }
+    let left: Vec<u32> = below.into_iter().filter(|g| !members(*g).is_empty()).collect();
+    for g in &left {
+        signal("-TERM", *g);
+    }
+    for g in left {
+        if !ends_within(g, GRACE) {
+            signal("-KILL", g);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -125,6 +177,13 @@ mod tests {
         assert!(!matches("npm run dev", "node /x/node_modules/.bin/vite"));
         assert!(!matches("python3 -m http.server 4719", "/usr/sbin/cfprefsd agent"));
         assert!(!matches("", "anything"));
+    }
+
+    #[test]
+    fn finds_the_groups_a_command_made_and_no_others() {
+        let table = "10 1 10\n11 10 10\n12 11 12\n13 12 12\n14 13 14\n20 1 20\n21 20 21\n15 11 20\n";
+        assert_eq!(groups_below_in(table, 10), vec![12, 14]);
+        assert!(groups_below_in(table, 99).is_empty());
     }
 
     #[test]
