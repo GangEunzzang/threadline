@@ -17,6 +17,7 @@ import { useRunAllRequest, useRunViewer } from "./runViewerStore";
 import { batchRunning, followTarget, nextScreen, withoutBatch } from "./follow";
 import { BatchSummary, RunAllButton, RunningPill } from "./RunAll";
 import { MapUpdates } from "./MapUpdates";
+import { PhotosStrip, ScreenPhoto, useTakePhotos } from "./Photos";
 import { useCheckoutGate } from "./checkoutGate";
 import { CheckoutCard, FixedOnMac, GetReadyPanel, showsHere, useReadyGate } from "../../entities/blocker";
 import { cardState } from "./cardState";
@@ -111,6 +112,8 @@ function ScreenCard({ repo, screen, view, waiting, onWatch, gate, selected, onSe
         <span className={styles.thumb}>
           {cover && view?.latest ? (
             <Shot repo={repo} run={view.latest.id} name={cover} className={styles.thumbImg} alt="" />
+          ) : view?.photo ? (
+            <ScreenPhoto repo={repo} screen={screen.id} at={view.photo} className={styles.thumbImg} alt="" />
           ) : (
             <span className={styles.thumbEmpty} aria-hidden>
               <Icon name="image" size={20} />
@@ -312,7 +315,7 @@ export function ScreenMap({ repo, tabs }: { repo: RepoInfo; tabs?: ReactNode }) 
   const map = useQuery({
     queryKey: ["map", repo.path],
     queryFn: () => call("map.get", { repo: repo.path }),
-    refetchInterval: (q) => (q.state.data?.screens.some((s) => s.running || s.health === "running") || q.state.data?.queue.current || q.state.data?.queue.ready ? 1000 : 3000),
+    refetchInterval: (q) => (q.state.data?.screens.some((s) => s.running || s.health === "running") || q.state.data?.queue.current || q.state.data?.queue.ready || q.state.data?.photos?.phase === "starting" || q.state.data?.photos?.phase === "taking" ? 1000 : 3000),
   });
   const [editing, setEditing] = useState<{ map: FeatureMap; drafted: boolean; json?: boolean } | null>(null);
   const [prototype, setPrototype] = useState(false);
@@ -388,6 +391,7 @@ export function ScreenMap({ repo, tabs }: { repo: RepoInfo; tabs?: ReactNode }) 
   const stopAll = useMutation({ mutationFn: () => call("map.stop_all", { repo: repo.path }), onSuccess: setQueue });
   const clearBatch = useMutation({ mutationFn: () => call("map.clear_batch", { repo: repo.path }), onSuccess: setQueue });
   const v: MapView | undefined = map.data;
+  const photos = useTakePhotos(repo.path);
 
   const asked = useRunAllRequest((s) => s.scope);
   useEffect(() => {
@@ -440,6 +444,11 @@ export function ScreenMap({ repo, tabs }: { repo: RepoInfo; tabs?: ReactNode }) 
                 />
               )}
               <TidyButton repo={repo.path} onOpen={() => setTidying(true)} />
+              {v.can_photo && !v.photos && all.some((s) => s.photo !== null || s.latest?.cover) && (
+                <Button kind="ghost" disabled={photos.take.isPending} onClick={() => photos.take.mutate()}>
+                  {t("photos")}
+                </Button>
+              )}
               <Button kind="ghost" onClick={() => setPrototype(true)}>
                 {t("prototype")}
               </Button>
@@ -505,6 +514,7 @@ export function ScreenMap({ repo, tabs }: { repo: RepoInfo; tabs?: ReactNode }) 
                   </div>
                   {all.length > 0 && <LayoutSwitch layout={layout} onChange={setLayout} />}
                 </section>
+                <PhotosStrip repo={repo.path} view={v} {...photos} />
                 <QueueLine repo={repo.path} queue={withoutBatch(v.queue)} />
                 <MapUpdates repo={repo.path} view={v} />
                 {batch && batch.finished_ms !== null && (
@@ -544,6 +554,7 @@ export function ScreenMap({ repo, tabs }: { repo: RepoInfo; tabs?: ReactNode }) 
             followKey={target?.key ?? null}
             followable={!!target}
             expectRun={!!target && follow}
+            photo={all.find((s) => s.id === viewing)?.photo ?? null}
             onSent={(id: FeatureId) => go({ name: "feature", id })}
             onRunAgain={() => gate({ kind: "screen", screen: viewing }, () => runAgain.mutate(viewing))}
             paused={(v?.queue.ready?.goal.kind === "resume" || v?.queue.ready?.goal.kind === "again") && v.queue.ready.goal.screen === viewing}

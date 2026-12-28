@@ -11,12 +11,13 @@ import { clampStage, clampWidth, QUICK_SIZES, quickSizeOf, STAGE_MAX, STAGE_MIN,
 import styles from "./RunViewer.module.css";
 import { playDeviceVideo } from "../../shared/deviceVideo";
 import { testedCode } from "./tested";
+import { ScreenPhoto } from "./Photos";
 
 const text: Dict<
   | RunOutcome | "close" | "resize" | "starting" | "startingHelp" | "pausedState" | "pausedHelp" | "noRuns" | "steps" | "progressOne" | "progress" | "elapsed" | "took" | "replay" | "pause" | "play"
   | "noVideo" | "videoCleared" | "pass" | "fail" | "skip" | "now" | "next" | "open" | "loading" | "screen" | "stay" | "follow" | "stayHint" | "followHint" | "live" | "startingScreen"
   | "size" | "s" | "m" | "l" | "fit" | "sHint" | "mHint" | "lHint" | "fitHint" | "resizeDevice" | "focus" | "unfocus" | "popOut" | "popTitle" | "closePop" | "stepOf" | "poppedNote"
-  | "tested" | "testedDirty"
+  | "tested" | "testedDirty" | "photo" | "noPicture"
 > = {
   en: {
     running: "Running",
@@ -25,8 +26,8 @@ const text: Dict<
     stopped: "Stopped",
     close: "Close",
     resize: "Resize the run panel",
-    starting: "Getting the app ready…",
-    startingHelp: "The command is starting what it needs, such as the simulator and the app. The screen shows up here as soon as it opens.",
+    starting: "Running the test…",
+    startingHelp: "If the test opens a screen, it shows up here. Some tests only check code and never open one.",
     pausedState: "Paused · getting the Mac ready",
     pausedHelp: "Stopped here because of something on the Mac. This screen runs again once it’s ready.",
     startingScreen: "Starting {screen}…",
@@ -73,6 +74,8 @@ const text: Dict<
     poppedNote: "Shown in the pop-out",
     tested: "Tested {code}",
     testedDirty: "Tested {code} + uncommitted changes",
+    photo: "A photo of this page from {when}, not this run",
+    noPicture: "This run left no picture of the screen.",
   },
   ko: {
     running: "실행 중",
@@ -81,8 +84,8 @@ const text: Dict<
     stopped: "중단됨",
     close: "닫기",
     resize: "실행 화면 너비 바꾸기",
-    starting: "앱을 띄우는 중…",
-    startingHelp: "명령이 시뮬레이터와 앱처럼 필요한 것을 켜고 있어요. 화면이 열리면 바로 여기 보여요.",
+    starting: "테스트를 실행하는 중…",
+    startingHelp: "테스트가 화면을 열면 여기 보여요. 화면을 열지 않고 코드만 확인하는 테스트도 있어요.",
     pausedState: "일시정지 · Mac 준비 중",
     pausedHelp: "Mac 환경 문제로 여기서 멈춤. 준비되면 이 화면 다시 실행",
     startingScreen: "{screen} 시작하는 중…",
@@ -129,6 +132,8 @@ const text: Dict<
     poppedNote: "크게 보는 중",
     tested: "점검한 코드 {code}",
     testedDirty: "점검한 코드 {code} + 커밋 안 한 변경",
+    photo: "이번 실행이 아니라 {when}에 찍은 실제 화면",
+    noPicture: "이 실행은 화면 사진을 남기지 않았어요.",
   },
 };
 
@@ -294,6 +299,16 @@ function useLiveSource(repo: string, run: MapRun | undefined, running: boolean):
   });
   const still = running && live.data ? live.data : null;
   return { src: stream?.kind === "mjpeg" ? stream.url : still, video: stream?.kind === "h264" ? stream.url : null, streaming: !!stream, broken: () => run?.stream && setBroken(run.stream.url) };
+}
+
+function PagePhoto({ repo, screen, at }: { repo: string; screen: string; at: number }) {
+  const t = useT(text);
+  return (
+    <figure className={styles.photo}>
+      <ScreenPhoto repo={repo} screen={screen} at={at} full className={styles.photoImg} alt={t("screen")} />
+      <figcaption className={styles.meta}>{t("photo", { when: ago(at) })}</figcaption>
+    </figure>
+  );
 }
 
 /** A finished run played back: its recording, or its step screenshots one after another. */
@@ -496,6 +511,7 @@ export function RunViewer({
   onSent,
   onRunAgain,
   paused = false,
+  photo = null,
 }: {
   repo: string;
   screenName: string;
@@ -506,6 +522,8 @@ export function RunViewer({
   onRunAgain?: () => void;
   /** The run is paused on this screen while the Mac is made ready. */
   paused?: boolean;
+  /** When the screen was last photographed in the running app. */
+  photo?: number | null;
 }) {
   const t = useT(text);
   const screen = useRunViewer((s) => s.screen);
@@ -675,9 +693,20 @@ export function RunViewer({
                   {paused && !(state === "running") ? (
                     <Frames src={null} video={null} overlay={t("pausedState")} help={t("pausedHelp")} />
                   ) : running ? (
+                    photo !== null && !source.src && !source.video && !waitingForRun ? (
+                      <PagePhoto repo={repo} screen={screen} at={photo} />
+                    ) : (
                     <Frames src={source.src} video={source.video} overlay={waitingForRun ? t("startingScreen", { screen: screenName }) : null} onBroken={source.broken} />
+                    )
                   ) : (
-                    run && <Replay key={run.id} repo={repo} run={run} />
+                    run &&
+                    (run.video || shotIndexes(run).length > 0 ? (
+                      <Replay key={run.id} repo={repo} run={run} />
+                    ) : photo !== null ? (
+                      <PagePhoto repo={repo} screen={screen} at={photo} />
+                    ) : (
+                      <p className={styles.waiting}>{t("noPicture")}</p>
+                    ))
                   )}
                 </div>
                 {popped && (

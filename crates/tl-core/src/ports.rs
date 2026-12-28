@@ -685,6 +685,26 @@ pub trait DesignFiles: Send + Sync {
     }
 }
 
+/// A page as photographed, and the address it ended up on.
+pub struct PageShot {
+    pub png: Vec<u8>,
+    pub url: String,
+}
+
+/// Photographs pages in one browser kept open between them.
+pub trait PageCamera: Send + Sync {
+    fn shoot(&self, profile: &Path, url: &str) -> PortResult<PageShot>;
+    fn close(&self);
+}
+
+/// What came of photographing a map screen.
+pub struct Photographed {
+    /// What the page looks like, coarsely; the same for every page that led to one address.
+    pub look: u64,
+    /// Where the page led instead of its own address. No picture is kept then.
+    pub led_to: Option<String>,
+}
+
 pub trait Captures: Send + Sync {
     fn capture(&self, repo: &Path, screen: &str, url: &str) -> PortResult<crate::library::Capture>;
     fn last(&self, repo: &Path, screen: &str) -> Option<crate::library::Capture>;
@@ -695,6 +715,23 @@ pub trait Captures: Send + Sync {
     /// Like `capture_to`, in a window of the given size in CSS pixels; returns the PNG as base64.
     fn capture_sized(&self, url: &str, width: u32, height: u32, out: &Path) -> PortResult<String>;
     fn write_png(&self, out: &Path, png_base64: &str) -> PortResult<()>;
+    /// Photographs a map screen at its own address, so what the page keeps for its origin applies.
+    fn photograph(&self, _repo: &Path, _screen: &str, _url: &str) -> PortResult<Photographed> {
+        Err(PortError::new("not supported"))
+    }
+    /// When a map screen was last photographed.
+    fn photo_at(&self, _repo: &Path, _screen: &str) -> Option<i64> {
+        None
+    }
+    /// A map screen's photo as a PNG, small or in full.
+    fn photo(&self, _repo: &Path, _screen: &str, _full: bool) -> Option<Vec<u8>> {
+        None
+    }
+    /// Closes the browser the photos were taken in.
+    fn end_photos(&self) {}
+    fn forget_photo(&self, _repo: &Path, _screen: &str) {}
+    /// Closes the window `sign_in` opened: a browser profile serves one browser at a time.
+    fn end_sign_in(&self) {}
 }
 
 pub trait DesignSystems: Send + Sync {

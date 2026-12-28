@@ -435,6 +435,8 @@ export type { DocSource } from "./generated/DocSource";
 export type { DraftState } from "./generated/DraftState";
 export type { PendingDocChange } from "./generated/PendingDocChange";
 export type { QueueView } from "./generated/QueueView";
+export type { PhotosView } from "./generated/PhotosView";
+export type { PhotoPhase } from "./generated/PhotoPhase";
 export type { BatchItem } from "./generated/BatchItem";
 export type { BatchOutcome } from "./generated/BatchOutcome";
 export type { LiveStream } from "./generated/LiveStream";

@@ -12,10 +12,11 @@ const screen = (id: string, started?: number): MapScreenView => ({
   mark: null,
   out_of_date: [],
   repair: null,
+  photo: null,
 });
 const queued = (screen: string, batch = false): QueuedRun => ({ feature: null, screen, name: screen, auto: false, batch });
 const batch = (finished: number | null = null): RunBatch => ({ id: "b1", scope: "all", started_ms: 1, finished_ms: finished, stopped: false, items: [] });
-const view = (over: Partial<MapView>): MapView => ({ exists: true, map: { areas: [] }, screens: [], queue: { current: null, waiting: [], batch: null, ready: null, fixed: [] }, living: { follows: true, updates: [], repairs: [], auto_repair: false }, ...over });
+const view = (over: Partial<MapView>): MapView => ({ exists: true, map: { areas: [] }, screens: [], queue: { current: null, waiting: [], batch: null, ready: null, fixed: [] }, living: { follows: true, updates: [], repairs: [], auto_repair: false }, photos: null, can_photo: false, ...over });
 
 describe("the run panel follows what runs", () => {
   it("follows Run all's screen, else the newest run, whoever started it", () => {

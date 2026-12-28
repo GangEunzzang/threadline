@@ -318,6 +318,16 @@ pub enum Request {
     MapRunAll { repo: String, #[serde(default)] scope: tl_core::RunScope },
     #[serde(rename = "map.stop_all")]
     MapStopAll { repo: String },
+    /// Photographs the map's screens in the running web app, or one screen.
+    #[serde(rename = "map.photos_take")]
+    MapPhotosTake { repo: String, #[serde(default)] screen: Option<String> },
+    /// Stops taking photos, or puts the finished notice away.
+    #[serde(rename = "map.photos_stop")]
+    MapPhotosStop { repo: String },
+    #[serde(rename = "map.photos_sign_in")]
+    MapPhotosSignIn { repo: String },
+    #[serde(rename = "map.photo")]
+    MapPhoto { repo: String, screen: String, #[serde(default)] full: bool },
     #[serde(rename = "map.clear_batch")]
     MapClearBatch { repo: String },
     /// Checks what the goal's runs need. Everything ready: `go`. Otherwise starts what starts by itself, asks for the rest (`consent` says yes), waits and starts the runs.

@@ -123,6 +123,21 @@ impl App {
                 _ => {}
             }
         }
+        if text.contains("Executable doesn't exist") && text.contains("playwright install") {
+            let run = match self.install_command(self.repo()) {
+                c if c.starts_with("yarn") => "yarn",
+                c if c.starts_with("pnpm") => "pnpm exec",
+                c if c.starts_with("bun") => "bunx",
+                _ => "npx",
+            };
+            push(Blocker {
+                id: "playwright-browser".into(),
+                title: t!("Playwright’s browser isn’t installed", "Playwright 브라우저 설치 안 됨"),
+                detail: t!("The test opens your pages in its own Chromium, which this version hasn’t downloaded yet.", "테스트가 페이지를 여는 전용 Chromium이 아직 없음"),
+                fixes: vec![tl_core::blocker::BlockerFix { label: t!("Install", "설치"), action: FixAction::Command { command: format!("{run} playwright install chromium") } }],
+                probe: None,
+            });
+        }
         for p in probes {
             push(Blocker { detail: String::new(), ..blocker_for(&p, &ports.probes.state(&p), &facts, None) });
         }

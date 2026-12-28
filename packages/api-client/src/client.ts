@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { PhotosView } from "./generated/PhotosView";
 import type { RepoLayout } from "./generated/RepoLayout";
 import type { DaemonEvent } from "./generated/DaemonEvent";
 import type { RecordView } from "./generated/RecordView";
@@ -294,6 +295,10 @@ export type Results = {
   "map.clean_storage": StorageView;
   "map.pin_run": MapRun;
   "map.clear_batch": QueueView;
+  "map.photos_take": PhotosView;
+  "map.photos_stop": PhotosView | null;
+  "map.photos_sign_in": null;
+  "map.photo": string | null;
   "qa.screens": FeatureScreens;
   "qa.run_screens": FeatureScreens;
   "map.prototype": Prototype;

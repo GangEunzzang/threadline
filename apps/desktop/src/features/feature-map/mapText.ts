@@ -14,7 +14,7 @@ export const mapText: Dict<
   | "new" | "gone" | "outOfDate" | "goneBody" | "removeScreen" | "keepScreen" | "changedSince" | "updateJourney" | "updating"
   | "repair_building" | "repair_checking" | "repair_passed" | "repair_failed" | "manual"
   | "pill_building" | "pill_checking" | "pill_passed" | "pill_failed"
-  | "grid" | "list" | "layout" | "close" | "featureOne" | "featureMany" | "screenPage" | "passingCount" | "modal" | "noRoutes"
+  | "grid" | "list" | "layout" | "close" | "featureOne" | "featureMany" | "screenPage" | "passingCount" | "modal" | "noRoutes" | "photos"
 > = {
   en: {
     journeyOne: "{n} journey",
@@ -88,6 +88,7 @@ export const mapText: Dict<
     screenPage: "Screen page",
     featureOne: "{n} feature",
     featureMany: "{n} features",
+    photos: "Take photos",
   },
   ko: {
     journeyOne: "사용 흐름 {n}개",
@@ -132,6 +133,7 @@ export const mapText: Dict<
     runsTab: "실행 기록",
     latest: " · {total}단계 중 {passed}단계 통과 · {when}",
     prototype: "프로토타입",
+    photos: "실제 화면 찍기",
     watch: "보기",
     starting: "시작하는 중…",
     waiting: "대기 중",

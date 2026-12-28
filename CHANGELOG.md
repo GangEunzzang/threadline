@@ -4,7 +4,15 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ## Unreleased
 
+### Added
+
+- **See your web app's real screens on the Map**: **Take photos** starts the app with its preview command, opens each page that needs no value filled in, and puts the picture on its card and in the run panel. Nothing is clicked. When every page looks the same Threadline says the app is probably asking to sign in and opens a browser to do it once; when another project holds the port it says which.
+- Capturing a page no longer opens the macOS keychain prompt. The capture browser keeps its own store, so an app you signed in to for captures may ask you to sign in once more.
+- A Playwright test that can't start because its browser isn't downloaded gets a card with **Install**.
+
 ### Fixed
+
+- **The run panel no longer says it is getting an app ready** (Map) while a test that opens no screen runs. It says the test is running, and that a run left no picture when there is none.
 
 - **A map run no longer starts before the project's packages are installed** (Map): Threadline took a `node_modules` folder for a finished install, so the first run in a fresh checkout could fail with `vitest: command not found`, the retry could start the install over, and Run all then waited for ever on "vitest isn't installed" with no button. It now waits for the install to finish, joins one that is already going, tries a failed one again, and never asks to install on the Mac a tool that comes with the project's packages.
 - **A drafted journey runs its own test file** (Map): every drafted screen ran the whole test command, so one failing test anywhere failed them all, and Playwright tests were handed to Vitest. A journey now runs its file with the runner that owns it (`yarn test src/cart.test.ts`, `yarn playwright test tests/login.spec.ts`), also in maps drafted before this.

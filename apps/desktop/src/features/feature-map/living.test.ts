@@ -11,7 +11,7 @@ const view = (over: Partial<MapScreenView>): MapScreenView => ({
   running: null,
   mark: null,
   out_of_date: [{ commit: "a1b2c3d", feature: null, title: "Rename Checkout", at_ms: 1 }],
-  repair: null,
+  repair: null, photo: null,
   ...over,
 });
 
