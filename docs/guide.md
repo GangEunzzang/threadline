@@ -1009,6 +1009,8 @@ Your main checkout has uncommitted changes, or it isn't on a branch. Commit or s
 
 Threadline sends no usage data. When the background service or the app crashes, hits an error, or the window freezes for 5 seconds or more (even if it never recovers or has to reload), a report is kept on this Mac in `~/Library/Application Support/dev.threadline/logs/crashes/` (the last 50).
 
+The star card (**Star on GitHub** in the gear menu) asks GitHub, through your own `gh` sign-in, whether you already starred Threadline. It does so only when the card is about to show, and stars only when you press the button.
+
 **Settings → Privacy → Crash reports** lists them. Each says what it contains (the message, a stack trace, the app version, macOS and chip) and what was removed before you see it: your home folder in paths becomes `~`, and repository names, emails and tokens are replaced. **Show** shows the exact text. **Report** opens a GitHub issue with that text filled in; nothing is sent until you submit it there. **Delete** removes a report.
 
 With `DO_NOT_TRACK` set (to anything but `0` or `false`) in the environment Threadline starts from, **Report** is hidden.

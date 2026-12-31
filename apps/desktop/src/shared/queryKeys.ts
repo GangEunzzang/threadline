@@ -18,6 +18,7 @@ export const keys = {
   decisions: (repo: string) => ["decisions", repo] as const,
   linear: (repo: string) => ["linear", repo] as const,
   linearIssue: (id: string) => ["linear-issue", id] as const,
+  star: ["star"] as const,
   workFinished: (repo: string) => ["work-finished", repo] as const,
   runs: (repo: string, feature?: string) => (feature ? (["runs", repo, feature] as const) : (["runs", repo] as const)),
   feature: (repo: string, id: string) => ["feature", repo, id] as const,

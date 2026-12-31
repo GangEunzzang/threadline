@@ -2,6 +2,7 @@
 //! already set. Tokens go to the keychain items the hosts and trackers already read, and browser sign-ins renew on their own.
 
 pub mod oauth;
+mod star;
 pub mod tools;
 mod who;
 

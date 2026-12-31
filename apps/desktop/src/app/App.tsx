@@ -45,6 +45,7 @@ import { Providers } from "./providers";
 import styles from "./Shell.module.css";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { Sidebar } from "./Sidebar";
+import { StarCard } from "./StarCard";
 import { reread } from "./sync";
 import { useConnection } from "./useConnection";
 import { useLinks } from "./links";
@@ -180,6 +181,7 @@ function Screens() {
         </div>
       </main>
       <ProjectDialog />
+      <StarCard connected={connected} busy={view.name === "feature" || view.name === "new" || setupOpen} />
       {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
       {palette && <CommandPalette commands={commands} only={palette === "features" ? "Features" : undefined} onClose={() => setPalette(false)} />}
     </div>

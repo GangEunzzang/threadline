@@ -5548,6 +5548,9 @@
           "name": "Command palette and shortcuts",
           "route": "shortcuts",
           "files": [
+            "apps/desktop/src/app/StarCard.tsx",
+            "apps/desktop/src/app/StarCard.module.css",
+            "apps/desktop/src/app/star.ts",
             "apps/desktop/src/app/CommandPalette.tsx",
             "apps/desktop/src/app/CommandPalette.module.css",
             "apps/desktop/src/app/palette.ts",
@@ -5600,6 +5603,30 @@
               ],
               "pass_when": "The first option is Next step: Start building and Enter starts the build",
               "watch_out": "It runs the same action as ⌘⇧Enter and the Next step card",
+              "command": "node apps/desktop/e2e/run.mjs palette"
+            },
+            {
+              "name": "Star Threadline on GitHub",
+              "steps": [
+                "Gear at the bottom of the sidebar",
+                "Star on GitHub",
+                "Star on GitHub in the card, once with gh refusing and once with gh signed in",
+                "Open it again in Korean and dark after starring"
+              ],
+              "pass_when": "The card is at the bottom right; one click stars with the gh sign-in and says thanks, and opens GitHub in the browser when gh can't",
+              "watch_out": "gh is a stand-in, so nothing is starred for real; it answers already starred unless a journey says otherwise",
+              "command": "node apps/desktop/e2e/run.mjs palette"
+            },
+            {
+              "name": "A few finished features bring up the star card once",
+              "steps": [
+                "Open Northwind with several finished builds",
+                "All work",
+                "Later",
+                "Reload"
+              ],
+              "pass_when": "The card comes up by itself, never on a feature, and stays away after Later",
+              "watch_out": "It needs three builds or pull requests that went well; Later rests two weeks and until twice as many",
               "command": "node apps/desktop/e2e/run.mjs palette"
             },
             {

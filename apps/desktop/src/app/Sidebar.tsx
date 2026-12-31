@@ -3,6 +3,7 @@ import { useGuide } from "../shared/guide";
 import { useT, type Dict } from "../shared/i18n";
 import { useRoute } from "../shared/route";
 import { RepoList } from "./RepoList";
+import { useStar } from "./star";
 import { StatusRow } from "./StatusRow";
 import { UpdatePill } from "./UpdatePill";
 import styles from "./Shell.module.css";
@@ -14,7 +15,7 @@ import { useRepoHealth } from "../shared/repoHealth";
 import { useSetupDialog } from "../shared/setupDialog";
 
 const text: Dict<
-  | "main" | "more" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "automations" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting" | "rules" | "rulesWaiting" | "decisions" | "issues"
+  | "main" | "more" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "automations" | "newFeature" | "guide" | "star" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting" | "rules" | "rulesWaiting" | "decisions" | "issues"
   | "sessions" | "plugins" | "pluginStopped"
   | "everywhere" | "allWork" | "brief" | "needsYou" | "done" | "doneNew" | "work" | "knowledge" | "history" | "newFeatureTitle"
 > = {
@@ -37,6 +38,7 @@ const text: Dict<
     sessions: "Sessions",
     newFeature: "New feature",
     guide: "Getting started",
+    star: "Star on GitHub",
     agents: "Agents",
     settings: "Settings",
     setup: "Repository setup",
@@ -73,6 +75,7 @@ const text: Dict<
     sessions: "세션",
     newFeature: "새 기능",
     guide: "시작 가이드",
+    star: "GitHub에 별 주기",
     agents: "에이전트",
     settings: "설정",
     setup: "저장소 설정",
@@ -102,6 +105,7 @@ export function Sidebar({ connection, waiting, needsYou, docChanges, rulesWaitin
   const { open: moreOpen, setOpen: setMoreOpen, root: moreRoot, button: moreButton } = usePopover<HTMLDivElement>();
   const guideOpen = useGuide((s) => s.open);
   const setGuide = useGuide((s) => s.setOpen);
+  const openStar = useStar((s) => s.setOpen);
   const view = useRoute((s) => s.view);
   const go = useRoute((s) => s.go);
   const repoPath = useRoute((s) => s.repo?.path);
@@ -268,6 +272,10 @@ export function Sidebar({ connection, waiting, needsYou, docChanges, rulesWaitin
                 <Icon name="help" />
                 <span className={styles.navLabel}>{t("guide")}</span>
                 {guideOpen && <Icon name="check" size={12} />}
+              </button>
+              <button role="menuitem" className={styles.footItem} onClick={pick(() => openStar(true))}>
+                <Icon name="star" />
+                <span className={styles.navLabel}>{t("star")}</span>
               </button>
             </div>
           )}

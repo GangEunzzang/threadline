@@ -366,6 +366,8 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::PrDraftReply { repo, id, thread } => json(repos.get(&repo)?.draft_reply(&id, &thread).map_err(e)?),
         Request::PrDraftReplyStop { repo, id, thread } => json(repos.get(&repo)?.stop_reply_draft(&id, &thread).map_err(e)?),
         Request::FeatureStack { repo, id } => json(repos.get(&repo)?.stack(&id).map_err(e)?),
+        Request::StarGet => json(repos.connections.starred()),
+        Request::StarGive => json(repos.connections.star()),
         Request::ConnectList => json(repos.connections.list()),
         Request::ConnectStart { service, server } => json(repos.connections.start(service, server.as_deref()).map_err(|err| err.0)?),
         Request::ConnectStatus { id } => json(repos.connections.status(&id)),

@@ -6,6 +6,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Added
 
+- **Star on GitHub** (gear at the bottom of the sidebar): a small card at the bottom right stars Threadline with your GitHub CLI sign-in, or opens GitHub when it can't. It comes up by itself once three builds or pull requests went well, never while you are on a feature; **Later** puts it away for two weeks, and it doesn't ask someone who already starred.
 - **Photos sign in by themselves** (Map, Repository setup → Secrets): give a test account once and **Take photos** fills in the app's own sign-in form when a page asks for it. An account the repository keeps for its tests, such as `E2E_LOGIN_ID` and `E2E_LOGIN_PASSWORD` in `.env.e2e`, is offered with one click. It is kept in the keychain, goes only to the app's own host, and is sent once per round so a wrong password can't lock the account. **Sign in myself** still opens a browser.
 - **See your web app's real screens on the Map**: **Take photos** starts the app with its preview command, opens each page that needs no value filled in, and puts the picture on its card and in the run panel. Nothing is clicked. When every page looks the same Threadline says the app is probably asking to sign in and opens a browser to do it once; when another project holds the port it says which.
 - Capturing a page no longer opens the macOS keychain prompt. The capture browser keeps its own store, so an app you signed in to for captures may ask you to sign in once more.

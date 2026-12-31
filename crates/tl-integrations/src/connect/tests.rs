@@ -230,3 +230,16 @@ fn github_signs_in_with_a_one_time_code() {
     assert!(matches!(wait_done(&c, &started.id), SignInStatus::Done { .. }));
     assert!(c.disconnect(Service::Github).is_err());
 }
+
+#[test]
+fn a_star_is_read_and_given_through_gh() {
+    let ask = "gh api graphql --hostname github.com -f query={repository(owner:\"GangEunzzang\",name:\"threadline\"){viewerHasStarred}} --jq .data.repository.viewerHasStarred";
+    let give = "gh api --method PUT --hostname github.com --silent user/starred/GangEunzzang/threadline";
+    let with = |runs: &[(&str, &str)]| setup(FakeTools { runs: runs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), ..FakeTools::default() }).0;
+    assert_eq!(with(&[(ask, "true")]).starred(), Some(true));
+    assert_eq!(with(&[(ask, "false")]).starred(), Some(false));
+    assert_eq!(with(&[(ask, "null")]).starred(), None);
+    assert_eq!(with(&[]).starred(), None, "no gh, or not signed in");
+    assert!(with(&[(give, "")]).star());
+    assert!(!with(&[]).star());
+}
