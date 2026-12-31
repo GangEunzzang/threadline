@@ -114,6 +114,76 @@ export default {
     });
   },
 
+  "Star Threadline on GitHub": async (t) => {
+    const card = (name = "Enjoying Threadline?") => t.page.getByRole("complementary", { name });
+    const fromMenu = async (more = "Help and settings", star = "Star on GitHub") => {
+      await t.tap(t.page.getByRole("button", { name: more }));
+      await t.tap(t.page.getByRole("menuitem", { name: star }));
+    };
+    const starCalls = () => t.calls("gh").filter((c) => c.args.join(" ").includes("--method PUT"));
+    t.gh({ auth: true, replies: [{ args: "viewerHasStarred", stdout: "false\n" }] });
+    await t.open(t.fixture());
+    await t.step("With nothing finished yet the card stays away", async () => {
+      await t.see(t.page.getByRole("button", { name: "Help and settings" }));
+      if (await card().count()) throw new Error("asked for a star before any work was finished");
+      if (t.calls("gh").some((c) => c.args.join(" ").includes("viewerHasStarred"))) throw new Error("asked GitHub before it was needed");
+    });
+    await t.step("The menu opens the card at the bottom right", async () => {
+      await fromMenu();
+      await t.see(card().getByRole("button", { name: "Star on GitHub" }));
+      const box = await card().boundingBox();
+      const { width, height } = t.page.viewportSize();
+      if (width - box.x - box.width > 40 || height - box.y - box.height > 40) throw new Error(`not at the bottom right: ${JSON.stringify(box)}`);
+      if (starCalls().length) throw new Error("starred without a click");
+    });
+    await t.step("When gh can't star, the button opens GitHub instead", async () => {
+      await t.tap(card().getByRole("button", { name: "Star on GitHub" }));
+      await t.tap(card().getByRole("button", { name: "Open GitHub" }));
+      await t.until(async () => (await t.page.evaluate(() => window.__tl.opened)).some((o) => o.url === "https://github.com/GangEunzzang/threadline"), { what: "the browser to open" });
+      await t.until(async () => !(await card().count()), { what: "the card to close" });
+    });
+    await t.step("The card in Korean", async () => {
+      await t.page.evaluate(() => localStorage.setItem("threadline.lang", "ko"));
+      await t.page.reload();
+      await fromMenu("도움말과 설정", "GitHub에 별 주기");
+      await t.see(card("Threadline이 도움이 됐나요?").getByRole("button", { name: "GitHub에 별 주기" }));
+      await t.page.evaluate(() => localStorage.setItem("threadline.lang", "en"));
+    });
+    await t.step("One click stars it with the gh sign-in and says thanks", async () => {
+      t.gh({ auth: true, replies: [{ args: "viewerHasStarred", stdout: "false\n" }, { args: "user/starred/GangEunzzang/threadline", stdout: "" }] });
+      await t.page.reload();
+      await fromMenu();
+      await t.tap(card().getByRole("button", { name: "Star on GitHub" }));
+      await t.see(card("Thank you for the star"));
+      await t.tap(card("Thank you for the star").getByRole("button", { name: "Close" }));
+    });
+    await t.step("In Korean and dark, for someone who already starred", async () => {
+      t.gh({ auth: true, replies: [{ args: "viewerHasStarred", stdout: "true\n" }] });
+      await t.theme("dark");
+      await t.page.evaluate(() => localStorage.setItem("threadline.lang", "ko"));
+      await t.page.reload();
+      await fromMenu("도움말과 설정", "GitHub에 별 주기");
+      await t.see(card("별을 주셔서 고마워요"));
+    });
+  },
+
+  "A few finished features bring up the star card once": async (t) => {
+    const card = () => t.page.getByRole("complementary", { name: "Enjoying Threadline?" });
+    t.gh({ auth: true, replies: [{ args: "viewerHasStarred", stdout: "false\n" }] });
+    await richShop(t);
+    await t.step("The card comes up by itself on All work", async () => {
+      await t.tap(t.page.getByRole("button", { name: /^All work/ }).first());
+      await t.see(card(), 30_000);
+    });
+    await t.step("Later puts it away, also after a reload", async () => {
+      await t.tap(card().getByRole("button", { name: "Later" }));
+      await t.page.reload();
+      await t.see(t.page.getByRole("button", { name: "Help and settings" }));
+      await t.page.waitForTimeout(1500); // why: proves the card does not come back
+      if (await card().count()) throw new Error("it came back right after Later");
+    });
+  },
+
   "Find a domain then an endpoint then a table from ⌘K": async (t) => {
     await t.open(t.fixture("ledger"), { name: "map" });
     await t.see(t.page.getByRole("heading", { name: "8 domains" }), 30_000);

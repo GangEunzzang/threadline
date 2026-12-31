@@ -346,6 +346,8 @@ export type Results = {
   "pr.draft_reply": FeatureView;
   "pr.draft_reply_stop": FeatureView;
   "feature.stack": StackEntry[];
+  "star.get": boolean | null;
+  "star.give": boolean;
   "connect.list": Connection[];
   "connect.start": SignInStarted;
   "connect.status": SignInStatus;

@@ -55,6 +55,9 @@ Threadline gives every feature one thread, from the first sentence to the merged
 
 Threadline drafts a map of your app's screens from its routes and tests. Every screen gets journeys: how to get there, the steps, and what passing looks like. After each build the map runs again on its own, so you get a screenshot of every screen the change touched, before and after, side by side. Web apps run in a headless browser, iOS apps in the Simulator, and Android apps in a headless emulator.
 
+- **Backends get a map too.** Endpoints grouped by domain, with the handler, the tables each one touches and the rules that apply.
+- **No tests yet?** *Take photos* opens each page of a web app and puts its real picture on the map, signing in with a test account when the app asks. *(On `main`, in the next release.)*
+
 <img src="docs/assets/readme/map.png" alt="The feature map: screen cards by area with screenshots and health">
 
 <img src="docs/assets/readme/compare.png" alt="Before and after of the Cart screen, with the changed area boxed">
@@ -70,6 +73,13 @@ Threadline drafts a map of your app's screens from its routes and tests. Every s
 
 <img src="docs/assets/readme/review.png" alt="A review pack with the diff, changed screens and checks">
 
+## Docs, issues and rules in the same place
+
+- **Docs that keep up.** An API and database reference read from your code, a wiki, a health score, and suggested edits when a change makes a page out of date. Ask a question and get an answer with its sources.
+- **Notion and Confluence.** Read, edit and publish pages from Threadline, and see when either side changed.
+- **Linear.** Your team's issues as a list or a board, tied to the feature that works on them. GitHub and Jira issues can start a feature too.
+- **Rules and decisions.** What `CLAUDE.md`, `AGENTS.md` and your skills tell agents, where they disagree, and the decisions made along the way.
+
 ## And more
 
 - **Any agent can drive it.** `threadline mcp` lets Claude Code, Codex, Cursor or any MCP client start features, approve specs and run the map. See [driving Threadline from an agent](docs/agents.md).
@@ -80,7 +90,7 @@ Threadline drafts a map of your app's screens from its routes and tests. Every s
 
 ## Local first
 
-Threadline runs on your Mac with your own agent sign-in. Your code, specs and maps stay on your machine. There is no Threadline account and no analytics. The interface is in English and Korean.
+Threadline runs on your Mac with your own agent sign-in. Your code, specs and maps stay on your machine. There is no Threadline account and no analytics. Services such as Notion or Linear are contacted only after you connect them. The interface is in English and Korean.
 
 ## Install
 
@@ -121,6 +131,8 @@ pnpm app:install  # installs it as a normal Mac app in ~/Applications
 Read [docs/architecture.md](docs/architecture.md) and [docs/DESIGN.md](docs/DESIGN.md) before contributing.
 
 ## Contributing
+
+If Threadline helps you, [a star](https://github.com/GangEunzzang/threadline) helps other developers find it. In the app it is one click: the gear at the bottom of the sidebar → **Star on GitHub**.
 
 Bug reports, ideas and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get set up, [SECURITY.md](SECURITY.md) to report a security problem, and [docs/releasing.md](docs/releasing.md) for how releases are made.
 

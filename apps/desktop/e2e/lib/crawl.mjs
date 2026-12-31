@@ -100,7 +100,9 @@ function inspect({ clicked }) {
   });
   for (const p of panes) {
     const box = clip(p.getBoundingClientRect(), rootBox);
-    if (!content(p, box)) problems.push(`blank pane ${describe(p)} (${Math.round(box.right - box.left)}×${Math.round(box.bottom - box.top)} with no text, image or message)`);
+    // A pane the window cuts off may show only the top of its first card; its words are just below the fold.
+    const cut = p.getBoundingClientRect().bottom > rootBox.bottom ? { ...box, bottom: box.bottom + 120 } : box;
+    if (!content(p, cut)) problems.push(`blank pane ${describe(p)} (${Math.round(box.right - box.left)}×${Math.round(box.bottom - box.top)} with no text, image or message)`);
   }
   for (const el of root.querySelectorAll("*")) {
     if (el.scrollWidth > el.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowX) && el.matches("nav, aside, [role=tree], [role=list], ul")) {

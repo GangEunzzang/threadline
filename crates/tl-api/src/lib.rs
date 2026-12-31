@@ -468,6 +468,12 @@ pub enum Request {
     ConnectRegister { service: tl_core::Service, client_id: String, #[serde(default)] #[ts(optional)] client_secret: Option<String>, #[serde(default)] #[ts(optional)] server: Option<String> },
     #[serde(rename = "connect.disconnect")]
     ConnectDisconnect { service: tl_core::Service },
+    /// Whether the person already starred Threadline on GitHub, asked through gh; null when gh can't say.
+    #[serde(rename = "star.get")]
+    StarGet,
+    /// Stars Threadline on GitHub with the person's gh sign-in; false when gh couldn't.
+    #[serde(rename = "star.give")]
+    StarGive,
     #[serde(rename = "hosts.list")]
     HostsList { repo: String },
     #[serde(rename = "hosts.connect")]
