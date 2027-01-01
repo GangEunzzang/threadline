@@ -53,7 +53,7 @@ jobs:
           mkdir -p out
           cp target/${{ matrix.target }}/release/threadline-daemon out/threadline-daemon-linux-${{ matrix.arch }}
           cp target/${{ matrix.target }}/release/threadline out/threadline-linux-${{ matrix.arch }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: threadline-linux-${{ matrix.arch }}
           path: out/*
@@ -180,7 +180,7 @@ jobs:
           echo "Upgrading from $prev"
           node scripts/upgrade-check.mjs --old "$RUNNER_TEMP/prev/Threadline.app/Contents/MacOS/threadline-daemon" --new "$new"
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: gate-evidence-${{ matrix.target }}
           path: gate-out
@@ -192,7 +192,7 @@ jobs:
           files=(dmg/*.dmg macos/Threadline.app.tar.gz)
           if [ -f macos/Threadline.app.tar.gz.sig ]; then files+=(macos/Threadline.app.tar.gz.sig); fi
           tar -cf "$RUNNER_TEMP/bundle.tar" "${files[@]}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: bundle-${{ matrix.target }}
           path: ${{ runner.temp }}/bundle.tar

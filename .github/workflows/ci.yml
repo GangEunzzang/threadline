@@ -195,7 +195,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: mkdir -p apps/desktop/dist
       - run: cargo build -p tl-daemon -p tl-cli
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: e2e-daemon
           path: |
@@ -268,14 +268,14 @@ jobs:
         env:
           E2E_OUT: ${{ github.workspace }}/e2e-out
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-results-${{ matrix.shard }}
           path: e2e-out/*/results.json
           if-no-files-found: ignore
           retention-days: 7
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-evidence-${{ matrix.shard }}
           path: e2e-out
@@ -315,7 +315,7 @@ jobs:
       - name: Real use on the messy backend, stand-in agent
         run: node apps/desktop/e2e/realuse/realuse.mjs --repo apps/desktop/e2e/fixtures/messy --agent fake --checks "python3 scripts/check.py --strict" --strict --out realuse-out
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: realuse-result
           path: realuse-out
@@ -358,7 +358,7 @@ jobs:
         env:
           E2E_OUT: ${{ github.workspace }}/layout-out
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: layout-evidence
           path: layout-out
@@ -417,7 +417,7 @@ jobs:
           E2E_BROWSER: webkit
           E2E_OUT: ${{ github.workspace }}/e2e-out
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-webkit-evidence-${{ matrix.run }}
           path: e2e-out
