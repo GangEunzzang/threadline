@@ -70,7 +70,7 @@ for (const d of [home, dataDir, fakeDir, bin]) mkdirSync(d, { recursive: true })
 
 const HEAVY = new Set(["node_modules", ".venv", "venv", "target", "dist", "build", ".next", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "Pods"]);
 const repo = join(work, "repo", basename(source));
-cpSync(source, repo, { recursive: true, filter: (p) => !HEAVY.has(basename(p)) });
+cpSync(source, repo, { recursive: true, verbatimSymlinks: true, filter: (p) => !HEAVY.has(basename(p)) });
 let expect = {};
 const side = join(repo, ".realuse");
 if (!existsSync(join(repo, ".git"))) {
