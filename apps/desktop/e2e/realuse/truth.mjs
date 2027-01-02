@@ -205,12 +205,14 @@ export function fastapiPrefixes(files) {
     return from ? resolve(from, rest.at(-1), depth + 1) : null;
   };
   const parents = new Map();
+  const unknown = new Set();
   let unresolved = false;
   for (const inc of includes) {
     const child = resolve(inc.file, inc.child);
     const parent = resolve(inc.file, inc.parent);
     if (!child || !parent || inc.prefix === null) {
       unresolved = true;
+      if (child && inc.prefix === null) unknown.add(child);
       continue;
     }
     if (!parents.has(child)) parents.set(child, []);
@@ -218,7 +220,7 @@ export function fastapiPrefixes(files) {
   }
   const prefixes = (k, depth = 0) => {
     const own = routers.get(k)?.prefix;
-    if (own == null || depth > 8) return null;
+    if (own == null || unknown.has(k) || depth > 8) return null;
     const above = parents.get(k);
     if (!above) return [own];
     const out = [];
