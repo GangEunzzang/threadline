@@ -4,6 +4,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ## Unreleased
 
+## 0.1.3 - 2027-01-02
+
 ### Added
 
 - **Star on GitHub** (gear at the bottom of the sidebar): a small card at the bottom right stars Threadline with your GitHub CLI sign-in, or opens GitHub when it can't. It comes up by itself once three builds or pull requests went well, never while you are on a feature; **Later** puts it away for two weeks, and it doesn't ask someone who already starred.
@@ -11,18 +13,6 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - **See your web app's real screens on the Map**: **Take photos** starts the app with its preview command, opens each page that needs no value filled in, and puts the picture on its card and in the run panel. Nothing is clicked. When every page looks the same Threadline says the app is probably asking to sign in and opens a browser to do it once; when another project holds the port it says which.
 - Capturing a page no longer opens the macOS keychain prompt. The capture browser keeps its own store, so an app you signed in to for captures may ask you to sign in once more.
 - A Playwright test that can't start because its browser isn't downloaded gets a card with **Install**.
-
-### Fixed
-
-- **A drafted Playwright journey runs in one browser** (Map): with Chromium, Firefox and WebKit in the project's config, each test ran three times, failed until all three were downloaded, and a test that writes wrote three times. It now runs with `--project=chromium`, also in maps drafted before this; a journey you wrote yourself keeps its command.
-- **A sign-in that worked is no longer called a failure** (Map photos): Threadline waited for the page after the sign-in to stop fetching, which a page that keeps a line open to its server never does, and then blamed the password. It now goes by the form being gone. When the app does refuse, its own words are shown. A page with a password field of its own, such as a code to enter a test, is photographed as it is: the account is no longer typed into it, and one page that asks for something else doesn't end the round.
-- **The sign-in panel on the Map asks one thing at a time**: the account it knows and one button; the fields show only for another account. An area's rules sit on the area's own line.
-- **Stopping a run stops the web server it opened** (Map, previews, checks): a test runner such as Playwright starts the server in a process group of its own, so stopping the run, or quitting or updating Threadline during one, left the server holding its port, cut off from its output and often stuck.
-- **Take photos says when the server is stuck** (Map): a server that takes connections and never answers cost two minutes a page, for every page. The photos now stop and say which address isn't answering.
-- **The run panel no longer says it is getting an app ready** (Map) while a test that opens no screen runs. It says the test is running, and that a run left no picture when there is none.
-
-- **A map run no longer starts before the project's packages are installed** (Map): Threadline took a `node_modules` folder for a finished install, so the first run in a fresh checkout could fail with `vitest: command not found`, the retry could start the install over, and Run all then waited for ever on "vitest isn't installed" with no button. It now waits for the install to finish, joins one that is already going, tries a failed one again, and never asks to install on the Mac a tool that comes with the project's packages.
-- **A drafted journey runs its own test file** (Map): every drafted screen ran the whole test command, so one failing test anywhere failed them all, and Playwright tests were handed to Vitest. A journey now runs its file with the runner that owns it (`yarn test src/cart.test.ts`, `yarn playwright test tests/login.spec.ts`), also in maps drafted before this.
 
 ### Changed
 
@@ -84,6 +74,16 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - **A layout guard in CI** (docs/testing.md → Layout guard): the crawler now measures every state it reaches on a 1728×1084 window in Korean, on a generated big backend and on the sparse app, and fails on text drawn over text, text cut with no ellipsis or title, an absolute path, a raw `{placeholder}` or an asset path in copy, and more than one primary button. What was already there is listed in `apps/desktop/e2e/layout-baseline.json`, which may only shrink.
 
 ### Fixed
+
+- **A drafted Playwright journey runs in one browser** (Map): with Chromium, Firefox and WebKit in the project's config, each test ran three times, failed until all three were downloaded, and a test that writes wrote three times. It now runs with `--project=chromium`, also in maps drafted before this; a journey you wrote yourself keeps its command.
+- **A sign-in that worked is no longer called a failure** (Map photos): Threadline waited for the page after the sign-in to stop fetching, which a page that keeps a line open to its server never does, and then blamed the password. It now goes by the form being gone. When the app does refuse, its own words are shown. A page with a password field of its own, such as a code to enter a test, is photographed as it is: the account is no longer typed into it, and one page that asks for something else doesn't end the round.
+- **The sign-in panel on the Map asks one thing at a time**: the account it knows and one button; the fields show only for another account. An area's rules sit on the area's own line.
+- **Stopping a run stops the web server it opened** (Map, previews, checks): a test runner such as Playwright starts the server in a process group of its own, so stopping the run, or quitting or updating Threadline during one, left the server holding its port, cut off from its output and often stuck.
+- **Take photos says when the server is stuck** (Map): a server that takes connections and never answers cost two minutes a page, for every page. The photos now stop and say which address isn't answering.
+- **The run panel no longer says it is getting an app ready** (Map) while a test that opens no screen runs. It says the test is running, and that a run left no picture when there is none.
+
+- **A map run no longer starts before the project's packages are installed** (Map): Threadline took a `node_modules` folder for a finished install, so the first run in a fresh checkout could fail with `vitest: command not found`, the retry could start the install over, and Run all then waited for ever on "vitest isn't installed" with no button. It now waits for the install to finish, joins one that is already going, tries a failed one again, and never asks to install on the Mac a tool that comes with the project's packages.
+- **A drafted journey runs its own test file** (Map): every drafted screen ran the whole test command, so one failing test anywhere failed them all, and Playwright tests were handed to Vitest. A journey now runs its file with the runner that owns it (`yarn test src/cart.test.ts`, `yarn playwright test tests/login.spec.ts`), also in maps drafted before this.
 - **The merge confirmation stays open** (SH): when something about the feature changed while **Merge into main** was asking, such as a screen check ending, the dialog closed by itself and a pull request title or text being typed was lost.
 - **The map kept on this Mac follows the branch** (MAP-9, MAP-23): with a repository's record kept on this Mac there is one map for every branch, so a screen added on a branch stayed on the map after going back to main. Screens and named domains the checked-out branch doesn't have now wait aside and come back, with their name, place, journeys and parent, when a branch has them again; **Remove from map** on one branch no longer takes a screen off the others. Notes, **New** and **Out of date** show only for changes on the branch you are on, in either kind of record, and going back to a branch no longer notes the same commits again. A map from before opens as it was.
 - **Two files that answer one path are both on the map** (MAP-23): one domain with the same method and path in two files showed only the first; the list and ⌘K now show both, each with its file, and each opens its own.
