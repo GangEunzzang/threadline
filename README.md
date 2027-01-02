@@ -56,7 +56,7 @@ Threadline gives every feature one thread, from the first sentence to the merged
 Threadline drafts a map of your app's screens from its routes and tests. Every screen gets journeys: how to get there, the steps, and what passing looks like. After each build the map runs again on its own, so you get a screenshot of every screen the change touched, before and after, side by side. Web apps run in a headless browser, iOS apps in the Simulator, and Android apps in a headless emulator.
 
 - **Backends get a map too.** Endpoints grouped by domain, with the handler, the tables each one touches and the rules that apply.
-- **No tests yet?** *Take photos* opens each page of a web app and puts its real picture on the map, signing in with a test account when the app asks. *(On `main`, in the next release.)*
+- **No tests yet?** *Take photos* opens each page of a web app and puts its real picture on the map, signing in with a test account when the app asks.
 
 <img src="docs/assets/readme/map.png" alt="The feature map: screen cards by area with screenshots and health">
 
